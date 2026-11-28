@@ -27,7 +27,7 @@ import { testAiReply } from "@/lib/whatsapp.functions";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 
-import { generateAgentConfig, analyzeBusinessBrief, addAgentExample, listAgents, deleteAgent, generateAgentAvatar, updateAgentKnowledgeFiles, saveAgentConfig, createAgent, indexAgentKnowledge, listAgentSuggestions, applyAgentSuggestion, dismissAgentSuggestion, simulateSuggestionFix, runAutoRegressionTests, setAgentStudioMode, getAgentPlanCapabilities, type BriefQuestion, type AgentPromptSuggestionItem } from "@/lib/agent-ai.functions";
+import { generateAgentConfig, analyzeBusinessBrief, addAgentExample, listAgents, deleteAgent, generateAgentAvatar, updateAgentKnowledgeFiles, saveAgentConfig, updateAgentChannels, createAgent, indexAgentKnowledge, listAgentSuggestions, applyAgentSuggestion, dismissAgentSuggestion, simulateSuggestionFix, runAutoRegressionTests, setAgentStudioMode, getAgentPlanCapabilities, type BriefQuestion, type AgentPromptSuggestionItem } from "@/lib/agent-ai.functions";
 import { saveSecretaryConfig } from "@/lib/agent-secretary.functions";
 import { ensureSession, mensagemErroSessao } from "@/lib/ensure-session";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
@@ -109,6 +109,7 @@ function AgentePage() {
   const saveExample = useServerFn(addAgentExample);
   const generateAvatar = useServerFn(generateAgentAvatar);
   const persistAgent = useServerFn(saveAgentConfig);
+  const persistChannels = useServerFn(updateAgentChannels);
   const addAgent = useServerFn(createAgent);
   const fetchSuggestions = useServerFn(listAgentSuggestions);
   const applySuggestion = useServerFn(applyAgentSuggestion);
@@ -154,7 +155,8 @@ function AgentePage() {
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
-  const [channelStatus, setChannelStatus] = useState<Record<string, boolean>>({ whatsapp: true, instagram: true, messenger: true, telegram: true });
+  const [togglingChannels, setTogglingChannels] = useState(false);
+  const [channelStatus, setChannelStatus] = useState<Record<string, any>>({ enabled: true, whatsapp: true, instagram: true, messenger: true, telegram: true });
 
   useEffect(() => {
     if (searchTab && ["visao", "conhecimento", "comportamento", "fluxo", "ferramentas", "secretario", "canais", "avancado", "analises"].includes(searchTab)) {
@@ -346,7 +348,7 @@ function AgentePage() {
       setHasConfig(true);
       setStep("pronto");
       setCfg(data);
-        if (data?.canais_ativos) setChannelStatus({ whatsapp: true, instagram: true, messenger: true, telegram: true, ...data.canais_ativos });
+        if (data?.canais_ativos) setChannelStatus({ enabled: true, whatsapp: true, instagram: true, messenger: true, telegram: true, ...data.canais_ativos });
       setStudioMode(data?.studio_mode === "advanced" ? "advanced" : "simple");
       setActiveAgentId(data.id);
       setTipo(data.tipo as AgentTipo);
@@ -389,7 +391,7 @@ function AgentePage() {
       setMenuSetoresOpcoes(Array.isArray(data.menu_setores_opcoes) ? data.menu_setores_opcoes : []);
       setOlistCatalogo(Boolean(data.olist_catalogo));
       setCfg(data);
-      if (data?.canais_ativos) setChannelStatus({ whatsapp: true, instagram: true, messenger: true, telegram: true, ...data.canais_ativos });
+      if (data?.canais_ativos) setChannelStatus({ enabled: true, whatsapp: true, instagram: true, messenger: true, telegram: true, ...data.canais_ativos });
       setStudioMode(data?.studio_mode === "advanced" ? "advanced" : "simple");
       setActiveAgentId(data.id);
       setSegundosBuffer(typeof data.segundos_buffer === "number" ? data.segundos_buffer : 3);
@@ -595,6 +597,77 @@ function AgentePage() {
     await runGenerate(respostas);
   }
 
+
+  async function handleToggleChannel(
+    key: "enabled" | "whatsapp" | "instagram" | "messenger" | "telegram",
+    val: boolean,
+  ) {
+    const prevStatus = { ...channelStatus };
+    const nextStatus = { ...channelStatus, [key]: val };
+    setChannelStatus(nextStatus);
+    setCfg((prev: any) =>
+      prev
+        ? {
+            ...prev,
+            canais_ativos: {
+              ...(prev.canais_ativos && typeof prev.canais_ativos === "object" ? prev.canais_ativos : {}),
+              ...nextStatus,
+            },
+          }
+        : prev,
+    );
+
+    if (!activeAgentId) return;
+    setTogglingChannels(true);
+    try {
+      await ensureSession();
+      const res: any = await persistChannels({
+        data: { agentId: activeAgentId, patch: { [key]: val } },
+      });
+      if (res?.canais_ativos) {
+        setChannelStatus(res.canais_ativos);
+        setCfg((prev: any) => (prev ? { ...prev, canais_ativos: res.canais_ativos } : prev));
+        setAgents((prev) =>
+          prev.map((a) => (a.id === activeAgentId ? { ...a, canais_ativos: res.canais_ativos } : a)),
+        );
+      }
+      if (key === "enabled") {
+        toast.success(
+          val
+            ? language === "es" ? "Agente IA encendido" : "Agente IA ligado"
+            : language === "es" ? "Agente IA apagado (no responderá en ningún canal)" : "Agente IA desligado (não responderá em nenhum canal)",
+        );
+      } else {
+        const labels: Record<string, string> = {
+          whatsapp: "WhatsApp",
+          instagram: "Instagram Direct",
+          messenger: "Messenger",
+          telegram: "Telegram",
+        };
+        toast.success(
+          val
+            ? `${labels[key]} ${language === "es" ? "activado para este agente" : "ativado para este agente"}`
+            : `${labels[key]} ${language === "es" ? "desactivado para este agente" : "desativado para este agente"}`,
+        );
+      }
+    } catch (e: any) {
+      setChannelStatus(prevStatus);
+      setCfg((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              canais_ativos: {
+                ...(prev.canais_ativos && typeof prev.canais_ativos === "object" ? prev.canais_ativos : {}),
+                ...prevStatus,
+              },
+            }
+          : prev,
+      );
+      toast.error(mensagemErroSessao(e, language === "es" ? "No se pudo cambiar el estado del canal" : "Falha ao atualizar canal"));
+    } finally {
+      setTogglingChannels(false);
+    }
+  }
 
   async function save() {
     if (!companyId || !cfg) return;
@@ -1387,14 +1460,32 @@ function AgentePage() {
     }
   };
 
+  const isAgentEnabled = channelStatus.enabled !== false;
+  const activeChannelsCount = ["whatsapp", "instagram", "messenger", "telegram"].filter(
+    (k) => channelStatus[k] !== false,
+  ).length;
+
   const playgroundColumn = (
     <div className="space-y-8">
       <Section title={t("ai.test_agent", undefined, "Probar agente")} icon={<Bot className="size-3.5" />}>
         <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <div className="size-2 rounded-full bg-green-500" />
+            <div
+              className={cn(
+                "size-2 rounded-full",
+                !isAgentEnabled
+                  ? "bg-rose-500"
+                  : activeChannelsCount === 0
+                    ? "bg-amber-500"
+                    : "bg-green-500",
+              )}
+            />
             <span className="text-[10px] text-muted-foreground font-medium">
-              {cfg?.nome_agente || t("ai.agent", undefined, "Agente")} {t("ai.is_active", undefined, "está activo")}
+              {!isAgentEnabled
+                ? `${cfg?.nome_agente || "Agente"} ${language === "es" ? "apagado (solo pruebas)" : "desligado (apenas testes)"}`
+                : activeChannelsCount === 0
+                  ? `${cfg?.nome_agente || "Agente"} ${language === "es" ? "sin canales activos (solo pruebas)" : "sem canais ativos (apenas testes)"}`
+                  : `${cfg?.nome_agente || t("ai.agent", undefined, "Agente")} ${t("ai.is_active", undefined, "está activo")}`}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1657,9 +1748,32 @@ function AgentePage() {
                   >
                     <Pencil className="size-3" /> {t("ai.edit_avatar", undefined, "Editar avatar")}
                   </Button>
-                  <Badge variant={currentAgent?.is_active !== false ? "outline" : "secondary"} className={cn("text-[10px] uppercase", currentAgent?.is_active !== false ? "border-green-500/50 text-green-600 dark:text-green-400 bg-green-500/10" : "")}>
-                    {currentAgent?.is_active !== false ? t("ai.active", undefined, "Activo") : t("ai.inactive", undefined, "Inactivo")}
-                  </Badge>
+                  <div
+                    className={cn(
+                      "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      isAgentEnabled
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        : "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+                    )}
+                  >
+                    <Switch
+                      checked={isAgentEnabled}
+                      disabled={togglingChannels}
+                      onCheckedChange={(val) => void handleToggleChannel("enabled", val)}
+                      aria-label={language === "es" ? "Encender o apagar agente IA" : "Ligar ou desligar agente IA"}
+                      className="scale-75 origin-left"
+                    />
+                    <span>
+                      {isAgentEnabled
+                        ? language === "es" ? "IA Encendida" : "IA Ligada"
+                        : language === "es" ? "IA Apagada" : "IA Desligada"}
+                    </span>
+                  </div>
+                  {isAgentEnabled && activeChannelsCount === 0 && (
+                    <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                      {language === "es" ? "Sin canales activos" : "Sem canais ativos"}
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-sm text-muted-foreground flex items-center gap-2">
                   {TIPO_LABELS[tipo].label} • WhatsApp • {language === "es" ? "Embudo de Ventas" : language === "en" ? "Sales Funnel" : "Funil de Vendas"}
@@ -2612,6 +2726,25 @@ function AgentePage() {
                 </TabsContent>
 
                 <TabsContent value="canais" className="mt-0 space-y-6">
+                  {!isAgentEnabled && (
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3">
+                      <span>
+                        {language === "es"
+                          ? "El interruptor general del agente está apagado. Ningún canal responderá automáticamente hasta volver a encenderlo."
+                          : "O interruptor geral do agente está desligado. Nenhum canal responderá automaticamente até ligá-lo novamente."}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={togglingChannels}
+                        onClick={() => void handleToggleChannel("enabled", true)}
+                        className="h-7 text-xs shrink-0 border-rose-500/40"
+                      >
+                        {language === "es" ? "Encender IA" : "Ligar IA"}
+                      </Button>
+                    </div>
+                  )}
                   <Section title={language === "es" ? "Conectar Canales de Atención" : "Conectar Canais de Atendimento"}>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                       <div className="p-4 rounded-xl border border-[var(--border)] bg-card space-y-4">
@@ -2625,7 +2758,7 @@ function AgentePage() {
                               <p className="text-[10px] text-muted-foreground">{language === "es" ? "D-API QR Code & API Oficial Meta" : "D-API QR Code & API Oficial Meta"}</p>
                             </div>
                           </div>
-                          <Switch checked={channelStatus.whatsapp} onCheckedChange={(val) => setChannelStatus(prev => ({ ...prev, whatsapp: val }))} />
+                          <Switch checked={channelStatus.whatsapp !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("whatsapp", val)} />
                         </div>
                         <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao">{language === "es" ? "Gestionar conexiones" : "Gerenciar conexões"}</Link></Button>
                       </div>
@@ -2640,7 +2773,7 @@ function AgentePage() {
                               <p className="text-[10px] text-muted-foreground">{language === "es" ? "Mensajes directos oficiales" : "Mensagens diretas oficiais"}</p>
                             </div>
                           </div>
-                          <Switch checked={channelStatus.instagram} onCheckedChange={(val) => setChannelStatus(prev => ({ ...prev, instagram: val }))} />
+                          <Switch checked={channelStatus.instagram !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("instagram", val)} />
                         </div>
                         <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "instagram" }}>{language === "es" ? "Configurar canal" : "Configurar canal"}</Link></Button>
                       </div>
@@ -2655,7 +2788,7 @@ function AgentePage() {
                               <p className="text-[10px] text-muted-foreground">{language === "es" ? "Páginas de Facebook Meta" : "Páginas do Facebook Meta"}</p>
                             </div>
                           </div>
-                          <Switch checked={channelStatus.messenger !== false} onCheckedChange={(val) => setChannelStatus(prev => ({ ...prev, messenger: val }))} />
+                          <Switch checked={channelStatus.messenger !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("messenger", val)} />
                         </div>
                         <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "messenger" }}>{language === "es" ? "Configurar canal" : "Configurar canal"}</Link></Button>
                       </div>
@@ -2670,7 +2803,7 @@ function AgentePage() {
                               <p className="text-[10px] text-muted-foreground">{language === "es" ? "Bot API y chats directos" : "Bot API e chats diretos"}</p>
                             </div>
                           </div>
-                          <Switch checked={channelStatus.telegram} onCheckedChange={(val) => setChannelStatus(prev => ({ ...prev, telegram: val }))} />
+                          <Switch checked={channelStatus.telegram !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("telegram", val)} />
                         </div>
                         <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "telegram" }}>{language === "es" ? "Configurar bot" : "Configurar bot"}</Link></Button>
                       </div>

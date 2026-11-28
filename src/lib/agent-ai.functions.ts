@@ -781,6 +781,78 @@ export const saveAgentConfig = createServerFn({ method: "POST" })
     return { id: saved?.id };
   });
 
+export const updateAgentChannels = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    agentId: string;
+    patch: {
+      enabled?: boolean;
+      whatsapp?: boolean;
+      instagram?: boolean;
+      messenger?: boolean;
+      telegram?: boolean;
+    };
+  }) => {
+    if (!d?.agentId) throw new Error("ID do agente é obrigatório.");
+    const cleanPatch: Record<string, boolean> = {};
+    for (const key of ["enabled", "whatsapp", "instagram", "messenger", "telegram"] as const) {
+      if (typeof d.patch?.[key] === "boolean") {
+        cleanPatch[key] = d.patch[key] as boolean;
+      }
+    }
+    if (Object.keys(cleanPatch).length === 0) {
+      throw new Error("Nenhuma alteração de canal informada.");
+    }
+    return {
+      agentId: String(d.agentId).trim(),
+      patch: cleanPatch,
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await requireAdminCompany(supabase, userId);
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from("agent_config")
+      .select("id, canais_ativos")
+      .eq("id", data.agentId)
+      .eq("company_id", companyId)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      throw new Error("Agente não encontrado.");
+    }
+
+    const currentCanais =
+      (existing as any).canais_ativos && typeof (existing as any).canais_ativos === "object"
+        ? (existing as any).canais_ativos
+        : {};
+    const nextCanais = {
+      enabled: true,
+      whatsapp: true,
+      instagram: true,
+      messenger: true,
+      telegram: true,
+      ...currentCanais,
+      ...data.patch,
+    };
+
+    const { error: updErr } = await (supabase as any)
+      .from("agent_config")
+      .update({
+        canais_ativos: nextCanais,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.agentId)
+      .eq("company_id", companyId);
+
+    if (updErr) {
+      throw new Error(`Falha ao atualizar canais do agente: ${updErr.message}`);
+    }
+
+    return { ok: true as const, canais_ativos: nextCanais };
+  });
+
 export const createAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { nome: string; tipo: string; descricao?: string }) => {

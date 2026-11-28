@@ -6,6 +6,35 @@ import { buildSystemPrompt, parseAiOutput } from "@/lib/ai-prompt";
 import { lovableAiChat, type ChatMsg } from "@/lib/lovable-ai.server";
 import { waSendText, waPresenceTyping, getActiveInstance, getActiveInstanceForContact } from "@/lib/wa-dispatch.server";
 
+function resolveInboundChannelKey(
+  channel?: string | null,
+  provider?: string | null,
+): "whatsapp" | "instagram" | "messenger" | "telegram" {
+  const ch = String(channel || "").toLowerCase();
+  const pr = String(provider || "").toLowerCase();
+  if (ch.includes("instagram") || pr === "meta_instagram") return "instagram";
+  if (ch.includes("messenger") || pr === "meta_messenger") return "messenger";
+  if (ch.includes("telegram") || pr === "telegram") return "telegram";
+  return "whatsapp";
+}
+
+function isAgentAllowedForInboundChannel(
+  canaisAtivosRaw: unknown,
+  channelKey: "whatsapp" | "instagram" | "messenger" | "telegram",
+): { allowed: true } | { allowed: false; reason: string } {
+  if (!canaisAtivosRaw || typeof canaisAtivosRaw !== "object" || Array.isArray(canaisAtivosRaw)) {
+    return { allowed: true };
+  }
+  const canais = canaisAtivosRaw as Record<string, any>;
+  if (canais.enabled === false) {
+    return { allowed: false, reason: "agent_disabled" };
+  }
+  if (canais[channelKey] === false) {
+    return { allowed: false, reason: `channel_disabled:${channelKey}` };
+  }
+  return { allowed: true };
+}
+
 export async function processAiResponse(
   companyId: string,
   number: string,
@@ -226,6 +255,17 @@ export async function processAiResponse(
       await (supabaseAdmin as any)
         .from("ai_message_processing")
         .update({ status: "skipped", error_message: "no_agent_config" })
+        .eq("id", processing.id);
+      return;
+    }
+
+    const inboundChannelKey = resolveInboundChannelKey(opts.channel, opts.provider);
+    const channelCheck = isAgentAllowedForInboundChannel((cfg as any)?.canais_ativos, inboundChannelKey);
+    if (!channelCheck.allowed) {
+      console.log(`[ai-engine] Agent ${cfg.id} skipped for ${number} (${channelCheck.reason})`);
+      await (supabaseAdmin as any)
+        .from("ai_message_processing")
+        .update({ status: "skipped", error_message: channelCheck.reason })
         .eq("id", processing.id);
       return;
     }
@@ -1147,6 +1187,25 @@ export async function processAiResponse(
       console.log(`[ai-engine] Reply cancelled: atendente assumiu a conversa de ${number}`);
       await (supabaseAdmin as any).from("ai_message_processing").update({ status: "skipped", error_message: "human_took_over_during_generation" }).eq("id", processing.id);
       return;
+    }
+
+    // Re-checagem de interruptor global / canal antes de enviar (por si foi apagado durante a geração)
+    if (cfg?.id) {
+      const { data: latestAgentCfg } = await (supabaseAdmin as any)
+        .from("agent_config")
+        .select("canais_ativos")
+        .eq("id", cfg.id)
+        .maybeSingle();
+      const postGenChannelKey = resolveInboundChannelKey(opts.channel || inst.provider, opts.provider || inst.provider);
+      const postGenCheck = isAgentAllowedForInboundChannel(latestAgentCfg?.canais_ativos, postGenChannelKey);
+      if (!postGenCheck.allowed) {
+        console.log(`[ai-engine] Reply cancelled before send: ${postGenCheck.reason} for ${number}`);
+        await (supabaseAdmin as any)
+          .from("ai_message_processing")
+          .update({ status: "skipped", error_message: postGenCheck.reason })
+          .eq("id", processing.id);
+        return;
+      }
     }
 
     // Re-checagem de concorrência: se entrou mensagem mais nova para este contato durante a geração do LLM, cancela envio
