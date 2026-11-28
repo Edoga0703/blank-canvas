@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T13:38:40.642260+00:00",
+  "generated_at": "2026-11-28T15:10:08.012887+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1167,7 +1167,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 80642
+      "bytes": 83192
     },
     {
       "path": "src/lib/meta-response-window.server.ts",
@@ -1527,7 +1527,7 @@
     },
     {
       "path": "src/lib/agent-ai.functions.ts",
-      "bytes": 61225
+      "bytes": 63331
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -2827,7 +2827,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 187557
+      "bytes": 193338
     },
     {
       "path": "src/routes/app/prospeccao.tsx",
