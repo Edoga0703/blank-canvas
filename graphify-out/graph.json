@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T16:41:06.388655+00:00",
+  "generated_at": "2026-11-30T18:13:21.419405+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1843,7 +1843,7 @@
     },
     {
       "path": "src/components/config/storage-vaults-tab.tsx",
-      "bytes": 35911
+      "bytes": 36635
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -2431,7 +2431,7 @@
     },
     {
       "path": "src/lib/storage/storage-admin.functions.ts",
-      "bytes": 19564
+      "bytes": 19620
     },
     {
       "path": "src/lib/storage/r2.server.ts",
@@ -2439,7 +2439,7 @@
     },
     {
       "path": "src/lib/storage/google-drive-vault.server.ts",
-      "bytes": 15136
+      "bytes": 15244
     },
     {
       "path": "src/lib/storage/storage-pool.server.ts",
