@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T13:38:56.322983+00:00",
+  "generated_at": "2026-11-30T13:50:53.901683+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -811,7 +811,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.server.ts",
-      "bytes": 32670
+      "bytes": 32978
     },
     {
       "path": "src/lib/handoff-summary.server.ts",
@@ -1491,7 +1491,7 @@
     },
     {
       "path": "src/lib/crm-analysis-worker.server.ts",
-      "bytes": 17063
+      "bytes": 17678
     },
     {
       "path": "src/lib/tenant.ts",
@@ -2859,7 +2859,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 170428
+      "bytes": 170474
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
@@ -5102,6 +5102,10 @@
     {
       "source": "src/lib/crm-lead-analyzer.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-lead-analyzer.server.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/crm-lead-analyzer.server.ts",
@@ -9026,6 +9030,10 @@
     {
       "source": "src/lib/crm-analysis-worker.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-analysis-worker.server.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/crm-analysis-worker.server.ts",
