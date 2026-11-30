@@ -356,15 +356,35 @@ export const saveGoogleDriveAccount = createServerFn({ method: "POST" })
     let parsedJson: any = null;
     try {
       parsedJson = JSON.parse(data.credentialsJson);
-      if (!parsedJson.client_email || !parsedJson.private_key) {
-        throw new Error("O JSON precisa conter 'client_email' e 'private_key' da Google Service Account.");
+      const oauthSrc = parsedJson?.installed || parsedJson?.web || parsedJson;
+      const isOAuth = Boolean(
+        oauthSrc?.client_id && oauthSrc?.client_secret && (parsedJson?.refresh_token || oauthSrc?.refresh_token),
+      );
+      const isServiceAccount = Boolean(parsedJson?.client_email && parsedJson?.private_key);
+      if (!isOAuth && !isServiceAccount) {
+        throw new Error(
+          "O JSON precisa conter credenciais OAuth (client_id, client_secret, refresh_token) ou Service Account (client_email, private_key).",
+        );
       }
-    } catch {
-      throw new Error("O arquivo ou texto fornecido não é um JSON válido de Google Service Account.");
+    } catch (e: any) {
+      throw new Error(e?.message || "O arquivo ou texto fornecido não é um JSON válido do Google Drive.");
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const maxCapacityBytes = Math.round(data.maxCapacityTb * 1024 * 1024 * 1024 * 1024);
+
+    let initialUsageBytes = 0;
+    let detectedCapacityBytes = maxCapacityBytes;
+    try {
+      const { fetchGoogleDriveQuota } = await import("./google-drive-vault.server");
+      const quota = await fetchGoogleDriveQuota(parsedJson);
+      initialUsageBytes = quota.usageBytes;
+      if (quota.limitBytes && quota.limitBytes > 0) {
+        detectedCapacityBytes = quota.limitBytes;
+      }
+    } catch {
+      // Se falhar a checagem inicial, salva mesmo assim e exibe aviso na UI
+    }
 
     const payload = {
       company_id: null,
@@ -375,7 +395,8 @@ export const saveGoogleDriveAccount = createServerFn({ method: "POST" })
       priority: 1,
       google_service_account: parsedJson,
       google_root_folder_id: data.rootFolderId,
-      max_capacity_bytes: maxCapacityBytes,
+      max_capacity_bytes: detectedCapacityBytes,
+      current_usage_bytes: initialUsageBytes,
       status: "ready",
       health_status: "ok",
       last_health_check_at: new Date().toISOString(),

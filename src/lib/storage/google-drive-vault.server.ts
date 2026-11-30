@@ -7,6 +7,13 @@ export interface GoogleServiceAccountJson {
   token_uri?: string;
 }
 
+export interface GoogleOAuthCredentialsJson {
+  client_id: string;
+  client_secret: string;
+  refresh_token: string;
+  token_uri?: string;
+}
+
 export interface GoogleDriveQuotaInfo {
   limitBytes: number | null;
   usageBytes: number;
@@ -33,10 +40,26 @@ function base64Url(input: string | Buffer): string {
     .replace(/\//g, "_");
 }
 
+function extractOAuthCredentials(raw: any): GoogleOAuthCredentialsJson | null {
+  const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const source = parsed?.installed || parsed?.web || parsed;
+  if (source?.client_id && source?.client_secret && (parsed?.refresh_token || source?.refresh_token)) {
+    return {
+      client_id: String(source.client_id).trim(),
+      client_secret: String(source.client_secret).trim(),
+      refresh_token: String(parsed?.refresh_token || source?.refresh_token).trim(),
+      token_uri: source.token_uri ? String(source.token_uri) : "https://oauth2.googleapis.com/token",
+    };
+  }
+  return null;
+}
+
 function normalizeServiceAccount(raw: any): GoogleServiceAccountJson {
   const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
   if (!parsed?.client_email || !parsed?.private_key) {
-    throw new Error("Credenciais da Google Service Account incompletas (client_email / private_key).");
+    throw new Error(
+      "Credenciais inválidas: informe OAuth (client_id, client_secret, refresh_token) ou Service Account (client_email, private_key).",
+    );
   }
   return {
     client_email: String(parsed.client_email).trim(),
@@ -45,8 +68,34 @@ function normalizeServiceAccount(raw: any): GoogleServiceAccountJson {
   };
 }
 
-export async function getGoogleDriveAccessToken(rawServiceAccount: any): Promise<string> {
-  const sa = normalizeServiceAccount(rawServiceAccount);
+export async function getGoogleDriveAccessToken(rawCredentials: any): Promise<string> {
+  const parsed = typeof rawCredentials === "string" ? JSON.parse(rawCredentials) : rawCredentials;
+  const oauth = extractOAuthCredentials(parsed);
+
+  if (oauth) {
+    const tokenUrl = oauth.token_uri || "https://oauth2.googleapis.com/token";
+    const res = await fetch(tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: oauth.client_id,
+        client_secret: oauth.client_secret,
+        refresh_token: oauth.refresh_token,
+        grant_type: "refresh_token",
+      }).toString(),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Falha ao renovar token OAuth do Google Drive (${res.status}): ${text.slice(0, 300)}`);
+    }
+    const json = (await res.json()) as { access_token?: string };
+    if (!json.access_token) {
+      throw new Error("Google OAuth2 não retornou access_token.");
+    }
+    return json.access_token;
+  }
+
+  const sa = normalizeServiceAccount(parsed);
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const payload = base64Url(
