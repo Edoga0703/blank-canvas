@@ -311,6 +311,7 @@ export async function runColdArchiveToGoogleDrive(options?: {
     .from("message_attachments")
     .select("id", { count: "exact", head: true })
     .or("storage_tier.is.null,storage_tier.eq.hot_r2")
+    .or("mime_type.is.null,mime_type.neq.image/webp")
     .is("cold_storage_file_id", null)
     .not("storage_key", "is", null)
     .lt("created_at", cutoffIso);
@@ -319,6 +320,7 @@ export async function runColdArchiveToGoogleDrive(options?: {
     .from("message_attachments")
     .select("id, company_id, storage_key, storage_account_id, file_name, mime_type, size_bytes, created_at")
     .or("storage_tier.is.null,storage_tier.eq.hot_r2")
+    .or("mime_type.is.null,mime_type.neq.image/webp")
     .is("cold_storage_file_id", null)
     .not("storage_key", "is", null)
     .lt("created_at", cutoffIso)

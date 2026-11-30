@@ -81,6 +81,7 @@ export function StorageVaultsTab() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [syncingQuota, setSyncingQuota] = useState(false);
   const [archivingNow, setArchivingNow] = useState(false);
+  const [archiveProgress, setArchiveProgress] = useState<{ archived: number; remaining: number } | null>(null);
 
   // Form R2
   const [r2Form, setR2Form] = useState({
@@ -154,24 +155,38 @@ export function StorageVaultsTab() {
 
   const handleRunColdArchive = async () => {
     setArchivingNow(true);
+    setArchiveProgress(null);
+    let totalArchived = 0;
+    let totalBytes = 0;
+    let lastRetentionDays = poolSettingsForm.hotRetentionDays;
+
     try {
-      const res = await runArchiveNowFn({ data: { maxFiles: 25 } });
-      if (res.archivedCount > 0) {
-        toast.success(
-          `${res.archivedCount} arquivo(s) (${formatBytes(res.archivedBytes)}) enviados ao Google Drive.${
-            res.remainingPending > 0 ? ` Restam ${res.remainingPending} pendente(s).` : ""
-          }`,
-        );
-      } else if (res.errors.length > 0) {
-        toast.error(`Falha ao arquivar: ${res.errors[0]}`);
+      while (true) {
+        const res = await runArchiveNowFn({ data: { maxFiles: 25 } });
+        lastRetentionDays = res.retentionDays;
+        totalArchived += res.archivedCount;
+        totalBytes += res.archivedBytes;
+        setArchiveProgress({ archived: totalArchived, remaining: res.remainingPending });
+
+        if (res.archivedCount === 0 || res.remainingPending <= 0) {
+          if (res.errors.length > 0 && totalArchived === 0) {
+            toast.error(`Falha ao arquivar: ${res.errors[0]}`);
+          }
+          break;
+        }
+      }
+
+      if (totalArchived > 0) {
+        toast.success(`${totalArchived} arquivo(s) (${formatBytes(totalBytes)}) enviados ao Google Drive!`);
       } else {
-        toast.info(`Nenhum arquivo com mais de ${res.retentionDays} dias pendente para backup.`);
+        toast.info(`Nenhum arquivo com mais de ${lastRetentionDays} dias pendente para backup.`);
       }
       await loadData();
     } catch (e: any) {
       toast.error(e?.message || "Erro ao executar backup manual para Google Drive");
     } finally {
       setArchivingNow(false);
+      setArchiveProgress(null);
     }
   };
 
@@ -466,7 +481,11 @@ export function StorageVaultsTab() {
                   ) : (
                     <FolderArchive className="size-4 mr-1.5" />
                   )}
-                  {archivingNow ? "Arquivando..." : `Arquivar agora (>${poolSettingsForm.hotRetentionDays}d)`}
+                  {archivingNow
+                    ? archiveProgress
+                      ? `Arquivando (${archiveProgress.archived} feitos, ${archiveProgress.remaining} rest.)`
+                      : "Arquivando..."
+                    : `Arquivar agora (>${poolSettingsForm.hotRetentionDays}d)`}
                 </Button>
               )}
             </div>
