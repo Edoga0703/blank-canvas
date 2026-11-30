@@ -1,5 +1,70 @@
 export type MasterAiUsageRange = "24h" | "7d" | "30d" | "mes";
 
+const AI_USAGE_PAGE_SIZE = 1000;
+const AI_USAGE_DEFAULT_MAX_ROWS = 100_000;
+
+/**
+ * Busca todas as páginas de uma consulta PostgREST/Supabase contornando o teto padrão
+ * de PGRST_DB_MAX_ROWS=1000 do servidor sem depender de alterações na VPS.
+ */
+export async function fetchAllPagedRows<T = any>(
+  fetchPage: (
+    from: number,
+    to: number,
+    withCount: boolean,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null; count?: number | null }>,
+  options?: { maxRows?: number; pageSize?: number; concurrency?: number },
+): Promise<T[]> {
+  const maxRows = options?.maxRows ?? AI_USAGE_DEFAULT_MAX_ROWS;
+  const preferredPageSize = options?.pageSize ?? AI_USAGE_PAGE_SIZE;
+  const concurrency = Math.max(1, options?.concurrency ?? 5);
+
+  const first = await fetchPage(0, preferredPageSize - 1, true);
+  if (first.error) throw new Error(first.error.message);
+
+  const firstRows = first.data ?? [];
+  const totalAvailable = typeof first.count === "number" ? Math.min(first.count, maxRows) : null;
+
+  if (firstRows.length === 0) return [];
+  if (totalAvailable !== null && firstRows.length >= totalAvailable) {
+    return firstRows;
+  }
+
+  const step = firstRows.length;
+  if (step < preferredPageSize && totalAvailable === null) {
+    return firstRows;
+  }
+
+  const all: T[] = [...firstRows];
+
+  if (totalAvailable !== null) {
+    const ranges: Array<{ from: number; to: number }> = [];
+    for (let from = step; from < totalAvailable; from += step) {
+      ranges.push({ from, to: Math.min(from + step - 1, totalAvailable - 1) });
+    }
+    for (let i = 0; i < ranges.length; i += concurrency) {
+      const batch = ranges.slice(i, i + concurrency);
+      const results = await Promise.all(batch.map((r) => fetchPage(r.from, r.to, false)));
+      for (const res of results) {
+        if (res.error) throw new Error(res.error.message);
+        if (res.data?.length) all.push(...res.data);
+      }
+    }
+    return all;
+  }
+
+  for (let from = step; from < maxRows; from += step) {
+    const to = Math.min(from + step - 1, maxRows - 1);
+    const res = await fetchPage(from, to, false);
+    if (res.error) throw new Error(res.error.message);
+    const rows = res.data ?? [];
+    all.push(...rows);
+    if (rows.length < step) break;
+  }
+
+  return all;
+}
+
 function maskPoolKey(raw?: string | null): string {
   const val = String(raw || "").trim();
   if (!val) return "";
@@ -13,7 +78,7 @@ export async function listAiPoolKeysServer() {
   const nowIso = new Date().toISOString();
   const threeHoursAgoIso = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
 
-  const [keysRes, leasesRes, recentUsageRes] = await Promise.all([
+  const [keysRes, leasesRes, recentUsageRows] = await Promise.all([
     (supabaseAdmin as any)
       .from("ai_provider_keys")
       .select("id, provider, alias, api_key, max_concurrency, active, priority, cooldown_until, last_used_at, last_error, total_requests, rate_limit_hits, created_at, updated_at")
@@ -24,11 +89,16 @@ export async function listAiPoolKeysServer() {
       .from("ai_key_leases")
       .select("key_id")
       .gt("expires_at", nowIso),
-    (supabaseAdmin as any)
-      .from("ai_usage_events")
-      .select("key_id")
-      .gte("created_at", threeHoursAgoIso)
-      .not("key_id", "is", null),
+    fetchAllPagedRows<{ key_id: string | null }>((from, to, withCount) =>
+      (supabaseAdmin as any)
+        .from("ai_usage_events")
+        .select("key_id", withCount ? { count: "exact" } : undefined)
+        .gte("created_at", threeHoursAgoIso)
+        .not("key_id", "is", null)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
   if (keysRes.error) throw new Error(keysRes.error.message);
@@ -40,7 +110,7 @@ export async function listAiPoolKeysServer() {
   }
 
   const turns3hCount = new Map<string, number>();
-  for (const u of recentUsageRes.data ?? []) {
+  for (const u of recentUsageRows) {
     if (!u.key_id) continue;
     turns3hCount.set(u.key_id, (turns3hCount.get(u.key_id) ?? 0) + 1);
   }
@@ -243,17 +313,21 @@ export async function getMasterAiUsageSummaryServer(range: MasterAiUsageRange = 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const sinceIso = resolveRangeStartIso(range);
 
-  const [eventsRes, companiesRes] = await Promise.all([
-    (supabaseAdmin as any)
-      .from("ai_usage_events")
-      .select("company_id, provider, model, feature, input_tokens, output_tokens, audio_seconds, credits_charged, cost_usd_micros, latency_ms, status, created_at")
-      .gte("created_at", sinceIso)
-      .order("created_at", { ascending: true })
-      .limit(50000),
+  const [events, companiesRes] = await Promise.all([
+    fetchAllPagedRows<any>((from, to, withCount) =>
+      (supabaseAdmin as any)
+        .from("ai_usage_events")
+        .select(
+          "company_id, provider, model, feature, input_tokens, output_tokens, audio_seconds, credits_charged, cost_usd_micros, latency_ms, status, created_at",
+          withCount ? { count: "exact" } : undefined,
+        )
+        .gte("created_at", sinceIso)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
     supabaseAdmin.from("company").select("id, nome"),
   ]);
-
-  if (eventsRes.error) throw new Error(eventsRes.error.message);
 
   const companyNames = new Map<string, string>();
   for (const c of companiesRes.data ?? []) {
@@ -281,7 +355,7 @@ export async function getMasterAiUsageSummaryServer(range: MasterAiUsageRange = 
   >();
   const byDay = new Map<string, { date: string; requests: number; micros: number; credits_charged: number }>();
 
-  for (const ev of eventsRes.data ?? []) {
+  for (const ev of events) {
     const inTok = Number(ev.input_tokens ?? 0);
     const outTok = Number(ev.output_tokens ?? 0);
     const cred = Number(ev.credits_charged ?? 0);
@@ -416,18 +490,23 @@ export async function getMyCompanyAiUsageServer(companyId: string, days = 30) {
   const sinceIso = new Date(Date.now() - safeDays * 86400 * 1000).toISOString();
 
   // Nunca selecionar cost_usd_micros nem key_alias para a vista do cliente
-  const [eventsRes, agentsRes, profilesRes] = await Promise.all([
-    (supabaseAdmin as any)
-      .from("ai_usage_events")
-      .select("user_id, agent_id, feature, input_tokens, output_tokens, credits_charged, created_at")
-      .eq("company_id", companyId)
-      .gte("created_at", sinceIso)
-      .limit(20000),
+  const [events, agentsRes, profilesRes] = await Promise.all([
+    fetchAllPagedRows<any>((from, to, withCount) =>
+      (supabaseAdmin as any)
+        .from("ai_usage_events")
+        .select(
+          "user_id, agent_id, feature, input_tokens, output_tokens, credits_charged, created_at",
+          withCount ? { count: "exact" } : undefined,
+        )
+        .eq("company_id", companyId)
+        .gte("created_at", sinceIso)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
     supabaseAdmin.from("agent_config").select("id, nome").eq("company_id", companyId),
     supabaseAdmin.from("profiles").select("user_id, nome"),
   ]);
-
-  if (eventsRes.error) throw new Error(eventsRes.error.message);
 
   const agentNames = new Map<string, string>();
   for (const a of agentsRes.data ?? []) {
@@ -448,7 +527,7 @@ export async function getMyCompanyAiUsageServer(companyId: string, days = 30) {
   const byAgent = new Map<string, { agent_id: string | null; agent_name: string; requests: number; credits_charged: number }>();
   const byUser = new Map<string, { user_id: string | null; user_name: string; requests: number; credits_charged: number }>();
 
-  for (const ev of eventsRes.data ?? []) {
+  for (const ev of events) {
     const inTok = Number(ev.input_tokens ?? 0);
     const outTok = Number(ev.output_tokens ?? 0);
     const cred = Number(ev.credits_charged ?? 0);

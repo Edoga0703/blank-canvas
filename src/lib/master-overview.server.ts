@@ -1,5 +1,6 @@
 // Agregador único da "Visão geral" do painel master.
 // Server-only: usa o client admin. Nunca importar do browser.
+import { fetchAllPagedRows } from "./ai-admin.server";
 
 export type MasterAlert = {
   id: string;
@@ -48,10 +49,15 @@ export async function computeMasterOverview() {
       .select("id", { count: "exact", head: true })
       .eq("status_cobranca", "ativo")
       .lte("creditos_saldo", 0),
-    (supabaseAdmin as any)
-      .from("ai_usage_events")
-      .select("cost_usd_micros, status")
-      .gte("created_at", dayAgo),
+    fetchAllPagedRows<{ cost_usd_micros: number | null; status: string | null }>((from, to, withCount) =>
+      (supabaseAdmin as any)
+        .from("ai_usage_events")
+        .select("cost_usd_micros, status", withCount ? { count: "exact" } : undefined)
+        .gte("created_at", dayAgo)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ).catch(() => [] as Array<{ cost_usd_micros: number | null; status: string | null }>),
     (supabaseAdmin as any)
       .from("ai_provider_keys")
       .select("id, active, cooldown_until")
@@ -61,7 +67,7 @@ export async function computeMasterOverview() {
   const all = (companiesRes.data ?? []) as any[];
   const subs = (subsRes.data ?? []) as any[];
   const instances = (instancesRes.data ?? []) as any[];
-  const aiEvents24h = (aiUsage24hRes.data ?? []) as any[];
+  const aiEvents24h = (aiUsage24hRes ?? []) as any[];
   const draelPool = (draelPoolRes.data ?? []) as any[];
   const aiRequests24h = aiEvents24h.length;
   const aiMicros24h = aiEvents24h.reduce((sum, e) => sum + Number(e.cost_usd_micros ?? 0), 0);
