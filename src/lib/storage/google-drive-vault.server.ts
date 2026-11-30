@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { resolveR2DownloadUrlAsync } from "./r2.server";
+import { deleteR2Object, resolveR2DownloadUrlAsync } from "./r2.server";
 
 export interface GoogleServiceAccountJson {
   client_email: string;
@@ -416,6 +416,17 @@ export async function runColdArchiveToGoogleDrive(options?: {
         continue;
       }
 
+      // Apagar do R2 para liberar espaço faturado agora que o arquivo já está salvo no Drive
+      try {
+        await deleteR2Object(att.storage_key, att.storage_account_id);
+        await (supabaseAdmin as any)
+          .from("message_attachments")
+          .update({ storage_key: null, storage_url: null })
+          .eq("id", att.id);
+      } catch (delErr: any) {
+        errors.push(`${att.file_name || att.id}: salvo no Drive, mas falhou limpeza R2 (${delErr?.message})`);
+      }
+
       archivedCount += 1;
       archivedBytes += uploaded.sizeBytes || bytes.byteLength;
     } catch (err: any) {
@@ -454,4 +465,109 @@ export async function runColdArchiveToGoogleDrive(options?: {
 function pathBasename(key: string): string {
   const parts = String(key || "").split("/");
   return parts[parts.length - 1] || "arquivo";
+}
+
+let cachedDriveToken: { token: string; expiresAt: number } | null = null;
+
+async function getActiveDriveTokenCached(): Promise<string> {
+  if (cachedDriveToken && cachedDriveToken.expiresAt > Date.now()) {
+    return cachedDriveToken.token;
+  }
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: driveAcc } = await (supabaseAdmin as any)
+    .from("storage_accounts")
+    .select("google_service_account")
+    .is("company_id", null)
+    .eq("provider", "google_drive")
+    .eq("is_active", true)
+    .order("priority", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!driveAcc?.google_service_account) {
+    throw new Error("Bóveda Google Drive não conectada.");
+  }
+
+  const token = await getGoogleDriveAccessToken(driveAcc.google_service_account);
+  cachedDriveToken = { token, expiresAt: Date.now() + 45 * 60 * 1000 };
+  return token;
+}
+
+/** Lê um arquivo diretamente da bóveda Google Drive (sem passar pelo R2). */
+export async function fetchGoogleDriveFileResponse(
+  fileId: string,
+  rangeHeader?: string | null,
+): Promise<Response> {
+  let token = await getActiveDriveTokenCached();
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
+
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (rangeHeader) headers["Range"] = rangeHeader;
+
+  let res = await fetch(url, { headers });
+  if (res.status === 401) {
+    cachedDriveToken = null;
+    token = await getActiveDriveTokenCached();
+    res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(rangeHeader ? { Range: rangeHeader } : {}),
+      },
+    });
+  }
+  return res;
+}
+
+/** Remove do R2 os arquivos que já foram migrados anteriormente para o Google Drive. */
+export async function purgeAlreadyArchivedFromR2(maxFiles = 50): Promise<{
+  purgedCount: number;
+  freedBytes: number;
+  remainingToPurge: number;
+  errors: string[];
+}> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const limit = Math.max(1, Math.min(200, Number(maxFiles) || 50));
+
+  const { count: pendingCount } = await (supabaseAdmin as any)
+    .from("message_attachments")
+    .select("id", { count: "exact", head: true })
+    .eq("storage_tier", "cold_drive")
+    .not("cold_storage_file_id", "is", null)
+    .not("storage_key", "is", null);
+
+  const { data: rows, error } = await (supabaseAdmin as any)
+    .from("message_attachments")
+    .select("id, storage_key, storage_account_id, size_bytes, file_name")
+    .eq("storage_tier", "cold_drive")
+    .not("cold_storage_file_id", "is", null)
+    .not("storage_key", "is", null)
+    .order("archived_at", { ascending: true })
+    .limit(limit);
+
+  if (error) throw new Error(error.message);
+
+  let purgedCount = 0;
+  let freedBytes = 0;
+  const errors: string[] = [];
+
+  for (const row of rows ?? []) {
+    try {
+      await deleteR2Object(row.storage_key, row.storage_account_id);
+      await (supabaseAdmin as any)
+        .from("message_attachments")
+        .update({ storage_key: null, storage_url: null })
+        .eq("id", row.id);
+      purgedCount += 1;
+      freedBytes += Number(row.size_bytes || 0);
+    } catch (e: any) {
+      errors.push(`${row.file_name || row.id}: ${e?.message || "erro ao limpar R2"}`);
+    }
+  }
+
+  return {
+    purgedCount,
+    freedBytes,
+    remainingToPurge: Math.max(0, Number(pendingCount ?? 0) - purgedCount),
+    errors,
+  };
 }

@@ -53,6 +53,51 @@ function verifyMediaToken(messageId: string, sig: string, expStr: string): boole
   return false;
 }
 
+function buildUpstreamMediaResponse(
+  upstream: Response,
+  sourceHint: string,
+  fallbackMime?: string | null,
+  downloadName?: string | null,
+  bodyOverride?: ArrayBuffer | null,
+): Response {
+  let contentType = upstream.headers.get("content-type") || fallbackMime || "application/octet-stream";
+  if (contentType === "application/octet-stream" && fallbackMime && fallbackMime !== "application/octet-stream") {
+    contentType = fallbackMime;
+  }
+  if (sourceHint.includes(".ogg") && (!contentType || contentType === "application/octet-stream")) {
+    contentType = "audio/ogg; codecs=opus";
+  }
+  if ((sourceHint.includes(".webp") || fallbackMime === "image/webp") && (!contentType || contentType === "application/octet-stream")) {
+    contentType = "image/webp";
+  }
+
+  const headers = new Headers();
+  headers.set("Content-Type", contentType);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("Cache-Control", "public, max-age=86400");
+
+  const contentLength = upstream.headers.get("content-length");
+  if (contentLength) headers.set("Content-Length", contentLength);
+
+  const contentRange = upstream.headers.get("content-range");
+  if (contentRange) headers.set("Content-Range", contentRange);
+
+  if (downloadName) {
+    headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
+  } else {
+    headers.set("Content-Disposition", "inline");
+  }
+
+  if (bodyOverride) {
+    headers.set("Content-Length", String(bodyOverride.byteLength));
+    return new Response(bodyOverride, { status: upstream.status, headers });
+  }
+
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
+
 async function proxyStream(
   targetUrl: string,
   req: Request,
@@ -76,49 +121,8 @@ async function proxyStream(
     return new Response("Media upstream error", { status: upstream?.status || 502 });
   }
 
-  let contentType = upstream.headers.get("content-type") || fallbackMime || "application/octet-stream";
-  if (contentType === "application/octet-stream" && fallbackMime && fallbackMime !== "application/octet-stream") {
-    contentType = fallbackMime;
-  }
-  if (targetUrl.includes(".ogg") && (!contentType || contentType === "application/octet-stream")) {
-    contentType = "audio/ogg; codecs=opus";
-  }
-  if ((targetUrl.includes(".webp") || fallbackMime === "image/webp") && (!contentType || contentType === "application/octet-stream")) {
-    contentType = "image/webp";
-  }
-
-  const headers = new Headers();
-  headers.set("Content-Type", contentType);
-  headers.set("Access-Control-Allow-Origin", "*");
-  headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-  headers.set("Accept-Ranges", "bytes");
-  headers.set("Cache-Control", "public, max-age=86400");
-
-  const contentLength = upstream.headers.get("content-length");
-  if (contentLength) headers.set("Content-Length", contentLength);
-
-  const contentRange = upstream.headers.get("content-range");
-  if (contentRange) headers.set("Content-Range", contentRange);
-
-  if (downloadName) {
-    headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
-  } else {
-    headers.set("Content-Disposition", "inline");
-  }
-
   const bodyBuffer = await upstream.arrayBuffer().catch(() => null);
-  if (bodyBuffer) {
-    headers.set("Content-Length", String(bodyBuffer.byteLength));
-    return new Response(bodyBuffer, {
-      status: upstream.status,
-      headers,
-    });
-  }
-
-  return new Response(upstream.body, {
-    status: upstream.status,
-    headers,
-  });
+  return buildUpstreamMediaResponse(upstream, targetUrl, fallbackMime, downloadName, bodyBuffer);
 }
 
 function respondBase64Data(
@@ -216,10 +220,10 @@ export const Route = createFileRoute("/api/public/chat-media")({
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-        // 1) Chequear message_attachments (Cloudflare R2) validando compañía si aplica
+        // 1) Chequear message_attachments (Google Drive si cold_drive; si no, Cloudflare R2)
         let attQuery = (supabaseAdmin as any)
           .from("message_attachments")
-          .select("kind,storage_key,storage_url,provider_url,mime_type,file_name,company_id")
+          .select("kind,storage_key,storage_url,provider_url,mime_type,file_name,company_id,storage_tier,cold_storage_file_id,storage_account_id")
           .eq("mensagem_id", messageId);
         if (authorizedCompanyId) {
           attQuery = attQuery.eq("company_id", authorizedCompanyId);
@@ -251,6 +255,26 @@ export const Route = createFileRoute("/api/public/chat-media")({
             ? "image/jpeg"
             : "application/octet-stream");
         const downloadFileName = customFilename || msg?.midia_nome || attachment?.file_name || "archivo";
+
+        // Si el archivo ya fue archivado (>30d) a Google Drive, servirlo únicamente desde Drive (ya no existe en R2)
+        if (attachment?.storage_tier === "cold_drive" && attachment?.cold_storage_file_id) {
+          const { fetchGoogleDriveFileResponse } = await import("@/lib/storage/google-drive-vault.server");
+          const driveRes = await fetchGoogleDriveFileResponse(
+            attachment.cold_storage_file_id,
+            request.headers.get("range"),
+          );
+          if (!driveRes || (!driveRes.ok && driveRes.status !== 206)) {
+            return new Response("Media upstream error", { status: driveRes?.status || 502 });
+          }
+          const bodyBuffer = await driveRes.arrayBuffer().catch(() => null);
+          return buildUpstreamMediaResponse(
+            driveRes,
+            downloadFileName,
+            fallbackMime,
+            isDownload ? downloadFileName : null,
+            bodyBuffer,
+          );
+        }
 
         // Caso R2 con storage_key: resolución asíncrona para soportar múltiples cuentas sin depender de caché local
         if (attachment?.storage_key) {

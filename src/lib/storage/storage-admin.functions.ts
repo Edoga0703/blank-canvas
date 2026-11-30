@@ -32,6 +32,12 @@ export interface StoragePoolSummary {
     totalUsageBytes: number;
     usagePercent: number;
     filesCount: number;
+    estimatedMonthlyUsd: number;
+    freeTierBytes: number;
+    billableBytes: number;
+    pendingPurgeFromR2Count: number;
+    liveMeasured: boolean;
+    measureError?: string | null;
   };
   coldVault: {
     connected: boolean;
@@ -99,22 +105,42 @@ export const getStoragePoolSummary = createServerFn({ method: "GET" })
     let hotUsage = 0;
     let hotFiles = 0;
     let activeR2Count = 0;
+    let liveMeasured = false;
+    let r2MeasureError: string | null = null;
+
+    const { isR2Configured, measureR2BucketUsage, estimateR2MonthlyUsd } = await import("./r2.server");
 
     if (r2Accounts.length > 0) {
       for (const acc of r2Accounts) {
         if (acc.is_active) activeR2Count++;
-        hotCapacity += Number(acc.max_capacity_bytes || 8589934592);
+        hotCapacity += Number(acc.max_capacity_bytes || 10 * 1024 * 1024 * 1024);
         hotUsage += Number(acc.current_usage_bytes || 0);
         hotFiles += Number(acc.file_count || 0);
       }
     } else {
       activeR2Count = 1;
       hotCapacity = 10 * 1024 * 1024 * 1024;
-      hotUsage = 0;
-      hotFiles = 0;
+      if (isR2Configured()) {
+        try {
+          const live = await measureR2BucketUsage(null);
+          hotUsage = live.totalBytes;
+          hotFiles = live.totalObjects;
+          liveMeasured = true;
+        } catch (err: any) {
+          r2MeasureError = err?.message || "Erro ao medir ocupação do Cloudflare R2.";
+        }
+      }
     }
 
-    const hotUsagePercent = hotCapacity > 0 ? Math.round((hotUsage / hotCapacity) * 100) : 0;
+    const r2Billing = estimateR2MonthlyUsd(hotUsage);
+    const hotUsagePercent = hotCapacity > 0 ? Math.min(100, Number(((hotUsage / hotCapacity) * 100).toFixed(2))) : 0;
+
+    const { count: pendingPurgeRaw } = await (supabaseAdmin as any)
+      .from("message_attachments")
+      .select("id", { count: "exact", head: true })
+      .eq("storage_tier", "cold_drive")
+      .not("cold_storage_file_id", "is", null)
+      .not("storage_key", "is", null);
 
     const driveAcc = driveAccounts[0];
     const driveConnected = Boolean(driveAcc?.is_active);
@@ -157,6 +183,12 @@ export const getStoragePoolSummary = createServerFn({ method: "GET" })
         totalUsageBytes: hotUsage,
         usagePercent: hotUsagePercent,
         filesCount: hotFiles,
+        estimatedMonthlyUsd: r2Billing.estimatedMonthlyUsd,
+        freeTierBytes: r2Billing.freeTierBytes,
+        billableBytes: r2Billing.billableBytes,
+        pendingPurgeFromR2Count: Number(pendingPurgeRaw || 0),
+        liveMeasured,
+        measureError: r2MeasureError,
       },
       coldVault: {
         connected: driveConnected,
@@ -558,4 +590,56 @@ export const runColdArchiveNow = createServerFn({ method: "POST" })
     await assertSuperAdmin(context.supabase);
     const { runColdArchiveToGoogleDrive } = await import("./google-drive-vault.server");
     return await runColdArchiveToGoogleDrive({ maxFiles: data.maxFiles });
+  });
+
+export const syncR2UsageNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => input ?? {})
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context.supabase);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { measureR2BucketUsage } = await import("./r2.server");
+
+    const { data: r2Accounts } = await (supabaseAdmin as any)
+      .from("storage_accounts")
+      .select("id")
+      .is("company_id", null)
+      .eq("provider", "cloudflare_r2")
+      .eq("is_active", true);
+
+    if (r2Accounts && r2Accounts.length > 0) {
+      let totalObjects = 0;
+      let totalBytes = 0;
+      for (const acc of r2Accounts) {
+        const stats = await measureR2BucketUsage(acc.id);
+        totalObjects += stats.totalObjects;
+        totalBytes += stats.totalBytes;
+        await (supabaseAdmin as any)
+          .from("storage_accounts")
+          .update({
+            current_usage_bytes: stats.totalBytes,
+            file_count: stats.totalObjects,
+            last_health_check_at: new Date().toISOString(),
+            health_status: "ok",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", acc.id);
+      }
+      const { estimateR2MonthlyUsd } = await import("./r2.server");
+      return { ok: true, totalObjects, totalBytes, ...estimateR2MonthlyUsd(totalBytes) };
+    }
+
+    const stats = await measureR2BucketUsage(null);
+    return { ok: true, ...stats };
+  });
+
+export const purgeArchivedFromR2Now = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input?: { maxFiles?: number }) => ({
+    maxFiles: Math.max(1, Math.min(200, Number(input?.maxFiles ?? 50))),
+  }))
+  .handler(async ({ context, data }) => {
+    await assertSuperAdmin(context.supabase);
+    const { purgeAlreadyArchivedFromR2 } = await import("./google-drive-vault.server");
+    return await purgeAlreadyArchivedFromR2(data.maxFiles);
   });

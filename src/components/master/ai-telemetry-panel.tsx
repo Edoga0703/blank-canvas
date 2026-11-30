@@ -21,6 +21,7 @@ import {
   Cpu,
   DollarSign,
   Edit3,
+  HardDrive,
   Layers,
   Loader2,
   Play,
@@ -40,6 +41,7 @@ import {
   saveAiPoolKeyFn,
   testAiPoolKeyFn,
 } from "@/lib/ai-admin.functions";
+import { getStoragePoolSummary, type StoragePoolSummary } from "@/lib/storage/storage-admin.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
 
 type UsageRange = "24h" | "7d" | "30d" | "mes";
@@ -113,9 +115,11 @@ export function AiTelemetryPanel() {
   const deletePoolKey = useServerFn(deleteAiPoolKeyFn);
   const resetCooldown = useServerFn(resetAiPoolKeyCooldownFn);
   const testPoolKey = useServerFn(testAiPoolKeyFn);
+  const loadStorage = useServerFn(getStoragePoolSummary);
 
   const [range, setRange] = useState<UsageRange>("30d");
   const [summary, setSummary] = useState<any | null>(null);
+  const [storageSummary, setStorageSummary] = useState<StoragePoolSummary | null>(null);
   const [poolKeys, setPoolKeys] = useState<any[]>([]);
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [loadingPool, setLoadingPool] = useState(true);
@@ -156,7 +160,8 @@ export function AiTelemetryPanel() {
 
   useEffect(() => {
     void refreshPool();
-  }, [refreshPool]);
+    void loadStorage().then(setStorageSummary).catch(() => null);
+  }, [refreshPool, loadStorage]);
 
   function openNewDialog() {
     setForm({
@@ -337,7 +342,7 @@ export function AiTelemetryPanel() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <KpiCard
             icon={<Zap className="size-4 text-blue-600" />}
             label={mt("Chamadas registradas")}
@@ -351,6 +356,16 @@ export function AiTelemetryPanel() {
             hint="Soma real + amortizado Drael"
           />
           <KpiCard
+            icon={<HardDrive className="size-4 text-amber-600" />}
+            label="Cloud R2 (Fatura est.)"
+            value={usd.format(storageSummary?.hotPool.estimatedMonthlyUsd ?? 0)}
+            hint={
+              storageSummary
+                ? `${(storageSummary.hotPool.totalUsageBytes / (1024 * 1024)).toFixed(1)} MB em R2 · ${storageSummary.hotPool.filesCount} obj.`
+                : "Carregando Cloudflare R2..."
+            }
+          />
+          <KpiCard
             icon={<Cpu className="size-4 text-violet-600" />}
             label={mt("Tokens (In / Out)")}
             value={`${nf.format(totals.input_tokens)} / ${nf.format(totals.output_tokens)}`}
@@ -360,7 +375,7 @@ export function AiTelemetryPanel() {
             icon={<Sparkles className="size-4 text-amber-600" />}
             label={mt("Créditos computados")}
             value={nf.format(totals.credits_charged)}
-            hint="Base para consumo dos clientes"
+            hint={`IA + R2: ${usd.format((totals.cost_usd ?? 0) + (storageSummary?.hotPool.estimatedMonthlyUsd ?? 0))}`}
           />
         </div>
 

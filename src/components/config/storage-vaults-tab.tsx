@@ -46,6 +46,8 @@ import {
   deleteStorageAccount,
   syncGoogleDriveQuota,
   runColdArchiveNow,
+  syncR2UsageNow,
+  purgeArchivedFromR2Now,
   type StoragePoolSummary,
   type StorageAccountView,
 } from "@/lib/storage/storage-admin.functions";
@@ -68,6 +70,8 @@ export function StorageVaultsTab() {
   const deleteAccount = useServerFn(deleteStorageAccount);
   const syncDriveQuotaFn = useServerFn(syncGoogleDriveQuota);
   const runArchiveNowFn = useServerFn(runColdArchiveNow);
+  const syncR2Fn = useServerFn(syncR2UsageNow);
+  const purgeR2Fn = useServerFn(purgeArchivedFromR2Now);
 
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<StoragePoolSummary | null>(null);
@@ -80,6 +84,8 @@ export function StorageVaultsTab() {
   const [savingDrive, setSavingDrive] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [syncingQuota, setSyncingQuota] = useState(false);
+  const [syncingR2, setSyncingR2] = useState(false);
+  const [purgingR2, setPurgingR2] = useState(false);
   const [archivingNow, setArchivingNow] = useState(false);
   const [archiveProgress, setArchiveProgress] = useState<{ archived: number; remaining: number } | null>(null);
 
@@ -187,6 +193,45 @@ export function StorageVaultsTab() {
     } finally {
       setArchivingNow(false);
       setArchiveProgress(null);
+    }
+  };
+
+  const handleSyncR2Usage = async () => {
+    setSyncingR2(true);
+    try {
+      const res = await syncR2Fn();
+      toast.success(
+        `R2 medido: ${formatBytes(res.totalBytes)} em ${res.totalObjects} objeto(s) · Fatura est.: $${res.estimatedMonthlyUsd.toFixed(4)}/mês`,
+      );
+      await loadData();
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao medir bucket Cloudflare R2");
+    } finally {
+      setSyncingR2(false);
+    }
+  };
+
+  const handlePurgeArchivedFromR2 = async () => {
+    setPurgingR2(true);
+    let totalPurged = 0;
+    let totalFreed = 0;
+    try {
+      while (true) {
+        const res = await purgeR2Fn({ data: { maxFiles: 50 } });
+        totalPurged += res.purgedCount;
+        totalFreed += res.freedBytes;
+        if (res.purgedCount === 0 || res.remainingToPurge <= 0) break;
+      }
+      if (totalPurged > 0) {
+        toast.success(`${totalPurged} arquivo(s) (${formatBytes(totalFreed)}) liberados do R2!`);
+      } else {
+        toast.info("Nenhum arquivo pendente de limpeza no R2.");
+      }
+      await loadData();
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao liberar espaço no R2");
+    } finally {
+      setPurgingR2(false);
     }
   };
 
@@ -316,68 +361,102 @@ export function StorageVaultsTab() {
         {/* Card Hot Tier: Cloudflare R2 */}
         <Card className="border-border shadow-sm">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
                   <Cloud className="size-5" />
                 </span>
                 <div>
                   <CardTitle className="text-base font-semibold">Pool Quente: Cloudflare R2</CardTitle>
-                  <CardDescription className="text-xs">Para posts ativos e chats recentes (&lt; 30 dias)</CardDescription>
+                  <CardDescription className="text-xs">Chats recentes (&lt; {poolSettingsForm.hotRetentionDays} dias) · $0 Egress</CardDescription>
                 </div>
               </div>
-              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs">
-                ⚡ Velocidade CDN ($0 Egress)
-              </Badge>
+              <div className="flex items-center gap-1.5">
+                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs tabular-nums">
+                  ${(summary?.hotPool.estimatedMonthlyUsd ?? 0).toFixed(4)}/mês
+                </Badge>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  onClick={() => void handleSyncR2Usage()}
+                  disabled={syncingR2}
+                  title="Medir espaço real ocupado no Cloudflare R2"
+                >
+                  <RefreshCw className={`size-3.5 ${syncingR2 ? "animate-spin" : ""}`} />
+                </Button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">Uso Atual do Pool:</span>
-              <span className="font-semibold">
+              <span className="text-muted-foreground">Uso Real no R2 (10 GB grátis):</span>
+              <span className="font-semibold tabular-nums">
                 {formatBytes(summary?.hotPool.totalUsageBytes || 0)} / {formatBytes(summary?.hotPool.totalCapacityBytes || 10737418240)}
               </span>
             </div>
-            <Progress value={summary?.hotPool.usagePercent || 0} className="h-2" />
+            <Progress value={Math.min(100, Math.max(summary?.hotPool.totalUsageBytes ? 1 : 0, summary?.hotPool.usagePercent || 0))} className="h-2" />
+            {summary?.hotPool.measureError && (
+              <p className="text-[11px] text-amber-600 truncate" title={summary.hotPool.measureError}>
+                Aviso R2: {summary.hotPool.measureError}
+              </p>
+            )}
             <div className="grid grid-cols-3 gap-2 pt-2 text-center text-xs">
               <div className="p-2 rounded-lg bg-muted/40">
-                <p className="text-muted-foreground">Contas no Pool</p>
-                <p className="text-base font-bold text-foreground mt-0.5">{summary?.hotPool.activeAccounts || 1}</p>
+                <p className="text-muted-foreground">Arquivos no R2</p>
+                <p className="text-base font-bold text-foreground mt-0.5 tabular-nums">{summary?.hotPool.filesCount || 0}</p>
               </div>
               <div className="p-2 rounded-lg bg-muted/40">
-                <p className="text-muted-foreground">Estratégia</p>
-                <p className="text-xs font-semibold text-primary mt-1 capitalize">
-                  {summary?.settings.rotationStrategy.replace("_", " ") || "Smart Failover"}
+                <p className="text-muted-foreground">Fatura Mensal Est.</p>
+                <p className="text-base font-bold text-amber-600 mt-0.5 tabular-nums">
+                  ${(summary?.hotPool.estimatedMonthlyUsd ?? 0).toFixed(4)}
                 </p>
               </div>
               <div className="p-2 rounded-lg bg-muted/40">
-                <p className="text-muted-foreground">Capacidade Livre</p>
-                <p className="text-base font-bold text-emerald-600 mt-0.5">
-                  {formatBytes(Math.max(0, (summary?.hotPool.totalCapacityBytes || 0) - (summary?.hotPool.totalUsageBytes || 0)))}
+                <p className="text-muted-foreground">Free Tier Livre</p>
+                <p className="text-base font-bold text-emerald-600 mt-0.5 tabular-nums">
+                  {formatBytes(Math.max(0, (summary?.hotPool.freeTierBytes || 10737418240) - (summary?.hotPool.totalUsageBytes || 0)))}
                 </p>
               </div>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full mt-2"
-              onClick={() => {
-                setR2Form({
-                  id: null,
-                  label: `R2 Cluster #${(accounts.filter((a) => a.provider === "cloudflare_r2").length || 1) + 1}`,
-                  accountId: "",
-                  accessKeyId: "",
-                  secretAccessKey: "",
-                  bucketName: "",
-                  publicDomain: "",
-                  priority: accounts.length + 1,
-                  maxCapacityGb: 8,
-                });
-                setR2DialogOpen(true);
-              }}
-            >
-              <Plus className="size-4 mr-1.5" /> Adicionar Mais Uma Conta R2 ao Pool
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-2 mt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => {
+                  setR2Form({
+                    id: null,
+                    label: `R2 Cluster #${(accounts.filter((a) => a.provider === "cloudflare_r2").length || 1) + 1}`,
+                    accountId: "",
+                    accessKeyId: "",
+                    secretAccessKey: "",
+                    bucketName: "",
+                    publicDomain: "",
+                    priority: accounts.length + 1,
+                    maxCapacityGb: 8,
+                  });
+                  setR2DialogOpen(true);
+                }}
+              >
+                <Plus className="size-4 mr-1.5" /> Gerenciar / Add R2
+              </Button>
+              {(summary?.hotPool.pendingPurgeFromR2Count || 0) > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="flex-1 text-amber-700 bg-amber-500/15 hover:bg-amber-500/25"
+                  onClick={() => void handlePurgeArchivedFromR2()}
+                  disabled={purgingR2}
+                  title="Remover do R2 arquivos que já foram salvos no Google Drive"
+                >
+                  {purgingR2 ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Trash2 className="size-4 mr-1.5" />}
+                  {purgingR2 ? "Liberando..." : `Liberar ${summary?.hotPool.pendingPurgeFromR2Count} já no Drive`}
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
 

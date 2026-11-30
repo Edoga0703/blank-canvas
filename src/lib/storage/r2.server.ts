@@ -341,3 +341,162 @@ export async function createR2UploadTarget(input: {
     storageAccountId: config.storageAccountId,
   };
 }
+
+export const R2_FREE_TIER_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB/mes gratis en Cloudflare R2
+export const R2_PRICE_PER_GB_USD = 0.015; // $0.015 USD / GB-mes excedente
+
+export function estimateR2MonthlyUsd(totalBytes: number): {
+  freeTierBytes: number;
+  billableBytes: number;
+  estimatedMonthlyUsd: number;
+} {
+  const safeBytes = Math.max(0, Number(totalBytes) || 0);
+  const billableBytes = Math.max(0, safeBytes - R2_FREE_TIER_BYTES);
+  const billableGb = billableBytes / (1024 * 1024 * 1024);
+  return {
+    freeTierBytes: R2_FREE_TIER_BYTES,
+    billableBytes,
+    estimatedMonthlyUsd: Number((billableGb * R2_PRICE_PER_GB_USD).toFixed(4)),
+  };
+}
+
+/** Elimina un objeto del bucket R2 tras confirmarse su respaldo en Google Drive. */
+export async function deleteR2Object(
+  storageKey: string,
+  storageAccountId?: string | null,
+): Promise<{ ok: boolean; status: number }> {
+  const config = await resolveR2ConfigById(storageAccountId);
+  const { host, canonicalUri, endpoint } = objectParts(config, storageKey);
+  const now = new Date();
+  const { amzDate, dateStamp } = awsDate(now);
+  const payloadHash = sha256("");
+  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = [
+    "DELETE",
+    canonicalUri,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+  const scope = `${dateStamp}/auto/s3/aws4_request`;
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
+  const signature = createHmac("sha256", signingKey(config.secretAccessKey, dateStamp))
+    .update(stringToSign)
+    .digest("hex");
+  const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const res = await fetch(endpoint, {
+    method: "DELETE",
+    headers: {
+      Authorization: authorization,
+      "X-Amz-Content-Sha256": payloadHash,
+      "X-Amz-Date": amzDate,
+    },
+  });
+
+  if (!res.ok && res.status !== 204 && res.status !== 404) {
+    const detail = (await res.text()).slice(0, 300);
+    throw new Error(`Erro ao deletar objeto do R2 (${res.status}): ${detail || res.statusText}`);
+  }
+  return { ok: true, status: res.status };
+}
+
+function decodeXmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+/** Mede o total real de objetos e bytes armazenados no bucket R2 via S3 ListObjectsV2. */
+export async function measureR2BucketUsage(storageAccountId?: string | null): Promise<{
+  bucket: string;
+  totalObjects: number;
+  totalBytes: number;
+  freeTierBytes: number;
+  billableBytes: number;
+  estimatedMonthlyUsd: number;
+}> {
+  const config = storageAccountId ? await resolveR2ConfigById(storageAccountId) : getDefaultR2EnvConfig();
+  if (!config.accountId || !config.accessKeyId || !config.secretAccessKey || !config.bucket) {
+    throw new Error("Credenciais Cloudflare R2 não configuradas no servidor.");
+  }
+
+  const host = `${config.accountId}.r2.cloudflarestorage.com`;
+  const canonicalUri = `/${encodePath(config.bucket)}`;
+  const payloadHash = sha256("");
+
+  let totalObjects = 0;
+  let totalBytes = 0;
+  let continuationToken: string | null = null;
+
+  for (let page = 0; page < 200; page++) {
+    const now = new Date();
+    const { amzDate, dateStamp } = awsDate(now);
+    const queryEntries: Array<[string, string]> = [["list-type", "2"]];
+    if (continuationToken) {
+      queryEntries.push(["continuation-token", continuationToken]);
+    }
+    queryEntries.sort(([a], [b]) => a.localeCompare(b));
+    const canonicalQuery = queryEntries
+      .map(([k, v]) => `${encodeQuery(k)}=${encodeQuery(v)}`)
+      .join("&");
+
+    const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+    const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    const canonicalRequest = [
+      "GET",
+      canonicalUri,
+      canonicalQuery,
+      canonicalHeaders,
+      signedHeaders,
+      payloadHash,
+    ].join("\n");
+    const scope = `${dateStamp}/auto/s3/aws4_request`;
+    const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
+    const signature = createHmac("sha256", signingKey(config.secretAccessKey, dateStamp))
+      .update(stringToSign)
+      .digest("hex");
+    const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+    const res = await fetch(`https://${host}${canonicalUri}?${canonicalQuery}`, {
+      method: "GET",
+      headers: {
+        Authorization: authorization,
+        "X-Amz-Content-Sha256": payloadHash,
+        "X-Amz-Date": amzDate,
+      },
+    });
+
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 300);
+      throw new Error(`Erro ao medir bucket R2 (${res.status}): ${detail || res.statusText}`);
+    }
+
+    const xml = await res.text();
+    const sizeMatches = xml.matchAll(/<Size>(\d+)<\/Size>/g);
+    for (const m of sizeMatches) {
+      totalObjects += 1;
+      totalBytes += Number(m[1]) || 0;
+    }
+
+    const truncated = /<IsTruncated>true<\/IsTruncated>/i.test(xml);
+    const nextMatch = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
+    if (truncated && nextMatch?.[1]) {
+      continuationToken = decodeXmlEntities(nextMatch[1]);
+    } else {
+      break;
+    }
+  }
+
+  return {
+    bucket: config.bucket,
+    totalObjects,
+    totalBytes,
+    ...estimateR2MonthlyUsd(totalBytes),
+  };
+}
