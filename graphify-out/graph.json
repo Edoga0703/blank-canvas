@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T15:10:08.012887+00:00",
+  "generated_at": "2026-11-30T13:38:56.322983+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -919,7 +919,7 @@
     },
     {
       "path": "src/lib/master-overview.server.ts",
-      "bytes": 7233
+      "bytes": 7649
     },
     {
       "path": "src/lib/olist.server.ts",
@@ -1131,7 +1131,7 @@
     },
     {
       "path": "src/lib/ai-admin.server.ts",
-      "bytes": 18586
+      "bytes": 21375
     },
     {
       "path": "src/lib/dashboard-ops.functions.ts",
@@ -6066,6 +6066,10 @@
     {
       "source": "src/lib/plan-limits.server.ts",
       "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/master-overview.server.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/master-overview.server.ts",
