@@ -183,6 +183,7 @@ function KanbanPage() {
             .not("stage_id", "is", null)
             .or("tipo_contato.is.null,tipo_contato.neq.interno")
             .order("ultima_em", { ascending: false })
+            .order("id", { ascending: true })
             .range(from, to);
           if (error) throw error;
           if (data && data.length > 0) {

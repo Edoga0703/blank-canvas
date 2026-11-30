@@ -1,5 +1,6 @@
 // src/lib/crm-lead-analyzer.server.ts
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { fetchAllPagedRows } from "./ai-admin.server";
 import { lovableAiChat, type ChatMsg } from "@/lib/lovable-ai.server";
 import { globalAiLimiter } from "./ai-limiter.server";
 import { moveCardToStage, pickLeadOwner } from "@/lib/crm-engine.server";
@@ -621,22 +622,32 @@ export async function getCardsForBulkAnalysis(
   companyId: string,
   input: { stageId?: string | null; pipelineId?: string | null; forceAll?: boolean },
 ): Promise<{ cards: BulkCardItem[]; total: number; stageName?: string }> {
-  let query = (supabaseAdmin as any)
-    .from("crm_cards")
-    .select("id, nome, numero, stage_id, campos_extras, ultima_em")
-    .eq("company_id", companyId)
-    .or("tipo_contato.is.null,tipo_contato.neq.interno");
+  let cards: any[] = [];
+  try {
+    cards = await fetchAllPagedRows<any>((from, to, withCount) => {
+      let query = (supabaseAdmin as any)
+        .from("crm_cards")
+        .select(
+          "id, nome, numero, stage_id, campos_extras, ultima_em",
+          withCount ? { count: "exact" } : undefined,
+        )
+        .eq("company_id", companyId)
+        .or("tipo_contato.is.null,tipo_contato.neq.interno");
 
-  if (input.stageId) {
-    query = query.eq("stage_id", input.stageId);
-  } else if (input.pipelineId) {
-    query = query.eq("pipeline_id", input.pipelineId);
+      if (input.stageId) {
+        query = query.eq("stage_id", input.stageId);
+      } else if (input.pipelineId) {
+        query = query.eq("pipeline_id", input.pipelineId);
+      }
+
+      return query
+        .order("ultima_em", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .range(from, to);
+    });
+  } catch {
+    return { cards: [], total: 0 };
   }
-
-  query = query.order("ultima_em", { ascending: false, nullsFirst: false });
-
-  const { data: cards, error } = await query;
-  if (error || !cards) return { cards: [], total: 0 };
 
   let stageName: string | undefined;
   if (input.stageId) {

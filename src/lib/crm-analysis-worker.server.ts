@@ -10,6 +10,7 @@
  */
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { fetchAllPagedRows } from "./ai-admin.server";
 import { globalAiLimiter } from "./ai-limiter.server";
 import {
   analyzeLeadInternal,
@@ -215,23 +216,41 @@ export async function startBackgroundReanalysis(
     };
   }
 
-  // 2. Cargar universo de tarjetas candidatas
-  let query = (supabaseAdmin as any)
-    .from("crm_cards")
-    .select("id, nome, numero, stage_id, ultima_em, updated_at, created_at, campos_extras, valor")
-    .eq("company_id", companyId)
-    .or("tipo_contato.is.null,tipo_contato.neq.interno");
+  // 2. Cargar universo de tarjetas candidatas (paginado para superar el límite PostgREST de 1000 filas)
+  let cards: any[] = [];
+  try {
+    cards = await fetchAllPagedRows<any>((from, to, withCount) => {
+      let query = (supabaseAdmin as any)
+        .from("crm_cards")
+        .select(
+          "id, nome, numero, stage_id, ultima_em, updated_at, created_at, campos_extras, valor",
+          withCount ? { count: "exact" } : undefined,
+        )
+        .eq("company_id", companyId)
+        .or("tipo_contato.is.null,tipo_contato.neq.interno");
 
-  if (options.stageId) {
-    query = query.eq("stage_id", options.stageId);
-  } else if (options.pipelineId) {
-    query = query.eq("pipeline_id", options.pipelineId);
+      if (options.stageId) {
+        query = query.eq("stage_id", options.stageId);
+      } else if (options.pipelineId) {
+        query = query.eq("pipeline_id", options.pipelineId);
+      }
+
+      return query
+        .order("ultima_em", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .range(from, to);
+    });
+  } catch (loadErr: any) {
+    await releaseDistributedLock(companyId);
+    return {
+      ok: false,
+      started: false,
+      message: loadErr?.message || "No se pudieron cargar los leads para auditar en el embudo.",
+      totalCards: 0,
+    };
   }
 
-  query = query.order("ultima_em", { ascending: false, nullsFirst: false });
-
-  const { data: cards, error } = await query;
-  if (error || !cards || cards.length === 0) {
+  if (!cards || cards.length === 0) {
     await releaseDistributedLock(companyId);
     return {
       ok: false,
