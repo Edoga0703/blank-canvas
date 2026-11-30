@@ -44,6 +44,8 @@ import {
   saveGoogleDriveAccount,
   updatePoolSettings,
   deleteStorageAccount,
+  syncGoogleDriveQuota,
+  runColdArchiveNow,
   type StoragePoolSummary,
   type StorageAccountView,
 } from "@/lib/storage/storage-admin.functions";
@@ -64,6 +66,8 @@ export function StorageVaultsTab() {
   const saveDrive = useServerFn(saveGoogleDriveAccount);
   const saveSettings = useServerFn(updatePoolSettings);
   const deleteAccount = useServerFn(deleteStorageAccount);
+  const syncDriveQuotaFn = useServerFn(syncGoogleDriveQuota);
+  const runArchiveNowFn = useServerFn(runColdArchiveNow);
 
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<StoragePoolSummary | null>(null);
@@ -75,6 +79,8 @@ export function StorageVaultsTab() {
   const [savingR2, setSavingR2] = useState(false);
   const [savingDrive, setSavingDrive] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [syncingQuota, setSyncingQuota] = useState(false);
+  const [archivingNow, setArchivingNow] = useState(false);
 
   // Form R2
   const [r2Form, setR2Form] = useState({
@@ -128,6 +134,46 @@ export function StorageVaultsTab() {
   useEffect(() => {
     void loadData();
   }, []);
+
+  const handleSyncDriveQuota = async () => {
+    setSyncingQuota(true);
+    try {
+      const res = await syncDriveQuotaFn();
+      toast.success(
+        `Cota do Drive atualizada: ${formatBytes(res.quota.usageBytes)}${
+          res.quota.limitBytes ? ` / ${formatBytes(res.quota.limitBytes)}` : ""
+        }`,
+      );
+      await loadData();
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao consultar cota do Google Drive");
+    } finally {
+      setSyncingQuota(false);
+    }
+  };
+
+  const handleRunColdArchive = async () => {
+    setArchivingNow(true);
+    try {
+      const res = await runArchiveNowFn({ data: { maxFiles: 25 } });
+      if (res.archivedCount > 0) {
+        toast.success(
+          `${res.archivedCount} arquivo(s) (${formatBytes(res.archivedBytes)}) enviados ao Google Drive.${
+            res.remainingPending > 0 ? ` Restam ${res.remainingPending} pendente(s).` : ""
+          }`,
+        );
+      } else if (res.errors.length > 0) {
+        toast.error(`Falha ao arquivar: ${res.errors[0]}`);
+      } else {
+        toast.info(`Nenhum arquivo com mais de ${res.retentionDays} dias pendente para backup.`);
+      }
+      await loadData();
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao executar backup manual para Google Drive");
+    } finally {
+      setArchivingNow(false);
+    }
+  };
 
   const handleSaveR2Account = async () => {
     if (!r2Form.label || !r2Form.accountId || !r2Form.accessKeyId || !r2Form.secretAccessKey || !r2Form.bucketName) {
@@ -320,72 +366,110 @@ export function StorageVaultsTab() {
           </CardContent>
         </Card>
 
-        {/* Card Cold Tier: Google Drive 5 TB */}
+        {/* Card Cold Tier: Google Drive */}
         <Card className="border-border shadow-sm">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="p-2 rounded-lg bg-blue-500/10 text-blue-500">
                   <Database className="size-5" />
                 </span>
                 <div>
                   <CardTitle className="text-base font-semibold">Bóveda Fria: Google Drive</CardTitle>
-                  <CardDescription className="text-xs">Armazenamento permanente e master (5 TB)</CardDescription>
+                  <CardDescription className="text-xs">Armazenamento permanente e backup externo</CardDescription>
                 </div>
               </div>
-              {summary?.coldVault.connected ? (
-                <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-xs">
-                  <CheckCircle2 className="size-3 mr-1" /> Conectado (5 TB)
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-xs">
-                  Pronto para Conectar
-                </Badge>
-              )}
+              <div className="flex items-center gap-1.5">
+                {summary?.coldVault.connected ? (
+                  <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-xs">
+                    <CheckCircle2 className="size-3 mr-1" /> Conectado ({summary?.coldVault.usagePercent ?? 0}%)
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-xs">
+                    Pronto para Conectar
+                  </Badge>
+                )}
+                {summary?.coldVault.connected && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    onClick={() => void handleSyncDriveQuota()}
+                    disabled={syncingQuota}
+                    title="Atualizar cota real do Google Drive"
+                  >
+                    <RefreshCw className={`size-3.5 ${syncingQuota ? "animate-spin" : ""}`} />
+                  </Button>
+                )}
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">Ocupação da Bóveda:</span>
-              <span className="font-semibold">
+              <span className="font-semibold tabular-nums">
                 {formatBytes(summary?.coldVault.totalUsageBytes || 0)} / {formatBytes(summary?.coldVault.totalCapacityBytes || 5497558138880)}
               </span>
             </div>
-            <Progress value={Math.max(1, summary?.coldVault.usagePercent || 0)} className="h-2 bg-muted [&>div]:bg-blue-600" />
+            <Progress value={Math.min(100, Math.max(summary?.coldVault.totalUsageBytes ? 1 : 0, summary?.coldVault.usagePercent || 0))} className="h-2 bg-muted [&>div]:bg-blue-600" />
+            {summary?.coldVault.quotaError && (
+              <p className="text-[11px] text-amber-600 truncate" title={summary.coldVault.quotaError}>
+                Aviso de cota: {summary.coldVault.quotaError}
+              </p>
+            )}
             <div className="grid grid-cols-3 gap-2 pt-2 text-center text-xs">
               <div className="p-2 rounded-lg bg-muted/40">
-                <p className="text-muted-foreground">Estrutura</p>
-                <p className="text-[11px] font-semibold text-foreground mt-1 truncate" title="Empresa / Clientes">
-                  Empresa ➔ Clientes
+                <p className="text-muted-foreground">Pendentes (&gt;{poolSettingsForm.hotRetentionDays}d)</p>
+                <p className="text-base font-bold text-foreground mt-0.5 tabular-nums">
+                  {summary?.coldVault.pendingArchiveCount || 0}
                 </p>
               </div>
               <div className="p-2 rounded-lg bg-muted/40">
                 <p className="text-muted-foreground">Arquivos Resguardados</p>
-                <p className="text-base font-bold text-foreground mt-0.5">{summary?.coldVault.filesCount || 0}</p>
+                <p className="text-base font-bold text-foreground mt-0.5 tabular-nums">{summary?.coldVault.filesCount || 0}</p>
               </div>
               <div className="p-2 rounded-lg bg-muted/40">
                 <p className="text-muted-foreground">Espaço Livre</p>
-                <p className="text-base font-bold text-blue-600 mt-0.5">
+                <p className="text-base font-bold text-blue-600 mt-0.5 tabular-nums">
                   {formatBytes(Math.max(0, (summary?.coldVault.totalCapacityBytes || 5497558138880) - (summary?.coldVault.totalUsageBytes || 0)))}
                 </p>
               </div>
             </div>
-            <Button
-              variant={summary?.coldVault.connected ? "outline" : "default"}
-              size="sm"
-              className="w-full mt-2"
-              onClick={() => setDriveDialogOpen(true)}
-            >
-              {summary?.coldVault.connected ? (
-                <>
-                  <ShieldCheck className="size-4 mr-1.5 text-emerald-500" /> Gerenciar Conexão Google Drive
-                </>
-              ) : (
-                <>
-                  <Plus className="size-4 mr-1.5" /> Conectar Conta Google Drive (5 TB)
-                </>
+            <div className="flex flex-col sm:flex-row gap-2 mt-2">
+              <Button
+                variant={summary?.coldVault.connected ? "outline" : "default"}
+                size="sm"
+                className="flex-1"
+                onClick={() => setDriveDialogOpen(true)}
+              >
+                {summary?.coldVault.connected ? (
+                  <>
+                    <ShieldCheck className="size-4 mr-1.5 text-emerald-500" /> Gerenciar Conexão
+                  </>
+                ) : (
+                  <>
+                    <Plus className="size-4 mr-1.5" /> Conectar Conta Google Drive
+                  </>
+                )}
+              </Button>
+              {summary?.coldVault.connected && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={() => void handleRunColdArchive()}
+                  disabled={archivingNow}
+                >
+                  {archivingNow ? (
+                    <Loader2 className="size-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <FolderArchive className="size-4 mr-1.5" />
+                  )}
+                  {archivingNow ? "Arquivando..." : `Arquivar agora (>${poolSettingsForm.hotRetentionDays}d)`}
+                </Button>
               )}
-            </Button>
+            </div>
           </CardContent>
         </Card>
       </div>

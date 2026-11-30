@@ -41,6 +41,8 @@ export interface StoragePoolSummary {
     usagePercent: number;
     filesCount: number;
     rootFolderId?: string | null;
+    pendingArchiveCount: number;
+    quotaError?: string | null;
   };
   settings: {
     rotationStrategy: RotationStrategy;
@@ -116,9 +118,33 @@ export const getStoragePoolSummary = createServerFn({ method: "GET" })
 
     const driveAcc = driveAccounts[0];
     const driveConnected = Boolean(driveAcc?.is_active);
-    const driveCapacity = Number(driveAcc?.max_capacity_bytes || 5 * 1024 * 1024 * 1024 * 1024);
-    const driveUsage = Number(driveAcc?.current_usage_bytes || 0);
+    let driveCapacity = Number(driveAcc?.max_capacity_bytes || 5 * 1024 * 1024 * 1024 * 1024);
+    let driveUsage = Number(driveAcc?.current_usage_bytes || 0);
     const driveFiles = Number(driveAcc?.file_count || 0);
+    let quotaError: string | null = null;
+
+    if (driveConnected && driveAcc?.google_service_account) {
+      try {
+        const { fetchGoogleDriveQuota } = await import("./google-drive-vault.server");
+        const quota = await fetchGoogleDriveQuota(driveAcc.google_service_account);
+        driveUsage = quota.usageBytes;
+        if (quota.limitBytes && quota.limitBytes > 0) {
+          driveCapacity = quota.limitBytes;
+        }
+      } catch (err: any) {
+        quotaError = err?.message || "Não foi possível consultar a cota do Google Drive.";
+      }
+    }
+
+    const cutoffIso = new Date(Date.now() - hotRetentionDays * 86_400_000).toISOString();
+    const { count: pendingArchiveRaw } = await (supabaseAdmin as any)
+      .from("message_attachments")
+      .select("id", { count: "exact", head: true })
+      .or("storage_tier.is.null,storage_tier.eq.hot_r2")
+      .is("cold_storage_file_id", null)
+      .not("storage_key", "is", null)
+      .lt("created_at", cutoffIso);
+
     const driveUsagePercent =
       driveCapacity > 0 ? Number(((driveUsage / driveCapacity) * 100).toFixed(2)) : 0;
 
@@ -133,12 +159,14 @@ export const getStoragePoolSummary = createServerFn({ method: "GET" })
       },
       coldVault: {
         connected: driveConnected,
-        provider: "Google Drive (5 TB+)",
+        provider: "Google Drive",
         totalCapacityBytes: driveCapacity,
         totalUsageBytes: driveUsage,
         usagePercent: driveUsagePercent,
         filesCount: driveFiles,
         rootFolderId: driveAcc?.google_root_folder_id || null,
+        pendingArchiveCount: Number(pendingArchiveRaw || 0),
+        quotaError,
       },
       settings: {
         rotationStrategy,
@@ -455,4 +483,57 @@ export const deleteStorageAccount = createServerFn({ method: "POST" })
     }
 
     return { ok: true, message: "Conta removida do pool global com sucesso." };
+  });
+
+export const syncGoogleDriveQuota = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => input ?? {})
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context.supabase);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { fetchGoogleDriveQuota } = await import("./google-drive-vault.server");
+
+    const { data: driveAcc, error } = await (supabaseAdmin as any)
+      .from("storage_accounts")
+      .select("*")
+      .is("company_id", null)
+      .eq("provider", "google_drive")
+      .eq("is_active", true)
+      .order("priority", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!driveAcc?.google_service_account) {
+      throw new Error("Nenhuma bóveda Google Drive conectada no momento.");
+    }
+
+    const quota = await fetchGoogleDriveQuota(driveAcc.google_service_account);
+    const patch: Record<string, any> = {
+      current_usage_bytes: quota.usageBytes,
+      last_health_check_at: new Date().toISOString(),
+      health_status: "ok",
+      updated_at: new Date().toISOString(),
+    };
+    if (quota.limitBytes && quota.limitBytes > 0) {
+      patch.max_capacity_bytes = quota.limitBytes;
+    }
+
+    await (supabaseAdmin as any)
+      .from("storage_accounts")
+      .update(patch)
+      .eq("id", driveAcc.id);
+
+    return { ok: true, quota };
+  });
+
+export const runColdArchiveNow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input?: { maxFiles?: number }) => ({
+    maxFiles: Math.max(1, Math.min(100, Number(input?.maxFiles ?? 25))),
+  }))
+  .handler(async ({ context, data }) => {
+    await assertSuperAdmin(context.supabase);
+    const { runColdArchiveToGoogleDrive } = await import("./google-drive-vault.server");
+    return await runColdArchiveToGoogleDrive({ maxFiles: data.maxFiles });
   });
