@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T04:38:19.969213+00:00",
+  "generated_at": "2026-12-01T11:57:28.173243+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -827,7 +827,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.server.ts",
-      "bytes": 32978
+      "bytes": 33019
     },
     {
       "path": "src/lib/handoff-summary.server.ts",
@@ -883,7 +883,7 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 22534
+      "bytes": 24038
     },
     {
       "path": "src/lib/sectors.functions.ts",
@@ -1511,7 +1511,7 @@
     },
     {
       "path": "src/lib/crm-analysis-worker.server.ts",
-      "bytes": 17678
+      "bytes": 17677
     },
     {
       "path": "src/lib/tenant.ts",
@@ -5758,6 +5758,10 @@
     {
       "source": "src/lib/lovable-ai.server.ts",
       "target": "./ai-pool.server"
+    },
+    {
+      "source": "src/lib/lovable-ai.server.ts",
+      "target": "./ai-limiter.server"
     },
     {
       "source": "src/lib/lovable-ai.server.ts",
