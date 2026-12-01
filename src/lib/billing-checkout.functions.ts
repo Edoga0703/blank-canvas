@@ -72,14 +72,18 @@ export const getMyBillingSummary = createServerFn({ method: "GET" })
     const inicioCiclo = resetEm
       ? new Date(resetEm.getTime() - 30 * 24 * 60 * 60 * 1000)
       : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-    const { data: led } = await supabaseAdmin
-      .from("credit_ledger")
-      .select("delta")
-      .eq("company_id", companyId)
-      .lt("delta", 0)
-      .gte("created_at", inicioCiclo.toISOString())
-      .limit(5000);
-    const usadosIA = (led ?? []).reduce((acc: number, r: any) => acc + Math.abs(Number(r.delta ?? 0)), 0);
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const led = await fetchAllPagedRows<{ delta: number | null }>((from, to, withCount) =>
+      supabaseAdmin
+        .from("credit_ledger")
+        .select("delta", withCount ? { count: "exact" } : undefined)
+        .eq("company_id", companyId)
+        .lt("delta", 0)
+        .gte("created_at", inicioCiclo.toISOString())
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    const usadosIA = led.reduce((acc: number, r) => acc + Math.abs(Number(r.delta ?? 0)), 0);
     const isTrial = sub?.status === "trialing" || (company as any)?.status_cobranca === "trial";
     const planoCreditos = isTrial
       ? Number(plano?.creditos_trial ?? 0)

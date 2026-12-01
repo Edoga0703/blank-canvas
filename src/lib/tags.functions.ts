@@ -22,9 +22,17 @@ export const listTagsWithCount = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<{ tags: CompanyTagWithCount[]; totalContatos: number }> => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const [{ data: tags }, { data: cards }] = await Promise.all([
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const [{ data: tags }, cards] = await Promise.all([
       supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).order("nome"),
-      supabase.from("crm_cards").select("id,tags").eq("company_id", cid),
+      fetchAllPagedRows<{ id: string; tags: string[] | null }>((from, to, withCount) =>
+        supabase
+          .from("crm_cards")
+          .select("id,tags", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", cid)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
     ]);
     const counts = new Map<string, number>();
     const taggedIds = new Set<string>();

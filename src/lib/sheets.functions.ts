@@ -123,21 +123,18 @@ export const exportContatosSheets = createServerFn({ method: "POST" })
       throw new Error("Instale o plugin Google Sheets na Loja de Plugins para exportar.");
     }
 
-    // Carrega todos os contatos da empresa (sem os internos), em lotes.
-    const rows: any[] = [];
-    const CHUNK = 1000;
-    for (let i = 0; i < 50; i++) {
-      const { data, error } = await context.supabase
+    // Carrega todos os contatos da empresa (sem os internos), paginados com desempate determinístico por id.
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const rows = await fetchAllPagedRows<any>((from, to, withCount) =>
+      context.supabase
         .from("crm_cards")
-        .select("nome,numero,email,valor,ultima_em,stage_id")
+        .select("nome,numero,email,valor,ultima_em,stage_id", withCount ? { count: "exact" } : undefined)
         .eq("company_id", companyId)
         .or("tipo_contato.is.null,tipo_contato.neq.interno")
         .order("ultima_em", { ascending: false, nullsFirst: false })
-        .range(i * CHUNK, i * CHUNK + CHUNK - 1);
-      if (error) throw error;
-      rows.push(...(data ?? []));
-      if ((data ?? []).length < CHUNK) break;
-    }
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     if (!rows.length) return { ok: false as const, reconnect: false, erro: "Nenhum contato para exportar." };
 
     const { data: stages } = await context.supabase

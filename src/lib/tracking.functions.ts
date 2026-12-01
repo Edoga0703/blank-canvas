@@ -39,17 +39,25 @@ export const listDistinctUtms = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase } = context;
-    const { data } = await supabase
-      .from("crm_cards")
-      .select("utm_source, utm_campaign, canal_entrada")
-      .limit(2000);
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const data = await fetchAllPagedRows<{
+      utm_source: string | null;
+      utm_campaign: string | null;
+      canal_entrada: string | null;
+    }>((from, to, withCount) =>
+      supabase
+        .from("crm_cards")
+        .select("utm_source, utm_campaign, canal_entrada", withCount ? { count: "exact" } : undefined)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     const sources = new Set<string>();
     const campaigns = new Set<string>();
     const canais = new Set<string>();
-    for (const r of data ?? []) {
-      if ((r as any).utm_source) sources.add((r as any).utm_source);
-      if ((r as any).utm_campaign) campaigns.add((r as any).utm_campaign);
-      if ((r as any).canal_entrada) canais.add((r as any).canal_entrada);
+    for (const r of data) {
+      if (r.utm_source) sources.add(r.utm_source);
+      if (r.utm_campaign) campaigns.add(r.utm_campaign);
+      if (r.canal_entrada) canais.add(r.canal_entrada);
     }
     return {
       utm_sources: Array.from(sources).sort(),

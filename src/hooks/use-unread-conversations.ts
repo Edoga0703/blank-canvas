@@ -72,21 +72,27 @@ export function useUnreadConversations(
         if (String(m.numero).includes("@g.us")) continue;
         if (!latest.has(m.numero)) latest.set(m.numero, { direcao: m.direcao, created_at: m.created_at });
       }
-      // Quando o usuário só enxerga o que é dele, conta apenas conversas designadas.
+      // Quando o usuário só enxerga o que é dele, filtra direto no PostgREST e evita truncamento em tenants grandes.
       let permitidos: Set<string> | null = null;
       if (onlyOwnerId) {
-        const { data: cards } = await supabase
-          .from("crm_cards")
-          .select("numero,owner_id,transfer_status,transfer_para_user_id")
-          .eq("company_id", cid);
+        const PAGE = 1000;
+        const ownedNumbers: string[] = [];
+        for (let from = 0; from < 20000; from += PAGE) {
+          const { data: cards, error } = await supabase
+            .from("crm_cards")
+            .select("numero")
+            .eq("company_id", cid)
+            .or(`owner_id.eq.${onlyOwnerId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${onlyOwnerId})`)
+            .order("id", { ascending: true })
+            .range(from, from + PAGE - 1);
+          if (cancelled || error || !cards) break;
+          for (const c of cards as any[]) {
+            if (c.numero) ownedNumbers.push(c.numero as string);
+          }
+          if (cards.length < PAGE) break;
+        }
         if (cancelled) return;
-        permitidos = new Set(
-          ((cards as any[]) ?? [])
-            .filter((c) =>
-              c.owner_id === onlyOwnerId ||
-              (c.transfer_status === "pendente" && c.transfer_para_user_id === onlyOwnerId))
-            .map((c) => c.numero as string),
-        );
+        permitidos = new Set(ownedNumbers);
       }
       const readMap = getConvReadMap(cid);
       let c = 0;

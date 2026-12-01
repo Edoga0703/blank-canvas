@@ -50,10 +50,18 @@ export const listAvailableTags = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { data } = await supabase.from("crm_cards").select("tags").eq("company_id", companyId);
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const data = await fetchAllPagedRows<{ tags: string[] | null }>((from, to, withCount) =>
+      supabase
+        .from("crm_cards")
+        .select("tags", withCount ? { count: "exact" } : undefined)
+        .eq("company_id", companyId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     const set = new Set<string>();
-    for (const row of (data ?? []) as any[]) {
-      for (const t of (row.tags ?? []) as string[]) if (t) set.add(t);
+    for (const row of data) {
+      for (const t of row.tags ?? []) if (t) set.add(t);
     }
     return Array.from(set).sort();
   });
@@ -64,35 +72,69 @@ export const previewAudience = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    let q = supabase.from("crm_cards").select("numero, nome, tags").eq("company_id", companyId);
-    if (data.tags && data.tags.length) q = q.overlaps("tags", data.tags);
-    const { data: rows, error } = await q;
-    if (error) throw new Error(error.message);
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
 
-    const [{ data: opt }, { data: blk }, { data: pau }] = await Promise.all([
-      supabase.from("campaign_optout").select("numero").eq("company_id", companyId),
-      supabase.from("campaign_blocklist").select("numero").eq("company_id", companyId),
-      supabase.from("contact_pause").select("numero").eq("company_id", companyId).eq("pausado", true),
+    const [rows, opt, blk, pau] = await Promise.all([
+      fetchAllPagedRows<{ numero: string; nome: string | null; tags: string[] | null }>((from, to, withCount) => {
+        let q = supabase
+          .from("crm_cards")
+          .select("numero, nome, tags", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId);
+        if (data.tags && data.tags.length) q = q.overlaps("tags", data.tags);
+        return q.order("id", { ascending: true }).range(from, to);
+      }),
+      fetchAllPagedRows<{ numero: string }>((from, to, withCount) =>
+        supabase
+          .from("campaign_optout")
+          .select("numero", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllPagedRows<{ numero: string }>((from, to, withCount) =>
+        supabase
+          .from("campaign_blocklist")
+          .select("numero", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllPagedRows<{ numero: string }>((from, to, withCount) =>
+        supabase
+          .from("contact_pause")
+          .select("numero", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId)
+          .eq("pausado", true)
+          .order("numero", { ascending: true })
+          .range(from, to),
+      ),
     ]);
+
     const bloq = new Set<string>([
-      ...(opt ?? []).map((x: any) => normalizeBr(x.numero)),
-      ...(blk ?? []).map((x: any) => normalizeBr(x.numero)),
-      ...(pau ?? []).map((x: any) => normalizeBr(x.numero)),
+      ...opt.map((x) => normalizeBr(x.numero)),
+      ...blk.map((x) => normalizeBr(x.numero)),
+      ...pau.map((x) => normalizeBr(x.numero)),
     ]);
 
     let ativos = 0;
     let ativosNumeros = new Set<string>();
     if ((data.pularAtivosDias ?? 0) > 0) {
       const desde = new Date(Date.now() - (data.pularAtivosDias as number) * 86400000).toISOString();
-      const { data: recentes } = await supabase
-        .from("mensagens").select("numero")
-        .eq("company_id", companyId).gte("created_at", desde);
-      for (const r of (recentes ?? []) as any[]) ativosNumeros.add(normalizeBr(r.numero));
+      const recentes = await fetchAllPagedRows<{ numero: string }>((from, to, withCount) =>
+        supabase
+          .from("mensagens")
+          .select("numero", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId)
+          .gte("created_at", desde)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+      for (const r of recentes) ativosNumeros.add(normalizeBr(r.numero));
     }
 
     const map = new Map<string, { numero: string; nome: string | null }>();
     let pulados = 0;
-    for (const r of (rows ?? []) as any[]) {
+    for (const r of rows as any[]) {
       const num = normalizeBr(r.numero);
       if (!num) continue;
       if (bloq.has(num) || ativosNumeros.has(num)) { pulados++; continue; }
@@ -274,6 +316,7 @@ export const startCampaign = createServerFn({ method: "POST" })
           .from("crm_cards")
           .select("numero, nome, tags")
           .eq("company_id", companyId)
+          .order("id", { ascending: true })
           .range(fromIdx, fromIdx + pageSize - 1);
         if ((c.filtro_tags ?? []).length) q = q.overlaps("tags", c.filtro_tags as string[]);
         const { data: pageRows, error: pageErr } = await q;

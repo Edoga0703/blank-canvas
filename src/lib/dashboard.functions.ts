@@ -37,21 +37,21 @@ function startFrom(range: string): Date {
 // PostgREST limita 1000 linhas por request: paginamos para contar TODOS os cards
 // (senão o funil do dashboard fica menor que o CRM Kanban).
 async function fetchAllCards(supabase: any, companyId: string, ownerId?: string | null) {
-  const PAGE = 1000;
-  const all: any[] = [];
-  for (let from = 0; from < 50000; from += PAGE) {
-    let query = supabase.from("crm_cards")
-      .select("id,numero,stage_id,valor,origem,canal_chat,owner_id,entrou_stage_em,primeiro_contato_em,regua_status,updated_at,pipeline_id,tipo_contato")
-      .eq("company_id", companyId);
-    if (ownerId) query = query.eq("owner_id", ownerId);
-    const { data, error } = await query
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error || !data) break;
-    all.push(...data);
-    if (data.length < PAGE) break;
-  }
-  return all;
+  const { fetchAllPagedRows } = await import("./ai-admin.server");
+  return fetchAllPagedRows<any>(
+    (from, to, withCount) => {
+      let query = supabase
+        .from("crm_cards")
+        .select(
+          "id,numero,stage_id,valor,origem,canal_chat,owner_id,entrou_stage_em,primeiro_contato_em,regua_status,updated_at,pipeline_id,tipo_contato",
+          withCount ? { count: "exact" } : undefined,
+        )
+        .eq("company_id", companyId);
+      if (ownerId) query = query.eq("owner_id", ownerId);
+      return query.order("id", { ascending: true }).range(from, to);
+    },
+    { maxRows: 50_000 },
+  );
 }
 
 
@@ -133,27 +133,30 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
     const mine = (numero: any) => !myNumbers || myNumbers.has(String(numero || ""));
     const myNumbersArr = myNumbers ? Array.from(myNumbers) : null;
 
-    // Quando o usuário é atendente, filtramos por número JÁ na consulta (em lotes),
-    // senão o limite de linhas devolve registros de outros atendentes e zera as métricas.
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+
+    // Quando o usuário é atendente, filtramos por número JÁ na consulta (em lotes) e paginamos além de 1000.
     async function fetchScopedByNumero(
-      build: (numeros: string[] | null) => any,
+      build: (numeros: string[] | null, withCount: boolean) => any,
       perQueryLimit?: number,
     ): Promise<any[]> {
       if (!myNumbersArr) {
-        const q = perQueryLimit ? build(null).limit(perQueryLimit) : build(null);
-        const { data } = await q;
-        return data ?? [];
+        return fetchAllPagedRows<any>(
+          (from, to, withCount) => build(null, withCount).range(from, to),
+          { maxRows: perQueryLimit ?? 50_000 },
+        );
       }
       if (myNumbersArr.length === 0) return [];
       const CHUNK = 150;
       const chunks: string[][] = [];
       for (let i = 0; i < myNumbersArr.length; i += CHUNK) chunks.push(myNumbersArr.slice(i, i + CHUNK));
       const results = await Promise.all(
-        chunks.map(async (nums) => {
-          const q = perQueryLimit ? build(nums).limit(perQueryLimit) : build(nums);
-          const { data } = await q;
-          return data ?? [];
-        }),
+        chunks.map((nums) =>
+          fetchAllPagedRows<any>(
+            (from, to, withCount) => build(nums, withCount).range(from, to),
+            { maxRows: perQueryLimit ?? 50_000 },
+          ),
+        ),
       );
       return results.flat();
     }
@@ -163,7 +166,7 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
     const [
       { data: stages },
       { data: pipes },
-      { data: vendasRaw },
+      vendasRaw,
       scheduledRows,
       csatRaw,
       msgsRaw,
@@ -171,38 +174,48 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
       { count: atendentesTotal },
       { data: goalRows },
       { data: usersInCompany },
-      { data: lossEvents },
-      { data: aiLogs },
+      lossEvents,
+      aiLogs,
       { data: agentCfg },
     ] = await Promise.all([
       supabase.from("crm_stage").select("id,nome,tipo,ordem,pipeline_id").eq("company_id", companyId),
 
       supabase.from("crm_pipeline").select("id,tipo,ordem")
         .eq("company_id", companyId).eq("ativo", true).order("ordem", { ascending: true }),
-      (scopedOwnerId
-        ? cap(supabase.from("crm_venda").select("valor_cents,vendido_em,owner_id,item_nome")
-            .eq("company_id", companyId).gte("vendido_em", startIso).eq("owner_id", scopedOwnerId), "vendido_em")
-        : cap(supabase.from("crm_venda").select("valor_cents,vendido_em,owner_id,item_nome")
-            .eq("company_id", companyId).gte("vendido_em", startIso), "vendido_em")),
-      fetchScopedByNumero((nums) => {
-        let q = supabase.from("mensagem_agendada").select("numero")
+      fetchAllPagedRows<any>(
+        (from, to, withCount) => {
+          let q = cap(
+            supabase
+              .from("crm_venda")
+              .select("valor_cents,vendido_em,owner_id,item_nome", withCount ? { count: "exact" } : undefined)
+              .eq("company_id", companyId)
+              .gte("vendido_em", startIso),
+            "vendido_em",
+          );
+          if (scopedOwnerId) q = q.eq("owner_id", scopedOwnerId);
+          return q.order("id", { ascending: true }).range(from, to);
+        },
+        { maxRows: 50_000 },
+      ),
+      fetchScopedByNumero((nums, withCount) => {
+        let q = supabase.from("mensagem_agendada").select("numero", withCount ? { count: "exact" } : undefined)
           .eq("company_id", companyId).eq("tipo", "compromisso").neq("status", "cancelado")
           .gte("agendado_para", endIso ? startIso : nowIso).lte("agendado_para", rangeEndIso);
         if (nums) q = q.in("numero", nums);
-        return q;
+        return q.order("id", { ascending: true });
       }),
-      fetchScopedByNumero((nums) => {
-        let q = cap(supabase.from("csat_response").select("numero,score,respondido_em,created_at")
+      fetchScopedByNumero((nums, withCount) => {
+        let q = cap(supabase.from("csat_response").select("numero,score,respondido_em,created_at", withCount ? { count: "exact" } : undefined)
           .eq("company_id", companyId).gte("created_at", startIso), "created_at");
         if (nums) q = q.in("numero", nums);
-        return q;
+        return q.order("id", { ascending: true });
       }),
-      fetchScopedByNumero((nums) => {
-        let q = cap(supabase.from("mensagens").select("numero,direcao,autor,created_at")
+      fetchScopedByNumero((nums, withCount) => {
+        let q = cap(supabase.from("mensagens").select("numero,direcao,autor,created_at", withCount ? { count: "exact" } : undefined)
           .eq("company_id", companyId).gte("created_at", startIso), "created_at");
         if (nums) q = q.in("numero", nums);
-        return q.order("created_at", { ascending: true });
-      }, 5000),
+        return q.order("created_at", { ascending: true }).order("id", { ascending: true });
+      }, 20_000),
 
 
       supabase.from("company_user").select("user_id", { count: "exact", head: true })
@@ -211,12 +224,36 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
         .eq("company_id", companyId).eq("year_month", new Date().toISOString().slice(0, 7)),
       supabase.from("company_user").select("user_id, profiles(nome, avatar_url)")
         .eq("company_id", companyId).eq("ativo", true),
-      cap(supabase.from("lead_evento").select("descricao, created_at")
-        .eq("company_id", companyId).eq("tipo", "perda").gte("created_at", startIso), "created_at"),
-      cap(supabase.from("audit_log").select("acao, detalhes")
-        .eq("company_id", companyId)
-        .in("acao", ["ai_response", "ai_error"])
-        .gte("created_at", startIso), "created_at"),
+      fetchAllPagedRows<any>(
+        (from, to, withCount) =>
+          cap(
+            supabase
+              .from("lead_evento")
+              .select("descricao, created_at", withCount ? { count: "exact" } : undefined)
+              .eq("company_id", companyId)
+              .eq("tipo", "perda")
+              .gte("created_at", startIso),
+            "created_at",
+          )
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: 50_000 },
+      ),
+      fetchAllPagedRows<any>(
+        (from, to, withCount) =>
+          cap(
+            supabase
+              .from("audit_log")
+              .select("acao, detalhes", withCount ? { count: "exact" } : undefined)
+              .eq("company_id", companyId)
+              .in("acao", ["ai_response", "ai_error"])
+              .gte("created_at", startIso),
+            "created_at",
+          )
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: 50_000 },
+      ),
 
       supabase.from("agent_config").select("nome_agente, avatar_traits, avatar_url").eq("company_id", companyId).maybeSingle(),
     ]);

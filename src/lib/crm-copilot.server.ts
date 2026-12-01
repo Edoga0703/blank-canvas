@@ -102,11 +102,16 @@ export async function getCrmCopilotContext(
     rawStages = anyStages || [];
   }
 
-  // 4. Conteo de leads/tarjetas por etapa para detectar cuellos de botella
-  const { data: cardsOnStages } = await supabase
-    .from("crm_cards")
-    .select("stage_id")
-    .eq("company_id", companyId);
+  // 4. Conteo de leads/tarjetas por etapa para detectar cuellos de botella (paginado contra límite 1000)
+  const { fetchAllPagedRows } = await import("./ai-admin.server");
+  const cardsOnStages = await fetchAllPagedRows<{ stage_id: string | null }>((from, to, withCount) =>
+    supabase
+      .from("crm_cards")
+      .select("stage_id", withCount ? { count: "exact" } : undefined)
+      .eq("company_id", companyId)
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   const cardCountsByStage: Record<string, number> = {};
   for (const c of cardsOnStages || []) {

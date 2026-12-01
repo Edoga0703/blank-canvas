@@ -82,16 +82,24 @@ function startFrom(range: string): Date {
   return d;
 }
 
-async function fetchAll(supabase: any, table: string, select: string, apply: (q: any) => any) {
-  const PAGE = 1000;
-  const out: any[] = [];
-  for (let from = 0; from < 30000; from += PAGE) {
-    const { data, error } = await apply(supabase.from(table).select(select)).range(from, from + PAGE - 1);
-    if (error || !data) break;
-    out.push(...data);
-    if (data.length < PAGE) break;
-  }
-  return out;
+async function fetchAll(
+  supabase: any,
+  table: string,
+  select: string,
+  apply: (q: any) => any,
+  orderCols: string[] = ["id"],
+) {
+  const { fetchAllPagedRows } = await import("./ai-admin.server");
+  return fetchAllPagedRows<any>(
+    (from, to, withCount) => {
+      let q = apply(supabase.from(table).select(select, withCount ? { count: "exact" } : undefined));
+      for (const col of orderCols) {
+        q = q.order(col, { ascending: true });
+      }
+      return q.range(from, to);
+    },
+    { maxRows: 50_000 },
+  );
 }
 
 const minutosDesde = (iso: string | null | undefined) =>
@@ -130,7 +138,13 @@ export const getTeamOps = createServerFn({ method: "POST" })
       fetchAll(supabase, "company_user", "user_id, role", (q: any) => q.eq("company_id", companyId).eq("ativo", true)),
       fetchAll(supabase, "crm_stage", "id, nome, tipo, sla_horas", (q: any) => q.eq("company_id", companyId)),
       fetchAll(supabase, "department", "id, nome", (q: any) => q.eq("company_id", companyId)),
-      fetchAll(supabase, "department_member", "user_id, department_id", (q: any) => q.not("department_id", "is", null)),
+      fetchAll(
+        supabase,
+        "department_member",
+        "user_id, department_id",
+        (q: any) => q.not("department_id", "is", null),
+        ["department_id", "user_id"],
+      ),
       fetchAll(supabase, "crm_cards", "id, numero, owner_id, stage_id, entrou_stage_em, created_at:primeiro_contato_em, updated_at", (q: any) => q.eq("company_id", companyId)),
       fetchAll(supabase, "mensagens", "user_id, numero, direcao, autor, created_at",
         (q: any) => q.eq("company_id", companyId).eq("direcao", "saida").eq("autor", "humano").gte("created_at", anteriorIso)),

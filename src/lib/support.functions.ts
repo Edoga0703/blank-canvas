@@ -532,13 +532,18 @@ export const supportMetrics = createServerFn({ method: "POST" })
     if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const desde = new Date(Date.now() - data.dias * 86400000).toISOString();
-    const { data: rows, error } = await supabaseAdmin
-      .from("support_ticket")
-      .select("id, status, prioridade, categoria, created_at, first_response_at, resolved_at, sla_due_at, csat_score")
-      .gte("created_at", desde)
-      .limit(2000);
-    if (error) throw error;
-    const list = (rows ?? []) as any[];
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const list = await fetchAllPagedRows<any>((from, to, withCount) =>
+      supabaseAdmin
+        .from("support_ticket")
+        .select(
+          "id, status, prioridade, categoria, created_at, first_response_at, resolved_at, sla_due_at, csat_score",
+          withCount ? { count: "exact" } : undefined,
+        )
+        .gte("created_at", desde)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
 
     const abertos = list.filter((t) => t.status !== "resolvido").length;
     const resolvidos = list.filter((t) => t.status === "resolvido").length;
