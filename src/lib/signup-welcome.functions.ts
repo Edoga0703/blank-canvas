@@ -49,8 +49,13 @@ async function assertSuper(supabase: any, userId: string) {
 
 /** Envia a mensagem de boas-vindas. Nunca lança para o cliente: sempre registra o resultado. */
 export const sendSignupWelcome = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: { nome?: string; email?: string; telefone: string; userId?: string | null }) => d)
-  .handler(async ({ data }) => {
+  .handler(async ({ context, data }) => {
+    if (data.userId && data.userId !== context.userId) {
+      throw new Error("Acesso negado.");
+    }
+    const effectiveUserId = context.userId;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const nome = (data.nome || "").trim();
     const email = (data.email || "").trim();
@@ -59,7 +64,7 @@ export const sendSignupWelcome = createServerFn({ method: "POST" })
 
     const log = async (status: string, erro?: string) => {
       await (supabaseAdmin as any).from("signup_welcome_log").insert({
-        user_id: data.userId ?? null,
+        user_id: effectiveUserId,
         email: email || null,
         nome: nome || null,
         telefone: telefone || (data.telefone ?? null),

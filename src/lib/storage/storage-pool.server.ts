@@ -209,22 +209,34 @@ export async function resolveActiveR2UploadConfig(options?: {
 /**
  * Resuelve la configuración exacta de una cuenta por su ID (para firmas de descarga).
  */
-export async function resolveR2ConfigById(storageAccountId?: string | null): Promise<R2ResolvedConfig> {
+export async function resolveR2ConfigById(
+  storageAccountId?: string | null,
+  expectedCompanyId?: string | null,
+): Promise<R2ResolvedConfig> {
   if (!storageAccountId) return getDefaultR2EnvConfig();
 
-  const cached = configCache.get(storageAccountId);
+  const cacheKey = `${storageAccountId}:${expectedCompanyId || "*"}`;
+  const cached = configCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.config;
   }
 
   try {
-    const { data: acc, error } = await (supabaseAdmin as any)
+    let query = (supabaseAdmin as any)
       .from("storage_accounts")
       .select("*")
-      .eq("id", storageAccountId)
-      .maybeSingle();
+      .eq("id", storageAccountId);
+
+    if (expectedCompanyId) {
+      query = query.or(`company_id.eq.${expectedCompanyId},is_shared.eq.true,company_id.is.null`);
+    }
+
+    const { data: acc, error } = await query.maybeSingle();
 
     if (error || !acc || !acc.account_id || !acc.access_key_id || !acc.secret_access_key || !acc.bucket_name) {
+      if (expectedCompanyId) {
+        throw new Error("Cuenta de almacenamiento no autorizada o inexistente.");
+      }
       return getDefaultR2EnvConfig();
     }
 
@@ -241,9 +253,12 @@ export async function resolveR2ConfigById(storageAccountId?: string | null): Pro
       isFallback: false,
     };
 
-    cacheR2Config(acc.id, resolved);
+    cacheR2Config(cacheKey, resolved);
     return resolved;
-  } catch {
+  } catch (err) {
+    if (expectedCompanyId) {
+      throw err instanceof Error ? err : new Error("Cuenta de almacenamiento no autorizada o inexistente.");
+    }
     return getDefaultR2EnvConfig();
   }
 }

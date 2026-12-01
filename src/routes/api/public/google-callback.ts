@@ -16,14 +16,19 @@ export const Route = createFileRoute("/api/public/google-callback")({
         const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
         if (!clientId || !clientSecret) return new Response("oauth not configured", { status: 500 });
 
-        const envUrl = process.env.PUBLIC_APP_URL || process.env.APP_URL;
-        const fallback = (process.env.PUBLIC_APP_URL || "https://capiconversa.com").replace(/\/+$/, "");
-        const fwdHost = request.headers.get("x-forwarded-host") || url.host;
+        const envUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim().replace(/\/+$/, "");
+        const fallbackOrigin = "https://capiconversa.com";
+        const allowedHosts = new Set([
+          "capiconversa.com",
+          "www.capiconversa.com",
+          "localhost:3000",
+          "127.0.0.1:3000",
+        ]);
         const origin = envUrl
-          ? envUrl.replace(/\/+$/, "")
-          : url.host.includes("capiconversa.com") || !fwdHost
-          ? fallback
-          : `${request.headers.get("x-forwarded-proto") || url.protocol.replace(":", "")}://${fwdHost}`;
+          ? envUrl
+          : allowedHosts.has(url.host.toLowerCase())
+          ? url.origin
+          : fallbackOrigin;
         const redirectUri = `${origin}/api/public/google-callback`;
         const tokRes = await fetch("https://oauth2.googleapis.com/token", {
           method: "POST",
@@ -35,7 +40,8 @@ export const Route = createFileRoute("/api/public/google-callback")({
         });
         const tok = await tokRes.json();
         if (!tok.access_token) {
-          return new Response(`token exchange failed: ${JSON.stringify(tok)}`, { status: 400 });
+          console.error("[gcal] token exchange failed:", tok?.error || tokRes.status);
+          return new Response("Token exchange failed", { status: 400 });
         }
 
         // Get email
@@ -70,20 +76,29 @@ export const Route = createFileRoute("/api/public/google-callback")({
         }
 
 
-        const redirectTarget = v.redirectTo || "/app/agendamentos";
+        const rawTarget = typeof v.redirectTo === "string" ? v.redirectTo.trim() : "";
+        const redirectTarget = /^\/(?!\/)[^\r\n"'<>\\]*$/.test(rawTarget) ? rawTarget : "/app/agendamentos";
+        const escapeHtml = (s: string) =>
+          s
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        const safeEmail = email ? escapeHtml(email) : "";
         return new Response(
           `<!doctype html><meta charset="utf-8"><title>Google Conectado</title>
 <body style="font-family:system-ui;background:#081410;color:#e5f3ea;display:grid;place-items:center;min-height:100vh;margin:0">
 <div style="text-align:center;padding:24px">
-<h1>✅ Google conectado${email ? ` (${email})` : ""}</h1>
+<h1>✅ Google conectado${safeEmail ? ` (${safeEmail})` : ""}</h1>
 <p>Cuenta conectada exitosamente. Redirigiendo...</p>
 <script>
   setTimeout(() => {
     if (window.opener) {
-      window.opener.postMessage({ type: "GOOGLE_AUTH_SUCCESS" }, "*");
+      window.opener.postMessage({ type: "GOOGLE_AUTH_SUCCESS" }, ${JSON.stringify(origin)});
       window.close();
     } else {
-      location.href = "${redirectTarget}";
+      location.href = ${JSON.stringify(redirectTarget)};
     }
   }, 1200);
 </script>

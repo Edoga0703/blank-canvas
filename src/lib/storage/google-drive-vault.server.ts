@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { deleteR2Object, resolveR2DownloadUrlAsync } from "./r2.server";
+import { recordStorageUsageDelta } from "./storage-pool.server";
 
 export interface GoogleServiceAccountJson {
   client_email: string;
@@ -40,6 +41,22 @@ function base64Url(input: string | Buffer): string {
     .replace(/\//g, "_");
 }
 
+const GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token";
+
+function assertGoogleTokenUri(uri?: string | null): string {
+  const val = (uri || GOOGLE_TOKEN_URI).trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(val);
+  } catch {
+    throw new Error("token_uri inválido nas credenciais Google.");
+  }
+  if (parsed.protocol !== "https:" || (parsed.hostname !== "oauth2.googleapis.com" && parsed.hostname !== "accounts.google.com")) {
+    throw new Error(`token_uri bloqueado por segurança (somente oauth2.googleapis.com): ${parsed.hostname}`);
+  }
+  return val;
+}
+
 function extractOAuthCredentials(raw: any): GoogleOAuthCredentialsJson | null {
   const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
   const source = parsed?.installed || parsed?.web || parsed;
@@ -48,7 +65,7 @@ function extractOAuthCredentials(raw: any): GoogleOAuthCredentialsJson | null {
       client_id: String(source.client_id).trim(),
       client_secret: String(source.client_secret).trim(),
       refresh_token: String(parsed?.refresh_token || source?.refresh_token).trim(),
-      token_uri: source.token_uri ? String(source.token_uri) : "https://oauth2.googleapis.com/token",
+      token_uri: assertGoogleTokenUri(source.token_uri ? String(source.token_uri) : GOOGLE_TOKEN_URI),
     };
   }
   return null;
@@ -64,7 +81,7 @@ function normalizeServiceAccount(raw: any): GoogleServiceAccountJson {
   return {
     client_email: String(parsed.client_email).trim(),
     private_key: String(parsed.private_key).replace(/\\n/g, "\n"),
-    token_uri: parsed.token_uri ? String(parsed.token_uri) : "https://oauth2.googleapis.com/token",
+    token_uri: assertGoogleTokenUri(parsed.token_uri ? String(parsed.token_uri) : GOOGLE_TOKEN_URI),
   };
 }
 
@@ -73,7 +90,7 @@ export async function getGoogleDriveAccessToken(rawCredentials: any): Promise<st
   const oauth = extractOAuthCredentials(parsed);
 
   if (oauth) {
-    const tokenUrl = oauth.token_uri || "https://oauth2.googleapis.com/token";
+    const tokenUrl = assertGoogleTokenUri(oauth.token_uri);
     const res = await fetch(tokenUrl, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -83,6 +100,8 @@ export async function getGoogleDriveAccessToken(rawCredentials: any): Promise<st
         refresh_token: oauth.refresh_token,
         grant_type: "refresh_token",
       }).toString(),
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       const text = await res.text();
@@ -102,7 +121,7 @@ export async function getGoogleDriveAccessToken(rawCredentials: any): Promise<st
     JSON.stringify({
       iss: sa.client_email,
       scope: "https://www.googleapis.com/auth/drive",
-      aud: sa.token_uri || "https://oauth2.googleapis.com/token",
+      aud: sa.token_uri || GOOGLE_TOKEN_URI,
       exp: now + 3600,
       iat: now,
     }),
@@ -114,7 +133,7 @@ export async function getGoogleDriveAccessToken(rawCredentials: any): Promise<st
   const signature = base64Url(signer.sign(sa.private_key));
   const assertion = `${signingInput}.${signature}`;
 
-  const tokenUrl = sa.token_uri || "https://oauth2.googleapis.com/token";
+  const tokenUrl = assertGoogleTokenUri(sa.token_uri);
   const res = await fetch(tokenUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -122,6 +141,8 @@ export async function getGoogleDriveAccessToken(rawCredentials: any): Promise<st
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion,
     }).toString(),
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!res.ok) {
@@ -142,6 +163,8 @@ export async function fetchGoogleDriveQuota(rawServiceAccount: any): Promise<Goo
     "https://www.googleapis.com/drive/v3/about?fields=storageQuota,user(emailAddress)",
     {
       headers: { Authorization: `Bearer ${token}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
     },
   );
 
@@ -418,11 +441,20 @@ export async function runColdArchiveToGoogleDrive(options?: {
 
       // Apagar do R2 para liberar espaço faturado agora que o arquivo já está salvo no Drive
       try {
-        await deleteR2Object(att.storage_key, att.storage_account_id);
-        await (supabaseAdmin as any)
-          .from("message_attachments")
-          .update({ storage_key: null, storage_url: null })
-          .eq("id", att.id);
+        const delRes = await deleteR2Object(att.storage_key, att.storage_account_id);
+        if (delRes.ok) {
+          await (supabaseAdmin as any)
+            .from("message_attachments")
+            .update({ storage_key: null, storage_url: null })
+            .eq("id", att.id);
+          if (att.storage_account_id) {
+            void recordStorageUsageDelta(
+              att.storage_account_id,
+              -Number(att.size_bytes || bytes.byteLength),
+              -1,
+            ).catch(() => null);
+          }
+        }
       } catch (delErr: any) {
         errors.push(`${att.file_name || att.id}: salvo no Drive, mas falhou limpeza R2 (${delErr?.message})`);
       }
@@ -504,7 +536,7 @@ export async function fetchGoogleDriveFileResponse(
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (rangeHeader) headers["Range"] = rangeHeader;
 
-  let res = await fetch(url, { headers });
+  let res = await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(25_000) });
   if (res.status === 401) {
     cachedDriveToken = null;
     token = await getActiveDriveTokenCached();
@@ -513,6 +545,8 @@ export async function fetchGoogleDriveFileResponse(
         Authorization: `Bearer ${token}`,
         ...(rangeHeader ? { Range: rangeHeader } : {}),
       },
+      redirect: "manual",
+      signal: AbortSignal.timeout(25_000),
     });
   }
   return res;
@@ -552,13 +586,18 @@ export async function purgeAlreadyArchivedFromR2(maxFiles = 50): Promise<{
 
   for (const row of rows ?? []) {
     try {
-      await deleteR2Object(row.storage_key, row.storage_account_id);
+      const delRes = await deleteR2Object(row.storage_key, row.storage_account_id);
+      if (!delRes.ok) continue;
       await (supabaseAdmin as any)
         .from("message_attachments")
         .update({ storage_key: null, storage_url: null })
         .eq("id", row.id);
+      const sz = Number(row.size_bytes || 0);
+      if (row.storage_account_id) {
+        void recordStorageUsageDelta(row.storage_account_id, -sz, -1).catch(() => null);
+      }
       purgedCount += 1;
-      freedBytes += Number(row.size_bytes || 0);
+      freedBytes += sz;
     } catch (e: any) {
       errors.push(`${row.file_name || row.id}: ${e?.message || "erro ao limpar R2"}`);
     }

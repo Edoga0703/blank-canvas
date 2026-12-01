@@ -122,18 +122,34 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
     let buf: Uint8Array | null = null;
     let mime = (msg.midia_mime || "audio/ogg").split(";")[0];
 
-    // 1. Tentar carregar de message_attachments (Cloudflare R2)
-    const { data: att } = await supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // 1. Tentar carregar de message_attachments (Google Drive se cold_drive; senão Cloudflare R2)
+    const { data: att } = await (supabaseAdmin as any)
       .from("message_attachments")
-      .select("storage_key, provider_url, mime_type")
+      .select("storage_key, storage_account_id, storage_tier, cold_storage_file_id, provider_url, mime_type")
       .eq("mensagem_id", data.messageId)
+      .eq("company_id", companyId)
       .maybeSingle();
 
-    if (att?.storage_key) {
+    if (att?.storage_tier === "cold_drive" && att?.cold_storage_file_id) {
       try {
-        const { createR2DownloadUrl } = await import("@/lib/storage/r2.server");
-        const dlUrl = await createR2DownloadUrl(att.storage_key, 3600);
-        const resp = await fetch(dlUrl);
+        const { fetchGoogleDriveFileResponse } = await import("@/lib/storage/google-drive-vault.server");
+        const resp = await fetchGoogleDriveFileResponse(att.cold_storage_file_id);
+        if (resp.ok) {
+          const ab = await resp.arrayBuffer();
+          buf = new Uint8Array(ab);
+          const ct = resp.headers.get("content-type");
+          if (ct) mime = ct.split(";")[0];
+        }
+      } catch (e) {
+        console.warn("[transcribe] Erro ao obter áudio do Google Drive:", e);
+      }
+    } else if (att?.storage_key) {
+      try {
+        const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
+        const dlUrl = await resolveR2DownloadUrlAsync(att.storage_key, 3600, att.storage_account_id);
+        const resp = await fetch(dlUrl, { signal: AbortSignal.timeout(25_000) });
         if (resp.ok) {
           const ab = await resp.arrayBuffer();
           buf = new Uint8Array(ab);
@@ -170,7 +186,6 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
       const { storagePathFromUrl } = await import("./chat-media.functions");
       const path = storagePathFromUrl(msg.midia_url);
       if (path) {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { data: file } = await supabaseAdmin.storage.from("chat-media").download(path);
         if (file) {
           buf = new Uint8Array(await file.arrayBuffer());
@@ -182,7 +197,6 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
     if (buf.byteLength < 512) throw new Error("Áudio muito curto.");
     if (buf.byteLength > 24 * 1024 * 1024) throw new Error("Áudio muito grande para transcrever.");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: globalSettings } = await (supabaseAdmin as any)
       .from("master_settings")
       .select("value")

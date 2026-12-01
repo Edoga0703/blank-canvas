@@ -1,11 +1,14 @@
 // Health check público da IA: valida o provedor de IA independente ativo (Drael / OpenAI / Gemini).
 // Zero dependências e zero chamadas ao Lovable AI Gateway.
 import { createFileRoute } from "@tanstack/react-router";
+import { assertCronRequest } from "@/lib/cron-auth.server";
 
 export const Route = createFileRoute("/api/public/ai-health")({
   server: {
     handlers: {
       GET: async ({ request }: { request: Request }) => {
+        const denied = assertCronRequest(request);
+        if (denied) return denied;
         const t0 = Date.now();
         const url = new URL(request.url);
         const action = url.searchParams.get("action");

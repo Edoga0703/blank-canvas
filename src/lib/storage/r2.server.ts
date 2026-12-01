@@ -27,9 +27,9 @@ function getConfig(): R2Config {
 
 export function isR2Configured(): boolean {
   return Boolean(
-    process.env.R2_ACCOUNT_ID ||
-    process.env.R2_ACCESS_KEY_ID ||
-    process.env.R2_SECRET_ACCESS_KEY ||
+    process.env.R2_ACCOUNT_ID &&
+    process.env.R2_ACCESS_KEY_ID &&
+    process.env.R2_SECRET_ACCESS_KEY &&
     process.env.R2_BUCKET
   );
 }
@@ -93,7 +93,7 @@ export async function storeMediaObject(input: {
 
   // Resolver cuenta R2 activa desde el pool (o usar la cuenta indicada o fallback a env)
   const config = input.storageAccountId
-    ? await resolveR2ConfigById(input.storageAccountId)
+    ? await resolveR2ConfigById(input.storageAccountId, input.companyId)
     : await resolveActiveR2UploadConfig({ companyId: input.companyId, sizeBytes: bytes.byteLength });
 
   if (bytes.byteLength > config.maxFileBytes) {
@@ -288,7 +288,7 @@ export async function createR2UploadTarget(input: {
 
   // Resolver la cuenta activa según la estrategia del pool
   const config = input.storageAccountId
-    ? await resolveR2ConfigById(input.storageAccountId)
+    ? await resolveR2ConfigById(input.storageAccountId, input.companyId)
     : await resolveActiveR2UploadConfig({ companyId: input.companyId, sizeBytes: input.sizeBytes });
 
   if (input.sizeBytes > config.maxFileBytes) {

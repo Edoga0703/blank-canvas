@@ -32,16 +32,19 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
     const { sig, exp } = generateMediaToken(data.messageId);
     const proxiedUrl = `/api/public/chat-media?id=${data.messageId}&sig=${sig}&exp=${exp}`;
 
-    // 1) Anexo em Cloudflare R2 validando company_id
+    // 1) Anexo em Google Drive (cold_drive) ou Cloudflare R2 validando company_id
     const { data: attachment } = await (supabaseAdmin as any)
       .from("message_attachments")
-      .select("kind,storage_key,storage_url,provider_url")
+      .select("kind,storage_key,storage_url,provider_url,storage_tier,cold_storage_file_id")
       .eq("mensagem_id", data.messageId)
       .eq("company_id", companyId)
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
+    if (attachment?.storage_tier === "cold_drive" && attachment?.cold_storage_file_id) {
+      return { url: proxiedUrl, tipo: attachment.kind };
+    }
     if (attachment?.storage_key) {
       return { url: proxiedUrl, tipo: attachment.kind };
     }
@@ -140,17 +143,23 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
               mimeType: mime,
               fileName: msg.midia_nome || "archivo",
             });
-            await (supabaseAdmin as any).from("message_attachments").upsert({
-              company_id: msg.company_id,
-              mensagem_id: msg.id,
-              attachment_key: stored.sha256,
-              kind: inferredType,
-              storage_key: stored.storageKey,
-              mime_type: mime,
-              file_name: stored.fileName,
-              size_bytes: stored.sizeBytes,
-              sha256: stored.sha256,
-            });
+            await (supabaseAdmin as any).from("message_attachments").upsert(
+              {
+                company_id: msg.company_id,
+                mensagem_id: msg.id,
+                attachment_key: stored.sha256,
+                kind: inferredType,
+                storage_tier: "hot_r2",
+                storage_account_id: stored.storageAccountId ?? null,
+                storage_key: stored.storageKey,
+                storage_url: stored.storageUrl,
+                mime_type: mime,
+                file_name: stored.fileName,
+                size_bytes: stored.sizeBytes,
+                sha256: stored.sha256,
+              },
+              { onConflict: "mensagem_id,attachment_key" },
+            );
           } catch (e) {
             console.warn("[resolveChatMediaUrl] background R2 archive error:", e);
           }

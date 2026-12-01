@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -88,6 +88,9 @@ export function StorageVaultsTab() {
   const [purgingR2, setPurgingR2] = useState(false);
   const [archivingNow, setArchivingNow] = useState(false);
   const [archiveProgress, setArchiveProgress] = useState<{ archived: number; remaining: number } | null>(null);
+  const mountedRef = useRef(true);
+  const archiveAbortRef = useRef(false);
+  const purgeAbortRef = useRef(false);
 
   // Form R2
   const [r2Form, setR2Form] = useState({
@@ -139,7 +142,13 @@ export function StorageVaultsTab() {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadData();
+    return () => {
+      mountedRef.current = false;
+      archiveAbortRef.current = true;
+      purgeAbortRef.current = true;
+    };
   }, []);
 
   const handleSyncDriveQuota = async () => {
@@ -159,7 +168,10 @@ export function StorageVaultsTab() {
     }
   };
 
+  const MAX_BATCHES = 200;
+
   const handleRunColdArchive = async () => {
+    archiveAbortRef.current = false;
     setArchivingNow(true);
     setArchiveProgress(null);
     let totalArchived = 0;
@@ -167,14 +179,16 @@ export function StorageVaultsTab() {
     let lastRetentionDays = poolSettingsForm.hotRetentionDays;
 
     try {
-      while (true) {
+      for (let batch = 0; batch < MAX_BATCHES; batch++) {
+        if (!mountedRef.current || archiveAbortRef.current) break;
         const res = await runArchiveNowFn({ data: { maxFiles: 25 } });
+        if (!mountedRef.current) return;
         lastRetentionDays = res.retentionDays;
         totalArchived += res.archivedCount;
         totalBytes += res.archivedBytes;
         setArchiveProgress({ archived: totalArchived, remaining: res.remainingPending });
 
-        if (res.archivedCount === 0 || res.remainingPending <= 0) {
+        if (res.archivedCount === 0 || res.remainingPending <= 0 || archiveAbortRef.current) {
           if (res.errors.length > 0 && totalArchived === 0) {
             toast.error(`Falha ao arquivar: ${res.errors[0]}`);
           }
@@ -182,17 +196,24 @@ export function StorageVaultsTab() {
         }
       }
 
-      if (totalArchived > 0) {
+      if (!mountedRef.current) return;
+      if (archiveAbortRef.current) {
+        toast.info(`Arquivamento pausado (${totalArchived} enviados até o momento).`);
+      } else if (totalArchived > 0) {
         toast.success(`${totalArchived} arquivo(s) (${formatBytes(totalBytes)}) enviados ao Google Drive!`);
       } else {
         toast.info(`Nenhum arquivo com mais de ${lastRetentionDays} dias pendente para backup.`);
       }
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao executar backup manual para Google Drive");
+      if (mountedRef.current) {
+        toast.error(e?.message || "Erro ao executar backup manual para Google Drive");
+      }
     } finally {
-      setArchivingNow(false);
-      setArchiveProgress(null);
+      if (mountedRef.current) {
+        setArchivingNow(false);
+        setArchiveProgress(null);
+      }
     }
   };
 
@@ -212,26 +233,36 @@ export function StorageVaultsTab() {
   };
 
   const handlePurgeArchivedFromR2 = async () => {
+    purgeAbortRef.current = false;
     setPurgingR2(true);
     let totalPurged = 0;
     let totalFreed = 0;
     try {
-      while (true) {
+      for (let batch = 0; batch < MAX_BATCHES; batch++) {
+        if (!mountedRef.current || purgeAbortRef.current) break;
         const res = await purgeR2Fn({ data: { maxFiles: 50 } });
+        if (!mountedRef.current) return;
         totalPurged += res.purgedCount;
         totalFreed += res.freedBytes;
-        if (res.purgedCount === 0 || res.remainingToPurge <= 0) break;
+        if (res.purgedCount === 0 || res.remainingToPurge <= 0 || purgeAbortRef.current) break;
       }
-      if (totalPurged > 0) {
+      if (!mountedRef.current) return;
+      if (purgeAbortRef.current) {
+        toast.info(`Limpeza do R2 pausada (${totalPurged} arquivo(s) liberados).`);
+      } else if (totalPurged > 0) {
         toast.success(`${totalPurged} arquivo(s) (${formatBytes(totalFreed)}) liberados do R2!`);
       } else {
         toast.info("Nenhum arquivo pendente de limpeza no R2.");
       }
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao liberar espaço no R2");
+      if (mountedRef.current) {
+        toast.error(e?.message || "Erro ao liberar espaço no R2");
+      }
     } finally {
-      setPurgingR2(false);
+      if (mountedRef.current) {
+        setPurgingR2(false);
+      }
     }
   };
 
@@ -443,18 +474,32 @@ export function StorageVaultsTab() {
                 <Plus className="size-4 mr-1.5" /> Gerenciar / Add R2
               </Button>
               {(summary?.hotPool.pendingPurgeFromR2Count || 0) > 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="flex-1 text-amber-700 bg-amber-500/15 hover:bg-amber-500/25"
-                  onClick={() => void handlePurgeArchivedFromR2()}
-                  disabled={purgingR2}
-                  title="Remover do R2 arquivos que já foram salvos no Google Drive"
-                >
-                  {purgingR2 ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Trash2 className="size-4 mr-1.5" />}
-                  {purgingR2 ? "Liberando..." : `Liberar ${summary?.hotPool.pendingPurgeFromR2Count} já no Drive`}
-                </Button>
+                <div className="flex flex-1 gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="flex-1 text-amber-700 bg-amber-500/15 hover:bg-amber-500/25"
+                    onClick={() => void handlePurgeArchivedFromR2()}
+                    disabled={purgingR2}
+                    title="Remover do R2 arquivos que já foram salvos no Google Drive"
+                  >
+                    {purgingR2 ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Trash2 className="size-4 mr-1.5" />}
+                    {purgingR2 ? "Liberando..." : `Liberar ${summary?.hotPool.pendingPurgeFromR2Count} já no Drive`}
+                  </Button>
+                  {purgingR2 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        purgeAbortRef.current = true;
+                      }}
+                    >
+                      Cancelar
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           </CardContent>
@@ -548,24 +593,38 @@ export function StorageVaultsTab() {
                 )}
               </Button>
               {summary?.coldVault.connected && (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
-                  onClick={() => void handleRunColdArchive()}
-                  disabled={archivingNow}
-                >
-                  {archivingNow ? (
-                    <Loader2 className="size-4 mr-1.5 animate-spin" />
-                  ) : (
-                    <FolderArchive className="size-4 mr-1.5" />
+                <div className="flex flex-1 gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
+                    onClick={() => void handleRunColdArchive()}
+                    disabled={archivingNow}
+                  >
+                    {archivingNow ? (
+                      <Loader2 className="size-4 mr-1.5 animate-spin" />
+                    ) : (
+                      <FolderArchive className="size-4 mr-1.5" />
+                    )}
+                    {archivingNow
+                      ? archiveProgress
+                        ? `Arquivando (${archiveProgress.archived} feitos, ${archiveProgress.remaining} rest.)`
+                        : "Arquivando..."
+                      : `Arquivar agora (>${poolSettingsForm.hotRetentionDays}d)`}
+                  </Button>
+                  {archivingNow && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        archiveAbortRef.current = true;
+                      }}
+                    >
+                      Cancelar
+                    </Button>
                   )}
-                  {archivingNow
-                    ? archiveProgress
-                      ? `Arquivando (${archiveProgress.archived} feitos, ${archiveProgress.remaining} rest.)`
-                      : "Arquivando..."
-                    : `Arquivar agora (>${poolSettingsForm.hotRetentionDays}d)`}
-                </Button>
+                </div>
               )}
             </div>
           </CardContent>

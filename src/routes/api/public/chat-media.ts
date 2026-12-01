@@ -73,10 +73,9 @@ function buildUpstreamMediaResponse(
 
   const headers = new Headers();
   headers.set("Content-Type", contentType);
-  headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   headers.set("Accept-Ranges", "bytes");
-  headers.set("Cache-Control", "public, max-age=86400");
+  headers.set("Cache-Control", "private, max-age=3600");
 
   const contentLength = upstream.headers.get("content-length");
   if (contentLength) headers.set("Content-Length", contentLength);
@@ -104,16 +103,31 @@ async function proxyStream(
   fallbackMime?: string | null,
   downloadName?: string | null
 ): Promise<Response> {
+  const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
+  if (!isSafeUrl(targetUrl)) {
+    return new Response("Blocked unsafe media URL", { status: 403 });
+  }
+
   const fetchHeaders: Record<string, string> = {};
   const range = req.headers.get("range");
   if (range) {
     fetchHeaders["Range"] = range;
   }
 
-  let upstream = await fetch(targetUrl, { headers: fetchHeaders }).catch(() => null);
+  let upstream = await fetch(targetUrl, {
+    headers: fetchHeaders,
+    redirect: "manual",
+    signal: AbortSignal.timeout(25_000),
+  }).catch(() => null);
+  if (upstream && upstream.status >= 300 && upstream.status < 400) {
+    return new Response("Redirect blocked", { status: 403 });
+  }
   if (!upstream || (!upstream.ok && upstream.status !== 206)) {
     if (range) {
-      upstream = await fetch(targetUrl).catch(() => null);
+      upstream = await fetch(targetUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(25_000),
+      }).catch(() => null);
     }
   }
 
@@ -121,8 +135,7 @@ async function proxyStream(
     return new Response("Media upstream error", { status: upstream?.status || 502 });
   }
 
-  const bodyBuffer = await upstream.arrayBuffer().catch(() => null);
-  return buildUpstreamMediaResponse(upstream, targetUrl, fallbackMime, downloadName, bodyBuffer);
+  return buildUpstreamMediaResponse(upstream, targetUrl, fallbackMime, downloadName, null);
 }
 
 function respondBase64Data(
@@ -259,20 +272,22 @@ export const Route = createFileRoute("/api/public/chat-media")({
         // Si el archivo ya fue archivado (>30d) a Google Drive, servirlo únicamente desde Drive (ya no existe en R2)
         if (attachment?.storage_tier === "cold_drive" && attachment?.cold_storage_file_id) {
           const { fetchGoogleDriveFileResponse } = await import("@/lib/storage/google-drive-vault.server");
-          const driveRes = await fetchGoogleDriveFileResponse(
+          let driveRes = await fetchGoogleDriveFileResponse(
             attachment.cold_storage_file_id,
             request.headers.get("range"),
           );
+          if (driveRes.status === 416 && request.headers.get("range")) {
+            driveRes = await fetchGoogleDriveFileResponse(attachment.cold_storage_file_id, null);
+          }
           if (!driveRes || (!driveRes.ok && driveRes.status !== 206)) {
             return new Response("Media upstream error", { status: driveRes?.status || 502 });
           }
-          const bodyBuffer = await driveRes.arrayBuffer().catch(() => null);
           return buildUpstreamMediaResponse(
             driveRes,
             downloadFileName,
             fallbackMime,
             isDownload ? downloadFileName : null,
-            bodyBuffer,
+            null,
           );
         }
 

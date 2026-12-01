@@ -3,67 +3,76 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const sendTestMessageToClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((input?: { cardId?: string; instanceName?: string } | undefined) => ({
+    cardId: input?.cardId?.trim() || undefined,
+    instanceName: input?.instanceName?.trim() || undefined,
+  }))
+  .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { dapiSendText } = await import("./dapi.server");
 
-    // 1. Pegar a empresa do usuário logado (usando admin para garantir acesso em ambientes de teste)
+    // 0. Restringir endpoint técnico de teste apenas a super_admin
+    const { data: roleRows } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+    const isSuperAdmin = (roleRows ?? []).some((r: any) => r.role === "super_admin");
+    if (!isSuperAdmin) {
+      throw new Error("Acesso restrito a super_admin.");
+    }
+
+    // 1. Pegar a empresa ativa do usuário logado (sem fallback para vínculos inativos)
     const { data: userCompData } = await (supabaseAdmin as any)
       .from("company_user")
       .select("company_id")
       .eq("user_id", userId)
       .eq("ativo", true)
+      .limit(1)
       .maybeSingle();
 
-    let companyId = userCompData?.company_id;
-
+    const companyId = userCompData?.company_id;
     if (!companyId) {
-      // Tentar pegar a primeira empresa que o usuário tem acesso se não tiver uma ativa marcada
-      const { data: fallback } = await (supabaseAdmin as any)
-        .from("company_user")
-        .select("company_id")
-        .eq("user_id", userId)
-        .limit(1)
-        .maybeSingle();
-      
-      if (!fallback) throw new Error("Usuário não está vinculado a nenhuma empresa.");
-      companyId = fallback.company_id;
+      throw new Error("Usuário não está vinculado a nenhuma empresa ativa.");
     }
 
-    // 2. Buscar qualquer cliente disponível para o teste, já que "Madereira Nova" não foi encontrado
-    const { data: client } = await (supabaseAdmin as any)
+    // 2. Buscar cliente estritamente dentro da empresa do usuário
+    let clientQuery = (supabaseAdmin as any)
       .from("crm_cards")
       .select("id, numero, nome, company_id")
-      .not("numero", "is", null)
-      .limit(1)
-      .maybeSingle();
+      .eq("company_id", companyId)
+      .not("numero", "is", null);
+
+    if (data.cardId) {
+      clientQuery = clientQuery.eq("id", data.cardId);
+    }
+
+    const { data: client } = await clientQuery.limit(1).maybeSingle();
 
     if (!client || !client.numero) {
-      throw new Error("Nenhum cliente com número de telefone encontrado no CRM para o teste.");
+      throw new Error("Nenhum cliente com número de telefone encontrado no CRM da sua empresa.");
     }
-    
-    const targetCompanyId = client.company_id;
 
-    // 3. Buscar instância conectada
-    const { data: instance } = await (supabaseAdmin as any)
+    // 3. Buscar instância conectada na mesma empresa
+    let instQuery = (supabaseAdmin as any)
       .from("whatsapp_instances")
       .select("instance_name")
-      .eq("company_id", targetCompanyId)
+      .eq("company_id", companyId)
       .in("provider", ["dapi", "dapi_official"])
-      .eq("status", "connected")
-      .limit(1)
-      .maybeSingle();
+      .eq("status", "connected");
+
+    if (data.instanceName) {
+      instQuery = instQuery.eq("instance_name", data.instanceName);
+    }
+
+    const { data: instance } = await instQuery.limit(1).maybeSingle();
 
     if (!instance) {
-      throw new Error(`Nenhuma instância conectada para a empresa do cliente (${client.nome}).`);
+      throw new Error(`Nenhuma instância conectada para a empresa (${client.nome}).`);
     }
 
     const testMessage = `🚀 Teste de Disparo Capiconversa CRM para ${client.nome}\n\nEste é um teste técnico para confirmar que o sistema está enviando e recebendo mensagens corretamente.`;
 
     try {
       await dapiSendText(instance.instance_name, client.numero, testMessage);
-      
+
       // Registrar mensagem de saída no banco
       await (supabaseAdmin as any).from("mensagens").insert({
         company_id: companyId,
@@ -72,12 +81,12 @@ export const sendTestMessageToClient = createServerFn({ method: "POST" })
         direcao: "saida",
         autor: "humano",
         texto: testMessage,
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
       });
 
-      return { 
-        success: true, 
-        message: `Mensagem enviada com sucesso para ${client.nome} (${client.numero}) via instância ${instance.instance_name}.` 
+      return {
+        success: true,
+        message: `Mensagem enviada com sucesso para ${client.nome} (${client.numero}) via instância ${instance.instance_name}.`,
       };
     } catch (e: any) {
       console.error("[sendTestMessage] Error:", e);

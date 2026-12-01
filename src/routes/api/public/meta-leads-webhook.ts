@@ -14,16 +14,19 @@ export const Route = createFileRoute("/api/public/meta-leads-webhook")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const mode = url.searchParams.get("hub.mode");
-        const token = url.searchParams.get("hub.verify_token");
+        const token = url.searchParams.get("hub.verify_token") ?? "";
         const challenge = url.searchParams.get("hub.challenge") ?? "";
-        
-        // O token deve ser configurado no painel da Meta e no CRM (ou ser um padrão seguro)
-        const expected = (process.env.META_WEBHOOK_VERIFY_TOKEN || process.env["META_WEBHOOK_VERIFY_TOKEN"] || "capiconversa_meta_verify_2026").trim();
+
+        const { getMetaWebhookVerifyToken } = await import("@/lib/meta-config.server");
+        const expected = await getMetaWebhookVerifyToken();
         if (!expected) {
           return new Response("META_WEBHOOK_VERIFY_TOKEN not configured", { status: 503 });
         }
 
-        if (mode === "subscribe" && token === expected) {
+        const expectedBuf = Buffer.from(expected, "utf8");
+        const tokenBuf = Buffer.from(token, "utf8");
+        const tokenOk = expectedBuf.length === tokenBuf.length && timingSafeEqual(expectedBuf, tokenBuf);
+        if (mode === "subscribe" && tokenOk) {
           return new Response(challenge, {
             status: 200,
             headers: { "Content-Type": "text/plain" },
@@ -35,11 +38,11 @@ export const Route = createFileRoute("/api/public/meta-leads-webhook")({
       POST: async ({ request }) => {
         const rawBody = await request.text();
         const signature = request.headers.get("x-hub-signature-256") || "";
-        const appSecret = process.env.META_APP_SECRET || process.env["META_APP_SECRET"] || "12674b5b0e24fafbdee7e60fa1a0d08f";
+        const { getMetaAppSecrets, isMetaAllowUnsigned } = await import("@/lib/meta-config.server");
+        const [secrets, allowUnsigned] = await Promise.all([getMetaAppSecrets(), isMetaAllowUnsigned()]);
 
-        // 1. Validar assinatura (se o secret estiver configurado)
-        const allowUnsigned = process.env["META_ALLOW_UNSIGNED_WEBHOOKS"] === "true";
-        if (!appSecret) {
+        // 1. Validar assinatura contra todos os secrets ativos (Meta App / Instagram App)
+        if (!secrets.length) {
           if (!allowUnsigned) {
             return new Response("Webhook secret not configured", { status: 503 });
           }
@@ -52,8 +55,11 @@ export const Route = createFileRoute("/api/public/meta-leads-webhook")({
             return new Response("Invalid signature", { status: 401 });
           }
           const receivedBuf = Buffer.from(hex, "hex");
-          const expectedBuf = createHmac("sha256", appSecret).update(rawBody).digest();
-          if (receivedBuf.length !== expectedBuf.length || !timingSafeEqual(receivedBuf, expectedBuf)) {
+          const valid = secrets.some((sec) => {
+            const expectedBuf = createHmac("sha256", sec).update(rawBody).digest();
+            return receivedBuf.length === expectedBuf.length && timingSafeEqual(receivedBuf, expectedBuf);
+          });
+          if (!valid) {
             return new Response("Invalid signature", { status: 401 });
           }
         }

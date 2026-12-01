@@ -168,17 +168,20 @@ export async function syncTelegramPostComments(
 
     // Actualizar métricas del post
     const currentMetrics = post.metrics_latest || {};
-    await admin
-      .from("meta_content_posts")
-      .update({
-        metrics_latest: {
-          ...currentMetrics,
-          comments: Math.max(Number(currentMetrics.comments) || 0, commentsToUpsert.length),
-        },
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", post.id)
-      .catch(() => null);
+    try {
+      await admin
+        .from("meta_content_posts")
+        .update({
+          metrics_latest: {
+            ...currentMetrics,
+            comments: Math.max(Number(currentMetrics.comments) || 0, commentsToUpsert.length),
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", post.id);
+    } catch {
+      // ignore non-fatal metrics update errors
+    }
 
     // Disparar eventos para o motor de automações (Fase 5 Trigger: telegram.channel_comment_received)
     try {
@@ -365,14 +368,17 @@ export async function replyToTelegramPostComment(
 
   // 6. Actualizar el estado del comentario original
   if (targetComment?.id) {
-    await admin
-      .from("meta_content_comments")
-      .update({
-        status: "replied",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", targetComment.id)
-      .catch(() => null);
+    try {
+      await admin
+        .from("meta_content_comments")
+        .update({
+          status: "replied",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", targetComment.id);
+    } catch {
+      // ignore non-fatal comment status update error
+    }
   }
 
   return {
@@ -498,14 +504,19 @@ export async function convertCommentToLead(
   }
 
   // 5. Registrar evento de auditoria no lead_evento
-  await admin.from("lead_evento").insert({
-    company_id: companyId,
-    card_id: newCard.id,
-    tipo: "origem_comentario",
-    descricao: `Lead capturado a partir de comentário no ${comment.network}: "${comment.text.slice(0, 100)}"`,
-  }).catch((evErr: any) => {
+  try {
+    const { error: evErr } = await admin.from("lead_evento").insert({
+      company_id: companyId,
+      card_id: newCard.id,
+      tipo: "origem_comentario",
+      descricao: `Lead capturado a partir de comentário no ${comment.network}: "${comment.text.slice(0, 100)}"`,
+    });
+    if (evErr) {
+      console.warn("[CRM Lead Conversion] Erro registrando lead_evento:", evErr);
+    }
+  } catch (evErr: any) {
     console.warn("[CRM Lead Conversion] Erro registrando lead_evento:", evErr);
-  });
+  }
 
   // 6. Registrar evento na tabela de atribuição comercial
   try {
@@ -536,14 +547,17 @@ export async function convertCommentToLead(
   }
 
   // 7. Atualizar status do comentário
-  await admin
-    .from("meta_content_comments")
-    .update({
-      status: "lead_created",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", comment.id)
-    .catch(() => null);
+  try {
+    await admin
+      .from("meta_content_comments")
+      .update({
+        status: "lead_created",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", comment.id);
+  } catch {
+    // ignore non-fatal comment status update error
+  }
 
   return {
     ok: true,

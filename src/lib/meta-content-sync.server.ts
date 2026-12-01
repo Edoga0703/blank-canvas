@@ -383,13 +383,16 @@ export async function markContentCommentReplied(
   externalCommentId: string,
 ) {
   if (!companyId || !externalCommentId) return;
-  await admin
-    .from("meta_content_comments")
-    .update({ status: "replied", updated_at: new Date().toISOString() })
-    .eq("company_id", companyId)
-    .eq("external_comment_id", externalCommentId)
-    .neq("status", "hidden")
-    .catch(() => null);
+  try {
+    await admin
+      .from("meta_content_comments")
+      .update({ status: "replied", updated_at: new Date().toISOString() })
+      .eq("company_id", companyId)
+      .eq("external_comment_id", externalCommentId)
+      .neq("status", "hidden");
+  } catch {
+    // ignore non-fatal status update error
+  }
 }
 
 /**
@@ -994,19 +997,23 @@ async function runAccountSync(admin: Admin, account: SocialAccount, options: Con
   if (error) dbErrors.push(`checkpoint da conta: ${error.message}`);
 
   // Registra na tabela durável social_backfill_state
-  await (admin as any).from("social_backfill_state").upsert({
-    company_id: account.company_id,
-    platform: account.network,
-    account_id: account.id,
-    resource: "posts",
-    cursor: newCursor,
-    status: newCursor.backfill_status,
-    imported_count: counts.posts,
-    oldest_seen_at: updatedOldestSeen,
-    newest_seen_at: newCursor.newest_seen_at,
-    last_error: halt ? (halt as Issue).message : null,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "company_id,platform,account_id,resource" }).catch(() => null);
+  try {
+    await (admin as any).from("social_backfill_state").upsert({
+      company_id: account.company_id,
+      platform: account.network,
+      account_id: account.id,
+      resource: "posts",
+      cursor: newCursor,
+      status: newCursor.backfill_status,
+      imported_count: counts.posts,
+      oldest_seen_at: updatedOldestSeen,
+      newest_seen_at: newCursor.newest_seen_at,
+      last_error: halt ? (halt as Issue).message : null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "company_id,platform,account_id,resource" });
+  } catch {
+    // ignore non-fatal backfill state persistence error
+  }
   counts.db_errors = dbErrors.length;
   if (dbErrors.length) stages.push({ stage: "database", ok: false, kind: "internal", count: dbErrors.length, message: dbErrors.slice(0, 3).join(" | ") });
 }

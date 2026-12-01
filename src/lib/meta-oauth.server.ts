@@ -78,15 +78,15 @@ export async function ensureMetaSecrets() {
     return cachedMetaConfig;
   }
 
-  let envAppId = (process.env.META_APP_ID || process.env["META_APP_ID"] || "1766570271287613").trim();
-  let envAppSecret = (process.env.META_APP_SECRET || process.env["META_APP_SECRET"] || "12674b5b0e24fafbdee7e60fa1a0d08f").trim();
+  let envAppId = (process.env.META_APP_ID || process.env["META_APP_ID"] || "").trim();
+  let envAppSecret = (process.env.META_APP_SECRET || process.env["META_APP_SECRET"] || "").trim();
   let envAppSecretIg = (process.env.META_APP_SECRET_INSTAGRAM || process.env["META_APP_SECRET_INSTAGRAM"] || "").trim();
-  let envWebhookToken = (process.env.META_WEBHOOK_VERIFY_TOKEN || process.env["META_WEBHOOK_VERIFY_TOKEN"] || "capiconversa_meta_verify_2026").trim();
+  let envWebhookToken = (process.env.META_WEBHOOK_VERIFY_TOKEN || process.env["META_WEBHOOK_VERIFY_TOKEN"] || "").trim();
   let envPublicUrl = (process.env.PUBLIC_APP_URL || process.env["PUBLIC_APP_URL"] || "https://capiconversa.com").trim();
   let envOrigins = (process.env.META_ALLOWED_ORIGINS || process.env["META_ALLOWED_ORIGINS"] || "").trim();
 
   // Se faltam dados no environment, busca em master_settings do Supabase
-  if (!envAppId || !envAppSecret) {
+  if (!envAppId || !envAppSecret || !envWebhookToken || !envAppSecretIg) {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await (supabaseAdmin as any)
@@ -121,7 +121,7 @@ export async function ensureMetaSecrets() {
     appId: envAppId,
     appSecret: envAppSecret,
     appSecretInstagram: envAppSecretIg,
-    webhookVerifyToken: envWebhookToken || "capiconversa_meta_verify_2026",
+    webhookVerifyToken: envWebhookToken,
     publicAppUrl: publicUrl,
     allowedOrigins: origins,
     loadedAt: Date.now(),
@@ -130,13 +130,13 @@ export async function ensureMetaSecrets() {
 }
 
 function secret() {
-  const value = process.env.META_APP_SECRET || process.env["META_APP_SECRET"] || cachedMetaConfig?.appSecret || "12674b5b0e24fafbdee7e60fa1a0d08f";
+  const value = process.env.META_APP_SECRET || process.env["META_APP_SECRET"] || cachedMetaConfig?.appSecret || "";
   if (!value) throw new Error("META_APP_SECRET não configurado (nem no .env nem em master_settings).");
   return value;
 }
 
 function appId() {
-  const value = process.env.META_APP_ID || process.env["META_APP_ID"] || cachedMetaConfig?.appId || "1766570271287613";
+  const value = process.env.META_APP_ID || process.env["META_APP_ID"] || cachedMetaConfig?.appId || "";
   if (!value) throw new Error("META_APP_ID não configurado (nem no .env nem em master_settings).");
   return value;
 }
@@ -182,7 +182,12 @@ export async function verifyState(raw: string): Promise<MetaOAuthState | null> {
   await ensureMetaSecrets();
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return null;
-  if ((await hmac(payload)) !== sig) return null;
+  const expectedSig = await hmac(payload);
+  let diff = expectedSig.length ^ sig.length;
+  for (let i = 0; i < Math.min(expectedSig.length, sig.length); i++) {
+    diff |= expectedSig.charCodeAt(i) ^ sig.charCodeAt(i);
+  }
+  if (diff !== 0) return null;
   try {
     const state = JSON.parse(fromB64url(payload)) as MetaOAuthState;
     if (!state?.c || !state?.u || !state?.n || !state?.o) return null;

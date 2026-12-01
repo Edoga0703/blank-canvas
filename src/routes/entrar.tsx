@@ -235,25 +235,27 @@ function EntrarPage() {
       return toast.error(signUpErr.message);
     }
 
-    // Disparo de boas-vindas (nunca bloqueia o cadastro)
-    void sendSignupWelcome({
-      data: { nome: nome.trim(), email, telefone: fone.numero, userId: signUpData.user?.id ?? null },
-    }).catch(() => {});
-
+    const triggerSignupWelcome = (userId: string | null) => {
+      void sendSignupWelcome({
+        data: { nome: nome.trim(), email, telefone: fone.numero, userId },
+      }).catch(() => {});
+    };
 
     if (signUpData.session) {
+      triggerSignupWelcome(signUpData.session.user?.id ?? signUpData.user?.id ?? null);
       setLoading(false);
       toast.success(t("auth.signup_success", undefined, "Conta criada!"));
       return routeAfterAuth(search.ref);
     }
 
     // Try immediate sign-in (auto-confirm scenarios)
-    const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+    const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
     if (signInErr) {
       setSignupSentTo(email);
       return;
     }
+    triggerSignupWelcome(signInData?.user?.id ?? signUpData.user?.id ?? null);
     toast.success("Conta criada!");
     routeAfterAuth(search.ref);
   }
