@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T19:11:55.903357+00:00",
+  "generated_at": "2026-12-01T00:05:40.836864+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -707,7 +707,7 @@
     },
     {
       "path": "src/routes/entrar.tsx",
-      "bytes": 33869
+      "bytes": 34041
     },
     {
       "path": "src/routes/mobile.tsx",
@@ -987,7 +987,7 @@
     },
     {
       "path": "src/lib/meta-config.server.ts",
-      "bytes": 2225
+      "bytes": 2164
     },
     {
       "path": "src/lib/error-page.ts",
@@ -1247,7 +1247,7 @@
     },
     {
       "path": "src/lib/meta-content-sync.server.ts",
-      "bytes": 62643
+      "bytes": 62789
     },
     {
       "path": "src/lib/plugin-banners.functions.ts",
@@ -1267,7 +1267,7 @@
     },
     {
       "path": "src/lib/telegram-comments.server.ts",
-      "bytes": 17408
+      "bytes": 17771
     },
     {
       "path": "src/lib/subscription.functions.ts",
@@ -1279,7 +1279,7 @@
     },
     {
       "path": "src/lib/chat-media.functions.ts",
-      "bytes": 9186
+      "bytes": 9667
     },
     {
       "path": "src/lib/prospeccao.functions.ts",
@@ -1311,7 +1311,7 @@
     },
     {
       "path": "src/lib/transcribe.functions.ts",
-      "bytes": 9430
+      "bytes": 10163
     },
     {
       "path": "src/lib/plan-admin.server.ts",
@@ -1383,7 +1383,7 @@
     },
     {
       "path": "src/lib/signup-welcome.functions.ts",
-      "bytes": 6629
+      "bytes": 6819
     },
     {
       "path": "src/lib/company-reset.functions.ts",
@@ -1571,11 +1571,11 @@
     },
     {
       "path": "src/lib/meta-oauth.server.ts",
-      "bytes": 10751
+      "bytes": 10834
     },
     {
       "path": "src/lib/test-disparo.functions.ts",
-      "bytes": 3181
+      "bytes": 3562
     },
     {
       "path": "src/lib/admin-broadcast.functions.ts",
@@ -1843,7 +1843,7 @@
     },
     {
       "path": "src/components/config/storage-vaults-tab.tsx",
-      "bytes": 39967
+      "bytes": 42204
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -2435,19 +2435,19 @@
     },
     {
       "path": "src/lib/storage/r2.server.ts",
-      "bytes": 18296
+      "bytes": 18330
     },
     {
       "path": "src/lib/storage/google-drive-vault.server.ts",
-      "bytes": 19261
+      "bytes": 20675
     },
     {
       "path": "src/lib/storage/storage-pool.server.ts",
-      "bytes": 13682
+      "bytes": 14211
     },
     {
       "path": "src/lib/storage/r2.functions.ts",
-      "bytes": 2372
+      "bytes": 2614
     },
     {
       "path": "src/lib/integracoes/runtime.server.ts",
@@ -2879,7 +2879,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 19881
+      "bytes": 20318
     },
     {
       "path": "src/routes/api/public/google-marketing-callback.ts",
@@ -2887,7 +2887,7 @@
     },
     {
       "path": "src/routes/api/public/meta-leads-webhook.ts",
-      "bytes": 4387
+      "bytes": 4601
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
@@ -2911,7 +2911,7 @@
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
-      "bytes": 2003
+      "bytes": 2149
     },
     {
       "path": "src/routes/api/public/lovable-whatsapp.ts",
@@ -2919,7 +2919,7 @@
     },
     {
       "path": "src/routes/api/public/google-callback.ts",
-      "bytes": 4183
+      "bytes": 4689
     },
     {
       "path": "src/routes/api/public/meta-oauth.callback.ts",
@@ -8089,19 +8089,19 @@
     },
     {
       "source": "src/lib/transcribe.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/transcribe.functions.ts",
+      "target": "@/lib/storage/google-drive-vault.server"
+    },
+    {
+      "source": "src/lib/transcribe.functions.ts",
       "target": "@/lib/storage/r2.server"
     },
     {
       "source": "src/lib/transcribe.functions.ts",
       "target": "./chat-media.functions"
-    },
-    {
-      "source": "src/lib/transcribe.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/transcribe.functions.ts",
-      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/transcribe.functions.ts",
@@ -15853,6 +15853,10 @@
     },
     {
       "source": "src/lib/storage/google-drive-vault.server.ts",
+      "target": "./storage-pool.server"
+    },
+    {
+      "source": "src/lib/storage/google-drive-vault.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -20033,6 +20037,10 @@
     },
     {
       "source": "src/routes/api/public/chat-media.ts",
+      "target": "@/lib/agent-sandbox.server"
+    },
+    {
+      "source": "src/routes/api/public/chat-media.ts",
       "target": "@supabase/supabase-js"
     },
     {
@@ -20086,6 +20094,14 @@
     {
       "source": "src/routes/api/public/meta-leads-webhook.ts",
       "target": "node:crypto"
+    },
+    {
+      "source": "src/routes/api/public/meta-leads-webhook.ts",
+      "target": "@/lib/meta-config.server"
+    },
+    {
+      "source": "src/routes/api/public/meta-leads-webhook.ts",
+      "target": "@/lib/meta-config.server"
     },
     {
       "source": "src/routes/api/public/meta-leads-webhook.ts",
@@ -20282,6 +20298,10 @@
     {
       "source": "src/routes/api/public/ai-health.ts",
       "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/ai-health.ts",
+      "target": "@/lib/cron-auth.server"
     },
     {
       "source": "src/routes/api/public/ai-health.ts",
