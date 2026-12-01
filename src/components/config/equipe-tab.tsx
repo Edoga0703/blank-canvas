@@ -27,8 +27,8 @@ import {
   KeyRound, Circle, ListOrdered, Target, ChevronDown, ChevronUp, Lock,
 } from "lucide-react";
 import {
-  listTeam, inviteMember, updateMember, removeMember, setMemberActive,
-  listCompanyInstances, listCompanyRoles, listCompanyPipelines, type CompanyRole,
+  listTeam, inviteMember, updateMember, removeMember, setMemberActive, getMemberOffboardingSummary,
+  listCompanyInstances, listCompanyRoles, listCompanyPipelines, type CompanyRole, type OffboardingStrategy,
 } from "@/lib/team.functions";
 import {
   PERMISSION_GROUPS,
@@ -199,9 +199,71 @@ function UsuariosPanel({
   const [filterStatus, setFilterStatus] = useState<string>("todos");
   const [filterDep, setFilterDep] = useState<string>("todos");
 
+  const fetchOffboardingSummary = useServerFn(getMemberOffboardingSummary);
   const [dlgOpen, setDlgOpen] = useState(false);
   const [editing, setEditing] = useState<Member | null>(null);
-  const [confirmDel, setConfirmDel] = useState<Member | null>(null);
+  const [offboardTarget, setOffboardTarget] = useState<{ member: Member; mode: "deactivate" | "remove" } | null>(null);
+  const [offboardSummary, setOffboardSummary] = useState<{
+    assignedCards: number;
+    pendingTransfers: number;
+    activeQueueMemberships: number;
+  } | null>(null);
+  const [offboardLoading, setOffboardLoading] = useState(false);
+  const [offboardStrategy, setOffboardStrategy] = useState<OffboardingStrategy>("unassign");
+  const [offboardAssigneeId, setOffboardAssigneeId] = useState<string>("");
+  const [offboardBusy, setOffboardBusy] = useState(false);
+
+  async function openOffboard(member: Member, mode: "deactivate" | "remove") {
+    setOffboardTarget({ member, mode });
+    setOffboardSummary(null);
+    setOffboardStrategy("unassign");
+    setOffboardAssigneeId("");
+    setOffboardLoading(true);
+    try {
+      const res = await fetchOffboardingSummary({ data: { memberId: member.id } });
+      setOffboardSummary({
+        assignedCards: res.assignedCards,
+        pendingTransfers: res.pendingTransfers,
+        activeQueueMemberships: res.activeQueueMemberships,
+      });
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao consultar carteira do membro");
+    } finally {
+      setOffboardLoading(false);
+    }
+  }
+
+  async function confirmOffboard() {
+    if (!offboardTarget) return;
+    if (offboardStrategy === "user" && !offboardAssigneeId) {
+      toast.error("Selecione o membro que receberá a carteira.");
+      return;
+    }
+    setOffboardBusy(true);
+    try {
+      const { member, mode } = offboardTarget;
+      const payload = {
+        memberId: member.id,
+        reassignStrategy: offboardStrategy,
+        targetAssigneeUserId: offboardStrategy === "user" ? offboardAssigneeId : null,
+      };
+      const res = mode === "deactivate"
+        ? await toggleActive({ data: { ...payload, ativo: false } })
+        : await remove({ data: payload });
+      const count = Number((res as any)?.reassignedCount ?? 0);
+      toast.success(
+        mode === "deactivate"
+          ? `Usuário desativado (${count} lead(s) reatribuído(s)).`
+          : `Usuário removido (${count} lead(s) reatribuído(s)).`,
+      );
+      setOffboardTarget(null);
+      await Promise.all([reload(), plan.refresh()]);
+    } catch (e: any) {
+      toast.error(e?.message || "Falha ao concluir offboarding");
+    } finally {
+      setOffboardBusy(false);
+    }
+  }
 
   // Form state
   const [nome, setNome] = useState("");
@@ -336,16 +398,6 @@ function UsuariosPanel({
       await Promise.all([reload(), plan.refresh()]);
     } catch (e: any) { toast.error(e?.message); }
     finally { setBusy(false); }
-  }
-
-  async function doRemove() {
-    if (!confirmDel) return;
-    try {
-      await remove({ data: { memberId: confirmDel.id } });
-      toast.success("Usuário removido");
-      setConfirmDel(null);
-      await Promise.all([reload(), plan.refresh()]);
-    } catch (e: any) { toast.error(e?.message); }
   }
 
   const isOnline = (m: Member) => {
@@ -552,13 +604,16 @@ function UsuariosPanel({
                     )}
                     {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
                       <button aria-label={m.ativo ? "Desativar" : "Ativar"}
-                        onClick={() => toggleActive({ data: { memberId: m.id, ativo: !m.ativo } }).then(reload).catch((e) => toast.error(e?.message))}
+                        onClick={() => {
+                          if (m.ativo) void openOffboard(m, "deactivate");
+                          else void toggleActive({ data: { memberId: m.id, ativo: true } }).then(reload).catch((e) => toast.error(e?.message));
+                        }}
                         className="size-8 rounded-md grid place-items-center hover:bg-muted text-muted-foreground">
                         <ShieldAlert className="size-4" />
                       </button>
                     )}
                     {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
-                      <button aria-label="Excluir" onClick={() => setConfirmDel(m)}
+                      <button aria-label="Excluir" onClick={() => void openOffboard(m, "remove")}
                         className="size-8 rounded-md grid place-items-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive">
                         <Trash2 className="size-4" />
                       </button>
@@ -699,7 +754,10 @@ function UsuariosPanel({
                           {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
                             <button
                               title={m.ativo ? "Desativar" : "Ativar"}
-                              onClick={() => toggleActive({ data: { memberId: m.id, ativo: !m.ativo } }).then(reload).catch((e) => toast.error(e?.message))}
+                              onClick={() => {
+                                if (m.ativo) void openOffboard(m, "deactivate");
+                                else void toggleActive({ data: { memberId: m.id, ativo: true } }).then(reload).catch((e) => toast.error(e?.message));
+                              }}
                               className="size-8 rounded-md grid place-items-center hover:bg-muted text-muted-foreground hover:text-foreground"
                             >
                               <ShieldAlert className="size-4" />
@@ -717,7 +775,7 @@ function UsuariosPanel({
                           {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
                             <button
                               title="Excluir"
-                              onClick={() => setConfirmDel(m)}
+                              onClick={() => void openOffboard(m, "remove")}
                               className="size-8 rounded-md grid place-items-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                             >
                               <Trash2 className="size-4" />
@@ -1032,20 +1090,88 @@ function UsuariosPanel({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!confirmDel} onOpenChange={(o) => !o && setConfirmDel(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remover usuário?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmDel?.nome || confirmDel?.email} perderá acesso imediatamente. As conexões vinculadas serão liberadas.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={doRemove} className="bg-destructive hover:bg-destructive/90">Remover</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <Dialog open={!!offboardTarget} onOpenChange={(o) => !o && !offboardBusy && setOffboardTarget(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {offboardTarget?.mode === "deactivate" ? "Desativar membro com segurança" : "Remover membro com segurança"}
+            </DialogTitle>
+            <DialogDescription>
+              {offboardTarget?.member.nome || offboardTarget?.member.email}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-1 text-sm">
+            {offboardLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground py-3">
+                <Loader2 className="size-4 animate-spin" /> Consultando carteira atribuída...
+              </div>
+            ) : offboardSummary ? (
+              <div className="rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed">
+                <strong>{offboardTarget?.member.nome || offboardTarget?.member.email}</strong> possui{" "}
+                <strong>{offboardSummary.assignedCards}</strong> lead(s)/chat(s) atribuído(s) e{" "}
+                <strong>{offboardSummary.pendingTransfers}</strong> transferência(s) pendente(s).
+              </div>
+            ) : null}
+
+            <div className="space-y-2">
+              <Label>Destino da carteira (crm_cards)</Label>
+              <Select
+                value={offboardStrategy}
+                onValueChange={(v) => setOffboardStrategy(v as OffboardingStrategy)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="user">Transferir para outro membro</SelectItem>
+                  <SelectItem value="round_robin">Distribuir automaticamente (Round-Robin)</SelectItem>
+                  <SelectItem value="unassign">Devolver para "Sem responsável"</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {offboardStrategy === "user" && (
+              <div className="space-y-2">
+                <Label>Membro destinatário</Label>
+                <Select value={offboardAssigneeId} onValueChange={setOffboardAssigneeId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione um membro ativo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {members
+                      .filter((x) => x.ativo && x.user_id !== offboardTarget?.member.user_id)
+                      .map((x) => (
+                        <SelectItem key={x.user_id} value={x.user_id}>
+                          {x.nome || x.email}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              A sessão ativa será revogada imediatamente e o histórico de mensagens/vendas será preservado.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOffboardTarget(null)} disabled={offboardBusy}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant={offboardTarget?.mode === "remove" ? "destructive" : "default"}
+              onClick={() => void confirmOffboard()}
+              disabled={offboardBusy || offboardLoading}
+            >
+              {offboardBusy ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : null}
+              {offboardTarget?.mode === "deactivate" ? "Confirmar desativação" : "Confirmar remoção"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

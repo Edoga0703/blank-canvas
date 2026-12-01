@@ -400,9 +400,204 @@ export const inviteMember = createServerFn({ method: "POST" })
     return { ok: true, existed };
   });
 
+export type OffboardingStrategy = "none" | "unassign" | "user" | "round_robin";
+
+async function reassignMemberPortfolio(params: {
+  supabaseAdmin: any;
+  companyId: string;
+  actorUserId: string;
+  targetUserId: string;
+  strategy: OffboardingStrategy;
+  targetAssigneeUserId?: string | null;
+  removeFromQueues: boolean;
+}) {
+  const { supabaseAdmin, companyId, actorUserId, targetUserId, strategy, targetAssigneeUserId, removeFromQueues } = params;
+  let reassignedCount = 0;
+
+  // 1. Limpar transferências pendentes para o usuário em offboarding
+  await (supabaseAdmin as any)
+    .from("crm_cards")
+    .update({ transfer_status: null, transfer_para_user_id: null, transfer_de_user_id: null })
+    .eq("company_id", companyId)
+    .eq("transfer_para_user_id", targetUserId);
+
+  // 2. Reatribuir crm_cards conforme estratégia escolhida
+  if (strategy === "unassign") {
+    const { data: updated } = await (supabaseAdmin as any)
+      .from("crm_cards")
+      .update({ owner_id: null })
+      .eq("company_id", companyId)
+      .eq("owner_id", targetUserId)
+      .select("id");
+    reassignedCount = updated?.length ?? 0;
+  } else if (strategy === "user" && targetAssigneeUserId) {
+    const { data: dest } = await (supabaseAdmin as any)
+      .from("company_user")
+      .select("user_id")
+      .eq("company_id", companyId)
+      .eq("user_id", targetAssigneeUserId)
+      .eq("ativo", true)
+      .maybeSingle();
+    if (!dest) throw new Error("Usuário destinatário inválido ou inativo.");
+
+    const { data: updated } = await (supabaseAdmin as any)
+      .from("crm_cards")
+      .update({ owner_id: targetAssigneeUserId })
+      .eq("company_id", companyId)
+      .eq("owner_id", targetUserId)
+      .select("id");
+    reassignedCount = updated?.length ?? 0;
+  } else if (strategy === "round_robin") {
+    const { data: qMembers } = await (supabaseAdmin as any)
+      .from("crm_queue_members")
+      .select("user_id, ordem")
+      .eq("company_id", companyId)
+      .eq("ativo", true)
+      .neq("user_id", targetUserId)
+      .order("ordem", { ascending: true });
+
+    let pool: string[] = Array.from(new Set(((qMembers ?? []) as any[]).map((m) => String(m.user_id))));
+    if (pool.length === 0) {
+      const { data: activeMembers } = await (supabaseAdmin as any)
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", companyId)
+        .eq("ativo", true)
+        .neq("user_id", targetUserId);
+      pool = Array.from(new Set(((activeMembers ?? []) as any[]).map((m) => String(m.user_id))));
+    }
+    if (pool.length === 0) throw new Error("Não há outros membros ativos para distribuir a carteira.");
+
+    const cardIds: string[] = [];
+    for (let page = 0; page < 20; page++) {
+      const from = page * 1000;
+      const { data: batch } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id")
+        .eq("company_id", companyId)
+        .eq("owner_id", targetUserId)
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (!batch?.length) break;
+      cardIds.push(...batch.map((c: any) => String(c.id)));
+      if (batch.length < 1000) break;
+    }
+
+    const buckets = new Map<string, string[]>();
+    cardIds.forEach((cid, idx) => {
+      const destId = pool[idx % pool.length];
+      const arr = buckets.get(destId) ?? [];
+      arr.push(cid);
+      buckets.set(destId, arr);
+    });
+    for (const [destId, ids] of buckets.entries()) {
+      for (let i = 0; i < ids.length; i += 200) {
+        await (supabaseAdmin as any)
+          .from("crm_cards")
+          .update({ owner_id: destId })
+          .eq("company_id", companyId)
+          .in("id", ids.slice(i, i + 200));
+      }
+    }
+    reassignedCount = cardIds.length;
+  }
+
+  // 3. Desativar ou remover das filas de distribuição
+  if (removeFromQueues) {
+    await (supabaseAdmin as any)
+      .from("crm_queue_members")
+      .delete()
+      .eq("company_id", companyId)
+      .eq("user_id", targetUserId);
+  } else {
+    await (supabaseAdmin as any)
+      .from("crm_queue_members")
+      .update({ ativo: false })
+      .eq("company_id", companyId)
+      .eq("user_id", targetUserId);
+  }
+
+  // 4. Revogar sessões ativas imediatamente (best-effort)
+  try {
+    await (supabaseAdmin.auth.admin as any).signOut(targetUserId, "global");
+  } catch {
+    // Alguns runtimes GoTrue não suportam scope; seguir sem bloquear
+  }
+
+  // 5. Registrar no audit_log (best-effort)
+  try {
+    await (supabaseAdmin as any).from("audit_log").insert({
+      company_id: companyId,
+      user_id: actorUserId,
+      acao: removeFromQueues ? "member_removed" : "member_deactivated",
+      recurso: "company_user",
+      detalhes: {
+        target_user_id: targetUserId,
+        strategy,
+        target_assignee_user_id: targetAssigneeUserId ?? null,
+        reassigned_cards: reassignedCount,
+      },
+    });
+  } catch {}
+
+  return { reassignedCount };
+}
+
+export const getMemberOffboardingSummary = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { memberId: string }) => d)
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const memberInfo = await getOwnedCompanyId(supabase, userId);
+    await assertCanManageTeam(supabase, memberInfo);
+    const { companyId } = memberInfo;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: target } = await supabaseAdmin
+      .from("company_user")
+      .select("id, user_id, company_id, role")
+      .eq("id", data.memberId)
+      .maybeSingle();
+    if (!target || target.company_id !== companyId) throw new Error("Membro não encontrado.");
+
+    const [{ count: assignedCards }, { count: pendingTransfers }, { count: activeQueueMemberships }] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .eq("owner_id", target.user_id),
+      (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .eq("transfer_para_user_id", target.user_id)
+        .eq("transfer_status", "pendente"),
+      (supabaseAdmin as any)
+        .from("crm_queue_members")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .eq("user_id", target.user_id)
+        .eq("ativo", true),
+    ]);
+
+    return {
+      userId: target.user_id as string,
+      assignedCards: assignedCards ?? 0,
+      pendingTransfers: pendingTransfers ?? 0,
+      activeQueueMemberships: activeQueueMemberships ?? 0,
+    };
+  });
+
 export const setMemberActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { memberId: string; ativo: boolean }) => d)
+  .inputValidator(
+    (d: {
+      memberId: string;
+      ativo: boolean;
+      reassignStrategy?: OffboardingStrategy;
+      targetAssigneeUserId?: string | null;
+    }) => d,
+  )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const memberInfo = await getOwnedCompanyId(supabase, userId);
@@ -411,7 +606,7 @@ export const setMemberActive = createServerFn({ method: "POST" })
 
     const { data: target } = await supabaseAdmin
       .from("company_user")
-      .select("id, company_id, role, ativo")
+      .select("id, user_id, company_id, role, ativo")
       .eq("id", data.memberId)
       .maybeSingle();
     if (!target || target.company_id !== memberInfo.companyId) throw new Error("Membro não encontrado.");
@@ -427,7 +622,22 @@ export const setMemberActive = createServerFn({ method: "POST" })
       .eq("id", data.memberId)
       .eq("company_id", memberInfo.companyId);
     if (error) throw error;
-    return { ok: true };
+
+    let reassignedCount = 0;
+    if (!data.ativo) {
+      const res = await reassignMemberPortfolio({
+        supabaseAdmin,
+        companyId: memberInfo.companyId,
+        actorUserId: userId,
+        targetUserId: target.user_id,
+        strategy: data.reassignStrategy ?? "none",
+        targetAssigneeUserId: data.targetAssigneeUserId ?? null,
+        removeFromQueues: false,
+      });
+      reassignedCount = res.reassignedCount;
+    }
+
+    return { ok: true, reassignedCount };
   });
 
 export const setMemberRole = createServerFn({ method: "POST" })
@@ -620,12 +830,18 @@ export const updateMember = createServerFn({ method: "POST" })
 
 export const removeMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { memberId: string }) => d)
+  .inputValidator(
+    (d: {
+      memberId: string;
+      reassignStrategy?: OffboardingStrategy;
+      targetAssigneeUserId?: string | null;
+    }) => d,
+  )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const memberInfo = await getOwnedCompanyId(supabase, userId);
     await assertCanManageTeam(supabase, memberInfo);
-    const { companyId, role } = memberInfo;
+    const { companyId } = memberInfo;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: mem } = await supabaseAdmin
@@ -640,10 +856,35 @@ export const removeMember = createServerFn({ method: "POST" })
       .eq("company_id", companyId).eq("user_id", mem.user_id);
     await supabaseAdmin.from("company_user_instance")
       .delete().eq("company_id", companyId).eq("user_id", mem.user_id);
+    await (supabaseAdmin as any).from("company_user_pipeline")
+      .delete().eq("company_id", companyId).eq("user_id", mem.user_id);
+
+    const { data: companyDeps } = await (supabaseAdmin as any)
+      .from("department")
+      .select("id")
+      .eq("company_id", companyId);
+    const depIds = ((companyDeps ?? []) as any[]).map((d) => d.id).filter(Boolean);
+    if (depIds.length > 0) {
+      await (supabaseAdmin as any)
+        .from("department_member")
+        .delete()
+        .eq("user_id", mem.user_id)
+        .in("department_id", depIds);
+    }
+
+    const { reassignedCount } = await reassignMemberPortfolio({
+      supabaseAdmin,
+      companyId,
+      actorUserId: userId,
+      targetUserId: mem.user_id,
+      strategy: data.reassignStrategy ?? "unassign",
+      targetAssigneeUserId: data.targetAssigneeUserId ?? null,
+      removeFromQueues: true,
+    });
 
     const { error } = await supabaseAdmin.from("company_user").delete().eq("id", data.memberId);
     if (error) throw error;
-    return { ok: true };
+    return { ok: true, reassignedCount };
   });
 
 // ============ Company roles (funções personalizadas) ============
@@ -772,4 +1013,59 @@ export const listAuthLogs = createServerFn({ method: "POST" })
       nome: nameByUser.get(r.user_id)?.nome ?? null,
       email: nameByUser.get(r.user_id)?.email ?? null,
     }));
+  });
+
+export const listAuditLogs = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (
+      d:
+        | { userId?: string; acao?: string; from?: string; to?: string; page?: number; pageSize?: number }
+        | undefined,
+    ) => d ?? {},
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const { companyId, role } = await getOwnedCompanyId(supabase, userId);
+    assertAdmin(role);
+
+    const page = Math.max(0, data.page ?? 0);
+    const pageSize = Math.min(200, Math.max(20, data.pageSize ?? 50));
+    const fromIdx = page * pageSize;
+    const toIdx = fromIdx + pageSize - 1;
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let q = (supabaseAdmin as any)
+      .from("audit_log")
+      .select("id, user_id, actor_email, acao, recurso, detalhes, ip, user_agent, created_at", { count: "exact" })
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(fromIdx, toIdx);
+
+    if (data.userId?.trim()) q = q.eq("user_id", data.userId.trim());
+    if (data.acao?.trim()) q = q.ilike("acao", `%${data.acao.trim()}%`);
+    if (data.from?.trim()) q = q.gte("created_at", `${data.from.trim()}T00:00:00.000Z`);
+    if (data.to?.trim()) q = q.lte("created_at", `${data.to.trim()}T23:59:59.999Z`);
+
+    const { data: rows, count, error } = await q;
+    if (error) throw new Error(error.message);
+
+    const ids = Array.from(new Set((rows ?? []).map((r: any) => r.user_id).filter(Boolean))) as string[];
+    const nameByUser = new Map<string, { nome: string | null; email: string | null }>();
+    if (ids.length) {
+      const { data: profs } = await supabaseAdmin.from("profiles").select("user_id, nome, email").in("user_id", ids);
+      (profs ?? []).forEach((p: any) => nameByUser.set(p.user_id, { nome: p.nome, email: p.email }));
+    }
+
+    return {
+      rows: (rows ?? []).map((r: any) => ({
+        ...r,
+        nome: nameByUser.get(r.user_id)?.nome ?? null,
+        email: nameByUser.get(r.user_id)?.email ?? r.actor_email ?? null,
+      })),
+      total: count ?? 0,
+      page,
+      pageSize,
+    };
   });
