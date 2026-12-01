@@ -303,11 +303,13 @@ Responde OBLIGATORIAMENTE con un único bloque JSON válido con el siguiente for
         lovableAiChat(chatMessages, {
           provider: activeAgent?.ai_provider || "gemini",
           model: activeAgent?.ai_model || "google/gemini-2.5-flash",
+          reasoningEffort: "low",
           telemetry: {
             companyId,
             userId: (card as any)?.owner_id || (card as any)?.user_id || null,
             agentId: (activeAgent as any)?.id || pipeline?.agent_id || null,
             feature: "crm_lead_analyzer",
+            priority,
           },
         }),
       priority,
@@ -558,7 +560,7 @@ export async function analyzePendingCompanyLeads(
     const batch = candidates.slice(0, Math.max(1, Math.min(limit, 25)));
     let analyzedCount = 0;
 
-    const CHUNK_SIZE = 2;
+    const CHUNK_SIZE = 1;
     for (let i = 0; i < batch.length; i += CHUNK_SIZE) {
       const chunk = batch.slice(i, i + CHUNK_SIZE);
       const results = await Promise.allSettled(
@@ -570,7 +572,7 @@ export async function analyzePendingCompanyLeads(
           analyzedCount++;
         }
       }
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 350));
     }
 
     return { scanned: candidates.length, analyzed: analyzedCount };
@@ -735,9 +737,9 @@ export async function executeBulkAnalyzeChunk(
   let movedCount = 0;
   let metaSentCount = 0;
 
-  // Máximo 2 llamadas simultáneas para Reanálisis Masivo:
-  // Garantiza que Drael (límite 4) nunca se sature y conviva pacíficamente con chats y barridos
-  const CONCURRENCY = 2;
+  // Máximo 1 chamada simultânea para Reanálise Masivo:
+  // Garantiza que Drael nunca se sature e conviva pacíficamente com chats e barridos
+  const CONCURRENCY = 1;
   for (let i = 0; i < cardIds.length; i += CONCURRENCY) {
     const slice = cardIds.slice(i, i + CONCURRENCY);
     const chunkPromises = slice.map(async (cid) => {

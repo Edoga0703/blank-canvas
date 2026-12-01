@@ -340,7 +340,7 @@ async function runWorkerExecutionLoop(
   signal: AbortSignal,
 ): Promise<void> {
   const CHUNK_SIZE = 4; // Procesar en bloques de 4
-  const CONCURRENCY = 2; // Máximo 2 llamadas a la vez (Prioridad 3 de Drael)
+  const CONCURRENCY = 1; // Máximo 1 llamada a la vez (Prioridad 3 de Drael)
   const autoMove = options.autoMove !== false;
   const sendMeta = options.sendMetaEvents !== false;
   const allowedEvents = options.allowedMetaEvents || ["QualifiedLead", "Purchase"];
@@ -386,8 +386,8 @@ async function runWorkerExecutionLoop(
       await persistWorkerStatus(currentStatus);
     }
 
-    // Micropausa de 250ms para que PostgreSQL y los buffers de Drael se liberen
-    await new Promise((r) => setTimeout(r, 250));
+    // Micropausa de 350ms para que PostgreSQL y los buffers de Drael se liberen
+    await new Promise((r) => setTimeout(r, 350));
   }
 
   currentStatus.status = signal.aborted ? "paused" : "completed";

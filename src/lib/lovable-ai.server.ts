@@ -7,6 +7,7 @@ import {
   recordAiUsageEvent,
   releasePoolSlot,
 } from "./ai-pool.server";
+import { globalAiLimiter } from "./ai-limiter.server";
 
 export interface ChatMsg {
   role: "system" | "user" | "assistant";
@@ -18,6 +19,7 @@ export interface AiTelemetryContext {
   userId?: string | null;
   agentId?: string | null;
   feature?: string;
+  priority?: 1 | 2 | 3;
 }
 
 export interface AiProviderConfig {
@@ -29,6 +31,7 @@ export interface AiProviderConfig {
   temperature?: number;
   maxTokens?: number;
   jsonMode?: boolean;
+  reasoningEffort?: "low" | "medium" | "high";
   telemetry?: AiTelemetryContext;
 }
 
@@ -100,8 +103,8 @@ export function sanitizeGatewayGeminiModel(model?: string): string {
 }
 
 function classifyDraelCooldownSeconds(errText: string): number {
-  if (/in_flight|concurrent/i.test(errText)) return 12;
-  if (/limit|quota|window/i.test(errText)) return 600;
+  if (/in_flight|concurrent|turns_in_flight/i.test(errText)) return 3;
+  if (/quota|window|daily|exceeded/i.test(errText)) return 600;
   return 15;
 }
 
@@ -114,11 +117,17 @@ export async function lovableAiChat(
     typeof modelOrConfig === "string"
       ? { provider: "drael", model: modelOrConfig }
       : modelOrConfig;
+  const feature = telemetryArg?.feature ?? cfg.telemetry?.feature ?? "chat_agent";
+  const effectivePriority: 1 | 2 | 3 =
+    telemetryArg?.priority ??
+    cfg.telemetry?.priority ??
+    (feature === "crm_lead_analyzer" ? 3 : feature === "chat_agent" ? 1 : 2);
   const telemetry: AiTelemetryContext = {
     companyId: telemetryArg?.companyId ?? cfg.telemetry?.companyId ?? null,
     userId: telemetryArg?.userId ?? cfg.telemetry?.userId ?? null,
     agentId: telemetryArg?.agentId ?? cfg.telemetry?.agentId ?? null,
-    feature: telemetryArg?.feature ?? cfg.telemetry?.feature ?? "chat_agent",
+    feature,
+    priority: effectivePriority,
   };
 
   const msgs = sanitizeMessages(messages);
@@ -220,7 +229,7 @@ export async function lovableAiChat(
       const slot = await acquirePoolSlotWithWait("drael", {
         maxWaitMs: 8000,
         excludeKeyIds,
-        leaseSeconds: 45,
+        leaseSeconds: 60,
       });
 
       // Fallback final a chave passada explicitamente em cfg se o pool e legacy estiverem vazios
@@ -229,16 +238,24 @@ export async function lovableAiChat(
 
       triedAnyKey = true;
       const t0 = Date.now();
+      let retryWaitMs = 0;
       try {
-        const res = await openAiChat(
-          activeKey,
-          model,
-          msgs,
-          cfg.temperature ?? 0.1,
-          baseUrl,
-          cfg.maxTokens ?? 8192,
-          cfg.jsonMode ?? false,
-          { disable429InternalRetries: true },
+        const res = await globalAiLimiter.schedule(
+          () =>
+            openAiChat(
+              activeKey,
+              model,
+              msgs,
+              cfg.temperature ?? 0.1,
+              baseUrl,
+              cfg.maxTokens ?? 8192,
+              cfg.jsonMode ?? false,
+              {
+                disable429InternalRetries: true,
+                reasoningEffort: cfg.reasoningEffort,
+              },
+            ),
+          effectivePriority,
         );
         await recordOk("drael", model, res, t0, {
           keyId: slot?.keyId ?? null,
@@ -250,19 +267,30 @@ export async function lovableAiChat(
         const statusCode = err?.status;
         if (statusCode === 429) {
           const rawErr = String(err?.bodyText || err?.message || "");
+          const isInFlight = /in_flight|concurrent|turns_in_flight/i.test(rawErr);
           const cooldownSeconds = classifyDraelCooldownSeconds(rawErr);
-          if (slot?.keyId) {
-            await cooldownPoolKey(slot.keyId, cooldownSeconds, rawErr);
-            excludeKeyIds.push(slot.keyId);
-          } else {
-            excludeKeyIds.push("legacy-master");
-          }
+
           await recordFail("drael", model, err, t0, {
             keyId: slot?.keyId ?? null,
             keyAlias: slot?.alias ?? null,
             status: "rate_limited",
           });
-          if (!slot?.keyId) break;
+
+          if (!slot?.keyId) {
+            if (isInFlight && keyAttempt < 2) {
+              retryWaitMs = 2000 + Math.floor(Math.random() * 1000);
+            } else {
+              excludeKeyIds.push("legacy-master");
+              break;
+            }
+          } else {
+            await cooldownPoolKey(slot.keyId, cooldownSeconds, rawErr);
+            if (isInFlight) {
+              retryWaitMs = 1500 + Math.floor(Math.random() * 1000);
+            } else {
+              excludeKeyIds.push(slot.keyId);
+            }
+          }
           continue;
         }
 
@@ -274,6 +302,9 @@ export async function lovableAiChat(
         throw err;
       } finally {
         await releasePoolSlot(slot?.leaseId);
+        if (retryWaitMs > 0) {
+          await sleep(retryWaitMs);
+        }
       }
     }
 
@@ -462,7 +493,11 @@ async function directGeminiChat(
       };
     } catch (err: any) {
       if (tentativa === MAX_TENTATIVAS) throw err;
-      await sleep(600 * tentativa);
+      const waitMs =
+        err instanceof AiHttpStatusError && err.status === 429
+          ? 2000 * tentativa + Math.floor(Math.random() * 600)
+          : 600 * tentativa;
+      await sleep(waitMs);
     }
   }
 
@@ -477,7 +512,7 @@ async function openAiChat(
   baseUrl = "https://api.openai.com/v1",
   maxTokens = 8192,
   jsonMode = false,
-  opts?: { disable429InternalRetries?: boolean },
+  opts?: { disable429InternalRetries?: boolean; reasoningEffort?: "low" | "medium" | "high" },
 ): Promise<ChatCompletionResult> {
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
   const isDrael = baseUrl.includes("drael.sh") || key.startsWith("dk-");
@@ -494,6 +529,9 @@ async function openAiChat(
   }
   if (isDrael) {
     payload.tools = [];
+    if (opts?.reasoningEffort) {
+      payload.reasoning_effort = opts.reasoningEffort;
+    }
   }
 
   const MAX_RETRIES = 3;
@@ -509,7 +547,7 @@ async function openAiChat(
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         },
-        25_000,
+        isDrael ? 45_000 : 25_000,
       );
 
       if (res.status === 429) {
@@ -580,7 +618,11 @@ async function openAiChat(
         throw err;
       }
       lastError = err;
-      const isRecoverable = /429|500|502|503|504|timeout|aborted|fetch failed/i.test(String(err?.message));
+      const errMsg = String(err?.message);
+      if (isDrael && /timeout|aborted|AbortError/i.test(errMsg)) {
+        break;
+      }
+      const isRecoverable = /429|500|502|503|504|timeout|aborted|fetch failed/i.test(errMsg);
       if (!isRecoverable || attempt === MAX_RETRIES) break;
       const backoffMs = 1000 * attempt + Math.floor(Math.random() * 500);
       console.warn(`[AI Retrying] ${providerName} error recuperable (${err?.message}). Esperando ${backoffMs}ms...`);
