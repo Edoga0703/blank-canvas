@@ -171,25 +171,8 @@ export const encaminharCard = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: membership } = await supabaseAdmin
-      .from("company_user")
-      .select("role,custom_role_id")
-      .eq("company_id", companyId)
-      .eq("user_id", userId)
-      .eq("ativo", true)
-      .maybeSingle();
-    if (!membership) throw new Error("Acesso negado.");
-    if (membership.role === "atendente" && membership.custom_role_id) {
-      const { data: customRole } = await supabaseAdmin
-        .from("company_role")
-        .select("permissions")
-        .eq("id", membership.custom_role_id)
-        .eq("company_id", companyId)
-        .eq("ativo", true)
-        .maybeSingle();
-      const permissions = customRole?.permissions as Record<string, Record<string, boolean>> | null;
-      if (permissions?.conversas?.transfer === false) throw new Error("Você não tem permissão para encaminhar atendimentos.");
-    }
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.transfer", "Você não tem permissão para encaminhar atendimentos.");
 
     const { data: card } = await supabaseAdmin
       .from("crm_cards")

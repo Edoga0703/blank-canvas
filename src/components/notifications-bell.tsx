@@ -66,31 +66,15 @@ export function NotificationsBell({
 
   useEffect(() => {
     let active = true;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
     const safeLoad = () => { if (active) void load(); };
-
     safeLoad();
-    const timerId = window.setInterval(safeLoad, 30000);
 
-    if (companyId) {
-      try {
-        channel = supabase
-          .channel(`notif-${companyId}-${instanceRef.current}`)
-          .on(
-            "postgres_changes",
-            { event: "INSERT", schema: "public", table: "notificacao", filter: `company_id=eq.${companyId}` },
-            safeLoad,
-          )
-          .subscribe();
-      } catch (error) {
-        console.warn("Realtime notifications unavailable; polling remains active.", error);
-      }
-    }
+    if (!companyId) return () => { active = false; };
+    const unsub = subscribeSharedNotif(companyId, safeLoad);
 
     return () => {
       active = false;
-      window.clearInterval(timerId);
-      if (channel) void supabase.removeChannel(channel);
+      unsub();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyId]);
@@ -229,4 +213,50 @@ export function NotificationsBell({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+const sharedNotifHub = new Map<
+  string,
+  { listeners: Set<() => void>; timerId: number; channel: ReturnType<typeof supabase.channel> | null }
+>();
+
+function subscribeSharedNotif(companyId: string, onEvent: () => void): () => void {
+  let entry = sharedNotifHub.get(companyId);
+  if (!entry) {
+    const listeners = new Set<() => void>();
+    const notify = () => {
+      for (const fn of listeners) fn();
+    };
+    const timerId = window.setInterval(() => {
+      if (!document.hidden) notify();
+    }, 60_000);
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    try {
+      channel = supabase
+        .channel(`notif-shared-${companyId}`)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "notificacao", filter: `company_id=eq.${companyId}` },
+          notify,
+        )
+        .subscribe();
+    } catch (error) {
+      console.warn("Realtime notifications unavailable; polling remains active.", error);
+    }
+    entry = { listeners, timerId, channel };
+    sharedNotifHub.set(companyId, entry);
+  }
+  entry.listeners.add(onEvent);
+
+  return () => {
+    const cur = sharedNotifHub.get(companyId);
+    if (!cur) return;
+    cur.listeners.delete(onEvent);
+    if (cur.listeners.size === 0) {
+      window.clearInterval(cur.timerId);
+      if (cur.channel) void supabase.removeChannel(cur.channel);
+      sharedNotifHub.delete(companyId);
+    }
+  };
 }

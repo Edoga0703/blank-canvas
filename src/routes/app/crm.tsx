@@ -146,9 +146,8 @@ function KanbanPage() {
   );
 
   async function loadPauses(cid: string) {
-    const { data } = await supabase.from("contact_pause").select("numero,pausado").eq("company_id", cid);
-    const map: Record<string, boolean> = {};
-    (data ?? []).forEach((r: any) => { map[r.numero] = !!r.pausado; });
+    const { fetchPausedContactMap } = await import("@/lib/contact-pause-client");
+    const map = await fetchPausedContactMap(cid);
     setPauses(map);
   }
 

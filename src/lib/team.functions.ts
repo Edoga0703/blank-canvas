@@ -517,28 +517,38 @@ async function reassignMemberPortfolio(params: {
       .eq("user_id", targetUserId);
   }
 
-  // 4. Revogar sessões ativas imediatamente (best-effort)
-  try {
-    await (supabaseAdmin.auth.admin as any).signOut(targetUserId, "global");
-  } catch {
-    // Alguns runtimes GoTrue não suportam scope; seguir sem bloquear
+  // 4. Revogar sessões ativas apenas se não houver outra empresa ativa (best-effort)
+  const { count: otherActiveCount } = await (supabaseAdmin as any)
+    .from("company_user")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", targetUserId)
+    .neq("company_id", companyId)
+    .eq("ativo", true);
+  if (!otherActiveCount || otherActiveCount === 0) {
+    try {
+      await (supabaseAdmin.auth.admin as any).signOut(targetUserId, "global");
+    } catch {}
   }
 
-  // 5. Registrar no audit_log (best-effort)
   try {
-    await (supabaseAdmin as any).from("audit_log").insert({
-      company_id: companyId,
-      user_id: actorUserId,
-      acao: removeFromQueues ? "member_removed" : "member_deactivated",
-      recurso: "company_user",
-      detalhes: {
-        target_user_id: targetUserId,
-        strategy,
-        target_assignee_user_id: targetAssigneeUserId ?? null,
-        reassigned_cards: reassignedCount,
-      },
-    });
+    const { invalidateCompanyCache } = await import("./company-cache");
+    invalidateCompanyCache?.(targetUserId);
   } catch {}
+
+  // 5. Registrar no audit_log (best-effort)
+  const { recordAuditLog } = await import("./audit.server");
+  await recordAuditLog({
+    companyId,
+    userId: actorUserId,
+    acao: removeFromQueues ? "member_removed" : "member_deactivated",
+    recurso: "company_user",
+    detalhes: {
+      target_user_id: targetUserId,
+      strategy,
+      target_assignee_user_id: targetAssigneeUserId ?? null,
+      reassigned_cards: reassignedCount,
+    },
+  });
 
   return { reassignedCount };
 }
@@ -1068,4 +1078,23 @@ export const listAuditLogs = createServerFn({ method: "POST" })
       page,
       pageSize,
     };
+  });
+
+export const assertAndLogContactsExport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { formato: "meta" | "completo"; count?: number }) => d)
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const { companyId } = await getOwnedCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "crm.import_export", "Sem permissão para exportar contatos.");
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      companyId,
+      userId,
+      acao: "contacts_exported_excel",
+      recurso: "crm_cards",
+      detalhes: { formato: data.formato, count: data.count ?? null },
+    });
+    return { ok: true };
   });

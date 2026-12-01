@@ -92,6 +92,11 @@ export function SupportFloatingButton({ companyId }: { companyId: string | null 
   });
   const messages: Msg[] = (msgsQ.data as any)?.rows ?? [];
 
+  const activeIdRef = useRef<string | null>(activeId);
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
   // Realtime — refresh ticket list and open chat on new messages
   useEffect(() => {
     if (!companyId) return;
@@ -102,19 +107,21 @@ export function SupportFloatingButton({ companyId }: { companyId: string | null 
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "support_message" }, (payload: any) => {
         const m = payload.new;
-        if (m?.ticket_id && activeId === m.ticket_id) {
-          qc.invalidateQueries({ queryKey: ["support", "messages", activeId] });
+        const curActive = activeIdRef.current;
+        if (m?.ticket_id && curActive === m.ticket_id) {
+          qc.invalidateQueries({ queryKey: ["support", "messages", curActive] });
         }
         qc.invalidateQueries({ queryKey: ["support", "tickets"] });
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "support_message" }, (payload: any) => {
-        if (payload.new?.ticket_id && activeId === payload.new.ticket_id) {
-          qc.invalidateQueries({ queryKey: ["support", "messages", activeId] });
+        const curActive = activeIdRef.current;
+        if (payload.new?.ticket_id && curActive === payload.new.ticket_id) {
+          qc.invalidateQueries({ queryKey: ["support", "messages", curActive] });
         }
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [companyId, activeId, qc]);
+  }, [companyId, qc]);
 
   // Mark read + scroll on open chat
   useEffect(() => {

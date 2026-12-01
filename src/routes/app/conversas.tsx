@@ -1187,13 +1187,8 @@ function ConversasPage() {
   }, [active]);
 
   async function loadPauses(cid: string) {
-    const { data } = await supabase.from("contact_pause").select("numero,pausado").eq("company_id", cid);
-    const map: Record<string, boolean> = {};
-    (data ?? []).forEach((r: any) => {
-      map[r.numero] = !!r.pausado;
-      const comp = numeroComparable(r.numero);
-      if (comp) map[comp] = !!r.pausado;
-    });
+    const { fetchPausedContactMap } = await import("@/lib/contact-pause-client");
+    const map = await fetchPausedContactMap(cid, numeroComparable);
     setPauses(map);
     setPausesLoaded(true);
   }
@@ -1287,16 +1282,17 @@ function ConversasPage() {
     // Tags (cards/etapas/pausas) precisam chegar JUNTO com a primeira pintura
     // da lista — por isso disparam em paralelo com o recorte rápido, ordenando
     // os cards pelas conversas mais recentes (top 1000).
+    const { fetchPausedContactMap } = await import("@/lib/contact-pause-client");
     const metaPromise = Promise.all([
       fetchCardsPage(cid, 0, 999),
       supabase.from("crm_stage").select("id,nome,cor,ordem,tipo,modo_atendimento,pipeline_id").eq("company_id", cid).order("ordem", { ascending: true }),
-      supabase.from("contact_pause").select("numero,pausado").eq("company_id", cid),
+      fetchPausedContactMap(cid, numeroComparable),
       supabase.from("company_user").select("user_id").eq("company_id", cid).eq("ativo", true),
       supabase.from("agent_config").select("company_id, avatar_traits, avatar_url, nome_agente").eq("company_id", cid).eq("tipo", "qualificacao"),
       supabase.from("crm_pipeline").select("id,nome,tipo,ordem").eq("company_id", cid).order("ordem", { ascending: true }),
     ]);
 
-    const [quick, [c, { data: st }, { data: pz }, { data: cu }, { data: agents }, { data: pips }]] = await Promise.all([
+    const [quick, [c, { data: st }, pmap, { data: cu }, { data: agents }, { data: pips }]] = await Promise.all([
       fetchAllMensagens(cid, 300).catch(() => [] as any[]),
       metaPromise,
     ]);
@@ -1308,12 +1304,6 @@ function ConversasPage() {
     });
     setStages((st ?? []) as any);
     if (pips) setPipelines(pips as any);
-    const pmap: Record<string, boolean> = {};
-    (pz ?? []).forEach((r: any) => {
-      pmap[r.numero] = !!r.pausado;
-      const comp = numeroComparable(r.numero);
-      if (comp) pmap[comp] = !!r.pausado;
-    });
     setPauses(pmap);
     setPausesLoaded(true);
     if (quick?.length) setMsgs(quick as Msg[]);

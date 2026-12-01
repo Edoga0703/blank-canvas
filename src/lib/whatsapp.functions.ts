@@ -14,18 +14,13 @@ export { resolveCompanyId };
 async function resolveSenderDisplayName(sbAdmin: any, userId: string): Promise<string | null> {
   try {
     const { data: prof } = await (sbAdmin as any)
-      .from("team_profiles")
-      .select("nome")
+      .from("profiles")
+      .select("nome, email")
       .eq("user_id", userId)
       .maybeSingle();
     const nome = String(prof?.nome ?? "").trim();
     if (nome) return nome;
-  } catch {}
-  try {
-    const { data: authUser } = await sbAdmin.auth.admin.getUserById(userId);
-    const metaNome = String(authUser?.user?.user_metadata?.nome ?? authUser?.user?.user_metadata?.full_name ?? "").trim();
-    if (metaNome) return metaNome;
-    const email = String(authUser?.user?.email ?? "").trim();
+    const email = String(prof?.email ?? "").trim();
     if (email) return email.split("@")[0];
   } catch {}
   return null;

@@ -118,6 +118,8 @@ export const exportContatosSheets = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.import_export", "Sem permissão para exportar contatos.");
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(context.supabase, companyId, "google-sheets"))) {
       throw new Error("Instale o plugin Google Sheets na Loja de Plugins para exportar.");
@@ -172,6 +174,15 @@ export const exportContatosSheets = createServerFn({ method: "POST" })
       body: JSON.stringify({ values }),
     });
     if (!escrita.ok) return { ok: false as const, reconnect: escrita.reconnect, erro: escrita.erro };
+
+    const { recordAuditLog } = await import("@/lib/audit.server");
+    await recordAuditLog({
+      companyId,
+      userId: context.userId,
+      acao: "contacts_exported_sheets",
+      recurso: "crm_cards",
+      detalhes: { count: rows.length },
+    });
 
     return {
       ok: true as const,

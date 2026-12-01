@@ -23,6 +23,8 @@ import { Label } from "@/components/ui/label";
 import { createContact } from "@/lib/plan.functions";
 import { addBlock, removeBlock, listBlocklist } from "@/lib/campaigns.functions";
 import { backfillLeadPhotos } from "@/lib/lead-photos.functions";
+import { assertAndLogContactsExport } from "@/lib/team.functions";
+import { hasPermission } from "@/lib/permissions";
 import { PlanUsageBadge } from "@/components/plan-usage-badge";
 import { Download, RefreshCw } from "lucide-react";
 
@@ -42,6 +44,8 @@ function ContatosPage() {
   const { t } = useLanguage();
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id;
+  const canExport = hasPermission((ctx as any).permissions, "crm.import_export");
+  const assertExport = useServerFn(assertAndLogContactsExport);
   const navigate = useNavigate();
   const plan = usePlanFeatures();
   const [exportBusy, setExportBusy] = useState(false);
@@ -127,7 +131,8 @@ function ContatosPage() {
 
       if (stageId !== "todos") q = q.eq("stage_id", stageId);
       if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
-      if (debounced) q = q.or(`nome.ilike.%${debounced}%,numero.ilike.%${debounced}%`);
+      const safeQ = debounced.replace(/[,()]/g, " ").trim();
+      if (safeQ) q = q.or(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
       q = q.order(sortKey, { ascending: sortDir === "asc", nullsFirst: false });
       const from = page * PAGE_SIZE;
       q = q.range(from, from + PAGE_SIZE - 1);
@@ -204,8 +209,12 @@ function ContatosPage() {
       else if (statusFilter === "ativos" || statusFilter === "bloqueados") q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`);
       if (stageId !== "todos") q = q.eq("stage_id", stageId);
       if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
-      if (debounced) q = q.or(`nome.ilike.%${debounced}%,numero.ilike.%${debounced}%`);
-      const { data, error } = await q.order("ultima_em", { ascending: false, nullsFirst: false }).range(i * CHUNK, i * CHUNK + CHUNK - 1);
+      const safeQ = debounced.replace(/[,()]/g, " ").trim();
+      if (safeQ) q = q.or(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
+      const { data, error } = await q
+        .order("ultima_em", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .range(i * CHUNK, i * CHUNK + CHUNK - 1);
       if (error) throw error;
       const rows = data ?? [];
       out.push(...rows);
@@ -235,10 +244,15 @@ function ContatosPage() {
   }
 
   async function exportar(formato: "meta" | "completo") {
+    if (!canExport) {
+      toast.error("Sem permissão para exportar contatos.");
+      return;
+    }
     if (exportBusy) return;
     setExportBusy(true);
     const t = toast.loading("Preparando exportação…");
     try {
+      await assertExport({ data: { formato } });
       const rows = await fetchAllForExport();
       if (!rows.length) { toast.error("Nenhum contato para exportar", { id: t }); return; }
       const stamp = new Date().toISOString().slice(0, 10);
@@ -445,28 +459,30 @@ function ContatosPage() {
 
 
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 sm:h-10 flex-1 sm:flex-none" disabled={exportBusy}>
-                <Download className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">Exportar</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuItem onClick={() => exportar("meta")}>
-                <div>
-                  <div className="font-medium">Meta Ads (remarketing)</div>
-                  <div className="text-[11px] text-muted-foreground">CSV pronto para Público Personalizado</div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => exportar("completo")}>
-                <div>
-                  <div className="font-medium">Planilha completa</div>
-                  <div className="text-[11px] text-muted-foreground">Nome, telefone, etapa, responsável, valor</div>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {canExport && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-9 sm:h-10 flex-1 sm:flex-none" disabled={exportBusy}>
+                  <Download className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">Exportar</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onClick={() => exportar("meta")}>
+                  <div>
+                    <div className="font-medium">Meta Ads (remarketing)</div>
+                    <div className="text-[11px] text-muted-foreground">CSV pronto para Público Personalizado</div>
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => exportar("completo")}>
+                  <div>
+                    <div className="font-medium">Planilha completa</div>
+                    <div className="text-[11px] text-muted-foreground">Nome, telefone, etapa, responsável, valor</div>
+                  </div>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           <Button variant="outline" size="sm" className="h-9 sm:h-10 flex-1 sm:flex-none" onClick={() => setImportOpen(true)}>
             <Upload className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">Importar / Sincronizar</span>

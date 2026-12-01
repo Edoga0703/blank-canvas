@@ -66,20 +66,12 @@ export function useOpsMetrics(range: Range): { data: OpsMetrics; loading: boolea
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void load(true), 1500);
     };
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    try {
-      channel = supabase
-        .channel(`ops-metrics-${key}-${Math.random().toString(36).slice(2)}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards" }, scheduleRefresh);
-      channel.subscribe();
-    } catch {
-      channel = null;
-    }
+    const unsub = subscribeWorkspaceRealtime(workspaceId, scheduleRefresh);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      if (channel) supabase.removeChannel(channel);
+      unsub();
     };
   }, [key]);
 
@@ -127,30 +119,59 @@ export function useTeamOps(range: Range): { data: TeamOps; loading: boolean } {
 
     void load();
 
-    // Tempo real: recarrega agrupado quando chega mensagem ou card muda.
+    // Tempo real: recarrega agrupado quando chega mensagem ou card muda (canal único por workspaceId).
     const agendar = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void load(true), 4000);
     };
-    // Canal único por instância: dois widgets com a mesma chave não podem
-    // reutilizar o mesmo tópico (o Supabase lança erro e derruba a tela).
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    try {
-      channel = supabase
-        .channel(`team-ops-${key}-${Math.random().toString(36).slice(2)}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "mensagens" }, agendar)
-        .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards" }, agendar);
-      channel.subscribe();
-    } catch {
-      channel = null;
-    }
+    const unsub = subscribeWorkspaceRealtime(workspaceId, agendar);
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      if (channel) supabase.removeChannel(channel);
+      unsub();
     };
   }, [key]);
 
   return { data, loading };
+}
+
+const workspaceRealtimeHub = new Map<
+  string,
+  { listeners: Set<() => void>; channel: ReturnType<typeof supabase.channel> | null }
+>();
+
+function subscribeWorkspaceRealtime(workspaceId: string | null | undefined, onEvent: () => void): () => void {
+  if (!workspaceId) return () => {};
+  let entry = workspaceRealtimeHub.get(workspaceId);
+  if (!entry) {
+    const listeners = new Set<() => void>();
+    const notify = () => {
+      for (const fn of listeners) fn();
+    };
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    try {
+      const filter = `company_id=eq.${workspaceId}`;
+      channel = supabase
+        .channel(`ops-shared-${workspaceId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards", filter }, notify)
+        .on("postgres_changes", { event: "*", schema: "public", table: "mensagens", filter }, notify);
+      channel.subscribe();
+    } catch {
+      channel = null;
+    }
+    entry = { listeners, channel };
+    workspaceRealtimeHub.set(workspaceId, entry);
+  }
+  entry.listeners.add(onEvent);
+
+  return () => {
+    const cur = workspaceRealtimeHub.get(workspaceId);
+    if (!cur) return;
+    cur.listeners.delete(onEvent);
+    if (cur.listeners.size === 0) {
+      if (cur.channel) void supabase.removeChannel(cur.channel);
+      workspaceRealtimeHub.delete(workspaceId);
+    }
+  };
 }
