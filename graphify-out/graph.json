@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T04:19:12.924231+00:00",
+  "generated_at": "2026-12-01T04:38:19.969213+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -318,6 +318,10 @@
       "bytes": 552
     },
     {
+      "path": "supabase/migrations/20261201020000_security_p0_rls_live_hardening.sql",
+      "bytes": 4669
+    },
+    {
       "path": "supabase/migrations/20261022190000_storage_buckets_and_cron_parity.sql",
       "bytes": 2342
     },
@@ -464,6 +468,10 @@
     {
       "path": "docs/sql/20261115000000_telegram_audit_remediation.sql",
       "bytes": 2723
+    },
+    {
+      "path": "docs/sql/20261201020000_security_p0_rls_live_hardening.sql",
+      "bytes": 4669
     },
     {
       "path": "docs/sql/20261127010000_fix_seed_fixed_agents_on_conflict.sql",
