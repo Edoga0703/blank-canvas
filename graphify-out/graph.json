@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T01:14:09.532583+00:00",
+  "generated_at": "2026-12-01T01:30:44.832988+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -883,7 +883,7 @@
     },
     {
       "path": "src/lib/provider-monitor.server.ts",
-      "bytes": 6381
+      "bytes": 6607
     },
     {
       "path": "src/lib/credits.functions.ts",
@@ -1439,7 +1439,7 @@
     },
     {
       "path": "src/lib/whatsapp-fleet.server.ts",
-      "bytes": 4598
+      "bytes": 6334
     },
     {
       "path": "src/lib/knowledge-extract.server.ts",
@@ -2227,7 +2227,7 @@
     },
     {
       "path": "src/components/master/whatsapp-fleet-panel.tsx",
-      "bytes": 9688
+      "bytes": 10276
     },
     {
       "path": "src/components/master/charges-panel.tsx",
@@ -2743,7 +2743,7 @@
     },
     {
       "path": "src/routes/master/diagnostico.tsx",
-      "bytes": 16385
+      "bytes": 16896
     },
     {
       "path": "src/routes/master/nova-empresa.tsx",
@@ -14129,11 +14129,19 @@
     },
     {
       "source": "src/components/master/whatsapp-fleet-panel.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/master/whatsapp-fleet-panel.tsx",
       "target": "@/components/ui/card"
     },
     {
       "source": "src/components/master/whatsapp-fleet-panel.tsx",
       "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/master/whatsapp-fleet-panel.tsx",
+      "target": "@/components/ui/button"
     },
     {
       "source": "src/components/master/whatsapp-fleet-panel.tsx",
