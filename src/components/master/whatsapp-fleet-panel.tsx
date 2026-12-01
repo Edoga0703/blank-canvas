@@ -1,8 +1,11 @@
+import { Link } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Wifi, WifiOff, Clock, PauseCircle, Building2, MessageSquare,
-  ArrowDownLeft, ArrowUpRight, Gauge, TrendingUp, AlertTriangle, MoonStar,
+  ArrowDownLeft, ArrowUpRight, TrendingUp, AlertTriangle, MoonStar,
+  ExternalLink, RefreshCw,
 } from "lucide-react";
 import type { WhatsappFleet, FleetInstance } from "@/lib/provider-monitor.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
@@ -25,17 +28,36 @@ function nomeInstancia(i: FleetInstance) {
   return i.displayName || i.numero || i.instanceName;
 }
 
-export function WhatsappFleetPanel({ fleet }: { fleet: WhatsappFleet | null }) {
+export function WhatsappFleetPanel({
+  fleet,
+  error,
+  onRetry,
+}: {
+  fleet: WhatsappFleet | null;
+  error?: string | null;
+  onRetry?: () => void;
+}) {
   const { mt, localeCode } = useMasterT();
+  if (!fleet && error) {
+    return (
+      <Card className="rounded-2xl p-6 flex flex-wrap items-center justify-between gap-3 border-red-200 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/20">
+        <div className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+        {onRetry && (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            <RefreshCw className="size-3.5 mr-1.5" /> {mt("Tentar novamente")}
+          </Button>
+        )}
+      </Card>
+    );
+  }
   if (!fleet) {
     return <Card className="rounded-2xl p-6 text-sm text-muted-foreground">{mt("Carregando métricas de conexões…")}</Card>;
   }
 
   const maxHour = Math.max(1, ...fleet.hourly.map((h) => h.total));
-  const barTone =
-    fleet.usagePct === null ? "bg-slate-300"
-      : fleet.usagePct >= 90 ? "bg-red-500"
-        : fleet.usagePct >= 75 ? "bg-amber-500" : "bg-emerald-500";
 
   return (
     <div className="space-y-4">
@@ -53,22 +75,11 @@ export function WhatsappFleetPanel({ fleet }: { fleet: WhatsappFleet | null }) {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="rounded-2xl p-5 bg-card space-y-3">
           <div className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
-            <Gauge className="size-4" /> {mt("Capacidade contratada")}
+            <MessageSquare className="size-4" /> {mt("Tráfego de mensagens (24h)")}
           </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[30px] font-bold leading-none">{fleet.total}</span>
-            <span className="text-[13px] text-muted-foreground">/ {fleet.capacity ?? "—"} {mt("conexões")}</span>
-            {fleet.usagePct !== null && (
-              <span className="ml-auto text-[12px] font-semibold text-muted-foreground">{fleet.usagePct}%</span>
-            )}
-          </div>
-          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-            <div className={`h-full rounded-full transition-all ${barTone}`} style={{ width: `${fleet.usagePct ?? 0}%` }} />
-          </div>
-          <div className="text-[11.5px] text-muted-foreground">
-            {fleet.available === null
-              ? mt("Defina o limite contratado no cartão do provedor para acompanhar a ocupação.")
-              : `${fleet.available} ${mt("conexão(ões) disponível(is) para novos clientes.")}`}
+          <div className="flex items-baseline gap-2">
+            <span className="text-[30px] font-bold leading-none">{fleet.msgs24h.toLocaleString(localeCode)}</span>
+            <span className="text-[12px] text-muted-foreground">{mt("mensagens")}</span>
           </div>
           <div className="grid grid-cols-2 gap-2 pt-1">
             <div className="rounded-lg bg-muted/50 py-2 text-center">
@@ -83,6 +94,10 @@ export function WhatsappFleetPanel({ fleet }: { fleet: WhatsappFleet | null }) {
               </div>
               <div className="text-[10px] text-muted-foreground mt-0.5">{mt("Enviadas 24h")}</div>
             </div>
+          </div>
+          <div className="flex items-center justify-between border-t pt-2.5 text-[11.5px]">
+            <span className="text-muted-foreground">{mt("Últimos 7 dias")}</span>
+            <span className="font-semibold">{fleet.msgs7d.toLocaleString(localeCode)}</span>
           </div>
         </Card>
 
@@ -133,6 +148,14 @@ export function WhatsappFleetPanel({ fleet }: { fleet: WhatsappFleet | null }) {
                     </div>
                   )}
                 </div>
+                <Link
+                  to="/master/clientes"
+                  aria-label={mt("Ver clientes")}
+                  title={mt("Ver clientes")}
+                  className="text-muted-foreground hover:text-foreground shrink-0 p-1 rounded-md hover:bg-muted/60"
+                >
+                  <ExternalLink className="size-3.5" />
+                </Link>
               </div>
             ))}
           </div>

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2, PlugZap, CheckCircle2, XCircle, Activity, AlertTriangle,
-  RefreshCw, Wifi, PauseCircle, Clock, Gauge, Pencil, Check, X,
+  RefreshCw, Clock, Gauge, Pencil, Check, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { HelpTip } from "@/components/help-tip";
@@ -37,6 +37,7 @@ function DiagnosticoPage() {
   const runDapi = useServerFn(testDapiConnection);
 
   const [fleet, setFleet] = useState<WhatsappFleet | null>(null);
+  const [fleetError, setFleetError] = useState<string | null>(null);
   const [health, setHealth] = useState<ProviderHealth[]>([]);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -45,17 +46,40 @@ function DiagnosticoPage() {
   const [loading, setLoading] = useState<Key | "all" | null>(null);
   const [results, setResults] = useState<Partial<Record<Key, ProviderTestResult>>>({});
   const prevOk = useRef<Record<string, boolean>>({});
+  const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
 
-  useEffect(() => { setHistory(loadHistory()); }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    setHistory(loadHistory());
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setRefreshing(true);
     try {
-      const [r, f] = await Promise.all([
+      const [healthRes, fleetRes] = await Promise.allSettled([
         fetchHealth(),
-        fetchFleet().catch(() => null),
+        fetchFleet(),
       ]);
-      if (f) setFleet(f as WhatsappFleet);
+      if (!mountedRef.current) return;
+
+      if (fleetRes.status === "fulfilled") {
+        setFleet(fleetRes.value as WhatsappFleet);
+        setFleetError(null);
+      } else {
+        setFleetError((fleetRes.reason as any)?.message || mt("Falha ao carregar métricas da frota"));
+      }
+
+      if (healthRes.status === "rejected") {
+        throw healthRes.reason;
+      }
+
+      const r = healthRes.value;
       setHealth(r.providers);
       setCheckedAt(r.checkedAt);
       setHistory((prev) => {
@@ -71,16 +95,19 @@ function DiagnosticoPage() {
       for (const p of r.providers) {
         if (!p.configured) continue;
         const before = prevOk.current[p.provider];
-        if (before === true && !p.ok) toast.error(`${p.label} caiu`, { description: p.message, duration: 10000 });
-        if (before === false && p.ok) toast.success(`${p.label} restabelecida`);
+        if (before === true && !p.ok) toast.error(`${p.label} ${mt("caiu")}`, { description: p.message, duration: 10000 });
+        if (before === false && p.ok) toast.success(`${p.label} ${mt("restabelecida")}`);
         prevOk.current[p.provider] = p.ok;
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao consultar provedores");
+      if (mountedRef.current) {
+        toast.error(e?.message || mt("Falha ao consultar provedores"));
+      }
     } finally {
-      setRefreshing(false);
+      inFlightRef.current = false;
+      if (mountedRef.current) setRefreshing(false);
     }
-  }, [fetchHealth, fetchFleet]);
+  }, [fetchHealth, fetchFleet, mt]);
 
   useEffect(() => {
     void refresh();
@@ -102,16 +129,10 @@ function DiagnosticoPage() {
     } catch (e: any) {
       setResults((p) => ({
         ...p,
-        [key]: { provider: key, ok: false, step: "error", latencyMs: 0, message: e?.message || "Erro" },
+        [key]: { provider: key, ok: false, step: "error", latencyMs: 0, message: e?.message || mt("Erro") },
       }));
-      toast.error(e?.message || "Falha ao testar");
+      toast.error(e?.message || mt("Falha ao testar"));
     }
-  }
-
-  async function runOne(key: Key) {
-    setLoading(key);
-    await test(key);
-    setLoading(null);
   }
 
   async function runAll() {
@@ -121,8 +142,8 @@ function DiagnosticoPage() {
   }
 
   const degradedCount = health.filter((p) => p.configured && (!p.ok || p.degraded)).length;
-  const uaz = health[0];
-  const samples = uaz ? history[uaz.provider] ?? [] : [];
+  const dapi = health[0];
+  const samples = dapi ? history[dapi.provider] ?? [] : [];
 
   return (
     <div className="space-y-5">
@@ -130,7 +151,7 @@ function DiagnosticoPage() {
         <div>
           <h1 className="text-[clamp(20px,3vw,26px)] font-display font-bold tracking-tight flex items-center gap-2">
             {mt("Monitoramento WhatsApp")}
-            <HelpTip text="Validação contínua da API de WhatsApp, capacidade de conexões e métricas da frota." />
+            <HelpTip text={mt("Validação contínua da API de WhatsApp, capacidade de conexões e métricas da frota.")} />
           </h1>
           <p className="text-sm text-muted-foreground">
             {mt("Verificação automática a cada 20 segundos.")}
@@ -162,13 +183,13 @@ function DiagnosticoPage() {
         </div>
       )}
 
-      {uaz ? (
-        <StatusStrip p={uaz} samples={samples} result={results.dapi} auto={auto} onSaved={() => void refresh()} />
+      {dapi ? (
+        <StatusStrip p={dapi} samples={samples} result={results.dapi} auto={auto} onSaved={() => void refresh()} />
       ) : (
         <Card className="rounded-2xl p-6 text-sm text-muted-foreground">{mt("Consultando a API…")}</Card>
       )}
 
-      <WhatsappFleetPanel fleet={fleet} />
+      <WhatsappFleetPanel fleet={fleet} error={fleetError} onRetry={() => void refresh()} />
     </div>
   );
 }
@@ -215,14 +236,11 @@ function StatusStrip({
       </div>
 
       {/* Linha única de métricas */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-center">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
         <Metric icon={<Clock className="size-3.5" />} value={p.latencyMs} label={mt("ms agora")} tone="text-foreground" />
         <Metric icon={<Activity className="size-3.5" />} value={uptime ?? 0} label={mt("% uptime")} tone="text-emerald-600" />
         <Metric icon={<Gauge className="size-3.5" />} value={avg ?? 0} label={mt("ms média")} tone="text-sky-600" />
-        <Metric icon={<Wifi className="size-3.5" />} value={p.connected} label={mt("Ativas")} tone="text-emerald-600" />
-        <Metric icon={<Clock className="size-3.5" />} value={p.connecting} label={mt("Conectando")} tone="text-amber-600" />
-        <Metric icon={<XCircle className="size-3.5" />} value={p.disconnected} label={mt("Caídas")} tone="text-red-600" />
-        <Metric icon={<PauseCircle className="size-3.5" />} value={p.paused} label={mt("Pausadas")} tone="text-slate-500" />
+        <Metric icon={<PlugZap className="size-3.5" />} value={p.instancesRemote ?? p.instancesLocal} label={mt("Sessões D-API")} tone="text-foreground" />
       </div>
 
       {/* Histórico + capacidade */}
@@ -251,6 +269,10 @@ function CapacityBlock({ p, onSaved }: { p: ProviderHealth; onSaved: () => void 
   const [value, setValue] = useState(String(p.capacity ?? ""));
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (!editing) setValue(String(p.capacity ?? ""));
+  }, [p.capacity, editing]);
+
   const used = p.instancesRemote ?? p.instancesLocal;
   const cap = p.capacity;
   const pct = cap ? Math.min(100, Math.round((used / cap) * 100)) : null;
@@ -261,11 +283,11 @@ function CapacityBlock({ p, onSaved }: { p: ProviderHealth; onSaved: () => void 
     try {
       const n = Number(value);
       await save({ data: { capacity: { [p.provider]: Number.isFinite(n) && n > 0 ? n : 0 } } });
-      toast.success("Capacidade atualizada");
+      toast.success(mt("Capacidade atualizada"));
       setEditing(false);
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao salvar");
+      toast.error(e?.message ?? mt("Falha ao salvar"));
     } finally {
       setSaving(false);
     }

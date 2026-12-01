@@ -57,10 +57,12 @@ export async function getProviderCapacityConfig(): Promise<Record<string, number
 
 export async function saveProviderCapacityConfig(next: Record<string, number>) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const clean: Record<string, number> = {};
+  const existing = await getProviderCapacityConfig();
+  const clean: Record<string, number> = { ...existing };
   for (const [k, v] of Object.entries(next)) {
     const n = Number(v);
     if (Number.isFinite(n) && n > 0) clean[k] = Math.round(n);
+    else delete clean[k];
   }
   const { error } = await (supabaseAdmin as any)
     .from("app_config").upsert({ id: true, provider_capacity: clean });
@@ -74,7 +76,7 @@ async function ping(url: string, headers: Record<string, string>) {
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json", ...headers },
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(8_000),
     });
     const text = await res.text();
     let parsed: any = null;
@@ -102,11 +104,12 @@ export async function collectProvidersHealth(): Promise<ProvidersHealthResult> {
     .in("provider", ["dapi", "dapi_official"]);
 
   const local = (rows ?? []) as any[];
+  const isConnected = (s: string) => s === "connected" || s === "open";
   const stats = () => ({
     instancesLocal: local.length,
-    connected: local.filter((r) => r.status === "connected" && !r.paused).length,
-    connecting: local.filter((r) => r.status === "connecting").length,
-    disconnected: local.filter((r) => r.status === "disconnected" && !r.paused).length,
+    connected: local.filter((r) => isConnected(String(r.status ?? "")) && !r.paused).length,
+    connecting: local.filter((r) => r.status === "connecting" && !r.paused).length,
+    disconnected: local.filter((r) => !isConnected(String(r.status ?? "")) && r.status !== "connecting" && !r.paused).length,
     paused: local.filter((r) => !!r.paused).length,
   });
 

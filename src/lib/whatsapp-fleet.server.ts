@@ -1,4 +1,4 @@
-// Métricas agregadas da frota WhatsApp (Uazapi). Server-only.
+// Métricas agregadas da frota WhatsApp (D-API).
 
 export type FleetInstance = {
   id: string;
@@ -34,27 +34,54 @@ export type WhatsappFleet = {
   idle: FleetInstance[];
 };
 
+const FLEET_CACHE_TTL_MS = 15_000;
+let fleetCache: { capacityKey: number | null; expiresAt: number; data: WhatsappFleet } | null = null;
+
+async function fetchRecentWhatsappMsgs24h(supabaseAdmin: any, sinceIso: string): Promise<any[]> {
+  const PAGE = 1000;
+  const MAX_PAGES = 20;
+  const out: any[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE;
+    const to = from + PAGE - 1;
+    const { data, error } = await supabaseAdmin
+      .from("mensagens")
+      .select("company_id, instance_id, direcao, created_at")
+      .in("provider", ["dapi", "dapi_official"])
+      .gte("created_at", sinceIso)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (error || !data) break;
+    out.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return out;
+}
+
 export async function collectWhatsappFleet(capacity?: number): Promise<WhatsappFleet> {
+  const cap = capacity && capacity > 0 ? capacity : null;
+  if (fleetCache && fleetCache.capacityKey === cap && fleetCache.expiresAt > Date.now()) {
+    return fleetCache.data;
+  }
+
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const now = new Date();
   const dayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
   const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
 
-  const [instRes, compRes, msgs24Res, msgs7dRes] = await Promise.all([
+  const [instRes, compRes, msgs, msgs7dRes] = await Promise.all([
     (supabaseAdmin as any)
       .from("whatsapp_instances")
       .select("id, instance_name, display_name, numero, status, paused, company_id, last_state_at")
       .in("provider", ["dapi", "dapi_official"]),
     (supabaseAdmin as any).from("company").select("id, nome"),
-    (supabaseAdmin as any)
-      .from("mensagens")
-      .select("company_id, direcao, created_at")
-      .gte("created_at", dayAgo.toISOString())
-      .limit(50000),
+    fetchRecentWhatsappMsgs24h(supabaseAdmin as any, dayAgo.toISOString()),
     (supabaseAdmin as any)
       .from("mensagens")
       .select("id", { count: "exact", head: true })
+      .in("provider", ["dapi", "dapi_official"])
       .gte("created_at", weekAgo.toISOString()),
   ]);
 
@@ -62,14 +89,26 @@ export async function collectWhatsappFleet(capacity?: number): Promise<WhatsappF
   const compName = new Map<string, string>(
     ((compRes.data ?? []) as any[]).map((c) => [c.id, c.nome as string]),
   );
-  const msgs = (msgs24Res.data ?? []) as any[];
 
-  const byCompany24 = new Map<string, number>();
+  const companyInstanceCount = new Map<string, number>();
+  for (const r of rows) {
+    const cid = String(r.company_id);
+    companyInstanceCount.set(cid, (companyInstanceCount.get(cid) ?? 0) + 1);
+  }
+
+  const byInstance24 = new Map<string, number>();
+  const byCompanyNullInst24 = new Map<string, number>();
   const hourBuckets = new Map<string, number>();
   let msgsIn = 0;
   let msgsOut = 0;
   for (const m of msgs) {
-    byCompany24.set(m.company_id, (byCompany24.get(m.company_id) ?? 0) + 1);
+    if (m.instance_id) {
+      const iid = String(m.instance_id);
+      byInstance24.set(iid, (byInstance24.get(iid) ?? 0) + 1);
+    } else if (m.company_id) {
+      const cid = String(m.company_id);
+      byCompanyNullInst24.set(cid, (byCompanyNullInst24.get(cid) ?? 0) + 1);
+    }
     const d = new Date(m.created_at);
     d.setMinutes(0, 0, 0);
     const key = d.toISOString();
@@ -83,35 +122,39 @@ export async function collectWhatsappFleet(capacity?: number): Promise<WhatsappF
     const d = new Date(now.getTime() - i * 3600 * 1000);
     d.setMinutes(0, 0, 0);
     hourly.push({
-      hora: d.toLocaleTimeString("pt-BR", { hour: "2-digit" }),
+      hora: d.toLocaleTimeString("pt-BR", { hour: "2-digit", timeZone: "America/Sao_Paulo" }),
       total: hourBuckets.get(d.toISOString()) ?? 0,
     });
   }
 
-  const map = (r: any): FleetInstance => ({
-    id: String(r.id),
-    instanceName: String(r.instance_name ?? ""),
-    displayName: r.display_name ?? null,
-    numero: r.numero ?? null,
-    status: String(r.status ?? ""),
-    paused: !!r.paused,
-    companyId: String(r.company_id),
-    companyName: compName.get(String(r.company_id)) ?? "—",
-    lastStateAt: r.last_state_at ?? null,
-    msgs24h: byCompany24.get(String(r.company_id)) ?? 0,
-  });
+  const map = (r: any): FleetInstance => {
+    const instId = String(r.id);
+    const compId = String(r.company_id);
+    const singleInstFallback =
+      (companyInstanceCount.get(compId) ?? 0) === 1 ? (byCompanyNullInst24.get(compId) ?? 0) : 0;
+    return {
+      id: instId,
+      instanceName: String(r.instance_name ?? ""),
+      displayName: r.display_name ?? null,
+      numero: r.numero ?? null,
+      status: String(r.status ?? ""),
+      paused: !!r.paused,
+      companyId: compId,
+      companyName: compName.get(compId) ?? "—",
+      lastStateAt: r.last_state_at ?? null,
+      msgs24h: (byInstance24.get(instId) ?? 0) + singleInstFallback,
+    };
+  };
 
   const list = rows.map(map);
   const isConnected = (s: string) => s === "connected" || s === "open";
 
   const connected = list.filter((i) => isConnected(i.status) && !i.paused).length;
-  const connecting = list.filter((i) => i.status === "connecting").length;
+  const connecting = list.filter((i) => i.status === "connecting" && !i.paused).length;
   const paused = list.filter((i) => i.paused).length;
   const disconnected = list.filter((i) => !isConnected(i.status) && i.status !== "connecting" && !i.paused).length;
 
-  const cap = capacity && capacity > 0 ? capacity : null;
-
-  return {
+  const result: WhatsappFleet = {
     generatedAt: now.toISOString(),
     total: list.length,
     connected,
@@ -134,4 +177,7 @@ export async function collectWhatsappFleet(capacity?: number): Promise<WhatsappF
     topInstances: [...list].sort((a, b) => b.msgs24h - a.msgs24h).slice(0, 8),
     idle: list.filter((i) => isConnected(i.status) && i.msgs24h === 0).slice(0, 12),
   };
+
+  fleetCache = { capacityKey: cap, expiresAt: Date.now() + FLEET_CACHE_TTL_MS, data: result };
+  return result;
 }
