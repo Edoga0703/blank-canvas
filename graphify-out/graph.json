@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T01:01:24.818065+00:00",
+  "generated_at": "2026-12-01T01:14:09.532583+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -839,7 +839,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 63159
+      "bytes": 64766
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -1131,7 +1131,7 @@
     },
     {
       "path": "src/lib/grupos.functions.ts",
-      "bytes": 5144
+      "bytes": 5742
     },
     {
       "path": "src/lib/agenda.functions.ts",
@@ -2527,7 +2527,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 32117
+      "bytes": 32664
     },
     {
       "path": "src/lib/messaging/lovable-whatsapp.generated.server.ts",
@@ -2827,7 +2827,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 294228
+      "bytes": 294920
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
