@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T11:57:28.173243+00:00",
+  "generated_at": "2026-12-01T12:34:07.997843+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -322,6 +322,10 @@
       "bytes": 4669
     },
     {
+      "path": "supabase/migrations/20261201030000_maintenance_cleanup_event_tables.sql",
+      "bytes": 3984
+    },
+    {
       "path": "supabase/migrations/20261022190000_storage_buckets_and_cron_parity.sql",
       "bytes": 2342
     },
@@ -472,6 +476,10 @@
     {
       "path": "docs/sql/20261201020000_security_p0_rls_live_hardening.sql",
       "bytes": 4669
+    },
+    {
+      "path": "docs/sql/20261201030000_maintenance_cleanup_event_tables.sql",
+      "bytes": 3984
     },
     {
       "path": "docs/sql/20261127010000_fix_seed_fixed_agents_on_conflict.sql",
@@ -727,7 +735,7 @@
     },
     {
       "path": "src/routes/mobile.tsx",
-      "bytes": 23379
+      "bytes": 23464
     },
     {
       "path": "src/routes/esqueci-senha.tsx",
@@ -1867,7 +1875,7 @@
     },
     {
       "path": "src/components/config/storage-vaults-tab.tsx",
-      "bytes": 42204
+      "bytes": 42874
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -2455,7 +2463,7 @@
     },
     {
       "path": "src/lib/storage/storage-admin.functions.ts",
-      "bytes": 22954
+      "bytes": 23548
     },
     {
       "path": "src/lib/storage/r2.server.ts",
@@ -2611,7 +2619,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 164481
+      "bytes": 169332
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2843,7 +2851,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 294574
+      "bytes": 294823
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2887,7 +2895,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 170383
+      "bytes": 173042
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
@@ -2988,6 +2996,10 @@
     {
       "path": "src/routes/api/public/hooks/whatsapp-watchdog.ts",
       "bytes": 4994
+    },
+    {
+      "path": "src/routes/api/public/hooks/maintenance-cleanup.ts",
+      "bytes": 795
     },
     {
       "path": "src/routes/api/public/hooks/google-calendar.ts",
@@ -20630,6 +20642,18 @@
     {
       "source": "src/routes/api/public/hooks/whatsapp-watchdog.ts",
       "target": "@/lib/alerts.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/maintenance-cleanup.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/hooks/maintenance-cleanup.ts",
+      "target": "@/lib/cron-auth.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/maintenance-cleanup.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/routes/api/public/hooks/google-calendar.ts",
