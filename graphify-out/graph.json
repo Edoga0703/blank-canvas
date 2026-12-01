@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T00:05:40.836864+00:00",
+  "generated_at": "2026-12-01T01:01:24.818065+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -180,6 +180,10 @@
     {
       "path": "supabase/migrations/20261009060000_full_modules.sql",
       "bytes": 23602
+    },
+    {
+      "path": "supabase/migrations/20261201000000_security_p1_views_rls_and_storage_columns.sql",
+      "bytes": 3547
     },
     {
       "path": "supabase/migrations/20261022180000_audit_fixes_and_parity.sql",
@@ -364,6 +368,10 @@
     {
       "path": "docs/sql/20261111030000_content_assets_and_durable_targets.sql",
       "bytes": 4804
+    },
+    {
+      "path": "docs/sql/20261201000000_security_p1_views_rls_and_storage_columns.sql",
+      "bytes": 3547
     },
     {
       "path": "docs/sql/20261127070000_grant_agent_v2_tables_and_rpcs.sql",
@@ -631,7 +639,7 @@
     },
     {
       "path": "src/hooks/use-unread-conversations.ts",
-      "bytes": 5291
+      "bytes": 5608
     },
     {
       "path": "src/hooks/use-standalone.tsx",
@@ -743,7 +751,7 @@
     },
     {
       "path": "src/lib/tracking.functions.ts",
-      "bytes": 2484
+      "bytes": 2754
     },
     {
       "path": "src/lib/presence.ts",
@@ -763,11 +771,11 @@
     },
     {
       "path": "src/lib/tags.functions.ts",
-      "bytes": 3905
+      "bytes": 4211
     },
     {
       "path": "src/lib/crm-copilot.server.ts",
-      "bytes": 29359
+      "bytes": 29641
     },
     {
       "path": "src/lib/invoices.functions.ts",
@@ -791,7 +799,7 @@
     },
     {
       "path": "src/lib/dashboard.functions.ts",
-      "bytes": 24319
+      "bytes": 25424
     },
     {
       "path": "src/lib/whatsapp-connection.ts",
@@ -855,7 +863,7 @@
     },
     {
       "path": "src/lib/billing-checkout.functions.ts",
-      "bytes": 19499
+      "bytes": 19729
     },
     {
       "path": "src/lib/agent-sandbox.server.ts",
@@ -1343,7 +1351,7 @@
     },
     {
       "path": "src/lib/dashboard-team.functions.ts",
-      "bytes": 14112
+      "bytes": 14317
     },
     {
       "path": "src/lib/crm-contacts-import.server.ts",
@@ -1367,7 +1375,7 @@
     },
     {
       "path": "src/lib/campaigns.functions.ts",
-      "bytes": 17685
+      "bytes": 19063
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
@@ -1475,11 +1483,11 @@
     },
     {
       "path": "src/lib/support.functions.ts",
-      "bytes": 25983
+      "bytes": 26157
     },
     {
       "path": "src/lib/sheets.functions.ts",
-      "bytes": 7764
+      "bytes": 7778
     },
     {
       "path": "src/lib/dashboard-layout.functions.ts",
@@ -4888,6 +4896,10 @@
       "target": "@/integrations/supabase/auth-middleware"
     },
     {
+      "source": "src/lib/tracking.functions.ts",
+      "target": "./ai-admin.server"
+    },
+    {
       "source": "src/lib/presence.ts",
       "target": "@/integrations/supabase/client"
     },
@@ -4952,6 +4964,10 @@
       "target": "./company-cache"
     },
     {
+      "source": "src/lib/tags.functions.ts",
+      "target": "./ai-admin.server"
+    },
+    {
       "source": "src/lib/crm-copilot.server.ts",
       "target": "@/lib/lovable-ai.server"
     },
@@ -4962,6 +4978,10 @@
     {
       "source": "src/lib/crm-copilot.server.ts",
       "target": "./crm-lead-context.server"
+    },
+    {
+      "source": "src/lib/crm-copilot.server.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/invoices.functions.ts",
@@ -5058,6 +5078,14 @@
     {
       "source": "src/lib/dashboard.functions.ts",
       "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/dashboard.functions.ts",
+      "target": "./ai-admin.server"
+    },
+    {
+      "source": "src/lib/dashboard.functions.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/meta.functions.ts",
@@ -5606,6 +5634,10 @@
     {
       "source": "src/lib/billing-checkout.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/billing-checkout.functions.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/billing-checkout.functions.ts",
@@ -8260,6 +8292,10 @@
       "target": "./company-cache"
     },
     {
+      "source": "src/lib/dashboard-team.functions.ts",
+      "target": "./ai-admin.server"
+    },
+    {
       "source": "src/lib/crm-contacts-import.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
@@ -8334,6 +8370,14 @@
     {
       "source": "src/lib/campaigns.functions.ts",
       "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "./ai-admin.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/campaigns.functions.ts",
@@ -8948,6 +8992,10 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/support.functions.ts",
+      "target": "./ai-admin.server"
+    },
+    {
       "source": "src/lib/sheets.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -9002,6 +9050,10 @@
     {
       "source": "src/lib/sheets.functions.ts",
       "target": "@/lib/plugin-gate.server"
+    },
+    {
+      "source": "src/lib/sheets.functions.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/dashboard-layout.functions.ts",
