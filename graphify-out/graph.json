@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T01:30:44.832988+00:00",
+  "generated_at": "2026-12-01T01:56:23.130112+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1543,7 +1543,7 @@
     },
     {
       "path": "src/lib/team.functions.ts",
-      "bytes": 32015
+      "bytes": 42506
     },
     {
       "path": "src/lib/partners.functions.ts",
@@ -1835,7 +1835,7 @@
     },
     {
       "path": "src/components/config/logs-tab.tsx",
-      "bytes": 4235
+      "bytes": 12696
     },
     {
       "path": "src/components/config/form-builder-dialog.tsx",
@@ -1871,7 +1871,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 53160
+      "bytes": 58720
     },
     {
       "path": "src/components/config/formularios-tab.tsx",
@@ -9509,6 +9509,10 @@
     },
     {
       "source": "src/lib/team.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/team.functions.ts",
       "target": "./plan-limits.server"
     },
     {
@@ -9538,6 +9542,10 @@
     {
       "source": "src/lib/team.functions.ts",
       "target": "@tanstack/react-start/server"
+    },
+    {
+      "source": "src/lib/team.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/team.functions.ts",
@@ -11614,6 +11622,18 @@
     {
       "source": "src/components/config/logs-tab.tsx",
       "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/config/logs-tab.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/config/logs-tab.tsx",
+      "target": "@/components/ui/tabs"
+    },
+    {
+      "source": "src/components/config/logs-tab.tsx",
+      "target": "@/components/ui/select"
     },
     {
       "source": "src/components/config/logs-tab.tsx",
