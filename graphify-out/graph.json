@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T12:34:07.997843+00:00",
+  "generated_at": "2026-12-01T13:27:46.923323+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -184,6 +184,10 @@
     {
       "path": "supabase/migrations/20261201000000_security_p1_views_rls_and_storage_columns.sql",
       "bytes": 3547
+    },
+    {
+      "path": "supabase/migrations/20261201040000_chat_internal_notes_and_mention_notif.sql",
+      "bytes": 3072
     },
     {
       "path": "supabase/migrations/20261022180000_audit_fixes_and_parity.sql",
@@ -380,6 +384,10 @@
     {
       "path": "docs/sql/20261201000000_security_p1_views_rls_and_storage_columns.sql",
       "bytes": 3547
+    },
+    {
+      "path": "docs/sql/20261201040000_chat_internal_notes_and_mention_notif.sql",
+      "bytes": 3072
     },
     {
       "path": "docs/sql/20261127070000_grant_agent_v2_tables_and_rpcs.sql",
@@ -852,6 +860,10 @@
     {
       "path": "src/lib/agent-secretary.functions.ts",
       "bytes": 5554
+    },
+    {
+      "path": "src/lib/chat-notes.functions.ts",
+      "bytes": 5543
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
@@ -1647,7 +1659,7 @@
     },
     {
       "path": "src/components/notifications-bell.tsx",
-      "bytes": 10100
+      "bytes": 10819
     },
     {
       "path": "src/components/mobile-bottom-nav.tsx",
@@ -2619,7 +2631,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 169332
+      "bytes": 170378
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2851,7 +2863,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 294823
+      "bytes": 307707
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -5266,6 +5278,26 @@
     {
       "source": "src/lib/agent-secretary.functions.ts",
       "target": "@/lib/ai-secretary.server"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/lib/company-cache"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/lib/br-phone"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -19018,6 +19050,10 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/message-search.functions"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/lib/chat-notes.functions"
     },
     {
       "source": "src/routes/app/conversas.tsx",
