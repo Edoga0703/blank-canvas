@@ -72,11 +72,29 @@ export const enviarMensagemGrupo = createServerFn({ method: "POST" })
 
     const res: any = await dapiSendText(inst.instance_name, data.jid, texto);
 
+    let senderName: string | null = null;
+    try {
+      const { data: prof } = await (supabaseAdmin as any)
+        .from("team_profiles")
+        .select("nome")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const nome = String(prof?.nome ?? "").trim();
+      if (nome) {
+        senderName = nome;
+      } else {
+        const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
+        const email = String(authUser?.user?.email ?? "").trim();
+        if (email) senderName = email.split("@")[0];
+      }
+    } catch {}
+
     const { data: msg } = await supabaseAdmin
       .from("mensagens")
       .insert({
         company_id: companyId,
         user_id: userId,
+        remetente_nome: senderName,
         numero: data.jid,
         direcao: "saida",
         autor: "humano",

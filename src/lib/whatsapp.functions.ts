@@ -11,6 +11,26 @@ import {
 
 export { resolveCompanyId };
 
+async function resolveSenderDisplayName(sbAdmin: any, userId: string): Promise<string | null> {
+  try {
+    const { data: prof } = await (sbAdmin as any)
+      .from("team_profiles")
+      .select("nome")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const nome = String(prof?.nome ?? "").trim();
+    if (nome) return nome;
+  } catch {}
+  try {
+    const { data: authUser } = await sbAdmin.auth.admin.getUserById(userId);
+    const metaNome = String(authUser?.user?.user_metadata?.nome ?? authUser?.user?.user_metadata?.full_name ?? "").trim();
+    if (metaNome) return metaNome;
+    const email = String(authUser?.user?.email ?? "").trim();
+    if (email) return email.split("@")[0];
+  } catch {}
+  return null;
+}
+
 const LEGACY_WA_PROVIDERS = new Set(["evolution", "uazapi", "wablast", "lovable_whatsapp"]);
 const ALLOWED_INSTANCE_PROVIDERS = new Set([
   "dapi",
@@ -575,9 +595,10 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
       } catch { /* noop */ }
     }
     const permanentFailure = isPermanentMetaSendError(inst.provider, sendError) || sessionDead;
+    const senderName = await resolveSenderDisplayName(sbAdmin, userId);
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
-      company_id: companyId, user_id: userId, numero: data.numero,
+      company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano", texto: data.texto,
@@ -598,6 +619,10 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
             .maybeSingle();
           if (existing?.id) {
             insertedId = existing.id;
+            await (sbAdmin as any)
+              .from("mensagens")
+              .update({ user_id: userId, remetente_nome: senderName, autor: "humano" })
+              .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
           }
@@ -736,9 +761,10 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
       } catch { /* noop */ }
     }
     const permanentFailure = isPermanentMetaSendError(inst.provider, sendError) || sessionDead;
+    const senderName = await resolveSenderDisplayName(sbAdmin, userId);
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
-      company_id: companyId, user_id: userId, numero: data.numero,
+      company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano",
@@ -759,6 +785,10 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
             .maybeSingle();
           if (existing?.id) {
             insertedId = existing.id;
+            await (sbAdmin as any)
+              .from("mensagens")
+              .update({ user_id: userId, remetente_nome: senderName, autor: "humano" })
+              .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
           }
@@ -941,9 +971,10 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
       } catch { /* noop */ }
     }
     const permanentFailure = isPermanentMetaSendError(inst.provider, sendError) || sessionDead;
+    const senderName = await resolveSenderDisplayName(sbAdmin, userId);
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
-      company_id: companyId, user_id: userId, numero: data.numero,
+      company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano",
@@ -964,6 +995,10 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
             .maybeSingle();
           if (existing?.id) {
             insertedId = existing.id;
+            await (sbAdmin as any)
+              .from("mensagens")
+              .update({ user_id: userId, remetente_nome: senderName, autor: "humano" })
+              .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
           }

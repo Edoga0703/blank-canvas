@@ -171,12 +171,29 @@ async function persistMessage(
         }
       : event.raw;
 
+  if (event.direction === "outgoing" && event.externalMessageId) {
+    const { data: existingOut } = await (supabaseAdmin as any)
+      .from("mensagens")
+      .select("id")
+      .eq("company_id", connection.company_id)
+      .eq("provider", connection.provider || event.provider)
+      .eq("whatsapp_message_id", event.externalMessageId)
+      .maybeSingle();
+    if (existingOut?.id) {
+      return existingOut;
+    }
+  }
+
   const { data: message, error } = await (supabaseAdmin as any)
     .from("mensagens")
     .upsert(
       {
         company_id: connection.company_id,
         user_id: connection.user_id,
+        remetente_nome:
+          event.direction === "outgoing" && event.author === "phone"
+            ? "WhatsApp (celular)"
+            : null,
         instance_id: connection.id,
         numero: event.phone,
         contato_nome: event.contactName ?? null,
@@ -186,7 +203,7 @@ async function persistMessage(
             ? "contato"
             : event.author === "ai"
               ? "ia"
-              : event.author === "system" || event.author === "phone"
+              : event.author === "system"
                 ? "automacao"
                 : "humano",
         texto: event.text,

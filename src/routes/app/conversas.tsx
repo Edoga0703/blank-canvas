@@ -183,6 +183,7 @@ interface Msg {
   id: string; numero: string; contato_nome: string | null;
   direcao: "entrada" | "saida"; autor: "ia" | "humano" | "contato" | "automacao";
   texto: string; created_at: string; user_id: string | null;
+  remetente_nome?: string | null;
   midia_url?: string | null; midia_tipo?: string | null; midia_mime?: string | null; midia_nome?: string | null;
   reacao?: string | null; editado_em?: string | null; deletado_em?: string | null;
   whatsapp_message_id?: string | null; reply_to_id?: string | null;
@@ -559,6 +560,14 @@ function ConversasPage() {
     } catch {}
   }, [stageFilter]);
   const [members, setMembers] = useState<Member[]>([]);
+  const membersById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const mb of members) {
+      if (mb.user_id && mb.nome) map[mb.user_id] = mb.nome;
+    }
+    return map;
+  }, [members]);
+  const currentUserName = (userId ? membersById[userId] : null) ?? null;
   const [readMap, setReadMap] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>(() => {
@@ -1192,7 +1201,7 @@ function ConversasPage() {
   // PostgREST limita 1000 linhas por request. Buscamos em páginas para manter
   // TODO o histórico da conta disponível (sem cortar conversas antigas).
   const MSG_COLS =
-    "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id,raw_payload";
+    "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id,raw_payload";
 
   const CARD_COLS =
     "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,created_at";
@@ -2154,6 +2163,7 @@ function ConversasPage() {
       id: tmpId, numero: active, contato_nome: activeConv?.nome ?? null,
       direcao: "saida", autor: "humano", texto: txt,
       created_at: new Date().toISOString(), user_id: userId,
+      remetente_nome: currentUserName,
       reply_to_id: currentReply?.id ?? null,
       instance_id: targetInstId,
     };
@@ -2241,6 +2251,7 @@ function ConversasPage() {
       id: tmpId, numero: active, contato_nome: activeConv?.nome ?? null,
       direcao: "saida", autor: "humano", texto: null,
       created_at: new Date().toISOString(), user_id: userId,
+      remetente_nome: currentUserName,
       midia_url: url, midia_tipo: tipo, midia_mime: mime ?? null,
       instance_id: activeSendInstance?.id ?? null,
     } as unknown as Msg;
@@ -3756,6 +3767,7 @@ function ConversasPage() {
                       )}
                       <Bubble
                         m={m}
+                        senderName={m.remetente_nome || (m.user_id ? membersById[m.user_id] : null)}
                         quotedSnippet={quotedSnippet}
                         companyId={companyId ?? ""}
                         onReply={(msg) => setReplyTo(msg)}
@@ -4117,6 +4129,7 @@ function Bubble({
   instances = [],
   highlightText,
   isFlashing,
+  senderName,
 }: {
   m: Msg;
   quotedSnippet?: { sender: string; text: string; id?: string | null } | null;
@@ -4130,6 +4143,7 @@ function Bubble({
   instances?: InstanceItem[];
   highlightText?: string;
   isFlashing?: boolean;
+  senderName?: string | null;
 }) {
   const instanceMeta = getInstanceVisualMeta(m.instance_id, m.provider, instances);
   const { t } = useLanguage();
@@ -4301,7 +4315,13 @@ function Bubble({
 
               ) : null}
               <span className="block text-[9.5px] font-bold opacity-80 uppercase tracking-wider flex items-center gap-1.5">
-                {ia ? t("chat.agent_ai", undefined, "⚡ Agente IA") : automacao ? t("chat.automation_step", undefined, "🤖 Automação da etapa") : templateData.isTemplate ? t("chat.template_badge", undefined, "📑 Plantilla") : t("chat.attendant", undefined, "Atendente")}
+                {ia
+                  ? t("chat.agent_ai", undefined, "⚡ Agente IA")
+                  : automacao
+                    ? t("chat.automation_step", undefined, "🤖 Automação da etapa")
+                    : templateData.isTemplate
+                      ? t("chat.template_badge", undefined, "📑 Plantilla")
+                      : senderName || t("chat.attendant", undefined, "Atendente")}
               </span>
               {templateData.isTemplate && !ia && !automacao && (
                 <span className="inline-flex items-center gap-1 text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/20 text-white border border-white/25">
