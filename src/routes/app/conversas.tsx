@@ -43,12 +43,13 @@ import {
   Smile, PanelRightClose, PanelRightOpen, Pencil, Reply, Package, ChevronLeft, ChevronRight, Info, CheckCircle2,
   UserPlus, Users, Inbox, Wifi, WifiOff, Image as ImageIcon, Mic as MicIcon, Video as VideoIcon,
   Filter as FunnelIcon, Check, CheckCheck, Bell, BellOff, Contact as ContactIcon, Ban, RefreshCw,
-  CalendarPlus, Sparkles, Gauge, Download, UserRound, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw,
+  CalendarPlus, Sparkles, Gauge, Download, UserRound, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock,
 } from "lucide-react";
 import { SendContactDialog } from "@/components/chat/send-contact-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
 import { FormattedMessageText } from "@/components/chat/formatted-message-text";
 import { searchMessagesGlobal, fetchMessagesForContact, searchContactsGlobal, type MessageSearchResult, type ContactSearchResult } from "@/lib/message-search.functions";
+import { listChatInternalNotes, createChatInternalNote, deleteChatInternalNote, type ChatInternalNote } from "@/lib/chat-notes.functions";
 
 
 import { 
@@ -1592,6 +1593,138 @@ function ConversasPage() {
       .filter((m) => m.numero === active || (!isGrupo(m.numero) && activeComp && numeroComparable(m.numero) === activeComp))
       .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
   }, [msgs, active]);
+
+  // ---- Presença em vivo por chat (100% efêmera, apenas conversa aberta) ----
+  const [chatViewers, setChatViewers] = useState<Array<{ user_id: string; name: string; typing?: boolean }>>([]);
+  const presenceChRef = useRef<any>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setChatViewers([]);
+    if (!companyId || !active || !userId) return;
+    const ch = supabase.channel(`presence:chat:${companyId}:${active}`, {
+      config: { presence: { key: userId } },
+    });
+    presenceChRef.current = ch;
+    const syncViewers = () => {
+      const state = ch.presenceState() as Record<string, Array<{ user_id?: string; name?: string; typing?: boolean }>>;
+      const list: Array<{ user_id: string; name: string; typing?: boolean }> = [];
+      for (const [key, metas] of Object.entries(state)) {
+        if (key === userId) continue;
+        const m = metas?.[0];
+        if (m) list.push({ user_id: m.user_id || key, name: m.name || t("chat.agentFallback", "Agente"), typing: Boolean(m.typing) });
+      }
+      setChatViewers(list);
+    };
+    ch.on("presence", { event: "sync" }, syncViewers)
+      .on("presence", { event: "join" }, syncViewers)
+      .on("presence", { event: "leave" }, syncViewers)
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await ch.track({ user_id: userId, name: currentUserName || t("chat.agentFallback", "Agente"), typing: false });
+        }
+      });
+    return () => {
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+      presenceChRef.current = null;
+      void supabase.removeChannel(ch);
+    };
+  }, [companyId, active, userId, currentUserName]);
+
+  const signalComposerTyping = useCallback((isTyping: boolean) => {
+    const ch = presenceChRef.current;
+    if (!ch || !userId) return;
+    void ch.track({ user_id: userId, name: currentUserName || t("chat.agentFallback", "Agente"), typing: isTyping });
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (isTyping) {
+      typingTimeoutRef.current = setTimeout(() => {
+        void ch.track({ user_id: userId, name: currentUserName || t("chat.agentFallback", "Agente"), typing: false });
+      }, 3000);
+    }
+  }, [userId, currentUserName]);
+
+  // ---- Notas internas aisladas (chat_internal_notes) ----
+  const [internalNotes, setInternalNotes] = useState<ChatInternalNote[]>([]);
+
+  useEffect(() => {
+    setInternalNotes([]);
+    if (!companyId || !active) return;
+    let cancelled = false;
+    void listChatInternalNotes({ data: { numero: active } })
+      .then((rows) => {
+        if (!cancelled) setInternalNotes(rows || []);
+      })
+      .catch(() => {});
+    const ch = supabase
+      .channel(`internal-notes:${companyId}:${active}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "chat_internal_notes", filter: `company_id=eq.${companyId}` },
+        (payload: any) => {
+          const row = payload?.new as ChatInternalNote | undefined;
+          if (!row || row.numero !== active) return;
+          setInternalNotes((prev) => (prev.some((n) => n.id === row.id) ? prev : [...prev, row]));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "chat_internal_notes", filter: `company_id=eq.${companyId}` },
+        (payload: any) => {
+          const oldId = payload?.old?.id as string | undefined;
+          if (!oldId) return;
+          setInternalNotes((prev) => prev.filter((n) => n.id !== oldId));
+        }
+      )
+      .subscribe();
+    return () => {
+      cancelled = true;
+      void supabase.removeChannel(ch);
+    };
+  }, [companyId, active]);
+
+  const handleSendInternalNote = useCallback(async (body: string, mentionedUserIds: string[]) => {
+    if (!companyId || !active || !userId) return;
+    const created = await createChatInternalNote({
+      data: {
+        numero: active,
+        body,
+        mentionedUserIds,
+      },
+    });
+    if (created) {
+      setInternalNotes((prev) => (prev.some((n) => n.id === created.id) ? prev : [...prev, created]));
+    }
+  }, [companyId, active, userId, currentUserName]);
+
+  const handleDeleteInternalNote = useCallback(async (noteId: string) => {
+    if (!companyId || !userId) return;
+    await deleteChatInternalNote({ data: { noteId } });
+    setInternalNotes((prev) => prev.filter((n) => n.id !== noteId));
+  }, [companyId, userId]);
+
+  const timelineItems = useMemo(() => {
+    const items: Array<
+      | { kind: "msg"; ts: number; msg: Msg; msgIdx: number }
+      | { kind: "note"; ts: number; note: ChatInternalNote }
+    > = thread.map((msg, msgIdx) => ({
+      kind: "msg" as const,
+      ts: new Date(msg.created_at).getTime() || 0,
+      msg,
+      msgIdx,
+    }));
+    for (const note of internalNotes) {
+      items.push({
+        kind: "note" as const,
+        ts: new Date(note.created_at).getTime() || 0,
+        note,
+      });
+    }
+    items.sort((a, b) => a.ts - b.ts);
+    return items;
+  }, [thread, internalNotes]);
 
   const msgsByIdMap = useMemo(() => {
     const map = new Map<string, Msg>();
@@ -3727,7 +3860,31 @@ function ConversasPage() {
                     Início da conversa
                   </div>
                 )}
-                {thread.map((m, i) => {
+                {chatViewers.length > 0 && (
+                  <div className="sticky top-0 z-10 flex justify-center pointer-events-none">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 border border-border/70 shadow-sm text-[11px] text-muted-foreground backdrop-blur">
+                      <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      <span>
+                        {chatViewers.map((v) => v.typing ? `${v.name} (${t("chat.presenceTyping", "escribiendo...")})` : v.name).join(", ")}
+                        {" · "}
+                        {t("chat.presenceViewing", "viendo este chat")}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {timelineItems.map((item) => {
+                  if (item.kind === "note") {
+                    return (
+                      <InternalNoteBubble
+                        key={`note-${item.note.id}`}
+                        note={item.note}
+                        canDelete={item.note.author_id === userId}
+                        onDelete={(id) => void handleDeleteInternalNote(id)}
+                      />
+                    );
+                  }
+                  const m = item.msg;
+                  const i = item.msgIdx;
                   const quotedMsg = m.reply_to_id
                     ? (msgsByIdMap.get(m.reply_to_id) ?? null)
                     : null;
@@ -3797,6 +3954,9 @@ function ConversasPage() {
                 onQuickRepliesChanged={() => void reloadQuickReplies()}
                 sending={sending}
                 onSendText={(t) => void sendMsg(t)}
+                members={members}
+                onSendInternalNote={handleSendInternalNote}
+                onTypingChange={signalComposerTyping}
                 companyId={companyId ?? ""}
                 iaAtiva={activeIsGrupo ? false : iaRespondeAqui}
                 onAssumir={() => void assumir()}
@@ -4526,10 +4686,52 @@ const Bubble = memo(function Bubble({
 
 
 /* =============== Composer estilo WhatsApp =============== */
+const InternalNoteBubble = memo(function InternalNoteBubble({
+  note,
+  canDelete,
+  onDelete,
+}: {
+  note: ChatInternalNote;
+  canDelete: boolean;
+  onDelete: (id: string) => void;
+}) {
+  const { t } = useLanguage();
+  return (
+    <div className="flex justify-center my-1">
+      <div className="max-w-[85%] sm:max-w-[75%] rounded-xl border border-amber-300/80 bg-amber-50/90 dark:bg-amber-950/35 dark:border-amber-700/60 px-3.5 py-2 shadow-xs text-xs">
+        <div className="flex items-center justify-between gap-3 mb-1">
+          <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+            <Lock className="size-3 shrink-0" />
+            <span>{t("chat.internalNoteBadge", "Nota interna")}</span>
+            <span className="font-normal opacity-75">· {note.author_name}</span>
+          </div>
+          <div className="flex items-center gap-2 text-[10px] text-amber-700/80 dark:text-amber-400/80">
+            <span>{new Date(note.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(note.id)}
+                className="hover:text-destructive transition-colors"
+                title={t("chat.deleteNote", "Eliminar nota")}
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="whitespace-pre-wrap break-words text-amber-950 dark:text-amber-100 leading-relaxed">
+          {note.body}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 function Composer({
   active, activeName, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, onAssumir, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
+  members = [], onSendInternalNote, onTypingChange,
 }: {
   active: string;
   activeName: string | null;
@@ -4562,6 +4764,9 @@ function Composer({
   canManageConnection?: boolean;
   onNotifyAdmin?: () => Promise<void> | void;
   onSelectInstance?: (id: string | null) => void;
+  members?: Member[];
+  onSendInternalNote?: (body: string, mentionedUserIds: string[]) => Promise<void>;
+  onTypingChange?: (isTyping: boolean) => void;
 }) {
   const connectedInstances = (instances || []).filter((i) => (i.status === "connected" || i.status === "open" || i.provider?.startsWith("meta_") || i.provider === "telegram") && !i.paused);
   const waInstances = (instances || []).filter(
@@ -4571,6 +4776,16 @@ function Composer({
   const activeMeta = activeSendInstance ? getInstanceVisualMeta(activeSendInstance.id, activeSendInstance.provider, instances || []) : null;
   const lineBlocked = Boolean(isLineDisconnected && !activeSendInstance);
   const { t: tr, formatCurrency: fmtCurr } = useLanguage();
+  const [composerMode, setComposerMode] = useState<"reply" | "note">("reply");
+  const [mentionedIds, setMentionedIds] = useState<string[]>([]);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [sendingNote, setSendingNote] = useState(false);
+
+  useEffect(() => {
+    setComposerMode("reply");
+    setMentionedIds([]);
+    setMentionQuery(null);
+  }, [active]);
 
 
   const sendMediaFn = useServerFn(sendWhatsappMedia);
@@ -4911,9 +5126,22 @@ function Composer({
         await handleFile(file, captionToSend);
       }
     } else if (!stagedProduto && t) {
-      // 3. Apenas texto comum
-      onSendText(t);
-      setText("");
+      if (composerMode === "note" && onSendInternalNote) {
+        setSendingNote(true);
+        try {
+          await onSendInternalNote(t, mentionedIds);
+          setText("");
+          setMentionedIds([]);
+          setMentionQuery(null);
+        } finally {
+          setSendingNote(false);
+        }
+      } else {
+        // 3. Apenas texto comum
+        onSendText(t);
+        setText("");
+        onTypingChange?.(false);
+      }
     }
 
     // Mantém o foco no campo, como no WhatsApp: digita → Enter → digita de novo.
@@ -5560,8 +5788,67 @@ function Composer({
       ) : (
         <form
           onSubmit={(e) => { e.preventDefault(); void submit(); }}
-          className="px-2.5 sm:px-4 py-2 sm:py-3 flex flex-col gap-1.5"
+          className={`px-2.5 sm:px-4 py-2 sm:py-3 flex flex-col gap-1.5 relative ${
+            composerMode === "note" ? "bg-amber-50/70 dark:bg-amber-950/20 border-t border-amber-300/70 dark:border-amber-800/60" : ""
+          }`}
         >
+          <div className="flex items-center gap-1.5 pb-0.5">
+            <button
+              type="button"
+              onClick={() => { setComposerMode("reply"); setMentionQuery(null); }}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                composerMode === "reply"
+                  ? "bg-background text-foreground shadow-xs border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {tr("chat.replyToClient", "Responder al cliente")}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setComposerMode("note"); onTypingChange?.(false); }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                composerMode === "note"
+                  ? "bg-amber-200/90 text-amber-950 dark:bg-amber-800/70 dark:text-amber-100 border border-amber-400/70"
+                  : "text-muted-foreground hover:text-amber-700 dark:hover:text-amber-300"
+              }`}
+            >
+              <Lock className="size-3" />
+              <span>{tr("chat.internalNoteMode", "Nota interna")}</span>
+            </button>
+            {composerMode === "note" && (
+              <span className="text-[10.5px] text-amber-700 dark:text-amber-300 ml-auto hidden sm:inline">
+                {tr("chat.internalNoteHint", "Solo visible para tu equipo · usa @ para mencionar")}
+              </span>
+            )}
+          </div>
+          {composerMode === "note" && mentionQuery !== null && (() => {
+            const q = mentionQuery.toLowerCase();
+            const filtered = (members || [])
+              .filter((mb) => mb.user_id && mb.user_id !== currentUserId && (mb.nome || "").toLowerCase().includes(q))
+              .slice(0, 6);
+            if (filtered.length === 0) return null;
+            return (
+              <div className="absolute bottom-full left-3 mb-1 w-64 rounded-lg border border-border bg-popover shadow-lg z-30 py-1 max-h-48 overflow-auto">
+                {filtered.map((mb) => (
+                  <button
+                    key={mb.user_id}
+                    type="button"
+                    onClick={() => {
+                      const nextText = text.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `);
+                      setText(nextText);
+                      setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
+                      setMentionQuery(null);
+                      inputRef.current?.focus();
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted flex items-center justify-between gap-2"
+                  >
+                    <span className="font-medium truncate">{mb.nome || mb.email}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
           {/* Dock de anexos e mídias / produto do catálogo em espera (estilo WhatsApp / Telegram) */}
           {(stagedFiles.length > 0 || stagedProduto) && (
             <div className="flex items-center gap-2 overflow-x-auto py-1 px-0.5 mb-1 max-w-full no-scrollbar animate-in fade-in duration-150">
@@ -5733,7 +6020,17 @@ function Composer({
             <textarea
               ref={inputRef}
               value={text}
-              onChange={(e) => handleTextChange(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                handleTextChange(val);
+                if (composerMode === "note") {
+                  const m = val.match(/@([^\s@]*)$/);
+                  setMentionQuery(m ? m[1] : null);
+                } else {
+                  setMentionQuery(null);
+                  onTypingChange?.(Boolean(val.trim()));
+                }
+              }}
               onPaste={(e) => {
                 const items = Array.from(e.clipboardData?.items ?? []);
                 const files = items

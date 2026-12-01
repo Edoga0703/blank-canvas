@@ -51,22 +51,38 @@ export function NotificationsBell({
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const instanceRef = useRef<string>(Math.random().toString(36).slice(2));
+  const currentUserIdRef = useRef<string | null>(null);
   const isMobile = useIsMobile();
 
   async function load() {
     if (!companyId) { setItems([]); return; }
-    const { data } = await supabase
+    let uid = currentUserIdRef.current;
+    if (!uid) {
+      const { data: auth } = await supabase.auth.getUser();
+      uid = auth?.user?.id ?? null;
+      currentUserIdRef.current = uid;
+    }
+    let q = supabase
       .from("notificacao")
       .select("id,tipo,titulo,descricao,link,lida_em,created_at")
-      .eq("company_id", companyId)
-      .order("created_at", { ascending: false })
-      .limit(20);
+      .eq("company_id", companyId);
+    if (uid) {
+      q = q.or(`user_id.is.null,user_id.eq.${uid}`);
+    }
+    const { data } = await q.order("created_at", { ascending: false }).limit(20);
     setItems((data ?? []) as Notif[]);
   }
 
   useEffect(() => {
     let active = true;
-    const safeLoad = () => { if (active) void load(); };
+    const safeLoad = (payload?: any) => {
+      if (!active) return;
+      const targetUid = payload?.new?.user_id;
+      if (targetUid && currentUserIdRef.current && targetUid !== currentUserIdRef.current) {
+        return;
+      }
+      void load();
+    };
     safeLoad();
 
     if (!companyId) return () => { active = false; };
@@ -91,7 +107,11 @@ export function NotificationsBell({
     if (!ids.length) return;
     const now = new Date().toISOString();
     setItems((p) => p.map((n) => (n.lida_em ? n : { ...n, lida_em: now })));
-    await supabase.from("notificacao").update({ lida_em: now }).in("id", ids);
+    let q = supabase.from("notificacao").update({ lida_em: now }).in("id", ids);
+    if (currentUserIdRef.current) {
+      q = q.or(`user_id.is.null,user_id.eq.${currentUserIdRef.current}`);
+    }
+    await q;
   }
 
   function openNotif(n: Notif) {
@@ -217,15 +237,15 @@ export function NotificationsBell({
 
 const sharedNotifHub = new Map<
   string,
-  { listeners: Set<() => void>; timerId: number; channel: ReturnType<typeof supabase.channel> | null }
+  { listeners: Set<(payload?: any) => void>; timerId: number; channel: ReturnType<typeof supabase.channel> | null }
 >();
 
-function subscribeSharedNotif(companyId: string, onEvent: () => void): () => void {
+function subscribeSharedNotif(companyId: string, onEvent: (payload?: any) => void): () => void {
   let entry = sharedNotifHub.get(companyId);
   if (!entry) {
-    const listeners = new Set<() => void>();
-    const notify = () => {
-      for (const fn of listeners) fn();
+    const listeners = new Set<(payload?: any) => void>();
+    const notify = (payload?: any) => {
+      for (const fn of listeners) fn(payload);
     };
     const timerId = window.setInterval(() => {
       if (!document.hidden) notify();
