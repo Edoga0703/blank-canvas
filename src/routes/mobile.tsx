@@ -117,7 +117,7 @@ function MobilePage() {
                 <div className="absolute w-[85%] aspect-square rounded-full border border-dashed border-[#334155]/25" />
                 <div className="absolute w-[95%] aspect-square rounded-full bg-[#334155]/10 blur-3xl" />
              </div>
-             <img src={mascotMobile.url} alt="Mascote Capiconversa Mobile" className="relative w-full max-w-md h-auto object-contain drop-shadow-2xl animate-[float_6s_ease-in-out_infinite]" />
+             <img src={mascotMobile.url} alt="Mascote Capiconversa Mobile" decoding="async" className="relative w-full max-w-md h-auto object-contain drop-shadow-2xl animate-[float_6s_ease-in-out_infinite]" />
           </div>
         </section>
 
@@ -189,6 +189,8 @@ function MobilePage() {
                 <img 
                   src={steps[activeStep].img} 
                   alt={`Passo ${activeStep + 1}`} 
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover animate-in fade-in zoom-in-95 duration-500"
                 />
               </div>

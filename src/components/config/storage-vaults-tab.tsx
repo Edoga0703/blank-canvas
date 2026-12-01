@@ -545,13 +545,23 @@ export function StorageVaultsTab() {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
+            <div className="flex items-baseline justify-between text-xs">
+              <span className="text-muted-foreground">CRM arquivado:</span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {formatBytes(summary?.coldVault.crmArchivedBytes || 0)} ({summary?.coldVault.filesCount || 0} arquivos)
+              </span>
+            </div>
             <div className="flex items-baseline justify-between text-sm">
-              <span className="text-muted-foreground">Ocupação da Bóveda:</span>
+              <span className="text-muted-foreground">Conta Google Drive (cota total):</span>
               <span className="font-semibold tabular-nums">
                 {formatBytes(summary?.coldVault.totalUsageBytes || 0)} / {formatBytes(summary?.coldVault.totalCapacityBytes || 5497558138880)}
+                {summary?.coldVault.usagePercent !== undefined ? ` (${summary.coldVault.usagePercent}%)` : ""}
               </span>
             </div>
             <Progress value={Math.min(100, Math.max(summary?.coldVault.totalUsageBytes ? 1 : 0, summary?.coldVault.usagePercent || 0))} className="h-2 bg-muted [&>div]:bg-blue-600" />
+            <p className="text-[11px] text-muted-foreground">
+              A barra acima reflete a cota global da conta Google Drive conectada.
+            </p>
             {summary?.coldVault.quotaError && (
               <p className="text-[11px] text-amber-600 truncate" title={summary.coldVault.quotaError}>
                 Aviso de cota: {summary.coldVault.quotaError}

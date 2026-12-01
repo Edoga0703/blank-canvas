@@ -26,7 +26,7 @@ function highlightMatchedTextInSnippet(text: string, query: string) {
 
 import { normalizePhone } from "@/lib/br-phone";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn, stripAiMediaAnalysis } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -1592,6 +1592,17 @@ function ConversasPage() {
       .filter((m) => m.numero === active || (!isGrupo(m.numero) && activeComp && numeroComparable(m.numero) === activeComp))
       .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
   }, [msgs, active]);
+
+  const msgsByIdMap = useMemo(() => {
+    const map = new Map<string, Msg>();
+    for (const m of msgs) {
+      map.set(m.id, m);
+      if (m.whatsapp_message_id) map.set(m.whatsapp_message_id, m);
+    }
+    return map;
+  }, [msgs]);
+
+  const handleReplyMsg = useCallback((msg: Msg) => setReplyTo(msg), []);
 
   const inChatMatches = useMemo(() => {
     if (!inChatSearchOpen || !inChatQuery.trim() || inChatQuery.trim().length < 2) return [];
@@ -3718,7 +3729,7 @@ function ConversasPage() {
                 )}
                 {thread.map((m, i) => {
                   const quotedMsg = m.reply_to_id
-                    ? msgs.find((x) => x.id === m.reply_to_id || (x.whatsapp_message_id && x.whatsapp_message_id === m.reply_to_id)) ?? null
+                    ? (msgsByIdMap.get(m.reply_to_id) ?? null)
                     : null;
                   const quotedSnippet = quotedMsg
                     ? {
@@ -3760,7 +3771,7 @@ function ConversasPage() {
                         senderName={m.remetente_nome || (m.user_id ? membersById[m.user_id] : null)}
                         quotedSnippet={quotedSnippet}
                         companyId={companyId ?? ""}
-                        onReply={(msg) => setReplyTo(msg)}
+                        onReply={handleReplyMsg}
                         onRetry={retryFailedMessage}
                         retryDisabled={!activeIsGrupo && isLineDisconnected && !activeSendInstance}
                         hasUnofficialInstance={instances.some(i => (i.provider === "dapi" || (i as any).provider_type === "dapi") && (i.status === "connected" || i.status === "open") && !i.paused)}
@@ -4106,7 +4117,7 @@ function StageChip({ nome, cor }: { nome: string; cor: string | null }) {
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const MORE_REACTIONS = ["👏", "🎉", "🔥", "✅", "🤔", "😍", "😡", "💯", "🙌", "🤝", "✨", "😅"];
 
-function Bubble({
+const Bubble = memo(function Bubble({
   m,
   quotedSnippet,
   companyId,
@@ -4511,7 +4522,7 @@ function Bubble({
       </div>
     </div>
   );
-}
+});
 
 
 /* =============== Composer estilo WhatsApp =============== */

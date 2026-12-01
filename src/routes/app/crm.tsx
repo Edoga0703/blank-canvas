@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { HelpTip } from "@/components/help-tip";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useDroppable, useDraggable, useSensor, useSensors,
@@ -316,15 +316,29 @@ function KanbanPage() {
     const ch = supabase.channel(`tenant:${companyId}:crm`)
       .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards", filter: `company_id=eq.${companyId}` },
         (payload) => {
-          if (payload.eventType === "UPDATE" && payload.new) {
-            setAllCards((prev) => prev.map((c) => c.id === (payload.new as any).id ? { ...c, ...payload.new } : c));
-          } else if (payload.eventType === "INSERT" && payload.new) {
+          if (payload.eventType === "UPDATE" && (payload.new as any)?.id) {
+            const nextCard = payload.new as any;
+            setAllCards((prev) => prev.map((c) => c.id === nextCard.id ? { ...c, ...nextCard } : c));
+            if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
+              reload();
+            }
+            return;
+          }
+          if (payload.eventType === "INSERT" && (payload.new as any)?.id) {
+            const nextCard = payload.new as any;
             setAllCards((prev) => {
-              if (prev.some((c) => c.id === (payload.new as any).id)) return prev;
-              return [payload.new as any, ...prev];
+              if (prev.some((c) => c.id === nextCard.id)) return prev;
+              return [nextCard, ...prev];
             });
-          } else if (payload.eventType === "DELETE" && payload.old) {
-            setAllCards((prev) => prev.filter((c) => c.id !== (payload.old as any).id));
+            if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
+              reload();
+            }
+            return;
+          }
+          if (payload.eventType === "DELETE" && (payload.old as any)?.id) {
+            const oldId = (payload.old as any).id;
+            setAllCards((prev) => prev.filter((c) => c.id !== oldId));
+            return;
           }
           reload();
         })
@@ -341,6 +355,25 @@ function KanbanPage() {
     () => pipelines.find((p) => p.id === activePipelineId) ?? null,
     [pipelines, activePipelineId],
   );
+
+  const allStagesRef = useRef(allStages);
+  useEffect(() => {
+    allStagesRef.current = allStages;
+  }, [allStages]);
+
+  const membersById = useMemo(
+    () => Object.fromEntries(members.map((m) => [m.user_id, m])),
+    [members],
+  );
+
+  const VISIBLE_PER_COL = 40;
+  const [visibleByStage, setVisibleByStage] = useState<Record<string, number>>({});
+  useEffect(() => {
+    setVisibleByStage({});
+  }, [activePipelineId, search]);
+
+  const handleSelectCard = useCallback((c: LeadCard) => setSelected(c), []);
+  const handleMoveCard = useCallback((c: LeadCard) => setMovingCard(c), []);
 
   const visiblePipelines = useMemo(
     () => pipelines.filter((p) => !(p as any).oculto),
@@ -1287,9 +1320,40 @@ function KanbanPage() {
               onAdd={() => setAdding(true)}
               isDefault={idx === 0}
               isEmpty={(byStage[col.id] ?? []).length === 0}>
-              {(byStage[col.id] ?? []).map((c) => (
-                <KCard key={c.id} card={c} pauses={pauses} members={members} slaHoras={(col as any).sla_horas ?? null} onClick={() => setSelected(c)} onMove={() => setMovingCard(c)} />
-              ))}
+              {(() => {
+                const colCards = byStage[col.id] ?? [];
+                const colLimit = visibleByStage[col.id] ?? VISIBLE_PER_COL;
+                const visibleCards = colCards.slice(0, colLimit);
+                return (
+                  <>
+                    {visibleCards.map((c) => (
+                      <KCard
+                        key={c.id}
+                        card={c}
+                        isPaused={Boolean(pauses[c.numero])}
+                        owner={membersById[(c as any).owner_id]}
+                        slaHoras={(col as any).sla_horas ?? null}
+                        onSelect={handleSelectCard}
+                        onMove={handleMoveCard}
+                      />
+                    ))}
+                    {colCards.length > colLimit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVisibleByStage((prev) => ({
+                            ...prev,
+                            [col.id]: colLimit + VISIBLE_PER_COL,
+                          }))
+                        }
+                        className="w-full py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground rounded-md border border-dashed border-[color:var(--hairline)] hover:bg-muted/40 transition-colors"
+                      >
+                        Carregar mais (+{VISIBLE_PER_COL})
+                      </button>
+                    )}
+                  </>
+                );
+              })()}
 
             </Column>
           ))}
@@ -1302,7 +1366,16 @@ function KanbanPage() {
             sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0.4" } } }),
           }}
         >
-          {activeCard ? <div className="w-[85vw] max-w-[300px] sm:w-[300px] pointer-events-none"><CardBody card={activeCard} pauses={pauses} members={members} dragging /></div> : null}
+          {activeCard ? (
+            <div className="w-[85vw] max-w-[300px] sm:w-[300px] pointer-events-none">
+              <CardBody
+                card={activeCard}
+                isPaused={Boolean(pauses[activeCard.numero])}
+                owner={membersById[(activeCard as any).owner_id]}
+                dragging
+              />
+            </div>
+          ) : null}
         </DragOverlay>
       </DndContext>
       )}
@@ -2009,13 +2082,28 @@ function Column({ stage, count, total, onToggleValor, children, onEdit, onDelete
 }
 
 
-function KCard({ card, pauses, members, onClick, onMove, slaHoras }: { card: LeadCard; pauses: Record<string, boolean>; members: Member[]; onClick: () => void; onMove?: () => void; slaHoras?: number | null }) {
+const KCard = memo(function KCard({
+  card,
+  isPaused,
+  owner,
+  onSelect,
+  onMove,
+  slaHoras,
+}: {
+  card: LeadCard;
+  isPaused: boolean;
+  owner?: Member;
+  onSelect: (c: LeadCard) => void;
+  onMove?: (c: LeadCard) => void;
+  slaHoras?: number | null;
+}) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id });
-  const iaActive = pauses[card.numero] === false;
+  const iaActive = !isPaused;
+  const handleMoveClick = useCallback(() => onMove?.(card), [onMove, card]);
 
   return (
     <div ref={setNodeRef} {...attributes} {...listeners} data-kanban-card
-      onClick={() => { if (!isDragging) onClick(); }}
+      onClick={() => { if (!isDragging) onSelect(card); }}
       className={cn("cursor-grab", isDragging && "opacity-40")}
       style={{
         touchAction: "manipulation",
@@ -2023,19 +2111,34 @@ function KCard({ card, pauses, members, onClick, onMove, slaHoras }: { card: Lea
         userSelect: "none",
         WebkitTouchCallout: "none",
       }}>
-      <CardBody card={card} pauses={pauses} members={members} onMove={onMove} iaActive={iaActive} slaHoras={slaHoras} />
+      <CardBody card={card} isPaused={isPaused} owner={owner} onMove={onMove ? handleMoveClick : undefined} iaActive={iaActive} slaHoras={slaHoras} />
 
     </div>
   );
-}
+});
 
 
-function CardBody({ card, pauses, members, dragging, onMove, iaActive, slaHoras }: { card: LeadCard; pauses: Record<string, boolean>; members: Member[]; dragging?: boolean; onMove?: () => void; iaActive?: boolean; slaHoras?: number | null }) {
+const CardBody = memo(function CardBody({
+  card,
+  isPaused,
+  owner,
+  dragging,
+  onMove,
+  iaActive,
+  slaHoras,
+}: {
+  card: LeadCard;
+  isPaused: boolean;
+  owner?: Member;
+  dragging?: boolean;
+  onMove?: () => void;
+  iaActive?: boolean;
+  slaHoras?: number | null;
+}) {
   const { t, formatCurrency, formatDate, formatTime } = useLanguage();
   const time = new Date(card.ultima_em);
   const navigate = useNavigate();
-  const owner = members.find((m) => m.user_id === (card as any).owner_id);
-  const iaOn = !(pauses as any)[card.numero];
+  const iaOn = !isPaused;
   const canal = (card as any).canal_entrada as CanalEntrada | undefined;
   const canalNome = ((card as any).canal_custom as string | null) || (canal ? CANAL_LABEL[canal] : "");
   const temValor = card.valor != null && Number(card.valor) > 0;
@@ -2236,7 +2339,7 @@ function CardBody({ card, pauses, members, dragging, onMove, iaActive, slaHoras 
       </div>
     </div>
   );
-}
+});
 
 
 

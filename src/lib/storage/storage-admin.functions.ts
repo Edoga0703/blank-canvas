@@ -44,6 +44,7 @@ export interface StoragePoolSummary {
     provider: string;
     totalCapacityBytes: number;
     totalUsageBytes: number;
+    crmArchivedBytes: number;
     usagePercent: number;
     filesCount: number;
     rootFolderId?: string | null;
@@ -172,6 +173,22 @@ export const getStoragePoolSummary = createServerFn({ method: "GET" })
       .not("storage_key", "is", null)
       .lt("created_at", cutoffIso);
 
+    let crmArchivedBytes = 0;
+    for (let page = 0; page < 50; page++) {
+      const from = page * 1000;
+      const { data: coldRows } = await (supabaseAdmin as any)
+        .from("message_attachments")
+        .select("id, size_bytes")
+        .eq("storage_tier", "cold_drive")
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (!coldRows?.length) break;
+      for (const r of coldRows) {
+        crmArchivedBytes += Number(r.size_bytes) || 0;
+      }
+      if (coldRows.length < 1000) break;
+    }
+
     const driveUsagePercent =
       driveCapacity > 0 ? Number(((driveUsage / driveCapacity) * 100).toFixed(2)) : 0;
 
@@ -195,6 +212,7 @@ export const getStoragePoolSummary = createServerFn({ method: "GET" })
         provider: "Google Drive",
         totalCapacityBytes: driveCapacity,
         totalUsageBytes: driveUsage,
+        crmArchivedBytes,
         usagePercent: driveUsagePercent,
         filesCount: driveFiles,
         rootFolderId: driveAcc?.google_root_folder_id || null,

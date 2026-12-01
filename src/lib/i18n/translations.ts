@@ -19,6 +19,7 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 export const translations: Record<SupportedLanguage, Record<string, any>> = {
   "es": {
     "common": {
+      "of": "de",
       "save": "Guardar",
       "saving": "Guardando...",
       "saved": "Guardado correctamente",
@@ -305,6 +306,10 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       }
     },
     "chat": {
+      "drag_resize": "Arrastra para redimensionar (doble clic para restablecer)",
+      "start_saved_contact": "Iniciar con contacto guardado",
+      "no_conversations_in_filter": "Ninguna conversación en este filtro.",
+      "load_more_conversations": "Cargar más conversaciones",
       "title": "Conversaciones",
       "recovering_media": "Recuperando multimedia...",
       "unsupported_message": "Mensaje no soportado",
@@ -488,6 +493,17 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "contacts": "contactos"
     },
     "ai": {
+      "preview_system_prompt": "Vista previa del System Prompt",
+      "preview_system_prompt_desc": "Prompt completo compilado con las directrices de la empresa, productos, reglas estrictas y variables activas.",
+      "loading_agent_guidelines": "Cargando directrices del agente...",
+      "estimated_tokens": "tokens estimados",
+      "prompt_copied": "Prompt copiado al portapapeles",
+      "copy_prompt": "Copiar Prompt",
+      "audit_history_title": "Historial de Acciones de la IA",
+      "audit_history_desc": "Últimas ejecuciones, disparos de reglas y cambios de entrenamiento auditados.",
+      "no_audit_actions": "Aún no hay acciones auditadas registradas.",
+      "teach_new_thing": "Enseñar algo nuevo a la IA",
+      "teach_new_thing_desc": "Añade información específica que el agente deba conocer. Esto se adjuntará a la base de conocimiento.",
       "agent_studio": "Agente Studio",
       "active": "Ativo",
       "inactive": "Inativo",
@@ -561,6 +577,16 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "typing": "Escribiendo..."
     },
     "sales": {
+      "help_tip": "Acompaña ventas, metas, productos y el desempeño del equipo.",
+      "no_team_data": "Sin datos de equipo.",
+      "active_items": "Ítems activos",
+      "best_seller": "Más vendido",
+      "revenue_items": "Ingresos por ítems",
+      "products_and_services": "Productos y servicios",
+      "synced_with_catalog": "Sincronizado con el catálogo",
+      "search_catalog": "Buscar en el catálogo...",
+      "new_item": "Nuevo ítem",
+      "no_items_in_catalog": "Sin ítems en el catálogo.",
       "title": "Comercial",
       "subtitle": "Ingresos, metas y rendimiento de ventas en un solo lugar.",
       "new_sale": "Nueva venta",
@@ -1207,6 +1233,7 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
   },
   "en": {
     "common": {
+      "of": "of",
       "save": "Save",
       "saving": "Saving...",
       "saved": "Successfully saved",
@@ -1493,6 +1520,10 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       }
     },
     "chat": {
+      "drag_resize": "Drag to resize (double click to reset)",
+      "start_saved_contact": "Start with saved contact",
+      "no_conversations_in_filter": "No conversations in this filter.",
+      "load_more_conversations": "Load more conversations",
       "title": "Conversations",
       "recovering_media": "Recovering media…",
       "unsupported_message": "Unsupported message",
@@ -1676,6 +1707,17 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "contacts": "contacts"
     },
     "ai": {
+      "preview_system_prompt": "System Prompt Preview",
+      "preview_system_prompt_desc": "Full compiled prompt with company guidelines, products, strict rules, and active variables.",
+      "loading_agent_guidelines": "Loading agent guidelines...",
+      "estimated_tokens": "estimated tokens",
+      "prompt_copied": "Prompt copied to clipboard",
+      "copy_prompt": "Copy Prompt",
+      "audit_history_title": "AI Action History",
+      "audit_history_desc": "Latest runs, rule triggers, and audited training changes.",
+      "no_audit_actions": "No audited actions recorded yet.",
+      "teach_new_thing": "Teach the AI something new",
+      "teach_new_thing_desc": "Add specific information the agent should know. This will be attached to the knowledge base.",
       "agent_studio": "Agent Studio",
       "active": "Active",
       "inactive": "Inactive",
@@ -1749,6 +1791,16 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "typing": "Typing..."
     },
     "sales": {
+      "help_tip": "Track sales, goals, products, and team performance.",
+      "no_team_data": "No team data.",
+      "active_items": "Active items",
+      "best_seller": "Best seller",
+      "revenue_items": "Item revenue",
+      "products_and_services": "Products and services",
+      "synced_with_catalog": "Synced with catalog",
+      "search_catalog": "Search catalog...",
+      "new_item": "New item",
+      "no_items_in_catalog": "No items in catalog.",
       "title": "Sales & Revenue",
       "subtitle": "Revenue, targets, and sales performance in one place.",
       "new_sale": "New sale",
@@ -2395,6 +2447,7 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
   },
   "pt": {
     "common": {
+      "of": "de",
       "save": "Salvar",
       "saving": "Salvando...",
       "saved": "Salvo com sucesso",
@@ -2681,6 +2734,10 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       }
     },
     "chat": {
+      "drag_resize": "Arraste para redimensionar (duplo clique para redefinir)",
+      "start_saved_contact": "Iniciar com contato salvo",
+      "no_conversations_in_filter": "Nenhuma conversa neste filtro.",
+      "load_more_conversations": "Carregar mais conversas",
       "title": "Conversas",
       "recovering_media": "Recuperando mídia…",
       "unsupported_message": "Mensagem não suportada",
@@ -2864,6 +2921,17 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "contacts": "contatos"
     },
     "ai": {
+      "preview_system_prompt": "Pré-visualização do System Prompt",
+      "preview_system_prompt_desc": "Prompt completo compilado com as diretrizes da empresa, produtos, regras estritas e variáveis ativas.",
+      "loading_agent_guidelines": "Carregando diretrizes do agente...",
+      "estimated_tokens": "tokens estimados",
+      "prompt_copied": "Prompt copiado para a área de transferência",
+      "copy_prompt": "Copiar Prompt",
+      "audit_history_title": "Histórico de Ações da IA",
+      "audit_history_desc": "Últimas execuções, disparos de regras e alterações de treinamento auditadas.",
+      "no_audit_actions": "Nenhuma ação auditada registrada ainda.",
+      "teach_new_thing": "Ensinar algo novo à IA",
+      "teach_new_thing_desc": "Adicione informações específicas que o agente deve conhecer. Isso será anexado à base de conhecimento.",
       "agent_studio": "Agente Studio",
       "active": "Ativo",
       "inactive": "Inativo",
@@ -2937,6 +3005,16 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "typing": "Digitando..."
     },
     "sales": {
+      "help_tip": "Acompanhe vendas, metas, produtos e o desempenho da equipe.",
+      "no_team_data": "Sem dados de equipe.",
+      "active_items": "Itens ativos",
+      "best_seller": "Mais vendido",
+      "revenue_items": "Receita por itens",
+      "products_and_services": "Produtos e serviços",
+      "synced_with_catalog": "Sincronizado com o catálogo",
+      "search_catalog": "Buscar no catálogo...",
+      "new_item": "Novo item",
+      "no_items_in_catalog": "Sem itens no catálogo.",
       "title": "Comercial",
       "subtitle": "Receita, metas e performance de vendas em um só lugar.",
       "new_sale": "Nova venda",

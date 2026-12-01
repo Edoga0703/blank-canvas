@@ -56,6 +56,7 @@ const migrationPairs = [
   "20261128010000_security_p0_revoke_anon_rpcs_and_app_config.sql",
   "20261201000000_security_p1_views_rls_and_storage_columns.sql",
   "20261201020000_security_p0_rls_live_hardening.sql",
+  "20261201030000_maintenance_cleanup_event_tables.sql",
 ];
 
 let migrationsOk = true;
