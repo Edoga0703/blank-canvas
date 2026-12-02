@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T13:27:46.923323+00:00",
+  "generated_at": "2026-12-02T21:12:21.374110+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 64502
+      "bytes": 65366
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -1003,7 +1003,7 @@
     },
     {
       "path": "src/lib/dapi.server.ts",
-      "bytes": 41937
+      "bytes": 48441
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1299,7 +1299,7 @@
     },
     {
       "path": "src/lib/wa-dispatch.server.ts",
-      "bytes": 15849
+      "bytes": 16086
     },
     {
       "path": "src/lib/telegram-comments.server.ts",
@@ -1412,6 +1412,10 @@
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
       "bytes": 13703
+    },
+    {
+      "path": "src/lib/public-security.server.ts",
+      "bytes": 1995
     },
     {
       "path": "src/lib/parceiros-client.functions.ts",
@@ -1791,7 +1795,7 @@
     },
     {
       "path": "src/components/conexao/nova-conexao-dialog.tsx",
-      "bytes": 22459
+      "bytes": 22639
     },
     {
       "path": "src/components/conexao/telegram-connect-dialog.tsx",
@@ -2575,7 +2579,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 100080
+      "bytes": 101608
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2823,7 +2827,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 31394
+      "bytes": 31525
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2911,23 +2915,23 @@
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
-      "bytes": 7096
+      "bytes": 7638
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
-      "bytes": 1807
+      "bytes": 1915
     },
     {
       "path": "src/routes/api/public/track-click.ts",
-      "bytes": 6158
+      "bytes": 9469
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 20318
+      "bytes": 21089
     },
     {
       "path": "src/routes/api/public/google-marketing-callback.ts",
-      "bytes": 2145
+      "bytes": 2003
     },
     {
       "path": "src/routes/api/public/meta-leads-webhook.ts",
@@ -2935,15 +2939,15 @@
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
-      "bytes": 25148
+      "bytes": 30422
     },
     {
       "path": "src/routes/api/public/lead-photo.ts",
-      "bytes": 1394
+      "bytes": 1463
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 53970
+      "bytes": 60141
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
@@ -2951,7 +2955,7 @@
     },
     {
       "path": "src/routes/api/public/meta-webhook.ts",
-      "bytes": 52495
+      "bytes": 54110
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
@@ -2963,7 +2967,7 @@
     },
     {
       "path": "src/routes/api/public/google-callback.ts",
-      "bytes": 4689
+      "bytes": 4342
     },
     {
       "path": "src/routes/api/public/meta-oauth.callback.ts",
@@ -2983,11 +2987,11 @@
     },
     {
       "path": "src/routes/api/public/v1/$.ts",
-      "bytes": 3774
+      "bytes": 4339
     },
     {
       "path": "src/routes/api/public/billing/webhook.ts",
-      "bytes": 2642
+      "bytes": 2747
     },
     {
       "path": "src/routes/api/public/hooks/meta-sync.ts",
@@ -3015,7 +3019,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/google-calendar.ts",
-      "bytes": 1711
+      "bytes": 1833
     },
     {
       "path": "src/routes/api/public/hooks/$token.ts",
@@ -3035,7 +3039,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-retry-queue.ts",
-      "bytes": 9550
+      "bytes": 12304
     },
     {
       "path": "src/routes/api/public/hooks/process-scheduled-posts.ts",
@@ -3051,7 +3055,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
-      "bytes": 16249
+      "bytes": 21309
     },
     {
       "path": "src/routes/api/public/hooks/secretary-briefing.ts",
@@ -3067,7 +3071,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/google-calendar-renew.ts",
-      "bytes": 1761
+      "bytes": 1881
     },
     {
       "path": "src/routes/api/public/hooks/process-meta-leads.ts",
@@ -5330,6 +5334,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -8494,6 +8502,10 @@
     {
       "source": "src/lib/atendimento-relatorios.functions.ts",
       "target": "./atendimento-live-analysis.server"
+    },
+    {
+      "source": "src/lib/public-security.server.ts",
+      "target": "node:crypto"
     },
     {
       "source": "src/lib/parceiros-client.functions.ts",
@@ -20208,8 +20220,16 @@
       "target": "@/lib/wa-dispatch.server"
     },
     {
+      "source": "src/routes/api/public/form-submit.ts",
+      "target": "@/lib/whatsapp-helpers"
+    },
+    {
       "source": "src/routes/api/public/meta-health.ts",
       "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/meta-health.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/routes/api/public/meta-health.ts",
@@ -20225,11 +20245,19 @@
     },
     {
       "source": "src/routes/api/public/track-click.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/routes/api/public/track-click.ts",
       "target": "zod"
     },
     {
       "source": "src/routes/api/public/track-click.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/track-click.ts",
+      "target": "@/lib/br-phone"
     },
     {
       "source": "src/routes/api/public/chat-media.ts",
@@ -20289,6 +20317,10 @@
     },
     {
       "source": "src/routes/api/public/google-marketing-callback.ts",
+      "target": "@/lib/public-security.server"
+    },
+    {
+      "source": "src/routes/api/public/google-marketing-callback.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -20321,6 +20353,10 @@
     },
     {
       "source": "src/routes/api/public/telegram-webhook.ts",
+      "target": "@/lib/public-security.server"
+    },
+    {
+      "source": "src/routes/api/public/telegram-webhook.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -20333,6 +20369,14 @@
     },
     {
       "source": "src/routes/api/public/telegram-webhook.ts",
+      "target": "@/lib/crm-engine.server"
+    },
+    {
+      "source": "src/routes/api/public/telegram-webhook.ts",
+      "target": "@/lib/webhooks.server"
+    },
+    {
+      "source": "src/routes/api/public/telegram-webhook.ts",
       "target": "@/lib/automations/inbound-events.server"
     },
     {
@@ -20342,6 +20386,10 @@
     {
       "source": "src/routes/api/public/lead-photo.ts",
       "target": "@/lib/lead-photo.server"
+    },
+    {
+      "source": "src/routes/api/public/lead-photo.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/routes/api/public/lead-photo.ts",
@@ -20370,6 +20418,10 @@
     {
       "source": "src/routes/api/public/dapi-webhook.ts",
       "target": "@/lib/media-understanding.server"
+    },
+    {
+      "source": "src/routes/api/public/dapi-webhook.ts",
+      "target": "@/lib/dapi.server"
     },
     {
       "source": "src/routes/api/public/dapi-webhook.ts",
@@ -20422,6 +20474,10 @@
     {
       "source": "src/routes/api/public/meta-webhook.ts",
       "target": "@/lib/meta-config.server"
+    },
+    {
+      "source": "src/routes/api/public/meta-webhook.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/routes/api/public/meta-webhook.ts",
@@ -20529,6 +20585,10 @@
     },
     {
       "source": "src/routes/api/public/google-callback.ts",
+      "target": "@/lib/public-security.server"
+    },
+    {
+      "source": "src/routes/api/public/google-callback.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -20584,8 +20644,16 @@
       "target": "@/lib/wa-dispatch.server"
     },
     {
+      "source": "src/routes/api/public/v1/$.ts",
+      "target": "@/lib/whatsapp-helpers"
+    },
+    {
       "source": "src/routes/api/public/billing/webhook.ts",
       "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/billing/webhook.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/routes/api/public/billing/webhook.ts",
@@ -20701,6 +20769,10 @@
     },
     {
       "source": "src/routes/api/public/hooks/google-calendar.ts",
+      "target": "@/lib/public-security.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/google-calendar.ts",
       "target": "@/lib/google.server"
     },
     {
@@ -20805,6 +20877,10 @@
     },
     {
       "source": "src/routes/api/public/hooks/process-retry-queue.ts",
+      "target": "@/lib/whatsapp-helpers"
+    },
+    {
+      "source": "src/routes/api/public/hooks/process-retry-queue.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -20854,6 +20930,14 @@
     {
       "source": "src/routes/api/public/hooks/process-campaigns.ts",
       "target": "@/lib/cron-auth.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/process-campaigns.ts",
+      "target": "@/lib/br-phone"
+    },
+    {
+      "source": "src/routes/api/public/hooks/process-campaigns.ts",
+      "target": "@/lib/whatsapp-helpers"
     },
     {
       "source": "src/routes/api/public/hooks/process-campaigns.ts",
@@ -20938,6 +21022,10 @@
     {
       "source": "src/routes/api/public/hooks/google-calendar-renew.ts",
       "target": "@/lib/google.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/google-calendar-renew.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/routes/api/public/hooks/process-meta-leads.ts",
