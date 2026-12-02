@@ -112,6 +112,7 @@ import { Route as ApiPublicHooksAgendamentosDispatchRouteImport } from './routes
 import { Route as ApiPublicHooksBillingRenewRouteImport } from './routes/api/public/hooks/billing-renew'
 import { Route as ApiPublicHooksGoogleCalendarRouteImport } from './routes/api/public/hooks/google-calendar'
 import { Route as ApiPublicHooksGoogleCalendarRenewRouteImport } from './routes/api/public/hooks/google-calendar-renew'
+import { Route as ApiPublicHooksMaintenanceCleanupRouteImport } from './routes/api/public/hooks/maintenance-cleanup'
 import { Route as ApiPublicHooksMetaStoriesRouteImport } from './routes/api/public/hooks/meta-stories'
 import { Route as ApiPublicHooksMetaSyncRouteImport } from './routes/api/public/hooks/meta-sync'
 import { Route as ApiPublicHooksProcessAgendamentosRouteImport } from './routes/api/public/hooks/process-agendamentos'
@@ -662,6 +663,12 @@ const ApiPublicHooksGoogleCalendarRenewRoute =
     path: '/api/public/hooks/google-calendar-renew',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksMaintenanceCleanupRoute =
+  ApiPublicHooksMaintenanceCleanupRouteImport.update({
+    id: '/api/public/hooks/maintenance-cleanup',
+    path: '/api/public/hooks/maintenance-cleanup',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksMetaStoriesRoute =
   ApiPublicHooksMetaStoriesRouteImport.update({
     id: '/api/public/hooks/meta-stories',
@@ -889,6 +896,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/billing-renew': typeof ApiPublicHooksBillingRenewRoute
   '/api/public/hooks/google-calendar': typeof ApiPublicHooksGoogleCalendarRoute
   '/api/public/hooks/google-calendar-renew': typeof ApiPublicHooksGoogleCalendarRenewRoute
+  '/api/public/hooks/maintenance-cleanup': typeof ApiPublicHooksMaintenanceCleanupRoute
   '/api/public/hooks/meta-stories': typeof ApiPublicHooksMetaStoriesRoute
   '/api/public/hooks/meta-sync': typeof ApiPublicHooksMetaSyncRoute
   '/api/public/hooks/process-agendamentos': typeof ApiPublicHooksProcessAgendamentosRoute
@@ -1012,6 +1020,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/billing-renew': typeof ApiPublicHooksBillingRenewRoute
   '/api/public/hooks/google-calendar': typeof ApiPublicHooksGoogleCalendarRoute
   '/api/public/hooks/google-calendar-renew': typeof ApiPublicHooksGoogleCalendarRenewRoute
+  '/api/public/hooks/maintenance-cleanup': typeof ApiPublicHooksMaintenanceCleanupRoute
   '/api/public/hooks/meta-stories': typeof ApiPublicHooksMetaStoriesRoute
   '/api/public/hooks/meta-sync': typeof ApiPublicHooksMetaSyncRoute
   '/api/public/hooks/process-agendamentos': typeof ApiPublicHooksProcessAgendamentosRoute
@@ -1139,6 +1148,7 @@ export interface FileRoutesById {
   '/api/public/hooks/billing-renew': typeof ApiPublicHooksBillingRenewRoute
   '/api/public/hooks/google-calendar': typeof ApiPublicHooksGoogleCalendarRoute
   '/api/public/hooks/google-calendar-renew': typeof ApiPublicHooksGoogleCalendarRenewRoute
+  '/api/public/hooks/maintenance-cleanup': typeof ApiPublicHooksMaintenanceCleanupRoute
   '/api/public/hooks/meta-stories': typeof ApiPublicHooksMetaStoriesRoute
   '/api/public/hooks/meta-sync': typeof ApiPublicHooksMetaSyncRoute
   '/api/public/hooks/process-agendamentos': typeof ApiPublicHooksProcessAgendamentosRoute
@@ -1267,6 +1277,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/billing-renew'
     | '/api/public/hooks/google-calendar'
     | '/api/public/hooks/google-calendar-renew'
+    | '/api/public/hooks/maintenance-cleanup'
     | '/api/public/hooks/meta-stories'
     | '/api/public/hooks/meta-sync'
     | '/api/public/hooks/process-agendamentos'
@@ -1390,6 +1401,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/billing-renew'
     | '/api/public/hooks/google-calendar'
     | '/api/public/hooks/google-calendar-renew'
+    | '/api/public/hooks/maintenance-cleanup'
     | '/api/public/hooks/meta-stories'
     | '/api/public/hooks/meta-sync'
     | '/api/public/hooks/process-agendamentos'
@@ -1516,6 +1528,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/billing-renew'
     | '/api/public/hooks/google-calendar'
     | '/api/public/hooks/google-calendar-renew'
+    | '/api/public/hooks/maintenance-cleanup'
     | '/api/public/hooks/meta-stories'
     | '/api/public/hooks/meta-sync'
     | '/api/public/hooks/process-agendamentos'
@@ -1588,6 +1601,7 @@ export interface RootRouteChildren {
   ApiPublicHooksBillingRenewRoute: typeof ApiPublicHooksBillingRenewRoute
   ApiPublicHooksGoogleCalendarRoute: typeof ApiPublicHooksGoogleCalendarRoute
   ApiPublicHooksGoogleCalendarRenewRoute: typeof ApiPublicHooksGoogleCalendarRenewRoute
+  ApiPublicHooksMaintenanceCleanupRoute: typeof ApiPublicHooksMaintenanceCleanupRoute
   ApiPublicHooksMetaStoriesRoute: typeof ApiPublicHooksMetaStoriesRoute
   ApiPublicHooksMetaSyncRoute: typeof ApiPublicHooksMetaSyncRoute
   ApiPublicHooksProcessAgendamentosRoute: typeof ApiPublicHooksProcessAgendamentosRoute
@@ -2334,6 +2348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksGoogleCalendarRenewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/maintenance-cleanup': {
+      id: '/api/public/hooks/maintenance-cleanup'
+      path: '/api/public/hooks/maintenance-cleanup'
+      fullPath: '/api/public/hooks/maintenance-cleanup'
+      preLoaderRoute: typeof ApiPublicHooksMaintenanceCleanupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/meta-stories': {
       id: '/api/public/hooks/meta-stories'
       path: '/api/public/hooks/meta-stories'
@@ -2684,6 +2705,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksGoogleCalendarRoute: ApiPublicHooksGoogleCalendarRoute,
   ApiPublicHooksGoogleCalendarRenewRoute:
     ApiPublicHooksGoogleCalendarRenewRoute,
+  ApiPublicHooksMaintenanceCleanupRoute: ApiPublicHooksMaintenanceCleanupRoute,
   ApiPublicHooksMetaStoriesRoute: ApiPublicHooksMetaStoriesRoute,
   ApiPublicHooksMetaSyncRoute: ApiPublicHooksMetaSyncRoute,
   ApiPublicHooksProcessAgendamentosRoute:
