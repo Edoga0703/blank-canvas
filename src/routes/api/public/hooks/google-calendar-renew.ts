@@ -15,7 +15,8 @@ export const Route = createFileRoute("/api/public/hooks/google-calendar-renew")(
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { startCalendarWatch, pullCalendarChanges } = await import("@/lib/google.server");
 
-        const origin = new URL(request.url).origin;
+        const { resolvePublicAppOrigin } = await import("@/lib/public-security.server");
+        const origin = resolvePublicAppOrigin(request, { allowLocalhost: false });
         const callbackUrl = `${origin}/api/public/hooks/google-calendar`;
 
         const { data: rows } = await (supabaseAdmin as any)

@@ -166,8 +166,14 @@ async function getTelegramBusinessConnection(inst: WaInstance): Promise<string |
   }
 }
 
-export async function waPresenceTyping(inst: WaInstance, numero: string, _ms: number) {
+export async function waPresenceTyping(
+  inst: WaInstance,
+  numero: string,
+  ms: number,
+  mode: "composing" | "recording" = "composing",
+) {
   try {
+    const durationMs = Math.min(10_000, Math.max(1_000, Math.round(Number(ms) || 4_000)));
     if (isMetaProvider(inst.provider) && inst.instance_token) {
       const { metaSendPresence } = await import("./meta.server");
       await metaSendPresence(inst.instance_token, numero, "composing");
@@ -177,7 +183,13 @@ export async function waPresenceTyping(inst: WaInstance, numero: string, _ms: nu
       await tgSendPresence(inst.instance_token, numero, "composing", businessConnectionId);
     } else if (inst.provider === "dapi") {
       const { dapiSendPresence } = await import("./dapi.server");
-      await dapiSendPresence(inst.instance_name, numero, "composing", 4000, inst.instance_token);
+      await dapiSendPresence(
+        inst.instance_name,
+        numero,
+        mode === "recording" ? "recording" : "typing",
+        durationMs,
+        inst.instance_token,
+      );
     }
   } catch { /* presence best-effort */ }
 }

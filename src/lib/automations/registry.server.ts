@@ -440,12 +440,15 @@ export async function resolveMessagingTarget(
     throw new Error("No se pudo determinar una conexión válida para el envío.");
   }
 
-  const { data: instanceRow } = await (supabaseAdmin as any)
+  const isTargetUuid = UUID_REGEX.test(String(targetInstanceId));
+  let instQuery = (supabaseAdmin as any)
     .from("whatsapp_instances")
     .select("id, company_id, instance_name, instance_token, provider, provider_type, phone_number_id, waba_id, status, paused")
-    .eq("company_id", ctx.companyId)
-    .or(`id.eq.${targetInstanceId},instance_name.eq.${targetInstanceId}`)
-    .maybeSingle();
+    .eq("company_id", ctx.companyId);
+  instQuery = isTargetUuid
+    ? instQuery.eq("id", targetInstanceId)
+    : instQuery.eq("instance_name", targetInstanceId);
+  const { data: instanceRow } = await instQuery.maybeSingle();
 
   if (!instanceRow) {
     throw new Error(`La conexión de envío (${targetInstanceId}) no existe o no pertenece a esta empresa.`);
@@ -704,6 +707,10 @@ registerNode({
 const InteractiveOptionSchema = z.object({
   id: z.string().min(1),
   label: z.string().trim().min(1, "Texto da opção obrigatório").max(24, "Máximo 24 caracteres"),
+  type: z.enum(["quick_reply", "url", "call", "copy"]).optional().default("quick_reply"),
+  url: z.string().optional(),
+  phone: z.string().optional(),
+  copy_code: z.string().optional(),
 });
 
 registerNode({
@@ -715,12 +722,16 @@ registerNode({
   icon: "ListChecks",
   outputPorts: ["opt_1", "opt_2", "opt_3", "opt_4", "opt_5", "fallback", "timeout"],
   resolveOutputPorts(config: any) {
-    const optIds = Array.isArray(config?.options) ? config.options.map((o: any) => String(o.id)) : [];
-    return [...optIds, "fallback", "timeout"];
+    const opts = Array.isArray(config?.options) ? config.options : [];
+    const optIds = opts.map((o: any) => String(o.id));
+    const hasQuickReply = opts.some((o: any) => !o?.type || o.type === "quick_reply");
+    return hasQuickReply ? [...optIds, "fallback", "timeout"] : ["next", ...optIds];
   },
   configSchema: z.object({
+    title: z.string().optional().default(""),
     bodyText: z.string().min(1, "Escreva a mensagem do menu"),
     footerText: z.string().optional().default(""),
+    imageUrl: z.string().optional().nullable(),
     options: z.array(InteractiveOptionSchema).min(1, "Adicione ao menos 1 opção").max(5, "Máximo 5 opções"),
     timeoutMinutes: z.number().positive().default(60),
     maxInvalidRetries: z.number().int().min(0).max(3).default(1),
@@ -732,28 +743,39 @@ registerNode({
   }),
   async execute(ctx, config) {
     const target = await resolveMessagingTarget(ctx, config);
+    const title = config.title ? interpolateVariables(config.title, ctx.context) : "";
     const body = interpolateVariables(config.bodyText, ctx.context);
     const footer = config.footerText ? interpolateVariables(config.footerText, ctx.context) : "";
+    const imageUrl = config.imageUrl ? interpolateVariables(config.imageUrl, ctx.context) : "";
     const options = config.options.map((o: any) => ({
       ...o,
+      type: o.type || "quick_reply",
       label: interpolateVariables(o.label, ctx.context),
+      url: o.url ? interpolateVariables(o.url, ctx.context) : undefined,
+      phone: o.phone ? interpolateVariables(o.phone, ctx.context) : undefined,
+      copy_code: o.copy_code ? interpolateVariables(o.copy_code, ctx.context) : undefined,
     }));
 
-    // Tentativa de botões nativos quando WhatsApp D-API e <= 3 opções
+    // Tentativa de botões nativos NativeFlow quando WhatsApp D-API e <= 4 opções
     let sentNative = false;
-    if (target.isWhatsApp && options.length <= 3 && target.instanceRow.instance_name) {
+    if (target.isWhatsApp && options.length <= 4 && target.instanceRow.instance_name) {
       try {
         const { dapiSendButtons } = await import("@/lib/dapi.server");
         await dapiSendButtons(
           target.instanceRow.instance_name,
           target.destination,
           {
+            title: title || undefined,
             body,
             footer: footer || undefined,
+            imageUrl: imageUrl || undefined,
             buttons: options.map((opt: any) => ({
-              type: "quick_reply",
+              type: opt.type || "quick_reply",
               title: opt.label,
               id: opt.id,
+              ...(opt.url ? { url: opt.url } : {}),
+              ...(opt.phone ? { phone: opt.phone } : {}),
+              ...(opt.copy_code ? { copy_code: opt.copy_code } : {}),
             })),
           },
           target.instanceRow.instance_token
@@ -766,9 +788,14 @@ registerNode({
 
     if (!sentNative) {
       // Menu numerado limpo e universal para todos os canais (WhatsApp, IG, Messenger, Telegram)
-      const formattedMenu = `${body}\n\n${options.map((o: any, i: number) => `${i + 1}. ${o.label}`).join("\n")}${footer ? `\n\n_${footer}_` : ""}`;
+      const formattedMenu = `${title ? `*${title}*\n\n` : ""}${body}\n\n${options.map((o: any, i: number) => `${i + 1}. ${o.label}`).join("\n")}${footer ? `\n\n_${footer}_` : ""}`;
       const { waSendText } = await import("@/lib/wa-dispatch.server");
       await waSendText(target.instanceRow, target.destination, formattedMenu);
+    }
+
+    const hasQuickReply = options.some((o: any) => (o.type || "quick_reply") === "quick_reply");
+    if (!hasQuickReply) {
+      return { kind: "next", port: "next" };
     }
 
     return {

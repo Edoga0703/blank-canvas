@@ -16,19 +16,8 @@ export const Route = createFileRoute("/api/public/google-callback")({
         const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
         if (!clientId || !clientSecret) return new Response("oauth not configured", { status: 500 });
 
-        const envUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim().replace(/\/+$/, "");
-        const fallbackOrigin = "https://capiconversa.com";
-        const allowedHosts = new Set([
-          "capiconversa.com",
-          "www.capiconversa.com",
-          "localhost:3000",
-          "127.0.0.1:3000",
-        ]);
-        const origin = envUrl
-          ? envUrl
-          : allowedHosts.has(url.host.toLowerCase())
-          ? url.origin
-          : fallbackOrigin;
+        const { resolvePublicAppOrigin } = await import("@/lib/public-security.server");
+        const origin = resolvePublicAppOrigin(request);
         const redirectUri = `${origin}/api/public/google-callback`;
         const tokRes = await fetch("https://oauth2.googleapis.com/token", {
           method: "POST",

@@ -12,7 +12,8 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
         const secret = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
 
         // P1.9: Validação estrita sem bypass: o header x-telegram-bot-api-secret-token deve existir e bater com o token
-        if (!token || !secret || secret !== token) {
+        const { safeTokenEqual } = await import("@/lib/public-security.server");
+        if (!token || !secret || !safeTokenEqual(secret, token)) {
           return new Response("Unauthorized", { status: 401 });
         }
 
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
           // 1. Resolução dual de instância (whatsapp_instances + telegram_connections)
           const { data: inst } = await (supabaseAdmin as any)
             .from("whatsapp_instances")
-            .select("id, instance_name, company_id, webhook_token, instance_token, provider")
+            .select("id, instance_name, display_name, numero, user_id, company_id, webhook_token, instance_token, provider")
             .eq("webhook_token", token)
             .eq("provider", "telegram")
             .maybeSingle();
@@ -142,6 +143,18 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
               }
             }
           }
+
+          const markProcessed = async () => {
+            if (!connectionId || !update?.update_id) return;
+            const { error: outboxErr } = await (supabaseAdmin as any)
+              .from("telegram_inbound_events")
+              .update({ state: "processed", last_error: null, updated_at: new Date().toISOString() })
+              .eq("connection_id", connectionId)
+              .eq("event_key", String(update.update_id));
+            if (outboxErr) {
+              console.warn("[telegram-webhook] Falha ao marcar evento como processed:", outboxErr.message);
+            }
+          };
 
           // 2. Conexão Telegram Business estabelecida ou revogada (P1.5 / P0-2)
           if (update?.business_connection) {
@@ -284,7 +297,10 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
           }
 
           const chatId = String(msg.chat?.id ?? "");
-          if (!chatId) return new Response("ok", { status: 200 });
+          if (!chatId) {
+            await markProcessed();
+            return new Response("ok", { status: 200 });
+          }
 
           const businessConnectionId = msg.business_connection_id ? String(msg.business_connection_id) : null;
           const isBusiness = Boolean(update?.business_message);
@@ -366,6 +382,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
 
           const texto: string = msg.text ?? msg.caption ?? "";
           if (!texto && !mediaProxiedUrl && !mediaFileId) {
+            await markProcessed();
             return new Response("no content", { status: 200 });
           }
 
@@ -377,10 +394,10 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             : "[Documento]";
           const finalTexto = texto || (mediaProxiedUrl ? "[Mídia]" : fallbackLabel);
 
-          const from = msg.from ?? {};
-          const senderName =
-            [from.first_name, from.last_name].filter(Boolean).join(" ") ||
-            (from.username ? `@${from.username}` : `Telegram ${String(chatId).slice(-4)}`);
+          const peerSource = isMerchantEcho ? (msg.chat ?? {}) : (msg.from ?? {});
+          const customerName =
+            [peerSource.first_name, peerSource.last_name].filter(Boolean).join(" ") ||
+            (peerSource.username ? `@${peerSource.username}` : `Telegram ${String(chatId).slice(-4)}`);
           // P0-5: IDs de Telegram são sequenciais por chat (1, 2, 3...).
           // Para garantir unicidade absoluta no índice único (company_id, whatsapp_message_id)
           // e evitar colisões entre chats distintos da mesma empresa, qualificamos com o chatId:
@@ -388,7 +405,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
           const providerMessageId = `tg_${chatId}_${rawMessageId}`;
 
           const direcao = isMerchantEcho ? "saida" : "entrada";
-          const autor = isMerchantEcho ? "atendente" : "contato";
+          const autor = isMerchantEcho ? "humano" : "contato";
           const statusEnvio = isMerchantEcho ? "enviado" : "recebido";
 
           // 7. Persistir mensagem no banco com rastreamento integral e validação de erros (P0-3)
@@ -397,9 +414,11 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             .insert({
               id: messageUuid,
               company_id: companyId,
+              user_id: null,
               instance_id: instanceId,
               numero: String(chatId),
-              contato_nome: senderName,
+              contato_nome: customerName,
+              remetente_nome: isMerchantEcho ? "Telegram (app)" : null,
               provider: "telegram",
               texto: finalTexto,
               midia_url: mediaProxiedUrl,
@@ -417,25 +436,39 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             .select("id")
             .maybeSingle();
 
+          if (msgInsertErr?.code === "23505") {
+            await markProcessed();
+            return new Response("ok: duplicate_msg", { status: 200 });
+          }
+
           if (msgInsertErr) {
             throw new Error(`Falha ao persistir mensagem Telegram no banco: ${msgInsertErr.message}`);
           }
 
           // 8. Se houve upload de mídia para R2, vincular em message_attachments
           if (storedAttachment) {
-            await (supabaseAdmin as any).from("message_attachments").insert({
-              company_id: companyId,
-              mensagem_id: messageUuid,
-              attachment_key: storedAttachment.sha256,
-              kind: mediaType,
-              storage_key: storedAttachment.storageKey,
-              storage_url: storedAttachment.storageUrl,
-              mime_type: storedAttachment.mimeType,
-              file_name: storedAttachment.fileName,
-              size_bytes: storedAttachment.sizeBytes,
-              sha256: storedAttachment.sha256,
-              storage_account_id: storedAttachment.storageAccountId ?? null,
-            });
+            const { error: attErr } = await (supabaseAdmin as any)
+              .from("message_attachments")
+              .upsert(
+                {
+                  company_id: companyId,
+                  mensagem_id: messageUuid,
+                  attachment_key: storedAttachment.sha256,
+                  kind: mediaType,
+                  storage_tier: "hot_r2",
+                  storage_key: storedAttachment.storageKey,
+                  storage_url: storedAttachment.storageUrl,
+                  mime_type: storedAttachment.mimeType,
+                  file_name: storedAttachment.fileName,
+                  size_bytes: storedAttachment.sizeBytes,
+                  sha256: storedAttachment.sha256,
+                  storage_account_id: storedAttachment.storageAccountId ?? null,
+                },
+                { onConflict: "mensagem_id,attachment_key" },
+              );
+            if (attErr) {
+              console.warn("[telegram-webhook] Falha ao vincular message_attachments:", attErr.message);
+            }
           }
 
           // 9. Atualizar ou criar card no CRM qualificado por canal (P1-8)
@@ -445,50 +478,138 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             .eq("company_id", companyId)
             .eq("numero", String(chatId))
             .eq("canal_chat", "telegram")
+            .order("updated_at", { ascending: false })
+            .limit(1)
             .maybeSingle();
 
           if (!existingCard) {
-            // Verificar se existe um card genérico não alocado a outro canal (evita sobrescrever contatos WhatsApp)
             const { data: genericCard } = await (supabaseAdmin as any)
               .from("crm_cards")
               .select("id, stage_id, canal_chat")
               .eq("company_id", companyId)
               .eq("numero", String(chatId))
               .is("canal_chat", null)
+              .order("updated_at", { ascending: false })
+              .limit(1)
               .maybeSingle();
-            if (genericCard) {
-              existingCard = genericCard;
-            }
+            if (genericCard) existingCard = genericCard;
           }
 
-          let cardId = existingCard?.id || null;
+          let cardId: string | null = existingCard?.id || null;
+          let resolvedStageId: string | null = existingCard?.stage_id || null;
+          const nowCardIso = new Date().toISOString();
+
           if (!existingCard) {
-            const { data: newCard, error: newCardErr } = await (supabaseAdmin as any)
-              .from("crm_cards")
-              .insert({
+            const { getStagesBrief, pickLeadOwner } = await import("@/lib/crm-engine.server");
+            const stages = await getStagesBrief(supabaseAdmin, companyId);
+            let firstStage: { id: string; pipeline_id: string; nome: string } | null = stages[0] ?? null;
+
+            if (!firstStage) {
+              const { data: fallbackStage } = await (supabaseAdmin as any)
+                .from("crm_stage")
+                .select("id, pipeline_id, nome")
+                .eq("company_id", companyId)
+                .order("ordem", { ascending: true })
+                .limit(1)
+                .maybeSingle();
+              firstStage = fallbackStage ?? null;
+            }
+
+            let effectiveUserId: string | null = inst?.user_id ?? null;
+            if (!effectiveUserId) {
+              const { data: activeMember } = await (supabaseAdmin as any)
+                .from("company_user")
+                .select("user_id")
+                .eq("company_id", companyId)
+                .eq("ativo", true)
+                .order("created_at", { ascending: true })
+                .limit(1)
+                .maybeSingle();
+              effectiveUserId = activeMember?.user_id ?? null;
+            }
+
+            let ownerId: string | null = null;
+            if (firstStage?.id) {
+              const { data: stCfg } = await (supabaseAdmin as any)
+                .from("crm_stage")
+                .select("modo_atendimento")
+                .eq("id", firstStage.id)
+                .maybeSingle();
+              if (stCfg?.modo_atendimento === "manual") {
+                ownerId = await pickLeadOwner(supabaseAdmin, companyId, firstStage.id);
+              }
+            }
+
+            if (!effectiveUserId) {
+              console.warn("[telegram-webhook] Sem usuário ativo na empresa para criar card CRM:", companyId);
+            } else {
+              const cardPayload: Record<string, any> = {
                 company_id: companyId,
+                user_id: effectiveUserId,
                 numero: String(chatId),
-                nome: senderName,
+                nome: customerName,
                 canal_chat: "telegram",
                 canal_entrada: "telegram",
-                ultima_mensagem: texto || "[Mídia]",
-                ultima_em: new Date().toISOString(),
-              })
-              .select("id, stage_id")
-              .maybeSingle();
-            if (newCardErr) {
-              console.warn("[telegram-webhook] Falha ao criar card CRM:", newCardErr.message);
+                ultima_mensagem: finalTexto.slice(0, 240),
+                ultima_em: nowCardIso,
+                primeiro_contato_em: nowCardIso,
+              };
+              if (firstStage) {
+                cardPayload.pipeline_id = firstStage.pipeline_id;
+                cardPayload.stage_id = firstStage.id;
+                cardPayload.status = firstStage.nome;
+                cardPayload.entrou_stage_em = nowCardIso;
+              }
+              if (ownerId) cardPayload.owner_id = ownerId;
+
+              const { data: newCard, error: newCardErr } = await (supabaseAdmin as any)
+                .from("crm_cards")
+                .insert(cardPayload)
+                .select("id, stage_id")
+                .maybeSingle();
+
+              if (newCardErr && newCardErr.code === "23505") {
+                const { data: racedCard } = await (supabaseAdmin as any)
+                  .from("crm_cards")
+                  .select("id, stage_id")
+                  .eq("company_id", companyId)
+                  .eq("numero", String(chatId))
+                  .order("updated_at", { ascending: false })
+                  .limit(1)
+                  .maybeSingle();
+                cardId = racedCard?.id || null;
+                resolvedStageId = racedCard?.stage_id || null;
+              } else if (newCardErr) {
+                console.warn("[telegram-webhook] Falha ao criar card CRM:", newCardErr.message);
+              } else {
+                cardId = newCard?.id || null;
+                resolvedStageId = newCard?.stage_id || null;
+                try {
+                  const { emitWebhook } = await import("@/lib/webhooks.server");
+                  await emitWebhook(companyId, "lead.created", {
+                    id: cardId,
+                    nome: customerName,
+                    numero: String(chatId),
+                    canal: "telegram",
+                    ultima_mensagem: finalTexto.slice(0, 240),
+                  });
+                } catch {
+                  // best-effort
+                }
+              }
             }
-            cardId = newCard?.id || null;
           } else {
+            const patchCard: Record<string, any> = {
+              canal_chat: "telegram",
+              ultima_mensagem: finalTexto.slice(0, 240),
+              ultima_em: nowCardIso,
+            };
+            if (!isMerchantEcho && customerName) {
+              patchCard.nome = customerName;
+            }
             const { error: updCardErr } = await (supabaseAdmin as any)
               .from("crm_cards")
-              .update({
-                canal_chat: "telegram",
-                nome: isMerchantEcho ? undefined : (senderName || undefined),
-                ultima_mensagem: texto || "[Mídia]",
-                ultima_em: new Date().toISOString(),
-              })
+              .update(patchCard)
               .eq("id", existingCard.id);
             if (updCardErr) {
               console.warn("[telegram-webhook] Falha ao atualizar card CRM:", updCardErr.message);
@@ -519,7 +640,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
                 direction: "incoming",
                 kind: mediaProxiedUrl ? mediaType : "text",
                 isGroup: Boolean(msg.chat?.type === "group" || msg.chat?.type === "supergroup"),
-                stageId: existingCard?.stage_id || null,
+                stageId: resolvedStageId,
                 responderEmAudio: mediaType === "audio",
                 isAudioMessage: isUntranscribedAudio,
               },

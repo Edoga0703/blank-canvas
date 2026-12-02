@@ -154,9 +154,8 @@ function respondBase64Data(
   const headers = new Headers();
   headers.set("Content-Type", mime);
   headers.set("Content-Length", String(buf.length));
-  headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Accept-Ranges", "bytes");
-  headers.set("Cache-Control", "public, max-age=86400");
+  headers.set("Cache-Control", "private, max-age=3600");
 
   if (downloadName) {
     headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
@@ -218,7 +217,14 @@ export const Route = createFileRoute("/api/public/chat-media")({
             (process.env.SUPABASE_PUBLISHABLE_KEY && !process.env.SUPABASE_PUBLISHABLE_KEY.startsWith("sb_publishable_AWtQzPmKl")
               ? process.env.SUPABASE_PUBLISHABLE_KEY
               : "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzE5NzkyMDAwLCJleHAiOjIwMzUxNTIwMDB9.zM3xq1Bkafe4-jNNpKDuB4HOpHvVskFxoldZds6raPs");
-          const sbAuth = createClient(sbUrl, sbKey);
+          const sbAuth = createClient(sbUrl, sbKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+            global: {
+              headers: {
+                Authorization: `Bearer ${jwtToken}`,
+              },
+            },
+          });
           const { data: claimsData, error: claimsErr } = await sbAuth.auth.getClaims(jwtToken);
           const userId = claimsData?.claims?.sub;
           if (claimsErr || !userId) {
@@ -348,7 +354,8 @@ export const Route = createFileRoute("/api/public/chat-media")({
         }
 
         // 3) Intentar descarga directa desde D-API si aún no está guardada (mensajes entrantes)
-        if (msg?.whatsapp_message_id && msg?.company_id) {
+        const isDapiMsg = !msg?.provider || msg.provider === "dapi" || msg.provider === "dapi_official";
+        if (isDapiMsg && msg?.whatsapp_message_id && msg?.company_id) {
           try {
             const { data: inst } = await supabaseAdmin
               .from("whatsapp_instances")
@@ -367,36 +374,41 @@ export const Route = createFileRoute("/api/public/chat-media")({
                 const buf = Buffer.from(rawB64, "base64");
                 const mime = dl.mimetype || msg.midia_mime || "application/octet-stream";
 
-                import("@/lib/storage/r2.server").then(async ({ storeMediaObject }) => {
-                  try {
-                    const stored = await storeMediaObject({
-                      companyId: msg.company_id,
-                      bytes: buf,
-                      mimeType: mime,
-                      fileName: msg.midia_nome || "archivo",
-                    });
-                    await (supabaseAdmin as any).from("message_attachments").upsert({
+                try {
+                  const { storeMediaObject } = await import("@/lib/storage/r2.server");
+                  const stored = await storeMediaObject({
+                    companyId: msg.company_id,
+                    bytes: buf,
+                    mimeType: mime,
+                    fileName: msg.midia_nome || "archivo",
+                  });
+                  const { error: upsertErr } = await (supabaseAdmin as any).from("message_attachments").upsert(
+                    {
                       company_id: msg.company_id,
                       mensagem_id: msg.id,
                       attachment_key: stored.sha256,
                       kind: msg.midia_tipo || (mime.startsWith("image/") ? "image" : "document"),
+                      storage_tier: "hot_r2",
+                      storage_account_id: stored.storageAccountId ?? null,
                       storage_key: stored.storageKey,
+                      storage_url: stored.storageUrl,
                       mime_type: mime,
                       file_name: stored.fileName,
                       size_bytes: stored.sizeBytes,
                       sha256: stored.sha256,
-                    });
-                  } catch (e) {
-                    console.warn("[chat-media] background store error:", e);
-                  }
-                });
+                    },
+                    { onConflict: "mensagem_id,attachment_key" },
+                  );
+                  if (upsertErr) console.warn("[chat-media] D-API attachment upsert warning:", upsertErr.message);
+                } catch (e) {
+                  console.warn("[chat-media] R2 store error:", e);
+                }
 
                 const headers = new Headers();
                 headers.set("Content-Type", mime);
                 headers.set("Content-Length", String(buf.length));
-                headers.set("Access-Control-Allow-Origin", "*");
                 headers.set("Accept-Ranges", "bytes");
-                headers.set("Cache-Control", "public, max-age=86400");
+                headers.set("Cache-Control", "private, max-age=3600");
 
                 if (isDownload) {
                   headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadFileName)}"`);
@@ -445,19 +457,23 @@ export const Route = createFileRoute("/api/public/chat-media")({
                 });
 
                 if (stored?.storageKey) {
-                  await (supabaseAdmin as any).from("message_attachments").upsert({
-                    company_id: msg.company_id,
-                    mensagem_id: msg.id,
-                    attachment_key: stored.sha256,
-                    kind: msg.midia_tipo || (stored.mimeType.startsWith("image/") ? "image" : "document"),
-                    storage_key: stored.storageKey,
-                    storage_url: stored.storageUrl,
-                    mime_type: stored.mimeType,
-                    file_name: stored.fileName,
-                    size_bytes: stored.sizeBytes,
-                    sha256: stored.sha256,
-                    storage_account_id: stored.storageAccountId ?? null,
-                  });
+                  await (supabaseAdmin as any).from("message_attachments").upsert(
+                    {
+                      company_id: msg.company_id,
+                      mensagem_id: msg.id,
+                      attachment_key: stored.sha256,
+                      kind: msg.midia_tipo || (stored.mimeType.startsWith("image/") ? "image" : "document"),
+                      storage_tier: "hot_r2",
+                      storage_key: stored.storageKey,
+                      storage_url: stored.storageUrl,
+                      mime_type: stored.mimeType,
+                      file_name: stored.fileName,
+                      size_bytes: stored.sizeBytes,
+                      sha256: stored.sha256,
+                      storage_account_id: stored.storageAccountId ?? null,
+                    },
+                    { onConflict: "mensagem_id,attachment_key" },
+                  );
 
                   const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
                   const dlUrl = await resolveR2DownloadUrlAsync(stored.storageKey, 3600, stored.storageAccountId);

@@ -6,10 +6,11 @@ export const Route = createFileRoute("/api/public/meta-health")({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const { safeTokenEqual } = await import("@/lib/public-security.server");
         const expected = process.env["META_WEBHOOK_VERIFY_TOKEN"];
         const provided =
           request.headers.get("x-cron-token") || new URL(request.url).searchParams.get("token");
-        if (!expected || provided !== expected) {
+        if (!expected || !provided || !safeTokenEqual(provided, expected)) {
           return new Response("Unauthorized", { status: 401 });
         }
 

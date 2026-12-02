@@ -173,6 +173,22 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
     // Configurar webhook por eventos en D-API de inmediato
     dapiSetWebhookConfig(instanceName, webhookUrl).catch(() => null);
 
+    // Configurar ignore-settings en origen (grupos según company.grupos_ativos, status@broadcast siempre ignorado)
+    try {
+      const { data: compRow } = await (sbAdminTok as any)
+        .from("company")
+        .select("grupos_ativos")
+        .eq("id", companyId)
+        .maybeSingle();
+      const { dapiSetIgnoreSettings } = await import("./dapi.server");
+      await dapiSetIgnoreSettings(instanceName, {
+        ignoreGroups: !Boolean((compRow as any)?.grupos_ativos),
+        ignoreStatus: true,
+      });
+    } catch {
+      // best-effort
+    }
+
     return {
       instanceName,
       qrBase64,
@@ -355,7 +371,7 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
     const q = (sbAdminTok as any)
       .from("whatsapp_instances")
-      .select("instance_name,provider,provider_type")
+      .select("id,instance_name,provider,provider_type")
       .eq("company_id", companyId);
     const { data: rows } = await (data.instanceName
       ? q.eq("instance_name", data.instanceName).limit(1)
@@ -363,14 +379,16 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
     const row = (rows ?? [])[0] ?? null;
     const targetName = row?.instance_name || data.instanceName;
     if (targetName) {
-      const { dapiDeleteSession } = await import("./dapi.server");
-      try { await dapiDeleteSession(targetName); } catch (e) { console.warn("[dapi.disconnect]", e); }
+      const { dapiDisconnectSession } = await import("./dapi.server");
+      try { await dapiDisconnectSession(targetName); } catch (e) { console.warn("[dapi.disconnect]", e); }
       try {
-        await (sbAdminTok as any)
+        let updQ = (sbAdminTok as any)
           .from("whatsapp_instances")
           .update({ status: "disconnected", last_state_at: new Date().toISOString() })
-          .eq("company_id", companyId)
-          .or(`instance_name.eq.${targetName},id.eq.${targetName}`);
+          .eq("company_id", companyId);
+        updQ = row?.id ? updQ.eq("id", row.id) : updQ.eq("instance_name", targetName);
+        const { error: updErr } = await updQ;
+        if (updErr) console.warn("[dapi.disconnect.update]", updErr.message);
       } catch (e) {
         console.warn("[dapi.disconnect.update]", e);
       }
@@ -416,11 +434,13 @@ export const deleteWhatsapp = createServerFn({ method: "POST" })
         }
       }
       try {
-        await (sbAdminTok as any)
+        let delQ = (sbAdminTok as any)
           .from("whatsapp_instances")
           .delete()
-          .eq("company_id", companyId)
-          .or(`instance_name.eq.${targetInstanceName},id.eq.${targetInstanceName}`);
+          .eq("company_id", companyId);
+        delQ = row?.id ? delQ.eq("id", row.id) : delQ.eq("instance_name", targetInstanceName);
+        const { error: delErr } = await delQ;
+        if (delErr) console.warn("[delete.whatsapp_instances]", delErr.message);
       } catch (e) {
         console.warn("[delete.whatsapp_instances]", e);
       }

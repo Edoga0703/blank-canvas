@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
@@ -281,6 +281,16 @@ function extractMetaRawMessageText(m: any): { type: string; text: string } {
   return { type: "text", text: String(m?.text?.body || m?.caption || "").trim() };
 }
 
+function verifyDapiHmacSignature(rawBody: string, headerSig: string, secret: string): boolean {
+  if (!secret || !headerSig) return false;
+  const clean = headerSig.trim().replace(/^sha256=/i, "").toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(clean)) return false;
+  const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
+  const a = Buffer.from(clean, "hex");
+  const b = Buffer.from(expected, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export const Route = createFileRoute("/api/public/dapi-webhook")({
   server: {
     handlers: {
@@ -288,6 +298,8 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
         try {
           const url = new URL(request.url);
           const token = (request.headers.get("x-webhook-token") || url.searchParams.get("t") || "").trim();
+          const dapiSignature = (request.headers.get("x-dapi-signature") || "").trim();
+          const serverSecret = (process.env.DAPI_WEBHOOK_SECRET || "").trim();
 
           const rawText = await request.text();
           let body: any = {};
@@ -358,21 +370,92 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             return new Response("Missing sessionId in webhook body", { status: 400 });
           }
 
-          if (instErr || !inst) {
-            console.warn(`[dapi-webhook] Instancia no encontrada para sessionId=${sessionId}`);
-            return new Response("Unauthorized or unknown session", { status: 401 });
-          }
-
-          // Se exige al menos un secreto configurado; cualquiera de los dos permite autenticar la entrega.
-          const serverSecret = (process.env.DAPI_WEBHOOK_SECRET || "").trim();
-          const instanceSecret = String(inst.webhook_token || "").trim();
           const matches = (candidate: string) => {
             if (!candidate || !token) return false;
             const a = Buffer.from(candidate);
             const b = Buffer.from(token);
             return a.length === b.length && timingSafeEqual(a, b);
           };
-          if ((!serverSecret && !instanceSecret) || (!matches(serverSecret) && !matches(instanceSecret))) {
+
+          if (instErr || !inst) {
+            if (String(body.event || "") === "session.created") {
+              if (!serverSecret || (!matches(serverSecret) && !verifyDapiHmacSignature(rawText, dapiSignature, serverSecret))) {
+                return new Response("Unauthorized session.created webhook", { status: 401 });
+              }
+              const metaCompanyId = String(body.metadata?.companyId || body.data?.metadata?.companyId || "").trim();
+              const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+              if (!metaCompanyId || !uuidRe.test(metaCompanyId)) {
+                return new Response("Invalid metadata.companyId", { status: 400 });
+              }
+              const { data: compExists } = await (supabaseAdmin as any)
+                .from("company")
+                .select("id")
+                .eq("id", metaCompanyId)
+                .maybeSingle();
+              if (!compExists) {
+                return new Response("Company not found", { status: 404 });
+              }
+              let metaUserId: string | null = String(body.metadata?.userId || body.data?.metadata?.userId || "").trim() || null;
+              if (!metaUserId || !uuidRe.test(metaUserId)) {
+                const { data: activeMember } = await (supabaseAdmin as any)
+                  .from("company_user")
+                  .select("user_id")
+                  .eq("company_id", metaCompanyId)
+                  .eq("ativo", true)
+                  .order("created_at", { ascending: true })
+                  .limit(1)
+                  .maybeSingle();
+                metaUserId = activeMember?.user_id ?? null;
+              }
+              const resolvedSessionId = String(sessionIdRaw || body.data?.sessionId || body.data?.connectionId || "").trim();
+              if (!resolvedSessionId) {
+                return new Response("Missing sessionId for session.created", { status: 400 });
+              }
+              const phoneDigits = String(body.data?.phoneNumber || body.data?.numero || "").replace(/\D/g, "") || null;
+              const nowIso = new Date().toISOString();
+              const { error: upsertErr } = await (supabaseAdmin as any)
+                .from("whatsapp_instances")
+                .upsert(
+                  {
+                    company_id: metaCompanyId,
+                    user_id: metaUserId,
+                    instance_name: resolvedSessionId,
+                    display_name: "WhatsApp Oficial Meta",
+                    status: String(body.data?.status || "connected"),
+                    provider: "dapi_official",
+                    provider_type: "dapi_official",
+                    external_connection_id: body.data?.connectionId ? String(body.data.connectionId) : null,
+                    waba_id: body.data?.wabaId ? String(body.data.wabaId) : null,
+                    phone_number_id: body.data?.phoneNumberId ? String(body.data.phoneNumberId) : null,
+                    ...(body.data?.accessToken ? { instance_token: String(body.data.accessToken) } : {}),
+                    ...(phoneDigits ? { numero: phoneDigits } : {}),
+                    webhook_token: crypto.randomUUID(),
+                    last_state_at: nowIso,
+                    updated_at: nowIso,
+                  },
+                  { onConflict: "instance_name" },
+                );
+              if (upsertErr) {
+                console.warn("[dapi-webhook] session.created upsert error:", upsertErr.message);
+                return new Response("Failed to persist session.created", { status: 500 });
+              }
+              return new Response(JSON.stringify({ ok: true, event: "session.created", created: true }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+
+            console.warn(`[dapi-webhook] Instancia no encontrada para sessionId=${sessionId}`);
+            return new Response("Unauthorized or unknown session", { status: 401 });
+          }
+
+          // Se exige al menos un secreto configurado; cualquiera de los dos permite autenticar la entrega (token o X-DAPI-Signature).
+          const instanceSecret = String(inst.webhook_token || "").trim();
+          const tokenOk = matches(serverSecret) || matches(instanceSecret);
+          const sigOk =
+            verifyDapiHmacSignature(rawText, dapiSignature, serverSecret) ||
+            verifyDapiHmacSignature(rawText, dapiSignature, instanceSecret);
+          if ((!serverSecret && !instanceSecret) || (!tokenOk && !sigOk)) {
             console.warn(`[dapi-webhook] Autenticación inválida para sessionId=${sessionId}`);
             return new Response("Unauthorized webhook token", { status: 401 });
           }
@@ -674,6 +757,23 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
               .update(updates as any)
               .eq("id", inst.id);
 
+            if (newStatus === "connected" && (inst.provider === "dapi" || inst.provider === "dapi_official")) {
+              try {
+                const { data: compCfg } = await (supabaseAdmin as any)
+                  .from("company")
+                  .select("grupos_ativos")
+                  .eq("id", inst.company_id)
+                  .maybeSingle();
+                const { dapiSetIgnoreSettings } = await import("@/lib/dapi.server");
+                await dapiSetIgnoreSettings(sessionId || inst.instance_name, {
+                  ignoreGroups: !Boolean(compCfg?.grupos_ativos),
+                  ignoreStatus: true,
+                });
+              } catch {
+                // best-effort
+              }
+            }
+
             return new Response(JSON.stringify({ ok: true, event: "connection.status", status: newStatus }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
@@ -809,13 +909,29 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
 
             if (targetMsgId) {
               const targetClean = targetMsgId.replace(/^wamid\./i, "");
-              const filterExpr = `whatsapp_message_id.eq.${targetMsgId},whatsapp_message_id.eq.${targetClean},whatsapp_message_id.ilike.%${targetClean}%,id.eq.${targetMsgId}`;
-
-              await supabaseAdmin
+              const candidates = Array.from(new Set([targetMsgId, targetClean])).filter(Boolean);
+              const { data: updatedByWaId, error: reactErr } = await supabaseAdmin
                 .from("mensagens")
                 .update({ reacao: emoji } as any)
                 .eq("company_id", inst.company_id)
-                .or(filterExpr);
+                .in("whatsapp_message_id", candidates)
+                .select("id");
+
+              if (reactErr) {
+                console.warn("[dapi-webhook] reaction update by whatsapp_message_id error:", reactErr.message);
+              }
+
+              const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetMsgId);
+              if ((!updatedByWaId || updatedByWaId.length === 0) && isUuid) {
+                const { error: uuidReactErr } = await supabaseAdmin
+                  .from("mensagens")
+                  .update({ reacao: emoji } as any)
+                  .eq("company_id", inst.company_id)
+                  .eq("id", targetMsgId);
+                if (uuidReactErr) {
+                  console.warn("[dapi-webhook] reaction update by id error:", uuidReactErr.message);
+                }
+              }
             }
 
             return new Response(JSON.stringify({ ok: true, event: "message.reaction" }), {

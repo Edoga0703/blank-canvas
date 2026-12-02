@@ -16,7 +16,7 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
     admin,
     item.company_id,
     rawNumero,
-    "company_id,instance_name,instance_token,status,updated_at,provider,provider_type,phone_number_id,waba_id",
+    "id,company_id,instance_name,instance_token,status,updated_at,provider,provider_type,phone_number_id,waba_id",
   );
   if (!inst?.instance_name) return { ok: false, erro: "Sem conexão ativa" };
   if (inst.status && !["open", "connected"].includes(String(inst.status).toLowerCase())) {
@@ -26,8 +26,19 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
   const provider = String((inst as any).provider || (inst as any).provider_type || "dapi");
   const p = item.payload || {};
   if (p.storageKey && (item.kind === "media" || item.kind === "audio")) {
-    const { createR2DownloadUrl } = await import("@/lib/storage/r2.server");
-    const freshUrl = createR2DownloadUrl(String(p.storageKey));
+    let storageAccountId: string | null = p.storageAccountId ?? null;
+    if (!storageAccountId && item.mensagem_id) {
+      const { data: attRow } = await admin
+        .from("message_attachments")
+        .select("storage_account_id")
+        .eq("mensagem_id", item.mensagem_id)
+        .eq("storage_key", String(p.storageKey))
+        .limit(1)
+        .maybeSingle();
+      storageAccountId = attRow?.storage_account_id ?? null;
+    }
+    const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
+    const freshUrl = await resolveR2DownloadUrlAsync(String(p.storageKey), 3600, storageAccountId);
     if (item.kind === "media") p.media = freshUrl;
     else p.audio = freshUrl;
   }
@@ -55,12 +66,15 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
           : ("dapi" as const);
 
     const waInst = {
+      id: (inst as any).id,
       company_id: item.company_id,
       instance_name: inst.instance_name,
       instance_token: (inst as any).instance_token ?? null,
       provider: effectiveProvider,
       status: inst.status,
       paused: false,
+      phone_number_id: (inst as any).phone_number_id ?? null,
+      waba_id: (inst as any).waba_id ?? null,
     };
     let resp: any;
     if (item.kind === "text") {
@@ -80,7 +94,8 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
     } else {
       return { ok: false, erro: `Tipo desconhecido: ${item.kind}`, permanent: true };
     }
-    return { ok: true, waId: resp?.key?.id ?? resp?.id ?? resp?.messageId ?? resp?.message_id ?? null };
+    const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+    return { ok: true, waId: extractWhatsappMessageId(resp) ?? resp?.message_id ?? null };
   } catch (e: any) {
     const msg = e?.message ?? String(e);
     return {
@@ -93,7 +108,8 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
 
 function payloadFromMessage(m: any, attachment?: any) {
   const storageKey = attachment?.storage_key ?? null;
-  if (m.midia_tipo === "audio" && (m.midia_url || storageKey)) return { kind: "audio", payload: { numero: m.numero, audio: m.midia_url, storageKey } };
+  const storageAccountId = attachment?.storage_account_id ?? null;
+  if (m.midia_tipo === "audio" && (m.midia_url || storageKey)) return { kind: "audio", payload: { numero: m.numero, audio: m.midia_url, storageKey, storageAccountId } };
   if (["image", "video", "document"].includes(m.midia_tipo) && (m.midia_url || storageKey)) {
     return {
       kind: "media",
@@ -105,6 +121,7 @@ function payloadFromMessage(m: any, attachment?: any) {
         fileName: m.midia_nome || undefined,
         caption: m.texto || undefined,
         storageKey,
+        storageAccountId,
       },
     };
   }
@@ -115,7 +132,7 @@ async function enqueueStalePendingAcceptedMessages(admin: any) {
   const cutoff = new Date(Date.now() - 2 * 60_000).toISOString();
   const { data: stale } = await admin
     .from("mensagens")
-    .select("id,company_id,numero,texto,midia_tipo,midia_url,midia_mime,midia_nome")
+    .select("id,company_id,numero,texto,midia_tipo,midia_url,midia_mime,midia_nome,whatsapp_message_id")
     .eq("direcao", "saida")
     .eq("status_envio", "pendente")
     .not("whatsapp_message_id", "is", null)
@@ -135,7 +152,7 @@ async function enqueueStalePendingAcceptedMessages(admin: any) {
 
   const { data: attachments } = await admin
     .from("message_attachments")
-    .select("mensagem_id,storage_key")
+    .select("mensagem_id,storage_key,storage_account_id")
     .in("mensagem_id", candidates.map((m: any) => m.id));
   const attachmentByMessage = new Map<string, any>();
   for (const attachment of attachments ?? []) {
@@ -146,12 +163,22 @@ async function enqueueStalePendingAcceptedMessages(admin: any) {
 
   let enqueued = 0;
   for (const m of candidates) {
-    const built = payloadFromMessage(m, attachmentByMessage.get(m.id));
-    await admin
+    const prevWaId = m.whatsapp_message_id;
+    if (!prevWaId) continue;
+
+    const { data: claimedMsg, error: claimMsgErr } = await admin
       .from("mensagens")
       .update({ whatsapp_message_id: null })
-      .eq("id", m.id);
-    const { error } = await admin.from("outbound_queue").insert({
+      .eq("id", m.id)
+      .eq("status_envio", "pendente")
+      .eq("whatsapp_message_id", prevWaId)
+      .select("id")
+      .maybeSingle();
+
+    if (claimMsgErr || !claimedMsg) continue;
+
+    const built = payloadFromMessage(m, attachmentByMessage.get(m.id));
+    const { error: qErr } = await admin.from("outbound_queue").insert({
       company_id: m.company_id,
       mensagem_id: m.id,
       kind: built.kind,
@@ -162,7 +189,18 @@ async function enqueueStalePendingAcceptedMessages(admin: any) {
       proxima_em: new Date().toISOString(),
       ultimo_erro: "Mensagem aceita sem confirmação de entrega após 2 minutos; reenfileirada automaticamente.",
     });
-    if (!error) enqueued++;
+
+    if (qErr) {
+      console.warn("[process-retry-queue] enqueue insert failed, restoring whatsapp_message_id:", qErr.message);
+      await admin
+        .from("mensagens")
+        .update({ whatsapp_message_id: prevWaId })
+        .eq("id", m.id)
+        .eq("status_envio", "pendente")
+        .is("whatsapp_message_id", null);
+    } else {
+      enqueued++;
+    }
   }
   return enqueued;
 }
@@ -174,22 +212,54 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
         const _cronDeny = assertCronRequest(request);
         if (_cronDeny) return _cronDeny;
         try {
+          const startedAt = Date.now();
+          const maxTimeMs = 7_500;
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const admin = supabaseAdmin as any;
           const staleRequeued = await enqueueStalePendingAcceptedMessages(admin);
           const nowIso = new Date().toISOString();
+          const staleProcessingIso = new Date(Date.now() - 3 * 60_000).toISOString();
 
-          const { data: items } = await admin
-            .from("outbound_queue")
-            .select("*")
-            .in("status", ["pendente", "processando"])
-            .lte("proxima_em", nowIso)
-            .order("proxima_em", { ascending: true })
-            .limit(BATCH);
+          const [{ data: pendingItems }, { data: orphanItems }] = await Promise.all([
+            admin
+              .from("outbound_queue")
+              .select("*")
+              .eq("status", "pendente")
+              .lte("proxima_em", nowIso)
+              .order("proxima_em", { ascending: true })
+              .limit(BATCH),
+            admin
+              .from("outbound_queue")
+              .select("*")
+              .eq("status", "processando")
+              .lt("updated_at", staleProcessingIso)
+              .order("updated_at", { ascending: true })
+              .limit(10),
+          ]);
 
-          let sent = 0, failed = 0, requeued = 0;
-          for (const item of items ?? []) {
-            await admin.from("outbound_queue").update({ status: "processando", updated_at: new Date().toISOString() }).eq("id", item.id);
+          const items = [...(pendingItems ?? []), ...(orphanItems ?? [])].slice(0, BATCH);
+
+          let sent = 0, failed = 0, requeued = 0, claimedCount = 0;
+          for (const item of items) {
+            if (Date.now() - startedAt >= maxTimeMs - 1_000) break;
+
+            const claimIso = new Date().toISOString();
+            const leaseIso = new Date(Date.now() + 2 * 60_000).toISOString();
+            let claimQuery = admin
+              .from("outbound_queue")
+              .update({ status: "processando", proxima_em: leaseIso, updated_at: claimIso })
+              .eq("id", item.id);
+
+            if (item.status === "pendente") {
+              claimQuery = claimQuery.eq("status", "pendente");
+            } else {
+              claimQuery = claimQuery.eq("status", "processando").lt("updated_at", staleProcessingIso);
+            }
+
+            const { data: claimed, error: claimErr } = await claimQuery.select("id").maybeSingle();
+            if (claimErr || !claimed) continue;
+            claimedCount++;
+
             const res = await processOne(admin, item);
             if (res.ok) {
               sent++;
@@ -225,7 +295,7 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
             }
           }
 
-          return Response.json({ ok: true, staleRequeued, processed: (items ?? []).length, sent, requeued, failed });
+          return Response.json({ ok: true, staleRequeued, processed: claimedCount, sent, requeued, failed });
         } catch (e: any) {
           console.error("[process-retry-queue]", e?.message);
           return Response.json({ ok: false, error: e?.message }, { status: 500 });

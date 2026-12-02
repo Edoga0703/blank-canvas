@@ -15,20 +15,16 @@ export const Route = createFileRoute("/api/public/google-marketing-callback")({
         const v = lerStateMarketing(state);
         if (!v) return new Response("invalid state", { status: 400 });
 
-        const envUrl = process.env.PUBLIC_APP_URL || process.env.APP_URL;
-        const fallback = (process.env.PUBLIC_APP_URL || "https://capiconversa.com").replace(/\/+$/, "");
-        const origin = envUrl
-          ? envUrl.replace(/\/+$/, "")
-          : url.host.includes("capiconversa.com") || !url.host
-          ? fallback
-          : `${url.protocol}//${url.host}`;
+        const { resolvePublicAppOrigin } = await import("@/lib/public-security.server");
+        const origin = resolvePublicAppOrigin(request);
 
         try {
           const tok = await trocarCodigo(code, `${origin}/api/public/google-marketing-callback`);
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           await conectarConta(supabaseAdmin as any, v.companyId, v.servico, tok);
         } catch (e: any) {
-          return new Response(String(e?.message ?? e), { status: 400 });
+          console.error("[google-marketing-callback] error:", e?.message || e);
+          return new Response("Falha ao conectar conta Google", { status: 400 });
         }
 
         const nome = v.servico === "google-ads" ? "Google Ads" : "Google Analytics";

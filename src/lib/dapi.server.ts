@@ -84,37 +84,59 @@ async function dapiFetch<T = any>(
     ...(options.headers as Record<string, string>),
   };
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
-    const res = await fetch(url, {
-      ...options,
-      headers,
-      signal: controller.signal,
-    });
-
-    const text = await res.text();
-    let data: any = null;
     try {
-      data = text ? JSON.parse(text) : {};
-    } catch {
-      data = { raw: text };
-    }
+      const res = await fetch(url, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
 
-    if (!res.ok) {
-      const errMsg =
-        data?.message ||
-        data?.error ||
-        data?.details ||
-        `D-API Error (${res.status}): ${text.slice(0, 200)}`;
-      throw new DapiHttpError(errMsg, res.status, data);
-    }
+      if (res.status === 429 && attempt === 0) {
+        const retryAfterRaw = res.headers.get("retry-after");
+        let waitMs = 1_500;
+        if (retryAfterRaw) {
+          const secs = Number(retryAfterRaw);
+          if (Number.isFinite(secs) && secs >= 0) {
+            waitMs = secs * 1_000;
+          } else {
+            const parsed = Date.parse(retryAfterRaw);
+            if (Number.isFinite(parsed)) {
+              waitMs = parsed - Date.now();
+            }
+          }
+        }
+        waitMs = Math.min(4_000, Math.max(500, waitMs));
+        await new Promise((r) => setTimeout(r, waitMs));
+        continue;
+      }
 
-    return data as T;
-  } finally {
-    clearTimeout(timer);
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { raw: text };
+      }
+
+      if (!res.ok) {
+        const errMsg =
+          data?.message ||
+          data?.error ||
+          data?.details ||
+          `D-API Error (${res.status}): ${text.slice(0, 200)}`;
+        throw new DapiHttpError(errMsg, res.status, data);
+      }
+
+      return data as T;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  throw new DapiHttpError("D-API Error: unexpected retry exhaustion", 429, null);
 }
 
 async function postWithRouteFallback<T = any>(
@@ -417,24 +439,37 @@ export async function dapiCreateOfficialConnection(params: {
 
   // 2. Si se suministraron credenciales manuales completas (WABA ID, Phone ID, Token)
   if (params.accessToken && (params.wabaId || params.phoneNumberId)) {
-    const body: Record<string, any> = {
+    const manualBody: Record<string, any> = {
       sessionId: params.sessionId,
-      type: "cloud_api",
       wabaId: params.wabaId,
       phoneNumberId: params.phoneNumberId,
       accessToken: params.accessToken,
+      ...(params.webhookUrl ? { webhookUrl: params.webhookUrl, webhookMode: "normalized" } : {}),
     };
-    if (params.webhookUrl) body.webhookUrl = params.webhookUrl;
 
-    await dapiFetch<any>("/sessions", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }).catch(() => {
-      return dapiFetch<any>("/official/connections", {
+    try {
+      await dapiFetch<any>("/connections/cloud-api/manual", {
         method: "POST",
-        body: JSON.stringify(body),
-      }).catch(() => null);
-    });
+        body: JSON.stringify(manualBody),
+      });
+    } catch (err: any) {
+      if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+        const fallbackBody: Record<string, any> = {
+          sessionId: params.sessionId,
+          type: "cloud_api",
+          wabaId: params.wabaId,
+          phoneNumberId: params.phoneNumberId,
+          accessToken: params.accessToken,
+          ...(params.webhookUrl ? { webhookUrl: params.webhookUrl } : {}),
+        };
+        await dapiFetch<any>("/sessions", {
+          method: "POST",
+          body: JSON.stringify(fallbackBody),
+        }).catch(() => null);
+      } else {
+        throw err;
+      }
+    }
   }
 
   return {
@@ -486,10 +521,33 @@ export async function dapiGetStatus(sessionId: string): Promise<DapiSessionStatu
  * Reinicia una sesión en D-API.
  */
 export async function dapiRestartSession(sessionId: string): Promise<boolean> {
-  const res = await dapiFetch<any>(`/sessions/${encodeURIComponent(sessionId)}/restart`, {
-    method: "POST",
-  });
-  return res?.success ?? true;
+  const enc = encodeURIComponent(sessionId);
+  try {
+    const res = await dapiFetch<any>(`/sessions/${enc}/reconnect`, { method: "GET" });
+    return res?.success ?? true;
+  } catch (err: any) {
+    if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+      const res = await dapiFetch<any>(`/sessions/${enc}/restart`, { method: "POST" });
+      return res?.success ?? true;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Desconecta una sesión en D-API sin destruir credenciales ni borrar la sesión.
+ */
+export async function dapiDisconnectSession(sessionId: string): Promise<boolean> {
+  const enc = encodeURIComponent(sessionId);
+  try {
+    const res = await dapiFetch<any>(`/sessions/${enc}/disconnect`, { method: "POST" });
+    return res?.success ?? true;
+  } catch (err: any) {
+    if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+      return dapiDeleteSession(sessionId);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -521,6 +579,7 @@ export async function dapiSendText(
     message: text,
   };
   if (quotedMessageId) {
+    payload.stanzaId = quotedMessageId;
     payload.quotedMessageId = quotedMessageId;
     payload.context = { message_id: quotedMessageId }; // Suporte oficial Meta Cloud API
     if (contextInfo) {
@@ -864,10 +923,11 @@ export async function dapiSendReaction(
   emoji: string,
   apiKey?: string | null,
   fromMe = false,
+  participant?: string | null,
 ): Promise<{ success: boolean; raw?: any }> {
   const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
   const remoteJid = cleanTo.includes("@") ? cleanTo : `${cleanTo}@s.whatsapp.net`;
-  const payload = {
+  const payload: Record<string, any> = {
     sessionId,
     to: cleanTo,
     messageId,
@@ -875,10 +935,12 @@ export async function dapiSendReaction(
     emoji: emoji || "",
     reaction: emoji || "",
     fromMe,
+    ...(participant ? { participant } : {}),
     key: {
       remoteJid,
       id: messageId,
       fromMe,
+      ...(participant ? { participant } : {}),
     },
   };
   const res = await dapiFetch<any>("/messages/send/reaction", {
@@ -920,12 +982,15 @@ export async function dapiDeleteMessage(
   to: string,
   messageId: string,
   apiKey?: string | null,
+  options?: { sender?: string | null; async?: boolean },
 ): Promise<{ success: boolean; raw?: any }> {
   const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
-  const payload = {
+  const payload: Record<string, any> = {
     sessionId,
     to: cleanTo,
     forEveryone: true,
+    ...(options?.sender ? { sender: options.sender } : {}),
+    ...(options?.async !== undefined ? { async: options.async } : {}),
   };
   const res = await dapiFetch<any>(`/chats/messages/${encodeURIComponent(messageId)}`, {
     method: "DELETE",
@@ -1360,4 +1425,128 @@ export async function dapiListChats(params: {
         : [];
   const total = Number(res?.total ?? res?.pagination?.total ?? chats.length) || chats.length;
   return { chats, total };
+}
+
+/** Configura filtros de eventos en origen (grupos / status@broadcast) para una sesión D-API. */
+export async function dapiSetIgnoreSettings(
+  sessionId: string,
+  opts: { ignoreGroups?: boolean; ignoreStatus?: boolean },
+): Promise<boolean> {
+  const enc = encodeURIComponent(sessionId);
+  const res = await dapiFetch<any>(`/sessions/${enc}/ignore-settings`, {
+    method: "POST",
+    body: JSON.stringify({
+      ignoreGroups: Boolean(opts.ignoreGroups),
+      ignoreStatus: opts.ignoreStatus ?? true,
+    }),
+  });
+  return res?.success ?? true;
+}
+
+/** Verifica si una lista de teléfonos (máx. 100 por llamada) tienen cuenta activa de WhatsApp. */
+export async function dapiCheckContacts(
+  sessionId: string,
+  phones: string[],
+  apiKey?: string | null,
+): Promise<any[]> {
+  const cleanDigitsList = Array.from(
+    new Set(phones.map((p) => String(p || "").replace(/\D/g, "")).filter(Boolean)),
+  ).slice(0, 100);
+  if (!cleanDigitsList.length) return [];
+  const res = await dapiFetch<any>("/contacts/check", {
+    method: "POST",
+    body: JSON.stringify({ sessionId, phones: cleanDigitsList }),
+  }, 15_000, apiKey);
+  return Array.isArray(res?.results) ? res.results : Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+}
+
+/** Obtiene información de perfil/avatar/business de un contacto en WhatsApp. */
+export async function dapiGetUserInfo(
+  sessionId: string,
+  phone: string,
+  opts?: { avatar?: boolean; businessProfile?: boolean },
+  apiKey?: string | null,
+): Promise<any> {
+  const cleanDigits = String(phone || "").replace(/\D/g, "");
+  return dapiFetch<any>("/contacts/getuser", {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId,
+      phone: cleanDigits,
+      avatar: opts?.avatar ?? true,
+      businessProfile: opts?.businessProfile ?? true,
+    }),
+  }, 15_000, apiKey);
+}
+
+/** Marca un chat o lista de mensajes como leídos en WhatsApp. */
+export async function dapiMarkChatRead(
+  sessionId: string,
+  to: string,
+  messageIds?: string[],
+  apiKey?: string | null,
+): Promise<boolean> {
+  const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
+  const res = await dapiFetch<any>("/chats/read", {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId,
+      to: cleanTo,
+      ...(messageIds?.length ? { messageIds } : {}),
+    }),
+  }, 15_000, apiKey);
+  return res?.success ?? true;
+}
+
+/** Envía botón nativo de pago PIX mediante D-API. */
+export async function dapiSendPixButton(
+  sessionId: string,
+  to: string,
+  pix: {
+    pixKey: string;
+    pixType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP";
+    merchantName: string;
+    amount?: number;
+    referenceId?: string;
+    text?: string;
+  },
+  apiKey?: string | null,
+): Promise<{ id: string; provider: string; raw: any }> {
+  const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
+  const res = await dapiFetch<any>("/interactive/send/pix", {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId,
+      to: cleanTo,
+      ...pix,
+    }),
+  }, 15_000, apiKey);
+  const id = extractDapiResponseId(res);
+  return { id, provider: "dapi", raw: res };
+}
+
+/** Dispara sincronización de historial en D-API. */
+export async function dapiTriggerHistorySync(
+  sessionId: string,
+  opts?: { maxRps?: number; daysBack?: number },
+  apiKey?: string | null,
+): Promise<any> {
+  return dapiFetch<any>("/history/sync", {
+    method: "POST",
+    body: JSON.stringify({
+      sessionId,
+      ...(opts?.maxRps !== undefined ? { maxRps: opts.maxRps } : {}),
+      ...(opts?.daysBack !== undefined ? { daysBack: opts.daysBack } : {}),
+    }),
+  }, 20_000, apiKey);
+}
+
+/** Consulta el estado de sincronización de historial en D-API. */
+export async function dapiGetHistorySyncStatus(
+  sessionId: string,
+  apiKey?: string | null,
+): Promise<any> {
+  return dapiFetch<any>(`/history/sync/${encodeURIComponent(sessionId)}/status`, {
+    method: "GET",
+  }, 15_000, apiKey);
 }

@@ -67,6 +67,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 };
 
 function ConexoesPage() {
+  const { company, user } = Route.useRouteContext();
   const { t } = useLanguage();
   const connect = useServerFn(connectWhatsapp);
   const connectOfficial = useServerFn(connectDapiOfficial);
@@ -603,6 +604,8 @@ function ConexoesPage() {
           }}
           initialProvider={initialProvider}
           creating={creating}
+          companyId={company?.id ?? null}
+          userId={user?.id ?? null}
           onCreateDapi={async (displayName) => {
             await doCreate(displayName);
           }}

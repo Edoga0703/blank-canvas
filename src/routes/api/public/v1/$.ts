@@ -51,11 +51,25 @@ async function handle(request: Request) {
       if (!inst) return new Response(JSON.stringify({ error: "WhatsApp não conectado" }), { status: 400 });
       if (!userId) return new Response(JSON.stringify({ error: "Token sem owner; recrie o token." }), { status: 400 });
       try {
-        await waSendText(inst, numero, texto);
-        await (supabaseAdmin as any).from("mensagens").insert({
-          company_id: companyId, user_id: userId, numero, direcao: "saida", autor: "automacao", texto,
+        const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+        const resp = await waSendText(inst, numero, texto);
+        const waId = extractWhatsappMessageId(resp);
+        const { error: insErr } = await (supabaseAdmin as any).from("mensagens").insert({
+          company_id: companyId,
+          user_id: userId,
+          instance_id: inst.id ?? null,
+          provider: inst.provider,
+          whatsapp_message_id: waId,
+          status_envio: waId ? "enviado" : "pendente",
+          numero,
+          direcao: "saida",
+          autor: "automacao",
+          texto,
         });
-        return Response.json({ ok: true });
+        if (insErr && insErr.code !== "23505") {
+          console.warn("[api/public/v1] mensagens insert warning:", insErr.message);
+        }
+        return Response.json({ ok: true, whatsapp_message_id: waId });
       } catch (e: any) {
         return new Response(JSON.stringify({ error: String(e?.message ?? e) }), { status: 500 });
       }

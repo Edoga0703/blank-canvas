@@ -82,8 +82,9 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const { getMetaWebhookVerifyToken } = await import("@/lib/meta-config.server");
+        const { safeTokenEqual } = await import("@/lib/public-security.server");
         const expected = clean(await getMetaWebhookVerifyToken());
-        if (url.searchParams.get("hub.mode") === "subscribe" && expected && clean(url.searchParams.get("hub.verify_token")) === expected) {
+        if (url.searchParams.get("hub.mode") === "subscribe" && expected && safeTokenEqual(clean(url.searchParams.get("hub.verify_token")), expected)) {
           return new Response(url.searchParams.get("hub.challenge") ?? "", { status: 200, headers: { "Content-Type": "text/plain" } });
         }
         return new Response("Forbidden", { status: 403 });
@@ -157,7 +158,8 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
             for (const item of [...messaging, ...changes]) {
               const ev = item.ev;
               const value = item.value ?? {};
-              const pageId = String(ev?.recipient?.id ?? entry?.id ?? value?.page_id ?? "");
+              const isEcho = ev?.message?.is_echo === true;
+              const pageId = String((isEcho ? ev?.sender?.id : ev?.recipient?.id) ?? entry?.id ?? value?.page_id ?? "");
               const field = item.field;
 
               const statuses = field === "messaging" ? statusEvents(ev) : [];
@@ -222,14 +224,19 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 const targetMessageId = String(reaction?.mid ?? reaction?.message_id ?? reaction?.messageId ?? "");
                 const reactionAction = String(reaction?.action ?? "react").toLowerCase();
                 const emoji = reactionAction === "unreact" || reactionAction === "remove" ? null : String(reaction?.emoji ?? "").trim() || null;
-                const reactionPageId = String(ev?.recipient?.id ?? entry?.id ?? value?.page_id ?? "");
+                const reactionPageId = pageId;
                 if (targetMessageId && reactionPageId) {
-                  const { data: reactionInst } = await (supabaseAdmin as any)
+                  const { data: reactionRows } = await (supabaseAdmin as any)
                     .from("whatsapp_instances")
-                    .select("company_id")
+                    .select("company_id,provider")
                     .eq("phone_number_id", reactionPageId)
                     .like("provider", "meta%")
-                    .maybeSingle();
+                    .order("updated_at", { ascending: false })
+                    .limit(5);
+                  const reactionInst =
+                    (reactionRows ?? []).find((r: any) => r.provider === eventProvider) ??
+                    (reactionRows ?? [])[0] ??
+                    null;
                   if (reactionInst?.company_id) {
                     companyId = reactionInst.company_id;
                     await (supabaseAdmin as any)
@@ -261,8 +268,17 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               );
               if (contentReaction) {
                 const action = String(value?.verb ?? value?.action ?? "add").toLowerCase();
-                const { data: reactionInst } = await (supabaseAdmin as any).from("whatsapp_instances")
-                  .select("company_id,instance_name").eq("phone_number_id", pageId).like("provider", "meta%").maybeSingle();
+                const { data: contentReactionRows } = await (supabaseAdmin as any)
+                  .from("whatsapp_instances")
+                  .select("company_id,instance_name,provider")
+                  .eq("phone_number_id", pageId)
+                  .like("provider", "meta%")
+                  .order("updated_at", { ascending: false })
+                  .limit(5);
+                const reactionInst =
+                  (contentReactionRows ?? []).find((r: any) => r.provider === eventProvider) ??
+                  (contentReactionRows ?? [])[0] ??
+                  null;
                 if (reactionInst?.company_id) {
                   companyId = reactionInst.company_id;
                   if (!/remove|delete|unlike|unreact/.test(action)) {
@@ -285,7 +301,6 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               }
 
               const senderId = String(ev?.sender?.id ?? value?.from?.id ?? value?.sender_id ?? value?.commenter_id ?? "");
-              const isEcho = ev?.message?.is_echo === true;
               const isMention = /mention|tag/i.test(field) || (field === "feed" && /mention|tag/i.test(String(value?.item ?? "")));
               const isComment = /comment/i.test(field) || (field === "feed" && /comment/i.test(String(value?.item ?? "")));
               const shouldForwardToAttention = field === "messaging" || isComment;
@@ -356,17 +371,37 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                   const echoExternalId = String(ev?.message?.mid ?? `meta_echo_${receivedEventId}_${echoRecipientId}`);
 
                   // Reconciliação prévia: se a IA ou sistema já gravou, evita duplicar ou pausar por falso humano
-                  const safeEchoText = (echoText || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-                  const { data: existingEcho } = await (supabaseAdmin as any)
-                    .from("mensagens")
-                    .select("id")
-                    .eq("company_id", inst.company_id)
-                    .eq("numero", echoRecipientId)
-                    .eq("direcao", "saida")
-                    .or(`whatsapp_message_id.eq."${echoExternalId}",texto.eq."${safeEchoText}"`)
-                    .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString())
-                    .limit(1)
-                    .maybeSingle();
+                  const cutoff10m = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+                  let existingEcho: { id: string } | null = null;
+
+                  if (echoExternalId) {
+                    const { data: byExtId, error: extErr } = await (supabaseAdmin as any)
+                      .from("mensagens")
+                      .select("id")
+                      .eq("company_id", inst.company_id)
+                      .eq("numero", echoRecipientId)
+                      .eq("direcao", "saida")
+                      .eq("whatsapp_message_id", echoExternalId)
+                      .limit(1)
+                      .maybeSingle();
+                    if (extErr) console.warn("[meta-webhook] echo lookup by whatsapp_message_id error:", extErr.message);
+                    existingEcho = byExtId ?? null;
+                  }
+
+                  if (!existingEcho && echoText.length > 0) {
+                    const { data: byText, error: txtErr } = await (supabaseAdmin as any)
+                      .from("mensagens")
+                      .select("id")
+                      .eq("company_id", inst.company_id)
+                      .eq("numero", echoRecipientId)
+                      .eq("direcao", "saida")
+                      .eq("texto", echoText)
+                      .gte("created_at", cutoff10m)
+                      .limit(1)
+                      .maybeSingle();
+                    if (txtErr) console.warn("[meta-webhook] echo lookup by texto error:", txtErr.message);
+                    existingEcho = byText ?? null;
+                  }
 
                   if (existingEcho?.id) {
                     continue;

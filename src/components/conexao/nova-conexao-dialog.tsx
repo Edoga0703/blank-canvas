@@ -38,6 +38,8 @@ type Props = {
   }) => Promise<void>;
   creating: boolean;
   initialProvider?: ProviderKey | null;
+  companyId?: string | null;
+  userId?: string | null;
 };
 
 type ProviderCard = {
@@ -57,6 +59,8 @@ export function NovaConexaoDialog({
   onCreateDapiOfficial,
   creating,
   initialProvider = null,
+  companyId = null,
+  userId = null,
 }: Props) {
   const { t } = useLanguage();
   const [selected, setSelected] = useState<ProviderKey | null>(null);
@@ -132,6 +136,8 @@ export function NovaConexaoDialog({
         mode: signupMode,
         metadata: {
           displayName: name.trim() || undefined,
+          ...(companyId ? { companyId } : {}),
+          ...(userId ? { userId } : {}),
         },
       });
 

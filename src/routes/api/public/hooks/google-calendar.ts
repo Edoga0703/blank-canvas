@@ -21,7 +21,8 @@ export const Route = createFileRoute("/api/public/hooks/google-calendar")({
           .eq("channel_id", channelId)
           .maybeSingle();
         if (!gi) return new Response("unknown channel", { status: 404 });
-        if (gi.channel_token && gi.channel_token !== token) {
+        const { safeTokenEqual } = await import("@/lib/public-security.server");
+        if (!gi.channel_token || !token || !safeTokenEqual(String(gi.channel_token), String(token))) {
           return new Response("invalid token", { status: 401 });
         }
         // "sync" é apenas o handshake inicial do canal.

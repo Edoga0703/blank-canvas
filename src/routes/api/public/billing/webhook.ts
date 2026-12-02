@@ -26,8 +26,9 @@ export const Route = createFileRoute("/api/public/billing/webhook")({
         if (!["kiwify", "cakto", "perfectpay", "abacatepay"].includes(provider)) {
           return new Response("provider inválido", { status: 400 });
         }
+        const { safeTokenEqual } = await import("@/lib/public-security.server");
         const expected = process.env[tokenEnv(provider)];
-        if (!expected || token !== expected) {
+        if (!expected || !token || !safeTokenEqual(token, expected)) {
           return new Response("token inválido", { status: 401 });
         }
 

@@ -152,8 +152,10 @@ export const Route = createFileRoute("/api/public/form-submit")({
               const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
               const inst = await getActiveInstance(form.company_id);
               if (inst) {
+                const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
                 const texto = String(form.wa_mensagem).replace(/\{\{nome\}\}/g, nome || "");
-                await waSendText(inst, result.numero, texto);
+                const resp = await waSendText(inst, result.numero, texto);
+                const waId = extractWhatsappMessageId(resp);
 
                 const { data: member } = await (supabaseAdmin as any)
                   .from("company_user")
@@ -163,14 +165,21 @@ export const Route = createFileRoute("/api/public/form-submit")({
                   .limit(1)
                   .maybeSingle();
 
-                await (supabaseAdmin as any).from("mensagens").insert({
+                const { error: msgErr } = await (supabaseAdmin as any).from("mensagens").insert({
                   company_id: form.company_id,
                   user_id: member?.user_id || null,
+                  instance_id: inst.id ?? null,
+                  provider: inst.provider,
+                  whatsapp_message_id: waId,
+                  status_envio: waId ? "enviado" : "pendente",
                   numero: result.numero,
                   texto,
                   direcao: "saida",
                   autor: "automacao",
                 });
+                if (msgErr && msgErr.code !== "23505") {
+                  console.warn("[form-submit.wa.insert]", msgErr.message);
+                }
               }
             } catch (e: any) {
               console.warn("[form-submit.wa]", e?.message);

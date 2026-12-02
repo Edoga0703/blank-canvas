@@ -14,8 +14,9 @@ export const Route = createFileRoute("/api/public/lead-photo")({
           return new Response("bad request", { status: 400 });
         }
         const { leadPhotoSignature } = await import("@/lib/lead-photo.server");
+        const { safeTokenEqual } = await import("@/lib/public-security.server");
         const expected = leadPhotoSignature(company, numero);
-        if (sig.length !== expected.length || sig !== expected) {
+        if (!sig || !safeTokenEqual(sig, expected)) {
           return new Response("forbidden", { status: 403 });
         }
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
