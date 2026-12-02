@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T21:12:21.374110+00:00",
+  "generated_at": "2026-12-02T21:20:35.971633+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -87,7 +87,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 112047
+      "bytes": 113314
     },
     {
       "path": "src/server.ts",
@@ -3990,6 +3990,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/hooks/google-calendar-renew"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/hooks/maintenance-cleanup"
     },
     {
       "source": "src/routeTree.gen.ts",
