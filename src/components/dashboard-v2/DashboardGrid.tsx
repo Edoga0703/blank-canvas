@@ -316,13 +316,13 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
   // alerts
   const alerts = useMemo(() => {
     const list: { level: "warn" | "danger"; text: string }[] = [];
-    if (metrics.pendingFollowups > 10) list.push({ level: "warn", text: `${metrics.pendingFollowups} follow-ups pendentes` });
-    if (metrics.conversionRate < 15) list.push({ level: "danger", text: `Conversão baixa: ${metrics.conversionRate}%` });
-    if (metrics.unreadMessages > 20) list.push({ level: "warn", text: `${metrics.unreadMessages} mensagens não lidas` });
-    if (metrics.unassignedLeads > 5) list.push({ level: "warn", text: `${metrics.unassignedLeads} leads sem responsável` });
-    if (metrics.scheduledCount > 0) list.push({ level: "warn", text: `${metrics.scheduledCount} compromissos agendados` });
+    if (metrics.pendingFollowups > 10) list.push({ level: "warn", text: t("dashboard.alert_followups", { count: metrics.pendingFollowups }, `${metrics.pendingFollowups} follow-ups pendentes`) });
+    if (metrics.conversionRate < 15) list.push({ level: "danger", text: t("dashboard.alert_low_conversion", { rate: metrics.conversionRate }, `Conversão baixa: ${metrics.conversionRate}%`) });
+    if (metrics.unreadMessages > 20) list.push({ level: "warn", text: t("dashboard.alert_unread", { count: metrics.unreadMessages }, `${metrics.unreadMessages} mensagens não lidas`) });
+    if (metrics.unassignedLeads > 5) list.push({ level: "warn", text: t("dashboard.alert_unassigned", { count: metrics.unassignedLeads }, `${metrics.unassignedLeads} leads sem responsável`) });
+    if (metrics.scheduledCount > 0) list.push({ level: "warn", text: t("dashboard.alert_scheduled", { count: metrics.scheduledCount }, `${metrics.scheduledCount} compromissos agendados`) });
     return list;
-  }, [metrics]);
+  }, [metrics, t]);
 
   const gridHeight = rowsToRender * cellH + Math.max(0, rowsToRender - 1) * GAP;
 
@@ -332,8 +332,8 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
       {/* Toolbar */}
        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-4 items-start rounded-[20px] border border-border bg-card px-5 py-5 sm:px-7 sm:py-6 shadow-sm">
         <div>
-           <h1 className="text-[26px] sm:text-[32px] font-extrabold leading-tight tracking-tight text-foreground">Painel</h1>
-          <p className="text-[12px] sm:text-[13px] text-muted-foreground mt-0.5">Visão geral em tempo real do seu negócio</p>
+           <h1 className="text-[26px] sm:text-[32px] font-extrabold leading-tight tracking-tight text-foreground">{t("dashboard.title", undefined, "Panel de Control")}</h1>
+          <p className="text-[12px] sm:text-[13px] text-muted-foreground mt-0.5">{t("dashboard.subtitle", undefined, "Resumen en tiempo real de tu negocio")}</p>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap sm:justify-end self-end">
           <div className="-mx-1 px-1 min-w-0 flex-1 sm:flex-none sm:w-auto">
@@ -344,8 +344,8 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
             <Plus className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{t("dashboard.add_widget", undefined, "Widget")}</span>
           </Button>
           {editing && (
-            <Button aria-label="Restaurar" variant="ghost" size="sm" className="rounded-full h-8 w-8 sm:h-9 p-0 sm:w-auto sm:px-3 shrink-0" onClick={restore}>
-              <RotateCcw className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">Restaurar</span>
+            <Button aria-label={t("dashboard.reset_layout", undefined, "Restaurar")} variant="ghost" size="sm" className="rounded-full h-8 w-8 sm:h-9 p-0 sm:w-auto sm:px-3 shrink-0" onClick={restore}>
+              <RotateCcw className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{t("dashboard.reset_layout", undefined, "Restaurar")}</span>
             </Button>
           )}
           <Button aria-label={editing ? "Concluir" : "Personalizar"} variant={editing ? "default" : "outline"} size="sm" className="rounded-full h-8 w-8 sm:h-9 p-0 sm:w-auto sm:px-4 shadow-sm shrink-0" onClick={() => setEditing((v) => !v)}>

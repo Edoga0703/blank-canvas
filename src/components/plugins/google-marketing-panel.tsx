@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Loader2, BarChart3, Megaphone, Unplug, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { formatCurrency } from "@/lib/i18n/context";
 import {
   iniciarGoogleMarketing,
   statusGoogleMarketing,
@@ -16,7 +17,7 @@ import {
 type Servico = "google-analytics" | "google-ads";
 
 function moeda(cents: number) {
-  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return formatCurrency(Number(cents || 0) / 100);
 }
 
 /** Painel dos plugins Google Analytics e Google Ads. */

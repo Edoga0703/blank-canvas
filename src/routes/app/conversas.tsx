@@ -5881,7 +5881,7 @@ function Composer({
                     </div>
                     <div className="text-xs font-semibold truncate text-foreground">{stagedProduto.nome}</div>
                     <div className="text-[11px] font-bold text-foreground/80">
-                      {Number(stagedProduto.preco || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                      {fmtCurr(Number(stagedProduto.preco || 0))}
                     </div>
                   </div>
                   <button
@@ -6156,7 +6156,7 @@ function Composer({
                       <div className="p-2">
                         <div className="text-[12.5px] font-semibold truncate group-hover:text-[color:var(--brand)] transition-colors">{p.nome}</div>
                         <div className="text-[12px] font-bold text-[color:var(--brand)]">
-                          {Number(p.preco || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                          {fmtCurr(Number(p.preco || 0))}
                         </div>
                       </div>
                     </button>

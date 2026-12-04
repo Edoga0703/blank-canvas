@@ -7,6 +7,7 @@
  * Tudo best-effort: qualquer falha aqui NUNCA pode derrubar a resposta da IA.
  */
 import { olistCall, getOlistConfig } from "@/lib/olist.server";
+import { formatCurrencyCode } from "@/lib/i18n/currencies";
 
 export interface OlistItemBrief {
   id: string;
@@ -83,10 +84,17 @@ export async function blocoCatalogoOlist(
   supabase: any,
   companyId: string,
   mensagemCliente: string,
+  moeda?: string | null,
 ): Promise<string> {
   try {
     const cfg = await getOlistConfig(supabase, companyId);
     if (!cfg?.token) return "";
+
+    let companyMoeda = moeda;
+    if (!companyMoeda) {
+      const { data: compRow } = await supabase.from("company").select("moeda").eq("id", companyId).maybeSingle();
+      companyMoeda = compRow?.moeda || "USD";
+    }
 
     const termos = termosDeBusca(mensagemCliente);
     if (!termos.length) return "";
@@ -119,7 +127,7 @@ export async function blocoCatalogoOlist(
     );
 
     const linhas = itens.map((i) => {
-      const preco = i.preco > 0 ? ` — R$ ${i.preco.toFixed(2)}` : "";
+      const preco = i.preco > 0 ? ` — ${formatCurrencyCode(i.preco, companyMoeda)}` : "";
       const estoque =
         i.saldo === null
           ? ""

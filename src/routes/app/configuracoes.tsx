@@ -808,8 +808,10 @@ function StyledTab({ value, icon, children }: { value: string; icon: React.React
 
 
 
-function fmtBRL(cents: number, moeda = "BRL") {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda }).format(cents / 100);
+function fmtBRL(cents: number, moeda = "USD") {
+  const code = moeda || "USD";
+  const locale = code === "BRL" ? "pt-BR" : code === "USD" ? "en-US" : "es-ES";
+  return new Intl.NumberFormat(locale, { style: "currency", currency: code }).format(cents / 100);
 }
 
 const UNLIMITED_THRESHOLD = 1_000_000;
@@ -1120,6 +1122,7 @@ function fmtStatus(s: InvoiceRow["status"]): { label: string; cls: string } {
 }
 
 function InvoicesCard() {
+  const { currency: activeCurrency } = useLanguage();
   const fetcher = useServerFn(listMyInvoices);
   const receiptFn = useServerFn(getReceiptData);
   const chargeReceiptFn = useServerFn(getChargeReceipt);
@@ -1197,7 +1200,7 @@ function InvoicesCard() {
         <div className="flex items-center gap-2">
           {filtradas.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              {filtradas.length} registro(s) · total pago {fmtBRL(totalPago, "BRL")}
+              {filtradas.length} registro(s) · total pago {fmtBRL(totalPago, activeCurrency)}
             </span>
           )}
           <Button size="sm" variant="outline" onClick={exportarCSV} disabled={!filtradas.length}>
@@ -1245,7 +1248,7 @@ function InvoicesCard() {
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span className="text-sm truncate">{r.event_label}</span>
                     <span className="text-sm font-semibold tabular-nums shrink-0">
-                      {r.amount_cents != null ? fmtBRL(r.amount_cents, "BRL") : "—"}
+                      {r.amount_cents != null ? fmtBRL(r.amount_cents, (r as any).moeda || (r.provider === "manual_usd" ? "USD" : activeCurrency)) : "—"}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2">
@@ -1288,7 +1291,7 @@ function InvoicesCard() {
                       </td>
                       <td className="py-2 px-1 text-muted-foreground">{r.metodo ?? "—"}</td>
                       <td className="py-2 px-1 text-right tabular-nums font-medium">
-                        {r.amount_cents != null ? fmtBRL(r.amount_cents, "BRL") : "—"}
+                        {r.amount_cents != null ? fmtBRL(r.amount_cents, (r as any).moeda || (r.provider === "manual_usd" ? "USD" : activeCurrency)) : "—"}
                       </td>
                       <td className="py-2 px-1"><Badge className={st.cls}>{st.label}</Badge></td>
                       <td className="py-2 px-1 text-right">

@@ -11,16 +11,17 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { brand } from "@/config/brand";
 import { usePlanFeatures } from "@/hooks/use-plan-features";
+import { useLanguage } from "@/lib/i18n/context";
+import { formatCurrencyCode } from "@/lib/i18n/currencies";
 import {
   Loader2, Minus, Plus, QrCode, CreditCard, Copy, Clock, ExternalLink,
   Sparkles, ShieldCheck, Users, Wifi, RefreshCw,
 } from "lucide-react";
 
-function brl(cents: number) {
-  return (Number(cents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
 export function MeuPlanoPanel() {
+  const { currency: activeCurrency } = useLanguage();
+  const brl = (cents: number, moeda?: string | null) =>
+    formatCurrencyCode(Number(cents || 0) / 100, moeda || data?.plano?.moeda || activeCurrency);
   const summaryFn = useServerFn(getMyBillingSummary);
   const previewFn = useServerFn(previewCheckout);
   const createFn = useServerFn(createCheckoutCharge);

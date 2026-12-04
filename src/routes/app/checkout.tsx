@@ -81,6 +81,8 @@ function CheckoutPage() {
   const ctx = Route.useRouteContext();
   const navigate = useNavigate();
   const search = useSearch({ from: "/app/checkout" }) as Search;
+  const companyMoeda = String((ctx.company as any)?.moeda || "").toUpperCase();
+  const defaultCurrency: "BRL" | "USD" = search.moeda ?? (companyMoeda === "BRL" ? "BRL" : "USD");
 
   const createCompany = useServerFn(createCheckoutCompany);
   const fetchPublicPlans = useServerFn(listPublicPlansFn);
@@ -91,7 +93,7 @@ function CheckoutPage() {
   const [plans, setPlans] = useState<any[]>([]);
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [selected, setSelected] = useState<string | null>(search.plano ?? null);
-  const [currency, setCurrency] = useState<"BRL" | "USD">(search.moeda ?? "BRL");
+  const [currency, setCurrency] = useState<"BRL" | "USD">(defaultCurrency);
   const [cycle, setCycle] = useState<"month" | "annual">(search.ciclo ?? "month");
   const [creating, setCreating] = useState(false);
 

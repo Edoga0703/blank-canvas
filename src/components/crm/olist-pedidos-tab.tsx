@@ -3,9 +3,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { Loader2, ReceiptText, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { pedidosDoContato } from "@/lib/olist.functions";
+import { useLanguage } from "@/lib/i18n/context";
 
 /** Aba "Pedidos": status em tempo real dos pedidos do contato na Olist. */
 export function OlistPedidosTab({ nome }: { nome: string }) {
+  const { formatCurrency } = useLanguage();
   const buscar = useServerFn(pedidosDoContato);
   const { data, isLoading } = useQuery({
     queryKey: ["olist-pedidos", nome],
@@ -42,7 +44,7 @@ export function OlistPedidosTab({ nome }: { nome: string }) {
           <div className="mt-1 flex flex-wrap gap-x-3 text-muted-foreground">
             <span>{p.data}</span>
             <span>
-              {Number(p.valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+              {formatCurrency(Number(p.valor || 0))}
             </span>
           </div>
           {p.rastreio ? (

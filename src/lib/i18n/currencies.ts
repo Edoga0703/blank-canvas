@@ -34,6 +34,41 @@ export function getCurrencyMeta(code?: string | null): CurrencyOption {
   return found || LATAM_CURRENCIES[0];
 }
 
+export function normalizeCurrencyCode(code?: string | null): string | null {
+  if (!code) return null;
+  const found = LATAM_CURRENCIES.find((c) => c.code.toUpperCase() === code.trim().toUpperCase());
+  return found ? found.code : null;
+}
+
+export function formatCurrencyCode(
+  value: number | null | undefined,
+  code?: string | null,
+  opts?: { compact?: boolean; maximumFractionDigits?: number; locale?: string },
+): string {
+  const num = Number(value ?? 0);
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const meta = getCurrencyMeta(code);
+  const locale = opts?.locale || meta.localeDefault;
+  const maxDec = opts?.maximumFractionDigits ?? meta.decimals;
+  if (opts?.compact && Math.abs(safeNum) >= 1000) {
+    const scaled = (safeNum / 1000).toLocaleString(locale, { maximumFractionDigits: 1 });
+    return `${meta.symbol} ${scaled}k`;
+  }
+  try {
+    return safeNum.toLocaleString(locale, {
+      style: "currency",
+      currency: meta.code,
+      minimumFractionDigits: Math.min(meta.decimals, maxDec),
+      maximumFractionDigits: maxDec,
+    });
+  } catch {
+    return `${meta.symbol} ${safeNum.toLocaleString(locale, {
+      minimumFractionDigits: Math.min(meta.decimals, maxDec),
+      maximumFractionDigits: maxDec,
+    })}`;
+  }
+}
+
 export function getDefaultCurrencyForLanguage(lang: string): string {
   if (lang === "pt") return "BRL";
   return "USD";

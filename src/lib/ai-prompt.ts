@@ -1,3 +1,5 @@
+import { getCurrencyMeta } from "./i18n/currencies";
+
 export interface ProdutoBrief {
   nome: string;
   preco?: number | string | null;
@@ -481,6 +483,7 @@ export function buildSystemPrompt(
   c: Partial<AgentConfig> & {
     handoff_mode?: string | null;
     handoff_user_ids?: string[] | null;
+    moeda?: string | null;
   },
   opts?: {
     responderEmPartes?: boolean;
@@ -493,6 +496,7 @@ export function buildSystemPrompt(
     feedbackHints?: FeedbackHint[];
     canal?: string;
     companyName?: string;
+    moeda?: string | null;
     handoffTargetNome?: string | null;
     /** Bloco de catálogo/estoque vindo do ERP Olist (já formatado). */
     olistCatalogo?: string;
@@ -592,8 +596,10 @@ export function buildSystemPrompt(
               ].filter(Boolean).join("\n\n"))
       : "";
 
+  const currencyCode = String(opts?.moeda || c.moeda || (isEs || isEn ? "USD" : "BRL")).trim().toUpperCase();
+  const currencySymbol = getCurrencyMeta(currencyCode).symbol;
   const fmtItem = (p: ProdutoBrief) => {
-    const preco = p.preco !== undefined && p.preco !== null && p.preco !== "" ? ` — $ ${p.preco}` : "";
+    const preco = p.preco !== undefined && p.preco !== null && p.preco !== "" ? ` — ${currencySymbol} ${p.preco} ${currencyCode}` : "";
     const desc = p.descricao ? ` (${p.descricao})` : "";
     const sku = p.sku ? ` [sku:${p.sku}]` : "";
     const foto = p.foto_url ? (isEs ? " [tiene foto]" : isEn ? " [has photo]" : " [tem foto]") : "";

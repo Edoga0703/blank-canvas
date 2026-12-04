@@ -56,7 +56,7 @@ const REPORTS = [
 ] as const;
 
 function ComercialPage() {
-  const { t, language, formatCurrency, formatDate } = useLanguage();
+  const { t, language, currency, formatCurrency, formatDate } = useLanguage();
   const fmtBRL = useCallback((cents: number) => formatCurrency((cents || 0) / 100), [formatCurrency]);
   const fmtDate = useCallback((iso?: string | null) => (iso ? formatDate(iso, { day: "2-digit", month: "short", year: "2-digit" }) : "—"), [formatDate]);
   const getPresetLabel = useCallback((pv: PeriodValue) => {
@@ -600,8 +600,8 @@ function ComercialPage() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Parâmetros do período</p>
               </div>
               <div className="space-y-3 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Período</span><b>{new Date(rangeGeral.from).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</b></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Métrica</span><b>Receita (BRL)</b></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Período</span><b>{formatDate(rangeGeral.from, { month: "long", year: "numeric" })}</b></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Métrica</span><b>{t("sales.revenue", undefined, "Ingresos")} ({currency})</b></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Vendedores</span><b>{team.length}</b></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Soma individuais</span><b>{fmtBRL(team.reduce((s, t) => s + (t.meta || 0), 0))}</b></div>
               </div>

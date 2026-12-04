@@ -2,6 +2,7 @@
 // Processa crm_cards em etapas com regua_ativa=true e dispara mensagem
 // única por etapa; move card conforme condições de resposta/sem resposta.
 import { firstNameOrEmpty } from "@/lib/lead-name";
+import { formatCurrencyCode } from "@/lib/i18n/currencies";
 
 type Admin = any;
 
@@ -148,10 +149,17 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
   }
 
 
+  const { data: compRow } = await admin
+    .from("company")
+    .select("moeda")
+    .eq("id", card.company_id)
+    .maybeSingle();
+  const companyMoeda = (compRow as any)?.moeda || "USD";
+
   const diasSemResposta = Math.floor((now - entrouMs) / 86400000);
   const vars = {
     nome: firstNameOrEmpty(card.nome, (card as any).numero),
-    valor: card.valor ? `R$ ${Number(card.valor).toFixed(2)}` : "",
+    valor: card.valor ? formatCurrencyCode(Number(card.valor), companyMoeda) : "",
     dias_sem_resposta: diasSemResposta,
   };
 

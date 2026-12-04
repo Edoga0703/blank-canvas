@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getCurrencyMeta } from "./i18n/currencies";
 
 export interface ComprehensiveLeadData {
+  moeda?: string | null;
   card: any;
   ownerName: string | null;
   ownerEmail: string | null;
@@ -133,6 +134,7 @@ export async function gatherLeadComprehensiveContext(
     campRes,
     ownerRes,
     rulesRes,
+    companyRes,
   ] = await Promise.allSettled([
     // 1. Catálogo: Productos
     client
@@ -256,6 +258,13 @@ export async function gatherLeadComprehensiveContext(
       .order("is_default", { ascending: false })
       .limit(1)
       .maybeSingle(),
+
+    // 14. Moneda jerárquica de la empresa
+    client
+      .from("company")
+      .select("moeda")
+      .eq("id", companyId)
+      .maybeSingle(),
   ]);
 
   const produtos = prodsRes.status === "fulfilled" && prodsRes.value?.data ? prodsRes.value.data : [];
@@ -271,6 +280,7 @@ export async function gatherLeadComprehensiveContext(
   const campaignTargets = campRes.status === "fulfilled" && campRes.value?.data ? campRes.value.data : [];
   const ownerProfile = ownerRes.status === "fulfilled" && ownerRes.value?.data ? ownerRes.value.data : null;
   const agentRules = rulesRes.status === "fulfilled" && rulesRes.value?.data ? rulesRes.value.data : null;
+  const companyMoeda = companyRes.status === "fulfilled" && companyRes.value?.data?.moeda ? String(companyRes.value.data.moeda) : null;
 
   // Buscar coincidencia en catálogo
   let matchedItem: ComprehensiveLeadData["matchedItem"] = null;
@@ -330,6 +340,7 @@ export async function gatherLeadComprehensiveContext(
   }
 
   return {
+    moeda: companyMoeda,
     card,
     ownerName: ownerProfile?.nome || null,
     ownerEmail: ownerProfile?.email || null,

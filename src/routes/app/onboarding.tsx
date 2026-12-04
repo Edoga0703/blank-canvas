@@ -12,6 +12,7 @@ import { Loader2, Check, Building2, MapPin, ImageIcon, Bot, PartyPopper, Search,
 import { maskCpf, maskCnpj, maskPhone, maskCep } from "@/lib/masks";
 import { AvatarUploadDialog } from "@/components/config/avatar-upload-dialog";
 import { CompanyLogoDialog } from "@/components/config/company-logo-dialog";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Search = { checkout?: string };
 
@@ -32,6 +33,7 @@ const STEPS = [
 ] as const;
 
 function Onboarding() {
+  const { language, currency } = useLanguage();
   const ctx = Route.useRouteContext();
   const navigate = useNavigate();
   const search = useSearch({ from: "/app/onboarding" }) as Search;
@@ -172,7 +174,8 @@ function Onboarding() {
       bairro: bairro || null,
       cidade: cidade || null,
       estado: estado || null,
-      pais: "BR",
+      pais: (ctx.company as any)?.pais || (language === "pt" ? "BR" : "INTL"),
+      moeda: (ctx.company as any)?.moeda || currency || "USD",
       logo_url: logoUrl || null,
       onboarding_step: nextStep,
     };

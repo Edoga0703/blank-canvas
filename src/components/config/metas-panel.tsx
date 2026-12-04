@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { toast } from "sonner";
 import { Loader2, Save, Target, TrendingUp } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 type MemberGoal = {
   user_id: string;
@@ -18,6 +19,7 @@ type MemberGoal = {
 };
 
 export function MetasPanel({ isOwner }: { isOwner: boolean }) {
+  const { formatCurrency, currencySymbol, localeCode } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [members, setMembers] = useState<MemberGoal[]>([]);
@@ -98,12 +100,12 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
           </div>
           <div>
             <h3 className="font-bold text-lg">Meta Geral da Empresa</h3>
-            <p className="text-sm text-muted-foreground">Soma das metas individuais dos atendentes para {new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</p>
+            <p className="text-sm text-muted-foreground">Soma das metas individuais dos atendentes para {new Date().toLocaleDateString(localeCode, { month: 'long', year: 'numeric' })}</p>
           </div>
         </div>
         <div className="text-right">
           <div className="text-2xl font-black text-primary">
-            {totalEmpresa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+            {formatCurrency(totalEmpresa)}
           </div>
           <Badge variant="outline" className="mt-1 font-bold">Meta Consolidada</Badge>
         </div>
@@ -123,7 +125,7 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
             <div className="w-40">
               <Label className="text-[10px] uppercase font-bold text-muted-foreground mb-1 block text-right">Valor da Meta</Label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">R$</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{currencySymbol}</span>
                 <Input
                   className="pl-8 text-right font-bold"
                   type="number"

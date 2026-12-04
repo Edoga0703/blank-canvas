@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { translations, SUPPORTED_LANGUAGES, type SupportedLanguage, type LanguageOption } from "./translations";
-import { LATAM_CURRENCIES, getCurrencyMeta, getDefaultCurrencyForLanguage, type CurrencyOption } from "./currencies";
+import { LATAM_CURRENCIES, getCurrencyMeta, getDefaultCurrencyForLanguage, normalizeCurrencyCode, type CurrencyOption } from "./currencies";
 
 export interface LanguageContextType {
   language: SupportedLanguage;
@@ -307,20 +307,39 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        // 2. Revisar configuración de agente de la empresa
-        const { data: cu } = await supabase
-          .from("company_user")
-          .select("company_id")
-          .eq("user_id", session.session.user.id)
-          .limit(1)
-          .maybeSingle();
-        if (cu?.company_id) {
-          const { data: cfg } = await (supabase as any)
-            .from("agent_config")
-            .select("idioma, moeda")
-            .eq("company_id", cu.company_id)
+        // 2. Resolver empresa ativa (incluindo impersonação do master) y aplicar moneda/idioma jerárquicos
+        let targetCompanyId: string | null = null;
+        try {
+          targetCompanyId = sessionStorage.getItem("master_impersonate_company");
+        } catch {}
+        if (!targetCompanyId) {
+          const { data: cu } = await supabase
+            .from("company_user")
+            .select("company_id")
+            .eq("user_id", session.session.user.id)
             .limit(1)
             .maybeSingle();
+          targetCompanyId = cu?.company_id ?? null;
+        }
+
+        const userCurrencyPref = normalizeCurrencyCode(session.session.user.user_metadata?.preferred_currency);
+        let resolvedCompanyCurrency: string | null = null;
+
+        if (targetCompanyId) {
+          const [{ data: comp }, { data: cfg }] = await Promise.all([
+            (supabase as any)
+              .from("company")
+              .select("moeda, pais")
+              .eq("id", targetCompanyId)
+              .maybeSingle(),
+            (supabase as any)
+              .from("agent_config")
+              .select("idioma, moeda")
+              .eq("company_id", targetCompanyId)
+              .limit(1)
+              .maybeSingle(),
+          ]);
+
           if (cfg?.idioma && (cfg.idioma === "es" || cfg.idioma === "en" || cfg.idioma === "pt")) {
             const saved = localStorage.getItem(STORAGE_KEY);
             if (!saved && active) {
@@ -328,12 +347,27 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
               localStorage.setItem(STORAGE_KEY, cfg.idioma);
             }
           }
-          if ((cfg as any)?.moeda) {
-            const savedCur = localStorage.getItem(CURRENCY_STORAGE_KEY);
-            if (!savedCur && active) {
-              setCurrencyState((cfg as any).moeda);
-              localStorage.setItem(CURRENCY_STORAGE_KEY, (cfg as any).moeda);
-            }
+
+          resolvedCompanyCurrency =
+            normalizeCurrencyCode(comp?.moeda) ||
+            normalizeCurrencyCode(cfg?.moeda) ||
+            userCurrencyPref ||
+            null;
+        } else if (userCurrencyPref) {
+          resolvedCompanyCurrency = userCurrencyPref;
+        }
+
+        // Jerarquía: la moneda configurada en la empresa manda sobre cualquier caché local obsoleto (ej. BRL residual)
+        if (resolvedCompanyCurrency && active) {
+          const prevLocal = localStorage.getItem(CURRENCY_STORAGE_KEY);
+          if (prevLocal !== resolvedCompanyCurrency) {
+            localStorage.setItem(CURRENCY_STORAGE_KEY, resolvedCompanyCurrency);
+            setCurrencyState(resolvedCompanyCurrency);
+            window.dispatchEvent(
+              new CustomEvent("capiversa-currency-changed", { detail: { currency: resolvedCompanyCurrency } }),
+            );
+          } else {
+            setCurrencyState(resolvedCompanyCurrency);
           }
         }
       } catch {
@@ -345,7 +379,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setCurrency = useCallback(async (newCur: string) => {
-    const valid = LATAM_CURRENCIES.find((c) => c.code.toUpperCase() === newCur?.trim().toUpperCase())?.code || "USD";
+    const valid = normalizeCurrencyCode(newCur) || "USD";
     setCurrencyState(valid);
     try {
       localStorage.setItem(CURRENCY_STORAGE_KEY, valid);
@@ -356,17 +390,33 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data: session } = await supabase.auth.getSession();
       if (session?.session?.user) {
-        const { data: cu } = await supabase
-          .from("company_user")
-          .select("company_id")
-          .eq("user_id", session.session.user.id)
-          .limit(1)
-          .maybeSingle();
-        if (cu?.company_id) {
-          await supabase
-            .from("agent_config")
-            .update({ moeda: valid } as any)
-            .eq("company_id", cu.company_id);
+        void supabase.auth.updateUser({ data: { preferred_currency: valid } });
+
+        let targetCompanyId: string | null = null;
+        try {
+          targetCompanyId = sessionStorage.getItem("master_impersonate_company");
+        } catch {}
+        if (!targetCompanyId) {
+          const { data: cu } = await supabase
+            .from("company_user")
+            .select("company_id")
+            .eq("user_id", session.session.user.id)
+            .limit(1)
+            .maybeSingle();
+          targetCompanyId = cu?.company_id ?? null;
+        }
+
+        if (targetCompanyId) {
+          await Promise.all([
+            (supabase as any)
+              .from("company")
+              .update({ moeda: valid })
+              .eq("id", targetCompanyId),
+            (supabase as any)
+              .from("agent_config")
+              .update({ moeda: valid })
+              .eq("company_id", targetCompanyId),
+          ]);
         }
       }
     } catch {

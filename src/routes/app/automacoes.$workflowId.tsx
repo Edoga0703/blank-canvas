@@ -43,6 +43,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useLanguage, getSavedCurrency } from "@/lib/i18n/context";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -355,7 +356,7 @@ function ActionNodeCard({ data, id }: NodeProps) {
                                               : isAiExtract
                                                 ? `IA: Extrair ${((data.config as any)?.fields || []).length || 1} campo(s) p/ CRM`
                                                 : isMetaCapi
-                                                  ? `Meta CAPI: ${(data.config as any)?.eventName || "Lead"} (${(data.config as any)?.currency || "BRL"} ${(data.config as any)?.valueTemplate ?? 0})`
+                                                  ? `Meta CAPI: ${(data.config as any)?.eventName || "Lead"} (${(data.config as any)?.currency || getSavedCurrency()} ${(data.config as any)?.valueTemplate ?? 0})`
                                                   : "Ação configurada"}
       </p>
 
@@ -1370,6 +1371,7 @@ function computeAutoLayout(nodes: Node[], edges: Edge[]): Node[] {
 }
 
 function AutomacaoCanvasPage() {
+  const { currency, currencySymbol } = useLanguage();
   const { workflowId } = Route.useParams();
   const getWorkflow = useServerFn(getWorkflowFn);
   const saveDraft = useServerFn(saveWorkflowDraftFn);
@@ -1901,7 +1903,7 @@ function AutomacaoCanvasPage() {
         initialConfig = {
           eventName: "Lead",
           valueTemplate: "0",
-          currency: "BRL",
+          currency: currency || "USD",
         };
       }
 
@@ -2345,7 +2347,7 @@ function AutomacaoCanvasPage() {
       initialConfig = {
         eventName: "Lead",
         valueTemplate: "0",
-        currency: "BRL",
+        currency: currency || "USD",
       };
     }
 
@@ -4535,7 +4537,7 @@ function AutomacaoCanvasPage() {
                           <SelectItem value="email">E-mail Válido (usuario@dominio.com)</SelectItem>
                           <SelectItem value="phone">Telefone / WhatsApp (10-15 dígitos)</SelectItem>
                           <SelectItem value="number">Número (Inteiro ou Decimal)</SelectItem>
-                          <SelectItem value="currency">Valor Monetário (R$)</SelectItem>
+                          <SelectItem value="currency">Valor Monetario ({currencySymbol})</SelectItem>
                           <SelectItem value="date">Data (DD/MM/AAAA)</SelectItem>
                         </SelectContent>
                       </Select>
@@ -5076,10 +5078,10 @@ function AutomacaoCanvasPage() {
                       <div className="space-y-1.5">
                         <Label className="text-xs">Moeda</Label>
                         <Input
-                          value={cfg.currency || "BRL"}
+                          value={cfg.currency || currency || "USD"}
                           onChange={(e) => updateNodeConfig(selectedNode.id, "currency", e.target.value.toUpperCase())}
                           className="font-mono text-xs uppercase"
-                          placeholder="BRL, USD, EUR..."
+                          placeholder="USD, BRL, EUR..."
                         />
                       </div>
 

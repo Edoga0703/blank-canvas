@@ -13,8 +13,10 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Loader2, CheckCircle2, AlertCircle, ExternalLink, Send, ShieldCheck, RefreshCw } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 export function MetaCapiCard() {
+  const { currency: activeCurrency } = useLanguage();
   const getConfig = useServerFn(getMetaCapiConfigFn);
   const saveConfig = useServerFn(saveMetaCapiConfigFn);
   const testConnection = useServerFn(testMetaCapiConnectionFn);
@@ -31,7 +33,7 @@ export function MetaCapiCard() {
     access_token: "",
     waba_id: "",
     test_event_code: "",
-    moeda_padrao: "BRL",
+    moeda_padrao: activeCurrency || "USD",
     enviar_somente_com_clique: false,
     has_access_token: false,
     access_token_masked: "",
@@ -52,7 +54,7 @@ export function MetaCapiCard() {
           access_token: "",
           waba_id: cfg.waba_id || "",
           test_event_code: cfg.test_event_code || "",
-          moeda_padrao: cfg.currency || (cfg as any).moeda_padrao || "BRL",
+          moeda_padrao: cfg.currency || (cfg as any).moeda_padrao || activeCurrency || "USD",
           enviar_somente_com_clique: !!cfg.enviar_somente_com_clique,
           has_access_token: Boolean((cfg as any).has_access_token),
           access_token_masked: (cfg as any).access_token_masked || "",

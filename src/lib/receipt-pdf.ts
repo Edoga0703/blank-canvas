@@ -2,6 +2,7 @@
 import { jsPDF } from "jspdf";
 import { brand } from "@/config/brand";
 import type { ReceiptData } from "@/lib/invoices.functions";
+import { formatCurrencyCode } from "@/lib/i18n/currencies";
 import whiteLogoAsset from "@/assets/capi-conversa-logo-horizontal-black.png.asset.json";
 import blueLogoAsset from "@/assets/capi-conversa-logo-horizontal-black.png.asset.json";
 
@@ -10,9 +11,9 @@ const INK: [number, number, number] = [24, 26, 40];
 const MUTED: [number, number, number] = [124, 130, 150];
 const LINE: [number, number, number] = [228, 231, 240];
 
-function brl(cents: number | null) {
+function fmtAmount(cents: number | null, moeda?: string | null) {
   if (cents == null) return "—";
-  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return formatCurrencyCode(cents / 100, moeda || "USD");
 }
 function dataBR(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" });
@@ -102,7 +103,7 @@ export async function gerarReciboPDF(d: ReceiptData & { itens?: ReceiptItem[] })
   doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTED);
   doc.text("VALOR PAGO", M + 18, y - 4);
   doc.setFont("helvetica", "bold").setFontSize(28).setTextColor(...BRAND);
-  doc.text(brl(d.invoice.amount_cents), M + 18, y + 28);
+  doc.text(fmtAmount(d.invoice.amount_cents, (d.invoice as any).moeda || (d.invoice.provider === "manual_usd" ? "USD" : "USD")), M + 18, y + 28);
   doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(...MUTED);
   doc.text("FORMA DE PAGAMENTO", W - M - 18, y - 4, { align: "right" });
   doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(...INK);
@@ -178,7 +179,7 @@ export async function gerarReciboPDF(d: ReceiptData & { itens?: ReceiptItem[] })
     for (const it of d.itens) {
       doc.setFont("helvetica", "normal").setTextColor(...INK);
       doc.text(`${it.quantidade > 1 ? `${it.quantidade}x ` : ""}${it.nome}`, M, y);
-      doc.text(brl(it.total_cents), W - M, y, { align: "right" });
+      doc.text(fmtAmount(it.total_cents, (d.invoice as any).moeda || "USD"), W - M, y, { align: "right" });
       y += 17;
     }
     doc.setDrawColor(...LINE);
@@ -187,7 +188,7 @@ export async function gerarReciboPDF(d: ReceiptData & { itens?: ReceiptItem[] })
     doc.setFont("helvetica", "bold").setTextColor(...INK);
     doc.text("Total pago", M, y);
     doc.setTextColor(...BRAND);
-    doc.text(brl(d.invoice.amount_cents), W - M, y, { align: "right" });
+    doc.text(fmtAmount(d.invoice.amount_cents, (d.invoice as any).moeda || "USD"), W - M, y, { align: "right" });
     y += 24;
   }
 
@@ -201,7 +202,7 @@ export async function gerarReciboPDF(d: ReceiptData & { itens?: ReceiptItem[] })
   doc.rect(0, H - 56, W, 56, "F");
   doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTED);
   doc.text(
-    `Recebemos de ${d.pagador.nome ?? "—"} a importância de ${brl(d.invoice.amount_cents)} referente à assinatura ${brand.name}.`,
+    `Recebemos de ${d.pagador.nome ?? "—"} a importância de ${fmtAmount(d.invoice.amount_cents, (d.invoice as any).moeda || "USD")} referente à assinatura ${brand.name}.`,
     W / 2,
     H - 34,
     { align: "center" },

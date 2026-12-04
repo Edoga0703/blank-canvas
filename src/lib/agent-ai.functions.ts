@@ -371,7 +371,9 @@ Retorne SÓ o JSON.`;
 
     const user = lang === "es"
       ? `DESCRIPCIÓN DEL DUEÑO:\n${data.descricao}\n\n${respostasTxt ? `RESPUESTAS ESPECÍFICAS:\n${respostasTxt}` : ""}\n\nGenera el JSON del agente.`
-      : `DESCRIÇÃO DO DONO:\n${data.descricao}\n\n${respostasTxt ? `RESPOSTAS ESPECÍFICAS DO DONO:\n${respostasTxt}` : ""}\n\nGere o JSON do agente.`;
+      : lang === "en"
+        ? `OWNER DESCRIPTION:\n${data.descricao}\n\n${respostasTxt ? `SPECIFIC ANSWERS:\n${respostasTxt}` : ""}\n\nGenerate the agent JSON.`
+        : `DESCRIÇÃO DO DONO:\n${data.descricao}\n\n${respostasTxt ? `RESPOSTAS ESPECÍFICAS DO DONO:\n${respostasTxt}` : ""}\n\nGere o JSON do agente.`;
 
     const raw = await lovableAiChat(
       [
@@ -393,7 +395,7 @@ Retorne SÓ o JSON.`;
       produtos: [],
     });
 
-    return { config, promptPreview };
+    return { config, promptPreview, language: lang };
   });
 
 // ────────────────────────────────────────────────────────────────────────
@@ -855,17 +857,25 @@ export const updateAgentChannels = createServerFn({ method: "POST" })
 
 export const createAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { nome: string; tipo: string; descricao?: string }) => {
-    if (!d?.nome?.trim()) throw new Error("Digite o nome do agente.");
+  .inputValidator((d: { nome: string; tipo: string; descricao?: string; language?: string }) => {
+    if (!d?.nome?.trim()) throw new Error("El nombre del agente es obligatorio.");
     return {
       nome: d.nome.trim(),
       tipo: d.tipo,
       descricao: typeof d?.descricao === "string" ? d.descricao.trim() : "",
+      language: typeof d?.language === "string" ? d.language : undefined,
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    const lang = await resolveBriefLanguage(supabase, companyId, data.language, null);
+    const defaultStyle =
+      lang === "en"
+        ? "Human, warm and helpful"
+        : lang === "pt"
+          ? "Humano, cordial e prestativo"
+          : "Humano, cordial y servicial";
 
     const { data: created, error } = await supabase
       .from("agent_config")
@@ -879,10 +889,10 @@ export const createAgent = createServerFn({ method: "POST" })
         sobre_empresa: data.descricao || "",
         descricao_negocio: data.descricao || "",
         papel_objetivo: "",
-        estilo_comunicacao: "Humano, cordial y prestativo",
+        estilo_comunicacao: defaultStyle,
         ai_provider: "gemini",
         ai_model: "gemini-3.5-flash-lite",
-        idioma: "es",
+        idioma: lang,
         responder_em_partes: true,
         segundos_buffer: 5,
         temperatura: 0.5,
@@ -892,7 +902,13 @@ export const createAgent = createServerFn({ method: "POST" })
 
     if (error) {
       if ((error as any).code === "23505") {
-        throw new Error("Já existe um agente com esse nome ou tipo nesta empresa.");
+        throw new Error(
+          lang === "en"
+            ? "An agent with this name or type already exists in this company."
+            : lang === "pt"
+              ? "Já existe um agente com esse nome ou tipo nesta empresa."
+              : "Ya existe un agente con ese nombre o tipo en esta empresa.",
+        );
       }
       throw new Error(error.message);
     }

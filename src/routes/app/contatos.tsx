@@ -41,7 +41,7 @@ type SortDir = "asc" | "desc";
 const PAGE_SIZE = 25;
 
 function ContatosPage() {
-  const { t } = useLanguage();
+  const { t, formatCurrency, formatDate, currencySymbol, localeCode } = useLanguage();
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id;
   const canExport = hasPermission((ctx as any).permissions, "crm.import_export");
@@ -340,7 +340,7 @@ function ContatosPage() {
           { header: "Tags", key: "tags", width: 28 },
           { header: "Etapa", key: "etapa", width: 20 },
           { header: "Responsável", key: "responsavel", width: 24 },
-          { header: "Valor", key: "valor", width: 15, numFmt: '"$" #,##0.00' },
+          { header: "Valor", key: "valor", width: 15, numFmt: `"${currencySymbol}" #,##0.00` },
           { header: "Última interação", key: "ultima", width: 22 },
           { header: "Bloqueado", key: "bloqueado", width: 12 },
           { header: "Informações extras", key: "extras", width: 50 },
@@ -517,8 +517,8 @@ function ContatosPage() {
               const st = stageOf(c);
               const owner = memberOf(c.owner_id);
               const blocked = blockMap.has(c.numero);
-              const valor = (c.valor ?? 0) > 0 ? `R$ ${Number(c.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null;
-              const data = new Date(c.ultima_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+              const valor = (c.valor ?? 0) > 0 ? formatCurrency(Number(c.valor)) : null;
+              const data = new Date(c.ultima_em).toLocaleString(localeCode, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
               return (
                 <li key={c.id} className="group">
                   {/* Desktop */}

@@ -4,6 +4,7 @@ import { Mic, Square, Loader2 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { transcribeAudio } from "@/lib/transcribe.functions";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Props = {
   onTranscript: (text: string) => void;
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export function MicDictateButton({ onTranscript, disabled }: Props) {
+  const { t } = useLanguage();
   const transcribe = useServerFn(transcribeAudio);
   const [state, setState] = useState<"idle" | "recording" | "processing">("idle");
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -36,7 +38,7 @@ export function MicDictateButton({ onTranscript, disabled }: Props) {
       rec.start();
       setState("recording");
     } catch (e: any) {
-      toast.error("Não consegui acessar o microfone. Verifique as permissões.");
+      toast.error(t("ai.dictate_mic_error", undefined, "No se pudo acceder al micrófono. Verifica los permisos."));
     }
   }
 
@@ -49,7 +51,7 @@ export function MicDictateButton({ onTranscript, disabled }: Props) {
       const type = recorderRef.current?.mimeType || "audio/webm";
       const blob = new Blob(chunksRef.current, { type });
       if (blob.size < 2048) {
-        toast.error("Gravação muito curta. Fale por mais tempo.");
+        toast.error(t("ai.dictate_too_short", undefined, "Grabación muy corta. Habla por más tiempo."));
         setState("idle");
         return;
       }
@@ -65,13 +67,13 @@ export function MicDictateButton({ onTranscript, disabled }: Props) {
       const res: any = await transcribe({ data: { base64, mime: type } });
       const text = String(res?.text || "").trim();
       if (!text) {
-        toast.error("Não consegui entender o áudio. Tente novamente.");
+        toast.error(t("ai.dictate_not_understood", undefined, "No se pudo entender el audio. Intenta de nuevo."));
       } else {
         onTranscript(text);
-        toast.success("Transcrição adicionada.");
+        toast.success(t("ai.dictate_added", undefined, "Transcripción añadida."));
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao transcrever áudio.");
+      toast.error(e?.message || t("ai.dictate_failed", undefined, "Error al transcribir el audio."));
     } finally {
       setState("idle");
     }
@@ -85,20 +87,20 @@ export function MicDictateButton({ onTranscript, disabled }: Props) {
   if (state === "processing") {
     return (
       <Button type="button" variant="outline" size="sm" disabled>
-        <Loader2 className="size-4 mr-2 animate-spin" /> Transcrevendo…
+        <Loader2 className="size-4 mr-2 animate-spin" /> {t("ai.dictate_transcribing", undefined, "Transcribiendo…")}
       </Button>
     );
   }
   if (state === "recording") {
     return (
       <Button type="button" variant="destructive" size="sm" onClick={stop}>
-        <Square className="size-4 mr-2" /> Parar e transcrever
+        <Square className="size-4 mr-2" /> {t("ai.dictate_stop", undefined, "Detener y transcribir")}
       </Button>
     );
   }
   return (
     <Button type="button" variant="outline" size="sm" onClick={start} disabled={disabled}>
-      <Mic className="size-4 mr-2" /> Ditar por voz
+      <Mic className="size-4 mr-2" /> {t("ai.dictate_voice", undefined, "Dictar por voz")}
     </Button>
   );
 }

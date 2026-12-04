@@ -62,17 +62,29 @@ export const Route = createFileRoute("/app/agente")({
 });
 
 
-const PLACEHOLDER = `Ex: Tenho uma padaria artesanal na Vila Mariana, em São Paulo, aberta de seg a sáb das 6h às 20h. Vendo pães de fermentação natural, doces, bolos sob encomenda e cestas de café da manhã. Entrego em até 5km via Loggi. Quero que a IA atenda no WhatsApp: cumprimente, descubra o que o cliente quer, sugira combos, confirme endereço e mande o link de pagamento. Pode oferecer o cupom PADARIA10 quando fizer sentido.`;
-
 type AgentTipo = "qualificacao" | "followup" | "posvenda";
-const TIPO_LABELS: Record<AgentTipo, { label: string; sub: string }> = {
-  qualificacao: { label: "Qualificação", sub: "Atende leads no funil de Vendas" },
-  followup:     { label: "Follow-up",    sub: "Reengaja leads sem resposta" },
-  posvenda:     { label: "Pós-venda",    sub: "Acompanha clientes após a venda" },
-};
 
 function AgentePage() {
   const { t, language } = useLanguage();
+  const briefPlaceholder = t(
+    "ai.brief_placeholder",
+    undefined,
+    "Ej: Tengo una panadería artesanal en el centro, abierta de lun a sáb de 6:00 a 20:00. Vendo panes de masa madre, dulces, pasteles por encargo y cestas de desayuno. Hago envíos hasta 5 km. Quiero que la IA atienda en WhatsApp: salude, descubra qué busca el cliente, sugiera combos, confirme la dirección y envíe el enlace de pago. Puede ofrecer el cupón PAN10 cuando tenga sentido.",
+  );
+  const TIPO_LABELS: Record<AgentTipo, { label: string; sub: string }> = {
+    qualificacao: {
+      label: t("ai.type_qualificacao_label", undefined, "Calificación"),
+      sub: t("ai.type_qualificacao_sub", undefined, "Atiende leads en el embudo de Ventas"),
+    },
+    followup: {
+      label: t("ai.type_followup_label", undefined, "Follow-up"),
+      sub: t("ai.type_followup_sub", undefined, "Reengancha leads sin respuesta"),
+    },
+    posvenda: {
+      label: t("ai.type_posvenda_label", undefined, "Postventa"),
+      sub: t("ai.type_posvenda_sub", undefined, "Acompaña clientes después de la compra"),
+    },
+  };
   const ctx = Route.useRouteContext();
   const search = Route.useSearch();
   const searchAgentId = search?.id;
@@ -454,7 +466,7 @@ function AgentePage() {
       }
 
     } catch (e: any) {
-      toast.error("Erro ao carregar agentes");
+      toast.error(t("ai.error_loading_agents", undefined, "Error al cargar los agentes"));
     } finally {
       setLoading(false);
     }
@@ -498,7 +510,7 @@ function AgentePage() {
       }
       setAvatarLoading(false);
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao carregar o agente");
+      toast.error(e?.message || t("ai.error_loading_agent", undefined, "Error al cargar el agente"));
     } finally {
       setLoading(false);
     }
@@ -542,9 +554,7 @@ function AgentePage() {
   async function runAnalyze() {
     if (descricao.trim().length < 20) {
       return toast.error(
-        language === "es"
-          ? "Cuéntanos un poco más sobre el negocio (mínimo ~20 caracteres)."
-          : "Conte um pouco mais sobre o negócio (mínimo ~20 caracteres).",
+        t("ai.brief_too_short", undefined, "Cuéntanos un poco más sobre el negocio (mínimo ~20 caracteres)."),
       );
     }
     setAnalyzing(true);
@@ -560,7 +570,7 @@ function AgentePage() {
         setStep("entrevista");
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao analisar");
+      toast.error(e?.message || t("ai.analyze_failed", undefined, "Error al analizar"));
     } finally {
       setAnalyzing(false);
     }
@@ -571,18 +581,20 @@ function AgentePage() {
     try {
       const merged = { ...respostas, ...extraRespostas };
       const r: any = await generate({ data: { descricao, respostas: merged, language, agentId: activeAgentId } });
-      setCfg((prev: any) => ({ ...(prev || {}), ...r.config }));
+      setCfg((prev: any) => ({
+        ...(prev || {}),
+        ...r.config,
+        idioma: prev?.idioma || r.language || language,
+      }));
       setPromptPreview(r.promptPreview);
       setHasConfig(true);
       setStep("pronto");
       setJustGeneratedFromWizard(true);
       toast.success(
-        language === "es"
-          ? "¡Listo! La base de tu agente IA fue generada según tu negocio."
-          : "Pronto! Sua IA foi montada com base no seu negócio.",
+        t("ai.generated_success", undefined, "¡Listo! La base de tu agente IA fue generada según tu negocio."),
       );
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao gerar configuração");
+      toast.error(e?.message || t("ai.generate_failed", undefined, "Error al generar la configuración"));
     } finally {
       setGenerating(false);
     }
@@ -592,7 +604,7 @@ function AgentePage() {
     // valida obrigatórias
     const faltando = perguntas.filter((q) => q.obrigatoria && !(respostas[q.id] || "").trim());
     if (faltando.length) {
-      return toast.error(`Faltou responder: ${faltando[0].pergunta}`);
+      return toast.error(`${t("ai.missing_answer_prefix", undefined, "Faltó responder:")} ${faltando[0].pergunta}`);
     }
     await runGenerate(respostas);
   }
@@ -727,9 +739,13 @@ function AgentePage() {
 
     try {
       await ensureSession();
+      const wasNew = !activeAgentId;
       const res = await persistAgent({ data: { id: activeAgentId, payload: savePayload } });
       const targetAgentId = activeAgentId || (res as any)?.id;
-      if (!activeAgentId && (res as any)?.id) setActiveAgentId((res as any).id);
+      if (wasNew && targetAgentId) {
+        setActiveAgentId(targetAgentId);
+        await loadAgents(targetAgentId);
+      }
 
       if (targetAgentId) {
         try {
@@ -745,10 +761,10 @@ function AgentePage() {
       }
     } catch (e: any) {
       setSaving(false);
-      return toast.error(mensagemErroSessao(e, "Falha ao salvar configuração"));
+      return toast.error(mensagemErroSessao(e, t("ai.save_config_failed", undefined, "Error al guardar la configuración")));
     }
     setSaving(false);
-    toast.success("Configuração salva");
+    toast.success(t("ai.config_saved", undefined, "Configuración guardada"));
     setPromptPreview(buildSystemPrompt(payload as any, { responderEmPartes, produtos: [] }));
   }
 
@@ -1037,12 +1053,12 @@ function AgentePage() {
   }
 
   async function createNewAgent() {
-    if (!newAgentName.trim()) return toast.error(language === "es" ? "Escribe el nombre del agente" : "Digite o nome do agente");
+    if (!newAgentName.trim()) return toast.error(t("ai.enter_agent_name", undefined, "Escribe el nombre del agente"));
     setSaving(true);
     try {
-      const data = await addAgent({ data: { nome: newAgentName, tipo: newAgentTipo, descricao: descricao.trim() } });
+      const data = await addAgent({ data: { nome: newAgentName, tipo: newAgentTipo, descricao: descricao.trim(), language } });
       
-      toast.success(language === "es" ? "Agente creado con éxito" : "Agente criado com sucesso");
+      toast.success(t("ai.agent_created_success", undefined, "Agente creado con éxito"));
       setNewAgentOpen(false);
       setNewAgentName("");
       setDescricao("");
@@ -1050,7 +1066,7 @@ function AgentePage() {
       await loadAgents(data.id);
       await reload(data.id);
     } catch (e: any) {
-      toast.error(e.message || (language === "es" ? "Error al crear agente" : "Erro ao criar agente"));
+      toast.error(e.message || t("ai.agent_create_error", undefined, "Error al crear el agente"));
     } finally {
       setSaving(false);
     }
@@ -1060,12 +1076,12 @@ function AgentePage() {
     setSaving(true);
     try {
       await removeAgent({ data: { id } });
-      toast.success(language === "es" ? "Agente eliminado" : "Agente excluído");
+      toast.success(t("ai.agent_deleted", undefined, "Agente eliminado"));
       if (activeAgentId === id) setActiveAgentId(null);
       await loadAgents();
       await reload(null);
     } catch (e: any) {
-      toast.error(language === "es" ? "Error al eliminar agente" : "Erro ao excluir agente");
+      toast.error(t("ai.agent_delete_error", undefined, "Error al eliminar el agente"));
     } finally {
       setSaving(false);
       setDeletingId(null);
@@ -1076,9 +1092,9 @@ function AgentePage() {
     <div className="max-w-4xl mx-auto mb-6">
       <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
         <Bot className="size-3.5" />
-        <span>Studio de Agentes</span>
+        <span>{t("ai.agent_studio", undefined, "Agente Studio")}</span>
         <span>/</span>
-        <span className="text-foreground font-medium">{cfg?.nome_agente || "Agente"}</span>
+        <span className="text-foreground font-medium">{cfg?.nome_agente || t("ai.agent", undefined, "Agente")}</span>
       </div>
     </div>
   );
@@ -1106,58 +1122,69 @@ function AgentePage() {
 
       <ScrollArea className="flex-1 -mr-2 pr-2">
         <div className="space-y-1">
-          {agents
-            .filter(a => a.nome_agente?.toLowerCase().includes(searchTerm.toLowerCase()))
-            .map((agent) => (
-              <div 
-                key={agent.id}
-                className={cn(
-                  "group flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors",
-                  activeAgentId === agent.id ? "bg-[var(--brand)] text-white" : "hover:bg-[var(--panel-2)]"
-                )}
-                onClick={() => setActiveAgentId(agent.id)}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={cn(
-                    "size-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden",
-                    activeAgentId === agent.id ? "bg-white/20" : "bg-[var(--panel)]"
-                  )}>
-                    <AgentAvatar 
-                      avatarUrl={agent.avatar_url} 
-                      traits={agent.avatar_traits} 
-                      fallbackName={agent.nome_agente || "IA"}
-                      size={32} 
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{agent.nome_agente || "Sem nome"}</p>
-                    <p className={cn(
-                      "text-[10px] truncate",
-                      activeAgentId === agent.id ? "text-white/70" : "text-muted-foreground"
+          {agents.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center space-y-2 mt-2">
+              <Bot className="size-6 mx-auto text-muted-foreground/60" />
+              <p className="text-xs font-medium text-foreground">
+                {t("ai.no_agents_yet", undefined, "Sin agentes configurados")}
+              </p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                {t("ai.no_agents_sidebar_hint", undefined, "Describe tu negocio a la derecha o haz clic en + para crear tu primer bot.")}
+              </p>
+            </div>
+          ) : (
+            agents
+              .filter(a => a.nome_agente?.toLowerCase().includes(searchTerm.toLowerCase()))
+              .map((agent) => (
+                <div 
+                  key={agent.id}
+                  className={cn(
+                    "group flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors",
+                    activeAgentId === agent.id ? "bg-[var(--brand)] text-white" : "hover:bg-[var(--panel-2)]"
+                  )}
+                  onClick={() => setActiveAgentId(agent.id)}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={cn(
+                      "size-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden",
+                      activeAgentId === agent.id ? "bg-white/20" : "bg-[var(--panel)]"
                     )}>
-                      {TIPO_LABELS[agent.tipo as AgentTipo]?.label || agent.tipo}
-                    </p>
+                      <AgentAvatar 
+                        avatarUrl={agent.avatar_url} 
+                        traits={agent.avatar_traits} 
+                        fallbackName={agent.nome_agente || "IA"}
+                        size={32} 
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{agent.nome_agente || t("ai.unnamed_agent", undefined, "Sin nombre")}</p>
+                      <p className={cn(
+                        "text-[10px] truncate",
+                        activeAgentId === agent.id ? "text-white/70" : "text-muted-foreground"
+                      )}>
+                        {TIPO_LABELS[agent.tipo as AgentTipo]?.label || agent.tipo}
+                      </p>
+                    </div>
                   </div>
+                  
+                  {!agent.is_default && (
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeletingId(agent.id);
+                      }}
+                      className={cn(
+                        "opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 rounded transition-all",
+                        activeAgentId === agent.id ? "text-white" : "text-muted-foreground hover:text-red-500"
+                      )}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  )}
                 </div>
-                
-                {!agent.is_default && (
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeletingId(agent.id);
-                    }}
-                    className={cn(
-                      "opacity-0 group-hover:opacity-100 p-1 hover:bg-red-500/20 rounded transition-all",
-                      activeAgentId === agent.id ? "text-white" : "text-muted-foreground hover:text-red-500"
-                    )}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                )}
-              </div>
-            ))
-          }
+              ))
+          )}
         </div>
       </ScrollArea>
     </div>
@@ -1167,7 +1194,7 @@ function AgentePage() {
     <div className="flex h-screen items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
         <Loader2 className="size-8 animate-spin text-[var(--brand)]" />
-        <p className="text-sm text-muted-foreground animate-pulse">Carregando Studio...</p>
+        <p className="text-sm text-muted-foreground animate-pulse">{t("ai.loading_studio", undefined, "Cargando Studio...")}</p>
       </div>
     </div>
   );
@@ -1239,17 +1266,17 @@ function AgentePage() {
                 onClick={() => setStep("descrever")}
                 className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
               >
-                <ArrowLeft className="size-3" /> Voltar e reescrever
+                <ArrowLeft className="size-3" /> {t("ai.back_and_rewrite", undefined, "Volver y reescribir")}
               </button>
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--brand-text)]">
-                <HelpCircle className="size-3.5" /> Faltam alguns detalhes
+                <HelpCircle className="size-3.5" /> {t("ai.missing_details", undefined, "Faltan algunos detalles")}
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-bold">
-                Pra IA não responder torto, me ajuda com isso
+                {t("ai.help_avoid_wrong_answers", undefined, "Para que la IA no responda mal, ayúdame con esto")}
               </h1>
               {resumoIA && (
                 <p className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">Entendi até aqui:</span> {resumoIA}
+                  <span className="font-medium text-foreground">{t("ai.understood_so_far", undefined, "Entendí hasta aquí:")}</span> {resumoIA}
                 </p>
               )}
               <div className="flex items-center gap-2 pt-1">
@@ -1277,13 +1304,13 @@ function AgentePage() {
                   </div>
                   {q.porque && (
                     <p className="text-[11.5px] text-muted-foreground">
-                      <span className="font-medium">Por que importa:</span> {q.porque}
+                      <span className="font-medium">{t("ai.why_it_matters", undefined, "Por qué importa:")}</span> {q.porque}
                     </p>
                   )}
                   <Textarea
                     value={respostas[q.id] || ""}
                     onChange={(e) => setRespostas((r) => ({ ...r, [q.id]: e.target.value }))}
-                    placeholder={q.exemplo ? `Ex: ${q.exemplo}` : ""}
+                    placeholder={q.exemplo ? `${t("ai.example_prefix", undefined, "Ej:")} ${q.exemplo}` : ""}
                     rows={2}
                     className="text-sm"
                   />
@@ -1297,11 +1324,11 @@ function AgentePage() {
                 disabled={generating}
                 className="text-xs text-muted-foreground underline disabled:opacity-50"
               >
-                Pular e gerar com o que tenho
+                {t("ai.skip_and_generate", undefined, "Omitir y generar con lo que tengo")}
               </button>
               <Button onClick={submitEntrevista} disabled={generating} size="lg">
                 {generating ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Wand2 className="size-4 mr-2" />}
-                Gerar atendimento da IA
+                {t("ai.generate_ai_agent", undefined, "Generar atención de la IA")}
               </Button>
             </div>
           </div>
@@ -1330,18 +1357,18 @@ function AgentePage() {
           <header className="space-y-2 text-center pt-4">
 
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--brand-text)]">
-            <Sparkles className="size-3.5" /> Agente IA
+            <Sparkles className="size-3.5" /> {t("ai.ai_agent_badge", undefined, "Agente IA")}
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold">Conte sobre o seu negócio</h1>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold">{t("ai.tell_about_business", undefined, "Cuéntanos sobre tu negocio")}</h1>
           <p className="text-sm text-muted-foreground">
-            Escreva do seu jeito. A IA vai ler, ver o que falta e te perguntar antes de montar — pra não responder torto depois.
+            {t("ai.tell_about_business_desc", undefined, "Escríbelo a tu manera. La IA lo leerá, verá qué falta y te preguntará antes de armar el agente — para que no responda mal después.")}
           </p>
         </header>
 
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <Label className="text-sm font-medium">
-              Descreva seu negócio, como você atende e o que a IA deve fazer
+              {t("ai.describe_business_label", undefined, "Describe tu negocio, cómo atiendes y qué debe hacer la IA")}
             </Label>
             <MicDictateButton
               onTranscript={(t) =>
@@ -1353,23 +1380,23 @@ function AgentePage() {
           <Textarea
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
-            placeholder={PLACEHOLDER}
+            placeholder={briefPlaceholder}
             rows={10}
             className="text-sm leading-relaxed"
           />
           <p className="text-[11px] text-muted-foreground">
-            Dica: clique em <strong>Ditar por voz</strong> e fale naturalmente — o texto será transcrito e adicionado aqui.
+            {t("ai.dictate_hint_prefix", undefined, "Consejo: haz clic en")} <strong>{t("ai.dictate_voice", undefined, "Dictar por voz")}</strong> {t("ai.dictate_hint_suffix", undefined, "y habla con naturalidad — el texto se transcribirá y agregará aquí.")}
           </p>
           <div className="grid sm:grid-cols-4 gap-2 text-[11px] text-muted-foreground">
-            <Hint icon={<CheckCircle2 className="size-3" />} text="O que vende e preço" />
-            <Hint icon={<CheckCircle2 className="size-3" />} text="Região e horário" />
-            <Hint icon={<CheckCircle2 className="size-3" />} text="Como atende (entrega/agenda)" />
-            <Hint icon={<CheckCircle2 className="size-3" />} text="Formas de pagamento" />
+            <Hint icon={<CheckCircle2 className="size-3" />} text={t("ai.hint_products_price", undefined, "Qué vendes y precios")} />
+            <Hint icon={<CheckCircle2 className="size-3" />} text={t("ai.hint_region_hours", undefined, "Zona y horario")} />
+            <Hint icon={<CheckCircle2 className="size-3" />} text={t("ai.hint_how_serve", undefined, "Cómo atiendes (envío/agenda)")} />
+            <Hint icon={<CheckCircle2 className="size-3" />} text={t("ai.hint_payment_methods", undefined, "Formas de pago")} />
           </div>
           <div className="flex items-center justify-end gap-3 flex-wrap pt-1">
             <Button onClick={runAnalyze} disabled={analyzing || generating} size="lg">
               {analyzing ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Wand2 className="size-4 mr-2" />}
-              Analisar e treinar IA
+              {t("ai.analyze_and_train", undefined, "Analizar y entrenar IA")}
             </Button>
           </div>
         </div>
@@ -1377,10 +1404,21 @@ function AgentePage() {
         <div className="text-center">
           <button
             type="button"
-            onClick={() => { setStep("pronto"); setActiveTab("avancado"); }}
+            onClick={() => {
+              if (!cfg) {
+                setCfg({
+                  tipo,
+                  idioma: language,
+                  nome_agente: TIPO_LABELS[tipo].label,
+                  is_default: agents.length === 0,
+                });
+              }
+              setStep("pronto");
+              setActiveTab("avancado");
+            }}
             className="text-xs text-muted-foreground underline cursor-pointer hover:text-foreground"
           >
-            Prefiro preencher tudo manualmente (edição avançada)
+            {t("ai.prefer_manual_setup", undefined, "Prefiero completar todo manualmente (edición avanzada)")}
           </button>
         </div>
         </div>
@@ -3283,18 +3321,18 @@ function AgentePage() {
       <AlertDialog open={!!deletingId} onOpenChange={(open) => !open && setDeletingId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{language === "es" ? "¿Eliminar agente?" : "Excluir agente?"}</AlertDialogTitle>
+            <AlertDialogTitle>{t("ai.delete_agent_title", undefined, "¿Eliminar agente?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {language === "es" ? "Esta acción no se puede deshacer. El agente y todo su entrenamiento serán eliminados." : "Esta ação não pode ser desfeita. O agente e todo o seu treinamento serão removidos."}
+              {t("ai.delete_agent_desc", undefined, "Esta acción no se puede deshacer. El agente y todo su entrenamiento serán eliminados.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{language === "es" ? "Cancelar" : "Cancelar"}</AlertDialogCancel>
+            <AlertDialogCancel>{t("common.cancel", undefined, "Cancelar")}</AlertDialogCancel>
             <AlertDialogAction 
               onClick={() => deletingId && handleDeleteAgent(deletingId)}
               className="bg-red-600 hover:bg-red-700"
             >
-              {language === "es" ? "Eliminar" : "Excluir"}
+              {t("common.delete", undefined, "Eliminar")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -3303,36 +3341,36 @@ function AgentePage() {
       <Dialog open={newAgentOpen} onOpenChange={setNewAgentOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{language === "es" ? "Configurar nuevo agente" : "Configurar novo agente"}</DialogTitle>
+            <DialogTitle>{t("ai.configure_new_agent", undefined, "Configurar nuevo agente")}</DialogTitle>
             <DialogDescription>
-              {language === "es" ? "Sigue los pasos a continuación para crear un agente personalizado para tu negocio." : "Siga os passos abaixo para criar um agente personalizado para seu negócio."}
+              {t("ai.configure_new_agent_desc", undefined, "Sigue los pasos a continuación para crear un agente personalizado para tu negocio.")}
             </DialogDescription>
           </DialogHeader>
           
           <Tabs defaultValue="base" className="w-full mt-4">
             <TabsList className="grid grid-cols-3 w-full">
-              <TabsTrigger value="base">{language === "es" ? "Identidad" : "Identidade"}</TabsTrigger>
-              <TabsTrigger value="objetivo">{language === "es" ? "Objetivo" : "Objetivo"}</TabsTrigger>
-              <TabsTrigger value="avatar">{language === "es" ? "Avatar" : "Avatar"}</TabsTrigger>
+              <TabsTrigger value="base">{t("ai.tab_identity", undefined, "Identidad")}</TabsTrigger>
+              <TabsTrigger value="objetivo">{t("ai.tab_objective", undefined, "Objetivo")}</TabsTrigger>
+              <TabsTrigger value="avatar">{t("ai.tab_avatar", undefined, "Avatar")}</TabsTrigger>
             </TabsList>
             
             <TabsContent value="base" className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label>{language === "es" ? "Nombre del Agente" : "Nome do Agente"}</Label>
+                <Label>{t("ai.agent_name", undefined, "Nombre del Agente")}</Label>
                 <Input 
                   value={newAgentName} 
                   onChange={(e) => setNewAgentName(e.target.value)}
-                  placeholder={language === "es" ? "Ej: Lia, Max, Sofía..." : "Ex: Lia, Max, Bia..."}
+                  placeholder={t("ai.agent_name_placeholder", undefined, "Ej: Lía, Max, Sofía...")}
                 />
               </div>
               <div className="space-y-2">
-                <Label>{language === "es" ? "Tipo de Agente" : "Tipo de Agente"}</Label>
+                <Label>{t("ai.agent_type", undefined, "Tipo de Agente")}</Label>
                 <Select value={newAgentTipo} onValueChange={(v) => setNewAgentTipo(v as AgentTipo)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="qualificacao">{language === "es" ? "Calificación / Ventas" : "Qualificação / Vendas"}</SelectItem>
-                    <SelectItem value="followup">{language === "es" ? "Follow-up / Reenganche" : "Follow-up / Reengajamento"}</SelectItem>
-                    <SelectItem value="posvenda">{language === "es" ? "Postventa / Soporte" : "Pós-venda / Suporte"}</SelectItem>
+                    <SelectItem value="qualificacao">{t("ai.agent_type_qualificacao_option", undefined, "Calificación / Ventas")}</SelectItem>
+                    <SelectItem value="followup">{t("ai.agent_type_followup_option", undefined, "Follow-up / Reenganche")}</SelectItem>
+                    <SelectItem value="posvenda">{t("ai.agent_type_posvenda_option", undefined, "Postventa / Soporte")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -3340,11 +3378,11 @@ function AgentePage() {
 
             <TabsContent value="objetivo" className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label>{language === "es" ? "Descripción del Negocio" : "Descrição do Negócio"}</Label>
+                <Label>{t("ai.business_description", undefined, "Descripción del Negocio")}</Label>
                 <Textarea 
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
-                  placeholder={language === "es" ? "Cuéntanos un poco sobre lo que hace tu empresa y lo que este agente debe hacer..." : "Conte um pouco sobre o que sua empresa faz e o que este agente deve fazer..."}
+                  placeholder={t("ai.business_description_placeholder", undefined, "Cuéntanos un poco sobre lo que hace tu empresa y lo que este agente debe hacer...")}
                   rows={6}
                 />
               </div>
@@ -3354,17 +3392,17 @@ function AgentePage() {
               <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-xl bg-slate-50">
                 <Bot className="size-12 text-slate-300 mb-4" />
                 <p className="text-sm text-slate-500 text-center">
-                  {language === "es" ? "Después de crear el agente, podrás usar el generador de avatares para darle una identidad visual única." : "Após criar o agente, você poderá usar o Gerador de Avatares Pixar para dar uma identidade visual única a ele."}
+                  {t("ai.avatar_after_create_hint", undefined, "Después de crear el agente, podrás usar el generador de avatares para darle una identidad visual única.")}
                 </p>
               </div>
             </TabsContent>
           </Tabs>
 
           <DialogFooter className="mt-6">
-            <Button variant="outline" onClick={() => setNewAgentOpen(false)}>{language === "es" ? "Cancelar" : "Cancelar"}</Button>
+            <Button variant="outline" onClick={() => setNewAgentOpen(false)}>{t("common.cancel", undefined, "Cancelar")}</Button>
             <Button onClick={createNewAgent} disabled={saving || !newAgentName.trim()}>
               {saving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Plus className="size-4 mr-2" />}
-              {language === "es" ? "Crear Agente" : "Criar Agente"}
+              {t("ai.create_agent", undefined, "Crear Agente")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3402,7 +3440,7 @@ function AgentePage() {
           await loadSuggestions(activeAgentId || cfg?.id || undefined);
         }}
         onCatalogUpdated={async () => {
-          toast.success(language === "es" ? "Catálogo actualizado con éxito" : "Catálogo atualizado com sucesso");
+          toast.success(t("ai.catalog_updated_success", undefined, "Catálogo actualizado con éxito"));
           if (companyId) {
             try {
               const { data: prods } = await supabase

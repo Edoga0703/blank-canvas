@@ -16,6 +16,8 @@ import type { DashboardMetrics, Range } from "./widget-data";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { OPS_WIDGETS } from "./ops-widgets";
 import { TEAM_WIDGETS } from "./team-widgets";
+import { useLanguage } from "@/lib/i18n/context";
+import { formatCurrencyCode, getCurrencyMeta } from "@/lib/i18n/currencies";
 
 
 export type CellSize = 1 | 2;
@@ -45,20 +47,14 @@ export interface WidgetMeta {
 }
 
 const PIE_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
-const rangeLabel: Record<Range, string> = {
-  today: "hoje", "7d": "últimos 7 dias", "30d": "este mês", "90d": "últimos 90 dias",
-};
 
-function fmtBRL(v: number) {
-  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+function useLocalizedRangeLabel(range: Range): string {
+  const { t } = useLanguage();
+  if (range === "today") return t("dashboard.range_today", undefined, "hoy");
+  if (range === "7d") return t("dashboard.range_7d", undefined, "últimos 7 días");
+  if (range === "90d") return t("dashboard.range_90d", undefined, "últimos 90 días");
+  return t("dashboard.range_30d", undefined, "este mes");
 }
-function fmtBRLCompact(v: number) {
-  if (v >= 1000) {
-    return "R$ " + (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "k";
-  }
-  return fmtBRL(v);
-}
-function fmtNum(v: number) { return v.toLocaleString("pt-BR"); }
 
 function Header({ title, Icon }: { title: string; Icon: LucideIcon }) {
   return (
@@ -72,48 +68,61 @@ function Header({ title, Icon }: { title: string; Icon: LucideIcon }) {
 }
 
 function Delta({ value, suffix = "" }: { value: number; suffix?: string }) {
+  const { formatNumber } = useLanguage();
   const pos = value >= 0;
   return (
     <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
       pos ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-600 dark:text-red-400"
     }`}>
-      {pos ? "▲" : "▼"} {fmtNum(Math.abs(value))}{suffix}
+      {pos ? "▲" : "▼"} {formatNumber(Math.abs(value))}{suffix}
     </span>
   );
 }
 
 function KpiBig({
-  label, value, delta, range, color, Icon,
+  label, labelKey, value, numericValue, currencyAmount, delta, range, color: _color, Icon,
 }: {
-  label: string; value: string; delta: React.ReactNode; range: Range;
+  label: string; labelKey?: string; value?: string; numericValue?: number; currencyAmount?: number; delta: React.ReactNode; range: Range;
   color: "cyan" | "emerald" | "amber" | "primary"; Icon: LucideIcon;
 }) {
-  const colorClass = {
-    cyan: "text-cyan-500 dark:text-cyan-400",
-    emerald: "text-emerald-500 dark:text-emerald-400",
-    amber: "text-amber-500 dark:text-amber-400",
-    primary: "text-primary",
-  }[color];
+  const { t, currency, localeCode, formatNumber } = useLanguage();
+  const rLabel = useLocalizedRangeLabel(range);
+  const titleText = labelKey ? t(labelKey, undefined, label) : label;
+  const meta = getCurrencyMeta(currency);
+
+  let renderedValue: React.ReactNode;
+  if (currencyAmount !== undefined) {
+    const num = Number(currencyAmount || 0);
+    const safe = Number.isFinite(num) ? num : 0;
+    const isCompact = Math.abs(safe) >= 1000;
+    const numText = isCompact
+      ? `${(safe / 1000).toLocaleString(meta.localeDefault || localeCode, { maximumFractionDigits: 1 })}k`
+      : safe.toLocaleString(meta.localeDefault || localeCode, { maximumFractionDigits: 0 });
+    renderedValue = (
+      <>
+        <span style={{ fontSize: "0.55em" }} className="font-semibold opacity-80">{meta.symbol}</span>
+        <span>{numText}</span>
+      </>
+    );
+  } else if (numericValue !== undefined) {
+    renderedValue = formatNumber(numericValue);
+  } else {
+    renderedValue = value ?? "0";
+  }
+
   return (
      <div className="h-full flex flex-col justify-between p-4 sm:p-5 bg-card border border-border rounded-[20px] overflow-hidden shadow-sm">
-      <Header title={label} Icon={Icon} />
+      <Header title={titleText} Icon={Icon} />
       <div className="flex-1 flex flex-col justify-center min-w-0">
         <div
           className="font-extrabold leading-none text-foreground flex items-baseline gap-1"
           style={{ fontSize: "clamp(1.3rem, 2.6vw, 2.375rem)" }}
         >
-          {value.startsWith("R$") ? (
-            <>
-              <span style={{ fontSize: "0.55em" }} className="font-semibold opacity-80">R$</span>
-              <span>{value.replace(/^R\$\s*/, "")}</span>
-            </>
-          ) : (
-            value
-          )}
+          {renderedValue}
         </div>
       </div>
       <div className="text-[11px] text-muted-foreground mt-2 sm:mt-3 flex items-center justify-between gap-2">
-        <span className="truncate">{rangeLabel[range]}</span>
+        <span className="truncate">{rLabel}</span>
         <span className="shrink-0">{delta}</span>
       </div>
     </div>
@@ -121,17 +130,19 @@ function KpiBig({
 }
 
 function ChartCard({
-  label, Icon, children,
-}: { label: string; Icon: LucideIcon; children: React.ReactNode }) {
+  label, labelKey, Icon, children,
+}: { label: string; labelKey?: string; Icon: LucideIcon; children: React.ReactNode }) {
+  const { t } = useLanguage();
   return (
      <div className="h-full flex flex-col p-4 sm:p-5 bg-card border border-border rounded-[20px] min-h-0 shadow-sm">
-      <Header title={label} Icon={Icon} />
+      <Header title={labelKey ? t(labelKey, undefined, label) : label} Icon={Icon} />
       <div className="flex-1 min-h-0 mt-1">{children}</div>
     </div>
   );
 }
 
 function AreaBig({ data }: { data: { date: string; value: number }[] }) {
+  const { currency } = useLanguage();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 10, right: 6, left: -20, bottom: 0 }}>
@@ -148,6 +159,7 @@ function AreaBig({ data }: { data: { date: string; value: number }[] }) {
           cursor={{ stroke: "var(--chart-1)", strokeOpacity: 0.35, strokeWidth: 1 }}
           wrapperStyle={{ zIndex: 50, outline: "none" }}
           contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 12 }}
+          formatter={(v: any) => formatCurrencyCode(Number(v), currency)}
         />
          <Line type="monotone" dataKey="value" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ fill: "#BFEFCF", stroke: "var(--chart-1)", strokeWidth: 1, r: 4 }} activeDot={{ fill: "#BFEFCF", stroke: "var(--chart-1)", r: 6 }} />
       </LineChart>
@@ -174,12 +186,13 @@ function BarBig({ data }: { data: { stage: string; count: number }[] }) {
 }
 
 function FunnelBig({ data }: { data: { stage: string; count: number }[] }) {
+  const { translateDefaultStageName } = useLanguage();
   // Funil fixo: formatação sempre visível, mesmo sem dados nas etapas.
   const DEFAULT_STAGES = ["Novo lead", "Qualificação", "Proposta", "Negociação", "Ganho"];
   const stages = data.filter((s) => s.stage);
   const rendered = stages.length > 0
-    ? stages
-    : DEFAULT_STAGES.map((stage) => ({ stage, count: 0 }));
+    ? stages.map((s) => ({ ...s, stage: translateDefaultStageName(s.stage) }))
+    : DEFAULT_STAGES.map((stage) => ({ stage: translateDefaultStageName(stage), count: 0 }));
 
    const COLORS = ["#2563EB", "#4B81EF", "#84A9F3", "#BFEFCF", "#DDF7E7", "#ECF9F0"];
   const n = rendered.length;
@@ -219,7 +232,8 @@ function FunnelBig({ data }: { data: { stage: string; count: number }[] }) {
 }
 
 function PieBig({ data }: { data: { name: string; value: number }[] }) {
-  if (!data.some((item) => item.value > 0)) return <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground gap-1"><PieIcon className="size-7 mb-1" strokeWidth={1.5} /><span>Sem dados no período.</span><span className="text-xs">Os dados aparecerão aqui quando houver registros.</span></div>;
+  const { t } = useLanguage();
+  if (!data.some((item) => item.value > 0)) return <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground gap-1"><PieIcon className="size-7 mb-1" strokeWidth={1.5} /><span>{t("dashboard.no_data_period", undefined, "Sin datos en el período.")}</span><span className="text-xs">{t("dashboard.no_data_hint", undefined, "Los datos aparecerán aquí cuando haya registros.")}</span></div>;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <PieChart>
@@ -235,11 +249,12 @@ function PieBig({ data }: { data: { name: string; value: number }[] }) {
   );
 }
 
-function ProgressBig({ value, label, Icon }: { value: number; label: string; Icon: LucideIcon }) {
+function ProgressBig({ value, label, labelKey, Icon }: { value: number; label: string; labelKey?: string; Icon: LucideIcon }) {
+  const { t } = useLanguage();
   const pct = Math.max(0, Math.min(100, value));
   return (
     <div className="h-full flex flex-col justify-between p-3.5 sm:p-5 bg-card border border-border/60 rounded-2xl overflow-hidden shadow-sm">
-      <Header title={label} Icon={Icon} />
+      <Header title={labelKey ? t(labelKey, undefined, label) : label} Icon={Icon} />
       <div className="flex-1 flex flex-col justify-center min-w-0">
         <div className="flex items-baseline gap-1">
           <div
@@ -254,9 +269,24 @@ function ProgressBig({ value, label, Icon }: { value: number; label: string; Ico
       <div className="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
         <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${pct}%` }} />
       </div>
-      <div className="text-[11px] text-muted-foreground mt-2">no período</div>
+      <div className="text-[11px] text-muted-foreground mt-2">{t("dashboard.in_period", undefined, "en el período")}</div>
     </div>
   );
+}
+
+function TeamRankEmpty() {
+  const { t } = useLanguage();
+  return <div className="py-8 text-center text-xs text-muted-foreground">{t("dashboard.no_sales_period", undefined, "Sin datos de ventas en el período.")}</div>;
+}
+
+function LeadsPerUserEmpty() {
+  const { t } = useLanguage();
+  return <div className="py-8 text-center text-xs text-muted-foreground">{t("dashboard.no_leads_serving", undefined, "Ningún lead en atención en este momento.")}</div>;
+}
+
+function RangeText({ id, fallback }: { id: string; fallback: string }) {
+  const { t } = useLanguage();
+  return <span className="text-[11px] text-muted-foreground">{t(id, undefined, fallback)}</span>;
 }
 
 function fmtDur(min: number) {
@@ -276,7 +306,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Total de conversas" value={fmtNum(metrics.convTotal)} delta={<Delta value={0} />} range={range} color="primary" Icon={Inbox} />
+      <KpiBig label="Total de conversas" labelKey="dashboard.total_conversations" numericValue={metrics.convTotal} delta={<Delta value={0} />} range={range} color="primary" Icon={Inbox} />
     ),
   },
   {
@@ -288,7 +318,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Aguardando" value={fmtNum(metrics.convAguardando)} delta={<Delta value={0} />} range={range} color="amber" Icon={Hourglass} />
+      <KpiBig label="Aguardando" labelKey="dashboard.waiting" numericValue={metrics.convAguardando} delta={<Delta value={0} />} range={range} color="amber" Icon={Hourglass} />
     ),
   },
   {
@@ -300,7 +330,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Em atendimento" value={fmtNum(metrics.convEmAtendimento)} delta={<Delta value={0} />} range={range} color="cyan" Icon={Headphones} />
+      <KpiBig label="Em atendimento" labelKey="dashboard.in_service" numericValue={metrics.convEmAtendimento} delta={<Delta value={0} />} range={range} color="cyan" Icon={Headphones} />
     ),
   },
   {
@@ -312,7 +342,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Finalizados" value={fmtNum(metrics.convFinalizados)} delta={<Delta value={0} />} range={range} color="emerald" Icon={CheckCircle2} />
+      <KpiBig label="Finalizados" labelKey="dashboard.finished" numericValue={metrics.convFinalizados} delta={<Delta value={0} />} range={range} color="emerald" Icon={CheckCircle2} />
     ),
   },
   {
@@ -326,8 +356,9 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     render: ({ metrics, range }) => (
       <KpiBig
         label="Atendentes online"
-        value={`${fmtNum(metrics.atendentesOnline)} / ${fmtNum(metrics.atendentesTotal)}`}
-        delta={<span className="text-[11px] text-muted-foreground">equipe</span>}
+        labelKey="dashboard.online_attendants"
+        value={`${metrics.atendentesOnline} / ${metrics.atendentesTotal}`}
+        delta={<RangeText id="dashboard.team" fallback="equipo" />}
         range={range}
         color="primary"
         Icon={UserCheck}
@@ -343,7 +374,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Tempo médio de espera" value={fmtDur(metrics.tempoEsperaMin)} delta={<Delta value={0} />} range={range} color="amber" Icon={Timer} />
+      <KpiBig label="Tempo médio de espera" labelKey="dashboard.avg_wait_time" value={fmtDur(metrics.tempoEsperaMin)} delta={<Delta value={0} />} range={range} color="amber" Icon={Timer} />
     ),
   },
   {
@@ -355,7 +386,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Tempo médio de atendimento" value={fmtDur(metrics.tempoAtendimentoMin)} delta={<Delta value={0} />} range={range} color="cyan" Icon={Clock} />
+      <KpiBig label="Tempo médio de atendimento" labelKey="dashboard.avg_service_time" value={fmtDur(metrics.tempoAtendimentoMin)} delta={<Delta value={0} />} range={range} color="cyan" Icon={Clock} />
     ),
   },
   {
@@ -367,7 +398,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Valor Perdido" value={fmtBRLCompact(metrics.lossValueCents / 100)} delta={<Delta value={0} />} range={range} color="amber" Icon={UserX} />
+      <KpiBig label="Valor Perdido" labelKey="dashboard.lost_value" currencyAmount={metrics.lossValueCents / 100} delta={<Delta value={0} />} range={range} color="amber" Icon={UserX} />
     ),
   },
   {
@@ -379,7 +410,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="IA: Atendimentos" value={fmtNum(metrics.aiHandledCount)} delta={<Delta value={0} />} range={range} color="primary" Icon={Bot} />
+      <KpiBig label="IA: Atendimentos" labelKey="dashboard.ai_handled" numericValue={metrics.aiHandledCount} delta={<Delta value={0} />} range={range} color="primary" Icon={Bot} />
     ),
   },
   {
@@ -391,7 +422,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="IA: Qualificados" value={fmtNum(metrics.aiQualifiedCount)} delta={<Delta value={0} />} range={range} color="emerald" Icon={Target} />
+      <KpiBig label="IA: Qualificados" labelKey="dashboard.ai_qualified" numericValue={metrics.aiQualifiedCount} delta={<Delta value={0} />} range={range} color="emerald" Icon={Target} />
     ),
   },
   {
@@ -403,7 +434,7 @@ const ATENDIMENTO_WIDGETS: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="IA: Handoffs" value={fmtNum(metrics.aiHandoffCount)} delta={<Delta value={0} />} range={range} color="cyan" Icon={Headphones} />
+      <KpiBig label="IA: Handoffs" labelKey="dashboard.ai_handoff" numericValue={metrics.aiHandoffCount} delta={<Delta value={0} />} range={range} color="cyan" Icon={Headphones} />
     ),
   },
 ];
@@ -419,9 +450,9 @@ export const WIDGETS_V2: WidgetMeta[] = [
     supportedCharts: ["kpi", "area"],
     render: ({ chart, size, metrics, range }) => {
       if (size === 2 && (chart === "area" || chart === "kpi")) {
-        return <ChartCard label="Receita ganha" Icon={DollarSign}><AreaBig data={metrics.revenueSeries} /></ChartCard>;
+        return <ChartCard label="Receita ganha" labelKey="dashboard.revenue_won" Icon={DollarSign}><AreaBig data={metrics.revenueSeries} /></ChartCard>;
       }
-      return <KpiBig label="Receita ganha" value={fmtBRLCompact(metrics.revenueWon)} delta={<Delta value={metrics.revenueDelta} />} range={range} color="emerald" Icon={DollarSign} />;
+      return <KpiBig label="Receita ganha" labelKey="dashboard.revenue_won" currencyAmount={metrics.revenueWon} delta={<Delta value={metrics.revenueDelta} />} range={range} color="emerald" Icon={DollarSign} />;
     },
   },
   {
@@ -435,9 +466,9 @@ export const WIDGETS_V2: WidgetMeta[] = [
     render: ({ chart, metrics, range }) => {
       const value = metrics.generalGoalCents > 0 ? (metrics.totalRevenueCents / metrics.generalGoalCents) * 100 : 0;
       if (chart === "kpi") {
-        return <KpiBig label="Meta Geral" value={fmtBRLCompact(metrics.generalGoalCents)} delta={<Delta value={value - 100} suffix="%" />} range={range} color="primary" Icon={Trophy} />;
+        return <KpiBig label="Meta Geral" labelKey="dashboard.general_goal" currencyAmount={metrics.generalGoalCents} delta={<Delta value={value - 100} suffix="%" />} range={range} color="primary" Icon={Trophy} />;
       }
-      return <ProgressBig value={value} label="Meta Geral" Icon={Trophy} />;
+      return <ProgressBig value={value} label="Meta Geral" labelKey="dashboard.general_goal" Icon={Trophy} />;
     },
   },
 
@@ -451,7 +482,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     supportedCharts: ["kpi"],
 
     render: ({ metrics, range }) => (
-      <KpiBig label="Novos leads" value={fmtNum(metrics.newLeads)} delta={<Delta value={metrics.leadsDelta} />} range={range} color="cyan" Icon={Users} />
+      <KpiBig label="Novos leads" labelKey="dashboard.new_leads" numericValue={metrics.newLeads} delta={<Delta value={metrics.leadsDelta} />} range={range} color="cyan" Icon={Users} />
     ),
   },
   {
@@ -464,9 +495,9 @@ export const WIDGETS_V2: WidgetMeta[] = [
     supportedCharts: ["progress", "kpi"],
     render: ({ chart, metrics, range }) => {
       if (chart === "kpi") {
-        return <KpiBig label="Conversão" value={`${metrics.conversionRate}%`} delta={<span className="text-[11px] text-muted-foreground">vendas / leads do período</span>} range={range} color="amber" Icon={Target} />;
+        return <KpiBig label="Conversão" labelKey="dashboard.conversion" value={`${metrics.conversionRate}%`} delta={<RangeText id="dashboard.sales_over_leads" fallback="ventas / leads del período" />} range={range} color="amber" Icon={Target} />;
       }
-      return <ProgressBig value={metrics.conversionRate} label="Conversão" Icon={Target} />;
+      return <ProgressBig value={metrics.conversionRate} label="Conversão" labelKey="dashboard.conversion" Icon={Target} />;
     },
   },
   {
@@ -478,7 +509,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Pipeline" value={fmtBRLCompact(metrics.pipelineValue)} delta={<span className="text-[11px] text-muted-foreground">em aberto</span>} range={range} color="cyan" Icon={Wallet} />
+      <KpiBig label="Pipeline" labelKey="dashboard.pipeline" currencyAmount={metrics.pipelineValue} delta={<RangeText id="dashboard.open_status" fallback="en curso" />} range={range} color="cyan" Icon={Wallet} />
     ),
 
   },
@@ -491,7 +522,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "area",
     supportedCharts: ["area", "bar"],
     render: ({ chart, metrics }) => (
-      <ChartCard label="Receita" Icon={Activity}>
+      <ChartCard label="Receita" labelKey="dashboard.revenue" Icon={Activity}>
         {chart === "bar"
           ? <BarBig data={metrics.revenueSeries.map(d => ({ stage: d.date, count: d.value }))} />
           : <AreaBig data={metrics.revenueSeries} />}
@@ -507,7 +538,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "funnel",
     supportedCharts: ["funnel", "bar", "pie"],
     render: ({ chart, metrics }) => (
-      <ChartCard label="Funil" Icon={Filter}>
+      <ChartCard label="Funil" labelKey="dashboard.sales_funnel" Icon={Filter}>
         {chart === "pie"
           ? <PieBig data={metrics.funnelStages.map(f => ({ name: f.stage, value: f.count }))} />
           : chart === "bar"
@@ -526,7 +557,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "pie",
     supportedCharts: ["pie", "bar"],
     render: ({ chart, metrics }) => (
-      <ChartCard label="Canais" Icon={MessageSquare}>
+      <ChartCard label="Canais" labelKey="dashboard.channels" Icon={MessageSquare}>
         {chart === "bar"
           ? <BarBig data={metrics.channelsBreakdown.map(s => ({ stage: s.name, count: s.value }))} />
           : <PieBig data={metrics.channelsBreakdown} />}
@@ -542,7 +573,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "pie",
     supportedCharts: ["pie", "bar"],
     render: ({ chart, metrics }) => (
-      <ChartCard label="Leads por canal" Icon={Users}>
+      <ChartCard label="Leads por canal" labelKey="dashboard.leads_by_channel" Icon={Users}>
         {chart === "bar"
           ? <BarBig data={metrics.leadsByChannel.map(s => ({ stage: s.name, count: s.value }))} />
           : <PieBig data={metrics.leadsByChannel} />}
@@ -559,7 +590,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "pie",
     supportedCharts: ["pie", "bar"],
     render: ({ chart, metrics }) => (
-      <ChartCard label="Origens" Icon={PieIcon}>
+      <ChartCard label="Origens" labelKey="dashboard.sources" Icon={PieIcon}>
         {chart === "bar"
           ? <BarBig data={metrics.sourcesBreakdown.map(s => ({ stage: s.name, count: s.value }))} />
           : <PieBig data={metrics.sourcesBreakdown} />}
@@ -575,7 +606,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Não lidas" value={fmtNum(metrics.unreadMessages)} delta={<span className="text-[11px] text-muted-foreground">aguardando resposta</span>} range={range} color="amber" Icon={MessageSquare} />
+      <KpiBig label="Não lidas" labelKey="dashboard.unread" numericValue={metrics.unreadMessages} delta={<RangeText id="dashboard.awaiting_reply" fallback="esperando respuesta" />} range={range} color="amber" Icon={MessageSquare} />
     ),
 
   },
@@ -588,7 +619,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Follow-ups" value={fmtNum(metrics.pendingFollowups)} delta={<span className="text-[11px] text-muted-foreground">réguas ativas</span>} range={range} color="amber" Icon={ClipboardList} />
+      <KpiBig label="Follow-ups" labelKey="dashboard.followups" numericValue={metrics.pendingFollowups} delta={<RangeText id="dashboard.active_rules" fallback="reglas activas" />} range={range} color="amber" Icon={ClipboardList} />
     ),
   },
   {
@@ -600,7 +631,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Vendas" value={fmtNum(metrics.salesCount)} delta={<Delta value={0} />} range={range} color="emerald" Icon={Receipt} />
+      <KpiBig label="Vendas" labelKey="dashboard.sales" numericValue={metrics.salesCount} delta={<Delta value={0} />} range={range} color="emerald" Icon={Receipt} />
     ),
   },
   {
@@ -612,7 +643,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Ticket médio" value={fmtBRLCompact(metrics.avgTicket)} delta={<Delta value={0} />} range={range} color="primary" Icon={TrendingUp} />
+      <KpiBig label="Ticket médio" labelKey="dashboard.avg_ticket" currencyAmount={metrics.avgTicket} delta={<Delta value={0} />} range={range} color="primary" Icon={TrendingUp} />
     ),
   },
   {
@@ -624,7 +655,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Perdas" value={fmtNum(metrics.lossCount)} delta={<Delta value={0} />} range={range} color="amber" Icon={XCircle} />
+      <KpiBig label="Perdas" labelKey="dashboard.losses" numericValue={metrics.lossCount} delta={<Delta value={0} />} range={range} color="amber" Icon={XCircle} />
     ),
   },
   {
@@ -636,7 +667,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Agendados" value={fmtNum(metrics.scheduledCount)} delta={<Delta value={0} />} range={range} color="cyan" Icon={CalendarClock} />
+      <KpiBig label="Agendados" labelKey="dashboard.scheduled" numericValue={metrics.scheduledCount} delta={<Delta value={0} />} range={range} color="cyan" Icon={CalendarClock} />
     ),
   },
   {
@@ -648,7 +679,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Sem responsável" value={fmtNum(metrics.unassignedLeads)} delta={<Delta value={0} />} range={range} color="amber" Icon={UserX} />
+      <KpiBig label="Sem responsável" labelKey="dashboard.unassigned" numericValue={metrics.unassignedLeads} delta={<Delta value={0} />} range={range} color="amber" Icon={UserX} />
     ),
   },
   {
@@ -660,7 +691,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "bar",
     supportedCharts: ["bar"],
     render: ({ metrics }) => (
-      <ChartCard label="Ranking do time" Icon={Trophy}>
+      <ChartCard label="Ranking do time" labelKey="dashboard.sales_ranking" Icon={Trophy}>
         <div className="space-y-4">
           {/* Top 3 Podium */}
           {metrics.ranking.length > 0 && (
@@ -721,7 +752,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
           {/* List for others or all */}
           <div className="divide-y divide-[color:var(--hairline)] max-h-[160px] overflow-auto pr-1 custom-scrollbar">
             {metrics.ranking.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">Sem dados de vendas no período.</div>
+              <TeamRankEmpty />
             ) : (
               metrics.ranking.map((r, i) => (
                 <div key={i} className="flex items-center gap-3 py-2 px-1 hover:bg-[color:var(--panel-2)] transition-colors rounded-lg group">
@@ -749,11 +780,11 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "bar",
     supportedCharts: ["bar"],
     render: ({ metrics }) => (
-      <ChartCard label="Leads por Atendente" Icon={Users}>
+      <ChartCard label="Leads por Atendente" labelKey="dashboard.leads_per_agent" Icon={Users}>
         <div className="space-y-4">
           <div className="divide-y divide-[color:var(--hairline)] max-h-[220px] overflow-auto pr-1 custom-scrollbar">
             {metrics.leadsPerUser.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">Nenhum lead em atendimento no momento.</div>
+              <LeadsPerUserEmpty />
             ) : (
               metrics.leadsPerUser.map((r, i) => (
                 <div key={i} className="flex items-center gap-3 py-2 px-1 hover:bg-[color:var(--panel-2)] transition-colors rounded-lg group">

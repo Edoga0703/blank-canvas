@@ -854,8 +854,8 @@ export async function processAiResponse(
       console.warn("[ai-engine] Olist indisponível para o prompt:", e?.message);
     }
 
-    // B-06: Consulta feedback humano prévio e integração do Google Calendar
-    const [{ data: feedbackRows }, { data: googleIntegration }] = await Promise.all([
+    // B-06: Consulta feedback humano prévio, integração do Google Calendar e moeda jerárquica da empresa
+    const [{ data: feedbackRows }, { data: googleIntegration }, { data: companyCurrencyRow }] = await Promise.all([
       supabaseAdmin
         .from("agent_feedback")
         .select("rating, mensagem_texto, nota")
@@ -867,8 +867,14 @@ export async function processAiResponse(
         .select("company_id, conectado")
         .eq("company_id", companyId)
         .eq("conectado", true)
-        .maybeSingle()
+        .maybeSingle(),
+      (supabaseAdmin as any)
+        .from("company")
+        .select("moeda")
+        .eq("id", companyId)
+        .maybeSingle(),
     ]);
+    const companyMoeda: string = String(companyCurrencyRow?.moeda || "USD").trim().toUpperCase();
 
     const feedbackHints = (feedbackRows ?? []).map((f: any) => ({
       rating: (f.rating === "up" ? "up" : "down") as "up" | "down",
@@ -902,6 +908,7 @@ export async function processAiResponse(
       feedback: feedbackHints,
       feedbackHints,
       googleConectado,
+      moeda: companyMoeda,
       canal: inst.provider === "meta_instagram" ? "Instagram Direct" : inst.provider === "meta_messenger" ? "Messenger" : inst.provider === "telegram" ? "Telegram" : "WhatsApp",
       olistCatalogo,
       olistPedido: olistPedidoAtivo,
@@ -1307,7 +1314,7 @@ export async function processAiResponse(
               eventName: mappedEvt,
               dedupKey: `ai_${inboundMessageId}_${mappedEvt}`,
               value: parsed.pixelTracking.valor != null ? Number(parsed.pixelTracking.valor) : undefined,
-              currency: parsed.pixelTracking.moneda || undefined,
+              currency: parsed.pixelTracking.moneda || companyMoeda || undefined,
             });
             traceToolsUsed.push(`meta_capi:${mappedEvt}`);
             console.log(`[ai-engine] Meta CAPI Pixel event emitted: ${mappedEvt} (from ${rawEvt})`);
