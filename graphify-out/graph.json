@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T00:10:17.587714+00:00",
+  "generated_at": "2026-12-04T15:13:53.314839+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -835,7 +835,7 @@
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
-      "bytes": 17415
+      "bytes": 17768
     },
     {
       "path": "src/lib/credits.server.ts",
@@ -1155,7 +1155,7 @@
     },
     {
       "path": "src/lib/olist-ai.server.ts",
-      "bytes": 5771
+      "bytes": 6098
     },
     {
       "path": "src/lib/grupos.functions.ts",
@@ -1203,7 +1203,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 83192
+      "bytes": 83526
     },
     {
       "path": "src/lib/meta-response-window.server.ts",
@@ -1259,7 +1259,7 @@
     },
     {
       "path": "src/lib/kanban-engine.server.ts",
-      "bytes": 15125
+      "bytes": 15391
     },
     {
       "path": "src/lib/meta-content.functions.ts",
@@ -1319,7 +1319,7 @@
     },
     {
       "path": "src/lib/ai-prompt.ts",
-      "bytes": 73047
+      "bytes": 73360
     },
     {
       "path": "src/lib/chat-media.functions.ts",
@@ -1503,7 +1503,7 @@
     },
     {
       "path": "src/lib/receipt-pdf.ts",
-      "bytes": 8308
+      "bytes": 8579
     },
     {
       "path": "src/lib/checkout.functions.ts",
@@ -1543,7 +1543,7 @@
     },
     {
       "path": "src/lib/tenant.ts",
-      "bytes": 3861
+      "bytes": 3886
     },
     {
       "path": "src/lib/dapi-test.functions.ts",
@@ -1575,7 +1575,7 @@
     },
     {
       "path": "src/lib/agent-ai.functions.ts",
-      "bytes": 63331
+      "bytes": 64113
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -1679,7 +1679,7 @@
     },
     {
       "path": "src/components/mic-dictate-button.tsx",
-      "bytes": 3473
+      "bytes": 3861
     },
     {
       "path": "src/components/route-fallbacks.tsx",
@@ -1771,7 +1771,7 @@
     },
     {
       "path": "src/components/plugins/google-marketing-panel.tsx",
-      "bytes": 7580
+      "bytes": 7596
     },
     {
       "path": "src/components/plugins/ia-voz-panel.tsx",
@@ -1843,7 +1843,7 @@
     },
     {
       "path": "src/components/dashboard-v2/DashboardGrid.tsx",
-      "bytes": 20850
+      "bytes": 21360
     },
     {
       "path": "src/components/dashboard-v2/ops-widgets.tsx",
@@ -1863,11 +1863,11 @@
     },
     {
       "path": "src/components/dashboard-v2/widgets-registry.tsx",
-      "bytes": 34193
+      "bytes": 37029
     },
     {
       "path": "src/components/billing/meu-plano-panel.tsx",
-      "bytes": 17813
+      "bytes": 17996
     },
     {
       "path": "src/components/config/avatar-upload-dialog.tsx",
@@ -1903,7 +1903,7 @@
     },
     {
       "path": "src/components/config/meta-capi-card.tsx",
-      "bytes": 17199
+      "bytes": 17339
     },
     {
       "path": "src/components/config/departamentos-tab.tsx",
@@ -1911,7 +1911,7 @@
     },
     {
       "path": "src/components/config/metas-panel.tsx",
-      "bytes": 6072
+      "bytes": 6163
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
@@ -2291,7 +2291,7 @@
     },
     {
       "path": "src/components/crm/olist-pedidos-tab.tsx",
-      "bytes": 2219
+      "bytes": 2265
     },
     {
       "path": "src/components/crm/crm-copilot-sheet.tsx",
@@ -2635,15 +2635,15 @@
     },
     {
       "path": "src/lib/i18n/context.tsx",
-      "bytes": 22351
+      "bytes": 24264
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 190871
+      "bytes": 209632
     },
     {
       "path": "src/lib/i18n/currencies.ts",
-      "bytes": 2650
+      "bytes": 3904
     },
     {
       "path": "src/lib/mcp/index.ts",
@@ -2795,7 +2795,7 @@
     },
     {
       "path": "src/routes/app/checkout.tsx",
-      "bytes": 29032
+      "bytes": 29205
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
@@ -2815,7 +2815,7 @@
     },
     {
       "path": "src/routes/app/onboarding.tsx",
-      "bytes": 20319
+      "bytes": 20541
     },
     {
       "path": "src/routes/app/dashboard.tsx",
@@ -2835,7 +2835,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 37189
+      "bytes": 37192
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2863,7 +2863,7 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 86028
+      "bytes": 86338
     },
     {
       "path": "src/routes/app/parceiro.tsx",
@@ -2871,7 +2871,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 307876
+      "bytes": 307766
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2879,11 +2879,11 @@
     },
     {
       "path": "src/routes/app/comercial.tsx",
-      "bytes": 53013
+      "bytes": 53040
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 193338
+      "bytes": 195754
     },
     {
       "path": "src/routes/app/prospeccao.tsx",
@@ -2911,7 +2911,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 284423
+      "bytes": 284607
     },
     {
       "path": "src/routes/app/crm.tsx",
@@ -7040,6 +7040,10 @@
       "target": "@/lib/olist.server"
     },
     {
+      "source": "src/lib/olist-ai.server.ts",
+      "target": "@/lib/i18n/currencies"
+    },
+    {
       "source": "src/lib/grupos.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -7629,6 +7633,10 @@
     },
     {
       "source": "src/lib/kanban-engine.server.ts",
+      "target": "@/lib/i18n/currencies"
+    },
+    {
+      "source": "src/lib/kanban-engine.server.ts",
       "target": "@/lib/wa-dispatch.server"
     },
     {
@@ -8010,6 +8018,10 @@
     {
       "source": "src/lib/subscription.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-prompt.ts",
+      "target": "./i18n/currencies"
     },
     {
       "source": "src/lib/chat-media.functions.ts",
@@ -8994,6 +9006,10 @@
     {
       "source": "src/lib/receipt-pdf.ts",
       "target": "@/lib/invoices.functions"
+    },
+    {
+      "source": "src/lib/receipt-pdf.ts",
+      "target": "@/lib/i18n/currencies"
     },
     {
       "source": "src/lib/receipt-pdf.ts",
@@ -10216,6 +10232,10 @@
       "target": "sonner"
     },
     {
+      "source": "src/components/mic-dictate-button.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/route-fallbacks.tsx",
       "target": "react"
     },
@@ -11005,6 +11025,10 @@
     },
     {
       "source": "src/components/plugins/google-marketing-panel.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/plugins/google-marketing-panel.tsx",
       "target": "@/lib/google-marketing.functions"
     },
     {
@@ -11692,6 +11716,14 @@
       "target": "./team-widgets"
     },
     {
+      "source": "src/components/dashboard-v2/widgets-registry.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/dashboard-v2/widgets-registry.tsx",
+      "target": "@/lib/i18n/currencies"
+    },
+    {
       "source": "src/components/billing/meu-plano-panel.tsx",
       "target": "react"
     },
@@ -11730,6 +11762,14 @@
     {
       "source": "src/components/billing/meu-plano-panel.tsx",
       "target": "@/hooks/use-plan-features"
+    },
+    {
+      "source": "src/components/billing/meu-plano-panel.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/billing/meu-plano-panel.tsx",
+      "target": "@/lib/i18n/currencies"
     },
     {
       "source": "src/components/billing/meu-plano-panel.tsx",
@@ -12120,6 +12160,10 @@
       "target": "lucide-react"
     },
     {
+      "source": "src/components/config/meta-capi-card.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/config/departamentos-tab.tsx",
       "target": "react"
     },
@@ -12210,6 +12254,10 @@
     {
       "source": "src/components/config/metas-panel.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/components/config/metas-panel.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/config/equipe-tab.tsx",
@@ -14670,6 +14718,10 @@
     {
       "source": "src/components/crm/olist-pedidos-tab.tsx",
       "target": "@/lib/olist.functions"
+    },
+    {
+      "source": "src/components/crm/olist-pedidos-tab.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/crm/crm-copilot-sheet.tsx",
@@ -18276,6 +18328,10 @@
       "target": "@/components/config/company-logo-dialog"
     },
     {
+      "source": "src/routes/app/onboarding.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/routes/app/dashboard.tsx",
       "target": "@tanstack/react-router"
     },
@@ -20126,6 +20182,10 @@
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
       "target": "@/components/ui/tabs"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
