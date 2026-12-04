@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T21:20:35.971633+00:00",
+  "generated_at": "2026-12-04T00:10:17.587714+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -87,7 +87,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 113314
+      "bytes": 114294
     },
     {
       "path": "src/server.ts",
@@ -771,7 +771,7 @@
     },
     {
       "path": "src/lib/quick-replies.functions.ts",
-      "bytes": 6709
+      "bytes": 6808
     },
     {
       "path": "src/lib/tracking.functions.ts",
@@ -923,7 +923,7 @@
     },
     {
       "path": "src/lib/omnichannel-content.functions.ts",
-      "bytes": 38202
+      "bytes": 49756
     },
     {
       "path": "src/lib/comercial-export.ts",
@@ -963,7 +963,7 @@
     },
     {
       "path": "src/lib/master.functions.ts",
-      "bytes": 67076
+      "bytes": 67337
     },
     {
       "path": "src/lib/plugin-gate.server.ts",
@@ -1107,7 +1107,7 @@
     },
     {
       "path": "src/lib/telegram-mtproto.functions.ts",
-      "bytes": 16702
+      "bytes": 17920
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1263,7 +1263,7 @@
     },
     {
       "path": "src/lib/meta-content.functions.ts",
-      "bytes": 25838
+      "bytes": 32418
     },
     {
       "path": "src/lib/audio-remux-browser.ts",
@@ -1286,6 +1286,10 @@
       "bytes": 62789
     },
     {
+      "path": "src/lib/profiles.server.ts",
+      "bytes": 1652
+    },
+    {
       "path": "src/lib/plugin-banners.functions.ts",
       "bytes": 2833
     },
@@ -1299,7 +1303,7 @@
     },
     {
       "path": "src/lib/wa-dispatch.server.ts",
-      "bytes": 16086
+      "bytes": 16846
     },
     {
       "path": "src/lib/telegram-comments.server.ts",
@@ -1319,7 +1323,7 @@
     },
     {
       "path": "src/lib/chat-media.functions.ts",
-      "bytes": 9667
+      "bytes": 9946
     },
     {
       "path": "src/lib/prospeccao.functions.ts",
@@ -1375,7 +1379,7 @@
     },
     {
       "path": "src/lib/chat-assist.functions.ts",
-      "bytes": 5332
+      "bytes": 15497
     },
     {
       "path": "src/lib/department-menu.server.ts",
@@ -1467,7 +1471,7 @@
     },
     {
       "path": "src/lib/meta.server.ts",
-      "bytes": 34446
+      "bytes": 35092
     },
     {
       "path": "src/lib/meta-sync.server.ts",
@@ -1503,15 +1507,15 @@
     },
     {
       "path": "src/lib/checkout.functions.ts",
-      "bytes": 3139
+      "bytes": 3357
     },
     {
       "path": "src/lib/produtos.functions.ts",
-      "bytes": 3784
+      "bytes": 7621
     },
     {
       "path": "src/lib/social-content.types.ts",
-      "bytes": 5537
+      "bytes": 5617
     },
     {
       "path": "src/lib/provider-monitor.functions.ts",
@@ -1707,7 +1711,7 @@
     },
     {
       "path": "src/components/content/omnichannel-comments-inbox.tsx",
-      "bytes": 28519
+      "bytes": 66676
     },
     {
       "path": "src/components/content/meta-social-intelligence.tsx",
@@ -1719,7 +1723,7 @@
     },
     {
       "path": "src/components/content/omnichannel-publisher.tsx",
-      "bytes": 58510
+      "bytes": 62535
     },
     {
       "path": "src/components/content/meta-content-center.tsx",
@@ -1823,7 +1827,7 @@
     },
     {
       "path": "src/components/catalogo/produto-edit-dialog.tsx",
-      "bytes": 14577
+      "bytes": 15157
     },
     {
       "path": "src/components/dashboard-v2/ops-data.tsx",
@@ -2391,7 +2395,7 @@
     },
     {
       "path": "src/components/chat/ai-assist-button.tsx",
-      "bytes": 4721
+      "bytes": 11823
     },
     {
       "path": "src/components/chat/quick-replies-dialog.tsx",
@@ -2483,11 +2487,11 @@
     },
     {
       "path": "src/lib/storage/r2.server.ts",
-      "bytes": 18330
+      "bytes": 21707
     },
     {
       "path": "src/lib/storage/google-drive-vault.server.ts",
-      "bytes": 20675
+      "bytes": 21029
     },
     {
       "path": "src/lib/storage/storage-pool.server.ts",
@@ -2495,7 +2499,7 @@
     },
     {
       "path": "src/lib/storage/r2.functions.ts",
-      "bytes": 2614
+      "bytes": 3978
     },
     {
       "path": "src/lib/integracoes/runtime.server.ts",
@@ -2635,7 +2639,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 170378
+      "bytes": 190871
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2839,7 +2843,7 @@
     },
     {
       "path": "src/routes/app/catalogo.tsx",
-      "bytes": 9326
+      "bytes": 10904
     },
     {
       "path": "src/routes/app/treinamentos.$courseId.tsx",
@@ -2867,7 +2871,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 307707
+      "bytes": 307876
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2891,7 +2895,7 @@
     },
     {
       "path": "src/routes/app/conteudo.tsx",
-      "bytes": 7317
+      "bytes": 7563
     },
     {
       "path": "src/routes/app/treinamentos.tsx",
@@ -2899,7 +2903,7 @@
     },
     {
       "path": "src/routes/app/respostas-rapidas.tsx",
-      "bytes": 19034
+      "bytes": 30702
     },
     {
       "path": "src/routes/app/plugins.tsx",
@@ -2927,7 +2931,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 21089
+      "bytes": 21438
     },
     {
       "path": "src/routes/api/public/google-marketing-callback.ts",
@@ -2960,6 +2964,10 @@
     {
       "path": "src/routes/api/public/ai-health.ts",
       "bytes": 2149
+    },
+    {
+      "path": "src/routes/api/public/catalog-media.ts",
+      "bytes": 3201
     },
     {
       "path": "src/routes/api/public/lovable-whatsapp.ts",
@@ -3874,6 +3882,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/ai-health"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/catalog-media"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -5985,6 +5997,18 @@
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6261,6 +6285,10 @@
     },
     {
       "source": "src/lib/master.functions.ts",
+      "target": "@/lib/profiles.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6314,6 +6342,10 @@
     {
       "source": "src/lib/master.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
+      "target": "@/lib/profiles.server"
     },
     {
       "source": "src/lib/master.functions.ts",
@@ -7737,6 +7769,14 @@
     },
     {
       "source": "src/lib/meta-content.functions.ts",
+      "target": "./meta.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
       "target": "./meta-sync.server"
     },
     {
@@ -7902,6 +7942,10 @@
     {
       "source": "src/lib/wa-dispatch.server.ts",
       "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./storage/r2.server"
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
@@ -8330,6 +8374,18 @@
     {
       "source": "src/lib/chat-assist.functions.ts",
       "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/chat-assist.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/chat-assist.functions.ts",
+      "target": "@/lib/knowledge-rag.server"
+    },
+    {
+      "source": "src/lib/chat-assist.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/chat-assist.functions.ts",
@@ -8964,6 +9020,10 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/checkout.functions.ts",
+      "target": "@/lib/profiles.server"
+    },
+    {
       "source": "src/lib/produtos.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -8974,6 +9034,14 @@
     {
       "source": "src/lib/produtos.functions.ts",
       "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/produtos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/produtos.functions.ts",
+      "target": "@/lib/storage/r2.server"
     },
     {
       "source": "src/lib/provider-monitor.functions.ts",
@@ -10369,6 +10437,14 @@
     },
     {
       "source": "src/components/content/omnichannel-comments-inbox.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/content/omnichannel-comments-inbox.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/content/omnichannel-comments-inbox.tsx",
       "target": "@/components/ui/channel-icons"
     },
     {
@@ -10382,6 +10458,10 @@
     {
       "source": "src/components/content/omnichannel-comments-inbox.tsx",
       "target": "@/lib/social-content.types"
+    },
+    {
+      "source": "src/components/content/omnichannel-comments-inbox.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/content/meta-social-intelligence.tsx",
@@ -10482,6 +10562,10 @@
     {
       "source": "src/components/content/omnichannel-publisher.tsx",
       "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/content/omnichannel-publisher.tsx",
+      "target": "@tanstack/react-router"
     },
     {
       "source": "src/components/content/omnichannel-publisher.tsx",
@@ -11313,7 +11397,11 @@
     },
     {
       "source": "src/components/catalogo/produto-edit-dialog.tsx",
-      "target": "@/integrations/supabase/client"
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/catalogo/produto-edit-dialog.tsx",
+      "target": "@/lib/storage/r2.functions"
     },
     {
       "source": "src/components/catalogo/produto-edit-dialog.tsx",
@@ -15448,6 +15536,10 @@
       "target": "@/lib/chat-assist.functions"
     },
     {
+      "source": "src/components/chat/ai-assist-button.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/chat/quick-replies-dialog.tsx",
       "target": "react"
     },
@@ -16082,6 +16174,10 @@
     {
       "source": "src/lib/storage/r2.functions.ts",
       "target": "@/lib/company-cache"
+    },
+    {
+      "source": "src/lib/storage/r2.functions.ts",
+      "target": "@/lib/storage/r2.server"
     },
     {
       "source": "src/lib/storage/r2.functions.ts",
@@ -18541,10 +18637,6 @@
     },
     {
       "source": "src/routes/app/catalogo.tsx",
-      "target": "@/integrations/supabase/client"
-    },
-    {
-      "source": "src/routes/app/catalogo.tsx",
       "target": "@/components/ui/card"
     },
     {
@@ -19896,6 +19988,14 @@
       "target": "@/config/brand"
     },
     {
+      "source": "src/routes/app/respostas-rapidas.tsx",
+      "target": "@/lib/audio-remux-browser"
+    },
+    {
+      "source": "src/routes/app/respostas-rapidas.tsx",
+      "target": "@/lib/audio-remux-browser"
+    },
+    {
       "source": "src/routes/app/plugins.tsx",
       "target": "@tanstack/react-router"
     },
@@ -20297,6 +20397,10 @@
     },
     {
       "source": "src/routes/api/public/chat-media.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/routes/api/public/chat-media.ts",
       "target": "@/lib/dapi.server"
     },
     {
@@ -20574,6 +20678,14 @@
     {
       "source": "src/routes/api/public/ai-health.ts",
       "target": "@/lib/lovable-ai.server"
+    },
+    {
+      "source": "src/routes/api/public/catalog-media.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/catalog-media.ts",
+      "target": "@/lib/storage/r2.server"
     },
     {
       "source": "src/routes/api/public/lovable-whatsapp.ts",
