@@ -12,8 +12,8 @@ import type {
 } from "./social-content.types";
 
 /**
- * 1. Lista todas as contas sociais conectadas da empresa
- * (Instagram, Facebook, TikTok e YouTube).
+ * 1. Lista apenas as contas sociais ativas e conectadas da empresa
+ * (Instagram, Facebook e Telegram com transporte ativo).
  */
 export const listSocialAccounts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -29,17 +29,88 @@ export const listSocialAccounts = createServerFn({ method: "POST" })
 
     if (error || !accounts) return { accounts: [] };
 
-    // Mapeia instâncias para obter instance_name se houver
+    // Mapeia instâncias Meta conectadas com token válido
     const ids = accounts.map((a: any) => a.instance_id).filter(Boolean);
     const { data: instances } = ids.length
-      ? await (supabaseAdmin as any).from("whatsapp_instances").select("id,instance_name").in("id", ids)
+      ? await (supabaseAdmin as any)
+          .from("whatsapp_instances")
+          .select("id,instance_name,status,instance_token")
+          .eq("company_id", companyId)
+          .in("id", ids)
       : { data: [] };
-    const nameMap = new Map((instances ?? []).map((i: any) => [i.id, i.instance_name]));
+    const instanceMap = new Map<string, { instance_name: string | null; status: string | null; hasToken: boolean }>(
+      (instances ?? []).map((i: any) => [
+        i.id,
+        {
+          instance_name: i.instance_name ?? null,
+          status: i.status ?? null,
+          hasToken: Boolean(i.instance_token),
+        },
+      ]),
+    );
+
+    // Verifica conexões MTProto e rotas de publicação ativas do Telegram
+    const hasTelegramAccounts = accounts.some((a: any) => a.network === "telegram");
+    const activeTelegramChannelIds = new Set<string>();
+    const activeTelegramSocialIds = new Set<string>();
+
+    if (hasTelegramAccounts) {
+      const [{ data: activeConns }, { data: telChannels }, { data: telRoutes }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("telegram_connections")
+          .select("id")
+          .eq("company_id", companyId)
+          .eq("transport", "mtproto_account")
+          .eq("status", "active"),
+        (supabaseAdmin as any)
+          .from("telegram_channels")
+          .select("id,telegram_channel_id,social_account_id")
+          .eq("company_id", companyId),
+        (supabaseAdmin as any)
+          .from("telegram_channel_routes")
+          .select("channel_id,connection_id,can_post")
+          .eq("company_id", companyId)
+          .eq("can_post", true),
+      ]);
+
+      const activeConnIds = new Set<string>((activeConns ?? []).map((c: any) => String(c.id)));
+      const postableChannelDbIds = new Set<string>(
+        (telRoutes ?? [])
+          .filter((r: any) => activeConnIds.has(String(r.connection_id)))
+          .map((r: any) => String(r.channel_id)),
+      );
+
+      for (const ch of telChannels ?? []) {
+        if (!postableChannelDbIds.has(String(ch.id))) continue;
+        if (ch.telegram_channel_id) activeTelegramChannelIds.add(String(ch.telegram_channel_id));
+        if (ch.social_account_id) activeTelegramSocialIds.add(String(ch.social_account_id));
+      }
+    }
+
+    const CONNECTED_STATUSES = new Set(["connected", "open", "active"]);
+
+    const activeAccounts = accounts.filter((a: any) => {
+      if (a.status && a.status !== "active") return false;
+
+      if (a.network === "instagram" || a.network === "facebook") {
+        if (!a.instance_id) return false;
+        const inst = instanceMap.get(a.instance_id);
+        if (!inst || !inst.hasToken) return false;
+        return CONNECTED_STATUSES.has(String(inst.status || "").toLowerCase());
+      }
+
+      if (a.network === "telegram") {
+        const extId = String(a.page_id || a.external_id || "");
+        return activeTelegramSocialIds.has(String(a.id)) || (extId !== "" && activeTelegramChannelIds.has(extId));
+      }
+
+      return false;
+    });
 
     return {
-      accounts: accounts.map((a: any) => ({
+      accounts: activeAccounts.map((a: any) => ({
         ...a,
-        instance_name: a.instance_id ? nameMap.get(a.instance_id) ?? null : null,
+        instance_name: a.instance_id ? instanceMap.get(a.instance_id)?.instance_name ?? null : null,
       })),
     };
   });
@@ -549,10 +620,10 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
  */
 export const listOmnichannelComments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
+  .inputValidator(
     (d: {
       platform?: string;
-      status?: "all" | "pending" | "replied";
+      status?: "all" | "pending" | "replied" | "read" | "reported";
       search?: string;
       postId?: string;
       includeOwn?: boolean;
@@ -560,11 +631,11 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       offset?: number;
     }) => ({
       platform: d?.platform || "all",
-      status: d?.status || "all",
+      status: (d?.status || "all") as "all" | "pending" | "replied" | "read" | "reported",
       search: d?.search?.trim() || "",
       postId: d?.postId?.trim() || "",
       includeOwn: Boolean(d?.includeOwn),
-      limit: Math.min(Math.max(d?.limit ?? 50, 1), 100),
+      limit: Math.min(Math.max(d?.limit ?? 60, 1), 120),
       offset: Math.max(d?.offset ?? 0, 0),
     }),
   )
@@ -573,12 +644,12 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
+    const COMMENT_SELECT =
+      "id,company_id,post_id,social_account_id,network,external_comment_id,external_post_id,parent_external_id,author_id,author_name,author_username,text,like_count,reply_count,is_hidden,is_own,status,raw,commented_at,created_at,updated_at,meta_content_posts(caption,permalink,media_url,thumbnail_url,archived_thumbnail_key,format,published_at)";
+
     let q = admin
       .from("meta_content_comments")
-      .select(
-        "id,company_id,post_id,social_account_id,network,external_comment_id,external_post_id,parent_external_id,author_id,author_name,author_username,text,like_count,reply_count,is_own,status,commented_at,created_at,updated_at,meta_content_posts(caption,permalink,media_url,thumbnail_url)",
-        { count: "exact" },
-      )
+      .select(COMMENT_SELECT, { count: "exact" })
       .eq("company_id", companyId)
       .order("commented_at", { ascending: false, nullsFirst: false })
       .range(data.offset, data.offset + data.limit - 1);
@@ -590,15 +661,25 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       q = q.eq("network", data.platform);
     }
     if (data.postId) {
-      q = q.or(`external_post_id.eq.${data.postId},post_id.eq.${data.postId}`);
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.postId);
+      q = isUuid
+        ? q.or(`post_id.eq.${data.postId},external_post_id.eq.${data.postId}`)
+        : q.eq("external_post_id", data.postId);
     }
     if (data.status === "pending") {
       q = q.or("status.is.null,status.eq.pending,status.eq.visible");
     } else if (data.status === "replied") {
       q = q.eq("status", "replied");
+    } else if (data.status === "read") {
+      q = q.eq("status", "read");
+    } else if (data.status === "reported") {
+      q = q.eq("status", "reported");
     }
     if (data.search) {
-      q = q.or(`text.ilike.%${data.search}%,author_name.ilike.%${data.search}%,author_username.ilike.%${data.search}%`);
+      const safeQ = data.search.replace(/[,()]/g, " ").trim();
+      if (safeQ) {
+        q = q.or(`text.ilike.%${safeQ}%,author_name.ilike.%${safeQ}%,author_username.ilike.%${safeQ}%`);
+      }
     }
 
     const [
@@ -607,6 +688,9 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       { data: metaInstances },
       pendingRes,
       repliedRes,
+      readRes,
+      reportedRes,
+      { data: recentPosts },
     ] = await Promise.all([
       q,
       admin
@@ -630,6 +714,23 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
         .eq("company_id", companyId)
         .or("is_own.is.null,is_own.eq.false")
         .eq("status", "replied"),
+      admin
+        .from("meta_content_comments")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .or("is_own.is.null,is_own.eq.false")
+        .eq("status", "read"),
+      admin
+        .from("meta_content_comments")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .eq("status", "reported"),
+      admin
+        .from("meta_content_posts")
+        .select("id,network,format,caption,permalink,media_url,thumbnail_url,archived_thumbnail_key,published_at")
+        .eq("company_id", companyId)
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .limit(40),
     ]);
 
     const hasConnectedAccounts = Boolean((socialAccounts?.length ?? 0) > 0 || (metaInstances?.length ?? 0) > 0);
@@ -637,17 +738,49 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
     if (error) {
       return {
         comments: [],
+        relatedComments: [],
+        posts: [],
         total: 0,
         hasMore: false,
         hasConnectedAccounts,
         counts: {
           pending: pendingRes?.count ?? 0,
           replied: repliedRes?.count ?? 0,
-          all: (pendingRes?.count ?? 0) + (repliedRes?.count ?? 0),
+          read: readRes?.count ?? 0,
+          reported: reportedRes?.count ?? 0,
+          all:
+            (pendingRes?.count ?? 0) +
+            (repliedRes?.count ?? 0) +
+            (readRes?.count ?? 0) +
+            (reportedRes?.count ?? 0),
         },
         error: error.message,
       };
     }
+
+    // Reconstrucción de hilos completos: traer padres y respuestas (incluyendo is_own=true)
+    const collectedMap = new Map<string, any>();
+    for (const r of rows ?? []) {
+      if (r?.external_comment_id) collectedMap.set(r.external_comment_id, r);
+    }
+    const postIdsInRows = Array.from(new Set((rows ?? []).map((r: any) => r.post_id).filter(Boolean)));
+    if (postIdsInRows.length > 0) {
+      const { data: postSiblings } = await admin
+        .from("meta_content_comments")
+        .select(COMMENT_SELECT)
+        .eq("company_id", companyId)
+        .in("post_id", postIdsInRows.slice(0, 30))
+        .order("commented_at", { ascending: true, nullsFirst: false })
+        .limit(400);
+      for (const s of postSiblings ?? []) {
+        if (s?.external_comment_id && !collectedMap.has(s.external_comment_id)) {
+          collectedMap.set(s.external_comment_id, s);
+        }
+      }
+    }
+
+    const { isR2Configured, createR2DownloadUrl } = await import("@/lib/storage/r2.server");
+    const r2Enabled = isR2Configured();
 
     const instById = new Map<string, any>((metaInstances ?? []).map((i: any) => [i.id, i]));
     const instByNetwork = new Map<string, any>();
@@ -706,10 +839,28 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       }
     }
 
-    const comments = (rows ?? []).map((r: any) => {
+    const resolveThumb = (postObj: any): string | null => {
+      if (!postObj) return null;
+      if (r2Enabled && postObj.archived_thumbnail_key) {
+        return createR2DownloadUrl(postObj.archived_thumbnail_key, 7200);
+      }
+      return postObj.thumbnail_url ?? postObj.media_url ?? null;
+    };
+
+    const mapRow = (r: any) => {
       const acc = r.social_account_id ? accountById.get(r.social_account_id) : null;
       const inst = (acc?.instance_id ? instById.get(acc.instance_id) : null) || instByNetwork.get(r.network);
       const autoInfo = r.external_comment_id ? autoByCommentId.get(r.external_comment_id) : undefined;
+      const mappedStatus =
+        r.status === "replied"
+          ? "replied"
+          : r.status === "read"
+            ? "read"
+            : r.status === "reported"
+              ? "reported"
+              : r.status === "hidden"
+                ? "hidden"
+                : "pending";
       return {
         id: r.id,
         post_id: r.post_id ?? null,
@@ -726,37 +877,194 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
         like_count: Number(r.like_count) || 0,
         reply_count: Number(r.reply_count) || 0,
         is_own: Boolean(r.is_own),
+        is_hidden: Boolean(r.is_hidden),
+        replyMode: (r.raw?.reply_mode as "public" | "dm" | undefined) ?? "public",
+        reportMeta: r.raw?.report ?? null,
         intent: (r.text || "").toLowerCase().match(/precio|preço|valor|plan|plano|comprar|cuanto|quanto|pix|binance|pago|info|informaci[oó]n|disponible|contrat/i)
           ? "commercial"
           : "general",
-        status: r.status === "replied" ? "replied" : "pending",
+        status: mappedStatus as ContentComment["status"],
         commented_at: r.commented_at || r.created_at || new Date().toISOString(),
         replied_at: r.status === "replied" ? (r.updated_at || null) : null,
         postCaption: r.meta_content_posts?.caption ?? null,
         permalink: r.meta_content_posts?.permalink ?? null,
         postMediaUrl: r.meta_content_posts?.media_url ?? null,
-        postThumbnailUrl: r.meta_content_posts?.thumbnail_url ?? r.meta_content_posts?.media_url ?? null,
+        postThumbnailUrl: resolveThumb(r.meta_content_posts),
+        postFormat: r.meta_content_posts?.format ?? null,
+        postPublishedAt: r.meta_content_posts?.published_at ?? null,
         automationStatus: autoInfo?.status ?? null,
         automationReason: autoInfo?.reason ?? null,
         automationWorkflowId: autoInfo?.workflowId ?? null,
       };
-    });
+    };
+
+    const comments = (rows ?? []).map(mapRow);
+    const primaryExtIds = new Set(comments.map((c: any) => c.external_comment_id));
+    const relatedComments = Array.from(collectedMap.values())
+      .filter((r: any) => !primaryExtIds.has(r.external_comment_id))
+      .map(mapRow);
+
+    const posts = (recentPosts ?? []).map((p: any) => ({
+      id: p.id as string,
+      network: p.network as SocialPlatform,
+      format: (p.format as string) || "post",
+      caption: (p.caption as string) || "",
+      permalink: (p.permalink as string) || null,
+      thumbnailUrl: resolveThumb(p),
+      publishedAt: (p.published_at as string) || null,
+    }));
 
     const pendingCount = pendingRes?.count ?? 0;
     const repliedCount = repliedRes?.count ?? 0;
+    const readCount = readRes?.count ?? 0;
+    const reportedCount = reportedRes?.count ?? 0;
 
     return {
       comments,
+      relatedComments,
+      posts,
       total: count ?? comments.length,
       hasMore: data.offset + comments.length < (count ?? comments.length),
       hasConnectedAccounts,
       counts: {
         pending: pendingCount,
         replied: repliedCount,
-        all: pendingCount + repliedCount,
+        read: readCount,
+        reported: reportedCount,
+        all: pendingCount + repliedCount + readCount + reportedCount,
       },
       error: null,
     };
+  });
+
+export type CommentQuickTemplate = {
+  id: string;
+  label: string;
+  mode: "fixed" | "random";
+  variants: string[];
+};
+
+const DEFAULT_COMMENT_TEMPLATES: CommentQuickTemplate[] = [
+  {
+    id: "default-dm",
+    label: "Pasar a DM / WhatsApp",
+    mode: "random",
+    variants: [
+      "¡Hola! Escríbenos directo por DM y te ayudamos en minutos.",
+      "¡Con gusto te atendemos! Mándanos un mensaje privado para pasarte toda la info.",
+      "¡Hola! Te escribimos por privado para resolver tus dudas ahora mismo.",
+    ],
+  },
+  {
+    id: "default-prices",
+    label: "Planes y precios",
+    mode: "random",
+    variants: [
+      "¡Hola! Con gusto te enviamos nuestros planes disponibles por mensaje privado.",
+      "¡Gracias por preguntar! Te pasamos los detalles y valores por DM.",
+    ],
+  },
+  {
+    id: "default-support",
+    label: "Soporte prioritario",
+    mode: "fixed",
+    variants: [
+      "Lamentamos el inconveniente. Escríbenos por mensaje privado con tu cuenta o correo para revisarlo con prioridad.",
+    ],
+  },
+];
+
+export const listCommentTemplates = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ templates: CommentQuickTemplate[] }> => {
+    const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await (supabaseAdmin as any)
+      .from("quick_reply")
+      .select("id, titulo, texto, ordem")
+      .eq("company_id", companyId)
+      .eq("categoria", "__comment_templates__")
+      .order("ordem", { ascending: true });
+
+    if (error || !data || data.length === 0) {
+      return { templates: DEFAULT_COMMENT_TEMPLATES };
+    }
+
+    const parsed: CommentQuickTemplate[] = [];
+    for (const row of data) {
+      try {
+        const obj = JSON.parse(String(row.texto || "{}"));
+        const variants = Array.isArray(obj?.variants)
+          ? obj.variants.map((v: any) => String(v || "").trim()).filter(Boolean)
+          : [];
+        if (!variants.length && typeof row.texto === "string" && row.texto.trim()) {
+          variants.push(row.texto.trim());
+        }
+        parsed.push({
+          id: String(row.id),
+          label: String(row.titulo || "Plantilla").trim(),
+          mode: obj?.mode === "fixed" ? "fixed" : "random",
+          variants,
+        });
+      } catch {
+        if (row.texto) {
+          parsed.push({
+            id: String(row.id),
+            label: String(row.titulo || "Plantilla").trim(),
+            mode: "fixed",
+            variants: [String(row.texto).trim()],
+          });
+        }
+      }
+    }
+    return { templates: parsed.length ? parsed : DEFAULT_COMMENT_TEMPLATES };
+  });
+
+export const saveCommentTemplates = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { templates: CommentQuickTemplate[] }) => ({
+    templates: Array.isArray(d?.templates)
+      ? d.templates
+          .map((t, i) => ({
+            id: String(t?.id || `tpl_${i}`),
+            label: String(t?.label || "").trim().slice(0, 60),
+            mode: t?.mode === "fixed" ? ("fixed" as const) : ("random" as const),
+            variants: Array.isArray(t?.variants)
+              ? t.variants.map((v) => String(v || "").trim()).filter(Boolean).slice(0, 15)
+              : [],
+          }))
+          .filter((t) => t.label && t.variants.length > 0)
+          .slice(0, 12)
+      : [],
+  }))
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    await admin
+      .from("quick_reply")
+      .delete()
+      .eq("company_id", companyId)
+      .eq("categoria", "__comment_templates__");
+
+    if (data.templates.length > 0) {
+      const rowsToInsert = data.templates.map((t, idx) => ({
+        company_id: companyId,
+        user_id: context.userId,
+        atalho: `cmt_${idx + 1}_${Date.now().toString(36).slice(-4)}`,
+        titulo: t.label,
+        categoria: "__comment_templates__",
+        tipo: "texto",
+        texto: JSON.stringify({ mode: t.mode, variants: t.variants }),
+        ordem: idx,
+        favorito: false,
+      }));
+      const { error } = await admin.from("quick_reply").insert(rowsToInsert);
+      if (error) throw new Error(error.message);
+    }
+
+    return { ok: true };
   });
 
 /**

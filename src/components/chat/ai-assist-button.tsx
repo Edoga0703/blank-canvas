@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Wand2, MessageSquareQuote, Sparkles } from "lucide-react";
+import { Loader2, Wand2, MessageSquareQuote, Sparkles, SlidersHorizontal, Check } from "lucide-react";
 import {
   assistenteChatDisponivel,
   sugerirProximaMensagem,
   estruturarMensagem,
+  obterConfigAssistenteChat,
+  salvarConfigAssistenteChat,
 } from "@/lib/chat-assist.functions";
+import { useLanguage } from "@/lib/i18n/context";
 
 /**
- * Assistente de IA do chat (em teste, apenas plano Cortesia).
- * Gera o texto e devolve para o campo de digitação — o envio continua manual.
+ * Assistente de IA do chat (copiloto humano com contexto real do negócio + instruções rápidas).
+ * Gera o texto no idioma do cliente e devolve para o campo de digitação — o envio continua manual.
  */
 export function AiAssistButton({
   numero,
@@ -23,13 +26,21 @@ export function AiAssistButton({
   onTexto: (texto: string) => void;
   disabled?: boolean;
 }) {
+  const { t } = useLanguage();
   const checar = useServerFn(assistenteChatDisponivel);
   const sugerir = useServerFn(sugerirProximaMensagem);
   const estruturar = useServerFn(estruturarMensagem);
+  const getCfgFn = useServerFn(obterConfigAssistenteChat);
+  const saveCfgFn = useServerFn(salvarConfigAssistenteChat);
 
   const [liberado, setLiberado] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<"sugerir" | "estruturar" | null>(null);
+  const [instrucao, setInstrucao] = useState("");
+  const [showRuleEditor, setShowRuleEditor] = useState(false);
+  const [defaultRule, setDefaultRule] = useState("");
+  const [ruleLoaded, setRuleLoaded] = useState(false);
+  const [savingRule, setSavingRule] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -38,6 +49,22 @@ export function AiAssistButton({
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!open || ruleLoaded || !liberado) return;
+    let vivo = true;
+    void getCfgFn()
+      .then((res) => {
+        if (vivo) {
+          setDefaultRule(res?.defaultInstruction || "");
+          setRuleLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (vivo) setRuleLoaded(true);
+      });
+    return () => { vivo = false; };
+  }, [open, ruleLoaded, liberado, getCfgFn]);
 
   useEffect(() => {
     if (!open) return;
@@ -53,25 +80,56 @@ export function AiAssistButton({
   async function run(tipo: "sugerir" | "estruturar") {
     if (busy) return;
     if (tipo === "estruturar" && rascunho.trim().length < 2) {
-      toast.error("Escreva uma ideia rápida no campo para a IA estruturar.");
+      toast.error(t("chat.assist_idea_required", "Escribe una idea rápida en el campo para que la IA la estructure."));
       return;
     }
     setBusy(tipo);
     try {
+      const custom = instrucao.trim() || null;
       const r = tipo === "sugerir"
-        ? await sugerir({ data: { numero } })
-        : await estruturar({ data: { rascunho, numero } });
+        ? await sugerir({ data: { numero, instrucao: custom } })
+        : await estruturar({ data: { rascunho, numero, instrucao: custom } });
       const texto = (r?.texto || "").trim();
-      if (!texto) throw new Error("A IA não retornou texto.");
+      if (!texto) throw new Error(t("chat.assist_empty", "La IA no devolvió texto."));
       onTexto(texto);
       setOpen(false);
-      toast.success("Mensagem gerada — revise e envie.");
+      toast.success(t("chat.assist_ready", "Mensaje generado — revísalo y envíalo."));
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível gerar a mensagem.");
+      toast.error(e?.message || t("chat.assist_error", "No se pudo generar el mensaje."));
     } finally {
       setBusy(null);
     }
   }
+
+  async function handleSaveRule() {
+    if (savingRule) return;
+    setSavingRule(true);
+    try {
+      const res = await saveCfgFn({ data: { defaultInstruction: defaultRule } });
+      setDefaultRule(res.defaultInstruction || "");
+      setShowRuleEditor(false);
+      toast.success(t("chat.assist_rule_saved", "Instrucciones fijas guardadas para todo tu equipo."));
+    } catch (e: any) {
+      toast.error(e?.message || t("chat.assist_error", "No se pudo guardar la regla."));
+    } finally {
+      setSavingRule(false);
+    }
+  }
+
+  const quickPresets = [
+    {
+      label: t("chat.assist_preset_short", "Muy breve"),
+      text: t("chat.assist_preset_short_val", "Sé muy breve: máximo 1-2 líneas directas."),
+    },
+    {
+      label: t("chat.assist_preset_close", "Cerrar venta"),
+      text: t("chat.assist_preset_close_val", "Guía amablemente hacia el cierre o pago."),
+    },
+    {
+      label: t("chat.assist_preset_data", "Pedir datos"),
+      text: t("chat.assist_preset_data_val", "Pide de forma corta los datos necesarios para continuar."),
+    },
+  ];
 
   return (
     <div ref={wrapRef} className="relative shrink-0">
@@ -79,44 +137,137 @@ export function AiAssistButton({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        title="Assistente de IA"
-        aria-label="Assistente de IA"
+        title={t("chat.assist_title", "Asistente de IA")}
+        aria-label={t("chat.assist_title", "Asistente de IA")}
         className="size-10 shrink-0 rounded-full grid place-items-center text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)] transition disabled:opacity-50"
       >
         {busy ? <Loader2 className="size-5 animate-spin" /> : <Sparkles className="size-5" />}
       </button>
 
       {open && (
-        <div className="absolute bottom-12 left-0 z-50 w-64 rounded-xl border border-[color:var(--hairline)] bg-[color:var(--panel)] p-1.5 shadow-xl">
-          <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Assistente de IA · teste
+        <div className="absolute bottom-12 left-0 z-50 w-80 rounded-xl border border-[color:var(--hairline)] bg-[color:var(--panel)] p-2 shadow-xl space-y-2">
+          <div className="flex items-center justify-between px-1.5 pt-0.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t("chat.assist_header", "Asistente de IA · Negocio")}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowRuleEditor((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition ${
+                showRuleEditor || defaultRule
+                  ? "bg-[color:var(--brand-soft)] text-[color:var(--brand)]"
+                  : "text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-foreground"
+              }`}
+              title={t("chat.assist_rule_btn_tip", "Configurar instrucciones fijas del generador")}
+            >
+              <SlidersHorizontal className="size-3" />
+              <span>{t("chat.assist_rule_btn", "Regla fija")}</span>
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={!!busy}
-            onClick={() => void run("sugerir")}
-            className="w-full flex items-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-[color:var(--panel-2)] disabled:opacity-50"
-          >
-            <MessageSquareQuote className="size-4 mt-0.5 text-[color:var(--brand)]" />
-            <span>
-              <span className="block text-[13px] font-medium">Sugerir resposta</span>
-              <span className="block text-[11px] text-muted-foreground">Lê a conversa e propõe a próxima mensagem</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={!!busy}
-            onClick={() => void run("estruturar")}
-            className="w-full flex items-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-[color:var(--panel-2)] disabled:opacity-50"
-          >
-            <Wand2 className="size-4 mt-0.5 text-[color:var(--brand)]" />
-            <span>
-              <span className="block text-[13px] font-medium">Estruturar minha ideia</span>
-              <span className="block text-[11px] text-muted-foreground">Melhora o texto que você digitou</span>
-            </span>
-          </button>
-          <div className="px-2 pt-1 pb-1.5 text-[10.5px] text-muted-foreground">
-            O texto vai para o campo de digitação. O envio é sempre seu.
+
+          {showRuleEditor && (
+            <div className="rounded-lg border border-[color:var(--hairline)] bg-[color:var(--panel-2)] p-2 space-y-1.5">
+              <div className="text-[10.5px] font-semibold text-foreground">
+                {t("chat.assist_rule_label", "Instrucción permanente del negocio")}
+              </div>
+              <textarea
+                rows={2}
+                value={defaultRule}
+                onChange={(e) => setDefaultRule(e.target.value)}
+                placeholder={t(
+                  "chat.assist_rule_ph",
+                  "Ej: Responde siempre en máximo 2 líneas, tutea con amabilidad y menciona precios del catálogo si preguntan.",
+                )}
+                className="w-full rounded-md border border-[color:var(--hairline)] bg-background px-2 py-1.5 text-[11.5px] text-foreground focus:outline-none resize-none"
+              />
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowRuleEditor(false)}
+                  className="px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  {t("common.cancel", "Cancelar")}
+                </button>
+                <button
+                  type="button"
+                  disabled={savingRule}
+                  onClick={() => void handleSaveRule()}
+                  className="inline-flex items-center gap-1 rounded-md bg-[color:var(--brand)] px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                >
+                  {savingRule ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                  <span>{t("common.save", "Guardar")}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Instrucción rápida puntual */}
+          <div className="px-1 space-y-1.5">
+            <input
+              type="text"
+              value={instrucao}
+              onChange={(e) => setInstrucao(e.target.value)}
+              placeholder={t("chat.assist_prompt_ph", "Instrucción rápida (ej: dale precio y pide pago)...")}
+              className="w-full h-8 rounded-lg border border-[color:var(--hairline)] bg-background px-2.5 text-[11.5px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-[color:var(--brand)]"
+            />
+            <div className="flex flex-wrap gap-1">
+              {quickPresets.map((p) => {
+                const active = instrucao === p.text;
+                return (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setInstrucao((prev) => (prev === p.text ? "" : p.text))}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium border transition ${
+                      active
+                        ? "border-[color:var(--brand)] bg-[color:var(--brand-soft)] text-[color:var(--brand)]"
+                        : "border-[color:var(--hairline)] bg-[color:var(--panel-2)] text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-[color:var(--hairline)] pt-1 space-y-0.5">
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => void run("sugerir")}
+              className="w-full flex items-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-[color:var(--panel-2)] disabled:opacity-50"
+            >
+              <MessageSquareQuote className="size-4 mt-0.5 text-[color:var(--brand)] shrink-0" />
+              <span>
+                <span className="block text-[13px] font-medium">
+                  {t("chat.assist_suggest", "Sugerir respuesta")}
+                </span>
+                <span className="block text-[11px] text-muted-foreground">
+                  {t("chat.assist_suggest_desc", "Usa el chat + catálogo y datos de tu negocio")}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => void run("estruturar")}
+              className="w-full flex items-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-[color:var(--panel-2)] disabled:opacity-50"
+            >
+              <Wand2 className="size-4 mt-0.5 text-[color:var(--brand)] shrink-0" />
+              <span>
+                <span className="block text-[13px] font-medium">
+                  {t("chat.assist_polish", "Estructurar mi idea")}
+                </span>
+                <span className="block text-[11px] text-muted-foreground">
+                  {t("chat.assist_polish_desc", "Mejora de forma concisa lo que escribiste")}
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <div className="px-2 pt-0.5 pb-1 text-[10.5px] text-muted-foreground border-t border-[color:var(--hairline)]">
+            {t("chat.assist_footer", "El texto pasa al campo de escritura. Tú decides cuándo enviar.")}
           </div>
         </div>
       )}

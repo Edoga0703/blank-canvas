@@ -618,6 +618,9 @@ export const createCompanyWithOwner = createServerFn({ method: "POST" })
       .single();
     if (cErr || !comp) throw new Error(cErr?.message || "Falha ao criar empresa");
 
+    const { ensureUserProfile } = await import("@/lib/profiles.server");
+    await ensureUserProfile(supabaseAdmin, ownerId);
+
     await supabaseAdmin.from("company_user").insert({
       company_id: comp.id, user_id: ownerId, role: "owner", ativo: true, forcar_troca_senha: !data.password && !!tempPassword,
     });
@@ -1144,6 +1147,8 @@ export const provisionSignupCompany = createServerFn({ method: "POST" })
     const { data: link } = await supabaseAdmin
       .from("company_user").select("id").eq("company_id", comp.id).eq("user_id", data.userId).maybeSingle();
     if (!link) {
+      const { ensureUserProfile } = await import("@/lib/profiles.server");
+      await ensureUserProfile(supabaseAdmin, data.userId);
       await supabaseAdmin.from("company_user").insert({
         company_id: comp.id, user_id: data.userId, role: "owner", ativo: true,
       });

@@ -1,5 +1,6 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
 import {
   Upload,
   Calendar,
@@ -56,6 +57,7 @@ import type { SocialAccount, SocialPlatform } from "@/lib/social-content.types";
 
 interface Props {
   accounts: SocialAccount[];
+  accountsLoading?: boolean;
   onPublished?: () => void;
 }
 
@@ -77,11 +79,53 @@ const DEMO_MEDIA_SAMPLES = {
   image: "https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?w=720&q=80",
 };
 
-export function OmnichannelPublisher({ accounts, onPublished }: Props) {
+const PUBLISHABLE_PLATFORMS: SocialPlatform[] = ["instagram", "facebook", "telegram"];
+
+const PLATFORM_META: Record<
+  "instagram" | "facebook" | "telegram",
+  { label: string; activeCls: string }
+> = {
+  instagram: {
+    label: "Instagram",
+    activeCls: "bg-gradient-to-r from-[#833AB4]/10 via-[#FD1D1D]/10 to-[#F77737]/10 border-[#E1306C] text-foreground shadow-sm ring-1 ring-[#E1306C]",
+  },
+  facebook: {
+    label: "Facebook",
+    activeCls: "bg-[#0084FF]/10 border-[#0084FF] text-foreground shadow-sm ring-1 ring-[#0084FF]",
+  },
+  telegram: {
+    label: "Telegram",
+    activeCls: "bg-[#229ED9]/10 border-[#229ED9] text-foreground shadow-sm ring-1 ring-[#229ED9]",
+  },
+};
+
+export function OmnichannelPublisher({ accounts, accountsLoading = false, onPublished }: Props) {
   const prepareAssetFn = useServerFn(prepareContentAssetFn);
   const completeAssetFn = useServerFn(completeContentAssetFn);
   const publishFn = useServerFn(createOmnichannelPost);
   const [assetId, setAssetId] = useState<string | null>(null);
+
+  // Contas ativas agrupadas por rede publicável
+  const activeAccountsByPlatform = useMemo(() => {
+    const map: Partial<Record<SocialPlatform, SocialAccount[]>> = {};
+    for (const acc of accounts) {
+      if (acc.status && acc.status !== "active") continue;
+      const net = acc.network as SocialPlatform;
+      if (net === "instagram" || net === "facebook" || net === "telegram") {
+        map[net] = [...(map[net] ?? []), acc];
+      }
+    }
+    return map;
+  }, [accounts]);
+
+  // Apenas redes realmente conectadas e ativas aparecem como destino
+  const availablePlatforms = useMemo(
+    () => PUBLISHABLE_PLATFORMS.filter((p) => (activeAccountsByPlatform[p]?.length ?? 0) > 0),
+    [activeAccountsByPlatform],
+  );
+
+  // Conta específica selecionada por rede (caso exista mais de 1 canal/página)
+  const [selectedAccountIdByPlatform, setSelectedAccountIdByPlatform] = useState<Partial<Record<SocialPlatform, string>>>({});
 
   // Nome e identificador dinâmicos da empresa
   const companyHandle = useMemo(() => {
@@ -94,11 +138,8 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
     return acc?.display_name || "Sua Empresa";
   }, [accounts]);
 
-  // Seleção de redes (TikTok e YouTube em fase de homologação OAuth)
-  const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([
-    "instagram",
-    "facebook",
-  ]);
+  // Seleção dinâmica de redes ativas (nunca pré-seleciona canais desconectados)
+  const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([]);
 
   // Mídia
   const [mediaFile, setMediaFile] = useState<File | null>(null);
@@ -151,13 +192,34 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
   const [previewPlatform, setPreviewPlatform] = useState<SocialPlatform>("instagram");
   const [submitting, setSubmitting] = useState(false);
 
-  // Alternar plataforma
+  // Sincroniza destinos selecionados e conta padrão apenas com conexões ativas
+  useEffect(() => {
+    setSelectedPlatforms((prev) => {
+      const valid = prev.filter((p) => availablePlatforms.includes(p));
+      if (valid.length > 0) return valid;
+      return availablePlatforms;
+    });
+
+    setSelectedAccountIdByPlatform((prev) => {
+      const next: Partial<Record<SocialPlatform, string>> = {};
+      for (const p of availablePlatforms) {
+        const list = activeAccountsByPlatform[p] ?? [];
+        const currentValid = prev[p] && list.some((a) => a.id === prev[p]);
+        if (list[0]) {
+          next[p] = currentValid ? prev[p] : list[0].id;
+        }
+      }
+      return next;
+    });
+
+    setPreviewPlatform((prev) =>
+      availablePlatforms.includes(prev) ? prev : availablePlatforms[0] ?? "instagram",
+    );
+  }, [availablePlatforms, activeAccountsByPlatform]);
+
+  // Alternar plataforma ativa
   const togglePlatform = (p: SocialPlatform) => {
-    if (p === "tiktok" || p === "youtube") {
-      toast.info(`Publicação direta para ${p === "tiktok" ? "TikTok" : "YouTube"} está em fase de homologação OAuth.`);
-      setPreviewPlatform(p);
-      return;
-    }
+    if (!availablePlatforms.includes(p)) return;
     setSelectedPlatforms((prev) => {
       const exists = prev.includes(p);
       if (exists && prev.length === 1) {
@@ -320,6 +382,10 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
   // Validação em tempo real
   const validationErrors = useMemo(() => {
     const errors: string[] = [];
+    if (availablePlatforms.length === 0) {
+      errors.push("Conecte uma rede social ativa em Conexões para publicar.");
+      return errors;
+    }
     if (!selectedPlatforms.length) errors.push("Selecione ao menos uma rede social.");
     if (!mediaUrl && !baseCaption.trim()) errors.push("Adicione um vídeo/foto ou um texto.");
     if (selectedPlatforms.includes("youtube") && !youtubeTitle.trim()) {
@@ -328,14 +394,21 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
     if (selectedPlatforms.includes("instagram") && !mediaUrl) {
       errors.push("Instagram exige imagem ou vídeo para publicação.");
     }
-    if (selectedPlatforms.includes("telegram") && !mediaUrl && !baseCaption.trim()) {
-      errors.push("Telegram exige texto ou mídia para publicação.");
+    if (selectedPlatforms.includes("telegram")) {
+      const len = baseCaption.trim().length;
+      if (!mediaUrl && !len) {
+        errors.push("Telegram exige texto ou mídia para publicação.");
+      } else if (mediaUrl && len > 1024) {
+        errors.push("Telegram permite até 1024 caracteres quando há foto ou vídeo.");
+      } else if (!mediaUrl && len > 4096) {
+        errors.push("Telegram permite até 4096 caracteres em mensagens de texto.");
+      }
     }
     if (isScheduled && (!scheduledDate || !scheduledTime)) {
       errors.push("Defina a data e horário para a programação.");
     }
     return errors;
-  }, [selectedPlatforms, mediaUrl, baseCaption, youtubeTitle, isScheduled, scheduledDate, scheduledTime]);
+  }, [availablePlatforms.length, selectedPlatforms, mediaUrl, baseCaption, youtubeTitle, isScheduled, scheduledDate, scheduledTime]);
 
   const isValid = validationErrors.length === 0;
 
@@ -353,7 +426,9 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
         : null;
 
       const targets = selectedPlatforms.map((platform) => {
-        const acc = accounts.find((a) => a.network === platform);
+        const list = activeAccountsByPlatform[platform] ?? [];
+        const preferredId = selectedAccountIdByPlatform[platform];
+        const acc = list.find((a) => a.id === preferredId) ?? list[0];
         return {
           platform,
           socialAccountId: acc?.id ?? null,
@@ -422,92 +497,113 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
       {/* Coluna Esquerda: Formulário de Criação & Edição (7 colunas) */}
       <div className="lg:col-span-7 space-y-6 bg-[var(--panel)] border border-[color:var(--hairline)] rounded-2xl p-5 sm:p-6 shadow-sm">
         
-        {/* 1. Seleção de Redes Sociais */}
-        <div className="space-y-2">
+        {/* 1. Seleção de Redes Sociais (Somente Conexões Ativas) */}
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <span>1. Destinos da Publicação (Multicanal)</span>
+              <span>1. Destinos da Publicação (Conexões Ativas)</span>
             </Label>
             <span className="text-[11px] text-muted-foreground">
-              {selectedPlatforms.length} de 4 selecionadas
+              {selectedPlatforms.length} de {availablePlatforms.length} selecionadas
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-            {/* Instagram */}
-            <button
-              type="button"
-              onClick={() => togglePlatform("instagram")}
-              className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                selectedPlatforms.includes("instagram")
-                  ? "bg-gradient-to-r from-[#833AB4]/10 via-[#FD1D1D]/10 to-[#F77737]/10 border-[#E1306C] text-foreground shadow-sm ring-1 ring-[#E1306C]"
-                  : "bg-muted/30 border-transparent text-muted-foreground opacity-60 hover:opacity-100"
-              }`}
-            >
-              <InstagramGlyph className="size-4 text-[#E1306C] shrink-0" />
-              <span className="truncate">Instagram</span>
-            </button>
-
-            {/* Facebook */}
-            <button
-              type="button"
-              onClick={() => togglePlatform("facebook")}
-              className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                selectedPlatforms.includes("facebook")
-                  ? "bg-[#0084FF]/10 border-[#0084FF] text-foreground shadow-sm ring-1 ring-[#0084FF]"
-                  : "bg-muted/30 border-transparent text-muted-foreground opacity-60 hover:opacity-100"
-              }`}
-            >
-              <FacebookGlyph className="size-4 text-[#0084FF] shrink-0" />
-              <span className="truncate">Facebook</span>
-            </button>
-
-            {/* Telegram (MTProto Oficial) */}
-            <button
-              type="button"
-              onClick={() => togglePlatform("telegram")}
-              className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold transition-all ${
-                selectedPlatforms.includes("telegram")
-                  ? "bg-[#229ED9]/10 border-[#229ED9] text-foreground shadow-sm ring-1 ring-[#229ED9]"
-                  : "bg-muted/30 border-transparent text-muted-foreground opacity-60 hover:opacity-100"
-              }`}
-            >
-              <TelegramGlyph className="size-4 text-[#229ED9] shrink-0" />
-              <span className="truncate">Telegram</span>
-            </button>
-
-            {/* TikTok (Homologação OAuth) */}
-            <button
-              type="button"
-              onClick={() => togglePlatform("tiktok")}
-              className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold transition-all opacity-60 hover:opacity-80 bg-muted/20 border-dashed border-border ${
-                previewPlatform === "tiktok" ? "ring-1 ring-foreground/30" : ""
-              }`}
-              title="Publicação direta em homologação de app OAuth. Clique para alternar preview."
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <TikTokGlyph className="size-4 text-foreground shrink-0" />
-                <span className="truncate">TikTok</span>
+          {accountsLoading ? (
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/30 border border-[color:var(--hairline)] text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              <span>Verificando conexões ativas...</span>
+            </div>
+          ) : availablePlatforms.length === 0 ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Nenhuma rede social ativa para publicar
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Conecte uma conta ativa de Instagram, Facebook ou canal de Telegram em Conexões para habilitá-la aqui.
+                </p>
               </div>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium shrink-0">Em breve</span>
-            </button>
+              <Link
+                to="/app/conexao"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs shrink-0 hover:opacity-90 transition"
+              >
+                <ExternalLink className="size-3.5" />
+                <span>Ir para Conexões</span>
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {availablePlatforms.map((platform) => {
+                  const isSelected = selectedPlatforms.includes(platform);
+                  const meta = PLATFORM_META[platform as "instagram" | "facebook" | "telegram"];
+                  const accList = activeAccountsByPlatform[platform] ?? [];
+                  const activeAcc =
+                    accList.find((a) => a.id === selectedAccountIdByPlatform[platform]) ?? accList[0];
+                  const handleLabel = activeAcc?.display_name || (activeAcc?.username ? `@${activeAcc.username.replace(/^@/, "")}` : null);
 
-            {/* YouTube Shorts (Homologação OAuth) */}
-            <button
-              type="button"
-              onClick={() => togglePlatform("youtube")}
-              className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold transition-all opacity-60 hover:opacity-80 bg-muted/20 border-dashed border-border ${
-                previewPlatform === "youtube" ? "ring-1 ring-foreground/30" : ""
-              }`}
-              title="Publicação direta em homologação de app OAuth. Clique para alternar preview."
-            >
-              <div className="flex items-center gap-1.5 truncate">
-                <YouTubeGlyph className="size-4 text-[#FF0000] shrink-0" />
-                <span className="truncate">YouTube</span>
+                  return (
+                    <button
+                      key={platform}
+                      type="button"
+                      onClick={() => togglePlatform(platform)}
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
+                        isSelected
+                          ? meta.activeCls
+                          : "bg-muted/30 border-transparent text-muted-foreground opacity-65 hover:opacity-100"
+                      }`}
+                    >
+                      {platform === "instagram" && <InstagramGlyph className="size-4 text-[#E1306C] shrink-0" />}
+                      {platform === "facebook" && <FacebookGlyph className="size-4 text-[#0084FF] shrink-0" />}
+                      {platform === "telegram" && <TelegramGlyph className="size-4 text-[#229ED9] shrink-0" />}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold truncate">{meta.label}</div>
+                        {handleLabel && (
+                          <div className="text-[10px] text-muted-foreground truncate">
+                            {handleLabel}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-              <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium shrink-0">Em breve</span>
-            </button>
-          </div>
+
+              {/* Se houver múltiplas páginas/canais ativos numa mesma rede selecionada, permite escolher qual usar */}
+              {selectedPlatforms.some((p) => (activeAccountsByPlatform[p]?.length ?? 0) > 1) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {selectedPlatforms
+                    .filter((p) => (activeAccountsByPlatform[p]?.length ?? 0) > 1)
+                    .map((p) => {
+                      const list = activeAccountsByPlatform[p] ?? [];
+                      return (
+                        <div key={`acc-select-${p}`} className="flex items-center gap-2 text-[11px]">
+                          <span className="font-semibold text-muted-foreground capitalize shrink-0">
+                            Conta {p}:
+                          </span>
+                          <select
+                            value={selectedAccountIdByPlatform[p] ?? list[0]?.id ?? ""}
+                            onChange={(e) =>
+                              setSelectedAccountIdByPlatform((prev) => ({
+                                ...prev,
+                                [p]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 h-7 px-2 rounded-lg bg-background border border-[color:var(--hairline)] text-xs text-foreground focus:outline-none"
+                          >
+                            {list.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.display_name || (a.username ? `@${a.username}` : a.external_id)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 2. Upload de Mídia (Vídeo ou Foto) para Cloudflare R2 */}
@@ -729,7 +825,11 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
           </div>
 
           <div className="flex justify-between items-center text-[11px] text-muted-foreground px-1">
-            <span>Usado em Instagram, Facebook e TikTok</span>
+            <span>
+              {selectedPlatforms.length > 0
+                ? `Usado em ${selectedPlatforms.map((p) => PLATFORM_META[p as "instagram" | "facebook" | "telegram"]?.label ?? p).join(", ")}`
+                : "Selecione uma conexão ativa acima"}
+            </span>
             <span className={baseCaption.length > 2100 ? "text-amber-500 font-bold" : ""}>
               {baseCaption.length} / 2200 car.
             </span>
@@ -925,59 +1025,47 @@ export function OmnichannelPublisher({ accounts, onPublished }: Props) {
               <span>Safe Zones</span>
             </button>
 
-            {/* Alternador de Plataforma para o Preview */}
-            <div className="flex gap-1 bg-muted/50 p-0.5 rounded-lg border border-[color:var(--hairline)]">
-              <button
-                type="button"
-                onClick={() => setPreviewPlatform("tiktok")}
-                className={`p-1.5 rounded-md text-xs transition-colors ${
-                  previewPlatform === "tiktok" ? "bg-foreground text-background shadow-xs" : "hover:bg-muted text-muted-foreground"
-                }`}
-                title="Prévia TikTok"
-              >
-                <TikTokGlyph className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewPlatform("instagram")}
-                className={`p-1.5 rounded-md text-xs transition-colors ${
-                  previewPlatform === "instagram" ? "bg-[#E1306C] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
-                }`}
-                title="Prévia Reels"
-              >
-                <InstagramGlyph className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewPlatform("youtube")}
-                className={`p-1.5 rounded-md text-xs transition-colors ${
-                  previewPlatform === "youtube" ? "bg-[#FF0000] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
-                }`}
-                title="Prévia Shorts"
-              >
-                <YouTubeGlyph className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewPlatform("facebook")}
-                className={`p-1.5 rounded-md text-xs transition-colors ${
-                  previewPlatform === "facebook" ? "bg-[#0084FF] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
-                }`}
-                title="Prévia Facebook"
-              >
-                <FacebookGlyph className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewPlatform("telegram")}
-                className={`p-1.5 rounded-md text-xs transition-colors ${
-                  previewPlatform === "telegram" ? "bg-[#229ED9] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
-                }`}
-                title="Prévia Canal Telegram"
-              >
-                <TelegramGlyph className="size-3.5" />
-              </button>
-            </div>
+            {/* Alternador de Plataforma para o Preview (somente conexões ativas) */}
+            {availablePlatforms.length > 0 && (
+              <div className="flex gap-1 bg-muted/50 p-0.5 rounded-lg border border-[color:var(--hairline)]">
+                {availablePlatforms.includes("instagram") && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPlatform("instagram")}
+                    className={`p-1.5 rounded-md text-xs transition-colors ${
+                      previewPlatform === "instagram" ? "bg-[#E1306C] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
+                    }`}
+                    title="Prévia Instagram"
+                  >
+                    <InstagramGlyph className="size-3.5" />
+                  </button>
+                )}
+                {availablePlatforms.includes("facebook") && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPlatform("facebook")}
+                    className={`p-1.5 rounded-md text-xs transition-colors ${
+                      previewPlatform === "facebook" ? "bg-[#0084FF] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
+                    }`}
+                    title="Prévia Facebook"
+                  >
+                    <FacebookGlyph className="size-3.5" />
+                  </button>
+                )}
+                {availablePlatforms.includes("telegram") && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPlatform("telegram")}
+                    className={`p-1.5 rounded-md text-xs transition-colors ${
+                      previewPlatform === "telegram" ? "bg-[#229ED9] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
+                    }`}
+                    title="Prévia Canal Telegram"
+                  >
+                    <TelegramGlyph className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

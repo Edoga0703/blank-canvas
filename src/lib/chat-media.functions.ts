@@ -48,8 +48,13 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
     if (attachment?.storage_key) {
       return { url: proxiedUrl, tipo: attachment.kind };
     }
-    if (attachment?.storage_url && attachment.storage_url.startsWith("http")) {
-      return { url: proxiedUrl, tipo: attachment.kind };
+    if (attachment?.storage_url) {
+      if (attachment.storage_url.includes("/api/public/catalog-media")) {
+        return { url: attachment.storage_url, tipo: attachment.kind };
+      }
+      if (attachment.storage_url.startsWith("http")) {
+        return { url: proxiedUrl, tipo: attachment.kind };
+      }
     }
     if (attachment?.provider_url) {
       if (attachment.provider_url.startsWith("data:")) {
@@ -85,7 +90,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
     }
 
     if (msg.midia_url) {
-      if (msg.midia_url.startsWith("data:")) {
+      if (msg.midia_url.startsWith("data:") || msg.midia_url.includes("/api/public/catalog-media")) {
         return { url: msg.midia_url, tipo: msg.midia_tipo };
       }
       return { url: proxiedUrl, tipo: msg.midia_tipo };
@@ -102,7 +107,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
           .ilike("nome", matchName[1].trim())
           .maybeSingle();
         const prodImg = prod?.foto_url || (prod?.fotos && prod?.fotos[0]);
-        if (prodImg && typeof prodImg === "string" && prodImg.startsWith("http")) {
+        if (prodImg && typeof prodImg === "string" && (prodImg.startsWith("http") || prodImg.includes("/api/public/catalog-media"))) {
           return { url: prodImg, tipo: "image" };
         }
       }

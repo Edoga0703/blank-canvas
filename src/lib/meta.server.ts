@@ -239,6 +239,26 @@ export async function metaReplyToComment(
   });
 }
 
+/** Oculta o muestra un comentario público en Instagram (`hide=true`) o Facebook (`is_hidden=true`). */
+export async function metaHideComment(
+  token: string,
+  commentId: string,
+  hide = true,
+  options?: { instagram?: boolean },
+) {
+  const cleanToken = normalizeToken(token);
+  const isIg = Boolean(options?.instagram || isInstagramToken(cleanToken));
+  if (isIg) {
+    return graph(`/${encodeURIComponent(commentId)}${qs({ hide: hide ? "true" : "false" })}`, token, {
+      method: "POST",
+    });
+  }
+  return graph(`/${encodeURIComponent(commentId)}`, token, {
+    method: "POST",
+    body: JSON.stringify({ is_hidden: hide }),
+  });
+}
+
 /**
  * Envía una respuesta privada (Private Reply) a un comentario de Facebook o Instagram.
  * Endpoint: POST /me/messages con recipient: { comment_id }

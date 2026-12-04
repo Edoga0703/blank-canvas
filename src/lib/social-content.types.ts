@@ -159,13 +159,15 @@ export interface ContentComment {
   platform: SocialPlatform;
   external_comment_id: string;
   external_post_id?: string | null;
+  parent_external_id?: string | null;
   author_id?: string | null;
   author_name?: string | null;
   author_username?: string | null;
   text: string;
   like_count?: number;
   reply_count?: number;
-  status: "pending" | "replied" | "hidden";
+  is_own?: boolean;
+  status: "pending" | "replied" | "hidden" | "read" | "reported";
   commented_at?: string | null;
   replied_at?: string | null;
 }

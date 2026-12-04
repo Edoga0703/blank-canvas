@@ -442,6 +442,35 @@ export const disconnectTelegramQrAccount = createServerFn({ method: "POST" })
       console.warn("[disconnectTelegramQrAccount] Aviso ao deletar rotas:", delErr.message);
     }
 
+    // Marcar como desconectadas as contas sociais de Telegram que ficaram sem rotas ativas
+    try {
+      const { data: remainingRoutes } = await (supabaseAdmin as any)
+        .from("telegram_channel_routes")
+        .select("channel_id")
+        .eq("company_id", companyId);
+      const remainingChannelIds = new Set((remainingRoutes ?? []).map((r: any) => String(r.channel_id)));
+
+      const { data: telChannels } = await (supabaseAdmin as any)
+        .from("telegram_channels")
+        .select("id, social_account_id")
+        .eq("company_id", companyId);
+
+      const orphanSocialIds = (telChannels ?? [])
+        .filter((ch: any) => ch.social_account_id && !remainingChannelIds.has(String(ch.id)))
+        .map((ch: any) => ch.social_account_id);
+
+      if (orphanSocialIds.length > 0) {
+        await (supabaseAdmin as any)
+          .from("meta_social_accounts")
+          .update({ status: "disconnected", updated_at: new Date().toISOString() })
+          .eq("company_id", companyId)
+          .eq("network", "telegram")
+          .in("id", orphanSocialIds);
+      }
+    } catch (syncErr) {
+      console.warn("[disconnectTelegramQrAccount] Aviso ao atualizar meta_social_accounts:", syncErr);
+    }
+
     return { success: true };
   });
 

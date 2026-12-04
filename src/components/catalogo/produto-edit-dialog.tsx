@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { prepareCatalogR2Upload, uploadR2Direct } from "@/lib/storage/r2.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +46,17 @@ export function ProdutoEditDialog({
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const prepareUploadFn = useServerFn(prepareCatalogR2Upload);
+  const directUploadFn = useServerFn(uploadR2Direct);
+
+  function readFileAsBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Falha ao ler arquivo local."));
+      reader.readAsDataURL(file);
+    });
+  }
 
   async function handleUpload(filesInput: FileList | File[]) {
     if (!companyId) { toast.error("Empresa não identificada"); return; }
@@ -54,27 +66,44 @@ export function ProdutoEditDialog({
     try {
       const uploadedUrls: string[] = [];
       for (const f of list) {
-        const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
-        const safeName = f.name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
-        const path = `${companyId}/produtos/${Date.now()}-${Math.random().toString(36).slice(2, 7)}_${safeName}`;
-        
-        // Try uploading to 'produtos' bucket first, fallback to 'chat-media'
-        let uploadErr: any = null;
-        let bucketUsed = "produtos";
-        const res = await supabase.storage.from("produtos").upload(path, f, { contentType: f.type || "image/jpeg", upsert: true });
-        if (res.error) {
-          uploadErr = res.error;
-          const fb = await supabase.storage.from("chat-media").upload(path, f, { contentType: f.type || "image/jpeg", upsert: true });
-          if (!fb.error) {
-            uploadErr = null;
-            bucketUsed = "chat-media";
-          }
-        }
-        if (uploadErr) throw uploadErr;
+        const mimeType = f.type || "image/jpeg";
+        const target = await prepareUploadFn({
+          data: {
+            fileName: f.name,
+            mimeType,
+            sizeBytes: f.size,
+          },
+        });
 
-        const { data: pubData } = supabase.storage.from(bucketUsed).getPublicUrl(path);
-        if (pubData?.publicUrl) {
-          uploadedUrls.push(pubData.publicUrl);
+        let finalCatalogUrl: string | null = null;
+        try {
+          const putRes = await fetch(target.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": target.mimeType || mimeType },
+            body: f,
+          });
+          if (putRes.ok) {
+            finalCatalogUrl = target.catalogUrl;
+          }
+        } catch {
+          // Fallback via servidor se o CORS do bucket R2 bloquear PUT direto no navegador
+        }
+
+        if (!finalCatalogUrl) {
+          const base64 = await readFileAsBase64(f);
+          const direct = await directUploadFn({
+            data: {
+              fileName: f.name,
+              mimeType,
+              base64,
+              prefix: "catalog",
+            },
+          });
+          finalCatalogUrl = direct.catalogUrl;
+        }
+
+        if (finalCatalogUrl) {
+          uploadedUrls.push(finalCatalogUrl);
         }
       }
 

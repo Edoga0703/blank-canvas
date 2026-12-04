@@ -47,7 +47,9 @@ export const listQuickReplies = createServerFn({ method: "GET" })
     let q = context.supabase
       .from("quick_reply")
       .select("id, atalho, titulo, categoria, tipo, texto, media_url, media_mime, media_nome, ordem, favorito, updated_at")
-      .eq("company_id", cid);
+      .eq("company_id", cid)
+      .neq("categoria", "__comment_templates__")
+      .neq("categoria", "__chat_assist_config__");
     // Empresas com funções individuais: atendente só vê as respostas que criou.
     if (scope.onlyMine) q = q.eq("user_id", context.userId);
     const { data, error } = await q

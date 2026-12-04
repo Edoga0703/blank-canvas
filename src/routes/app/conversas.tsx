@@ -5010,7 +5010,16 @@ function Composer({
     setText("");
     try {
       if (qr.tipo === "audio") {
-        await sendAudioFn({ data: { numero: active, contatoNome: activeName, audio: qr.media_url, midiaUrl: qr.media_url, instanceId: activeSendInstance?.id ?? undefined } });
+        await sendAudioFn({
+          data: {
+            numero: active,
+            contatoNome: activeName,
+            audio: qr.media_url,
+            midiaUrl: qr.media_url,
+            mimetype: qr.media_mime ? qr.media_mime.split(";")[0] : undefined,
+            instanceId: activeSendInstance?.id ?? undefined,
+          },
+        });
       } else {
         const mediatype = qr.tipo === "imagem" ? "image" : qr.tipo === "video" ? "video" : "document";
         await sendMediaFn({ data: {

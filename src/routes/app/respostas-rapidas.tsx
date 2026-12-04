@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Zap, Plus, Trash2, Pencil, Upload, FileText, Image as ImageIcon, Video, Mic, Search, Loader2, Star, MessageSquare } from "lucide-react";
+import { Zap, Plus, Trash2, Pencil, Upload, FileText, Image as ImageIcon, Video, Mic, Search, Loader2, Star, MessageSquare, Square, X } from "lucide-react";
 import { HelpTip } from "@/components/help-tip";
 import { brand } from "@/config/brand";
 
@@ -234,8 +234,19 @@ function EditDialog({
   const [mediaMime, setMediaMime] = useState(initial.media_mime || "");
   const [mediaNome, setMediaNome] = useState(initial.media_nome || "");
   const [uploading, setUploading] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recSecs, setRecSecs] = useState(0);
+  const [recLevels, setRecLevels] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const cancelledRecRef = useRef(false);
 
   const TIPOS: { value: QuickReplyTipo; label: string; icon: any }[] = [
     { value: "texto", label: t("quick_replies.tab_text", undefined, "Texto"), icon: FileText },
@@ -245,18 +256,182 @@ function EditDialog({
     { value: "documento", label: t("quick_replies.tab_file", undefined, "Documento"), icon: FileText },
   ];
 
+  function stopMicResources() {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    try {
+      void audioCtxRef.current?.close();
+    } catch {}
+    audioCtxRef.current = null;
+    setRecLevels([]);
+    streamRef.current?.getTracks().forEach((tr) => tr.stop());
+    streamRef.current = null;
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    setRecording(false);
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelledRecRef.current = true;
+      try {
+        if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
+          mediaRecRef.current.stop();
+        }
+      } catch {}
+      stopMicResources();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tipo !== "audio" && recording) {
+      cancelVoiceRecording();
+    }
+  }, [tipo]);
+
+  function startLevelMeter(stream: MediaStream) {
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AC();
+      audioCtxRef.current = ctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      let lastPush = 0;
+      const tick = (now: number) => {
+        if (!audioCtxRef.current) return;
+        if (now - lastPush >= 85) {
+          analyser.getByteTimeDomainData(data);
+          let peak = 0;
+          for (let i = 0; i < data.length; i++) {
+            const v = Math.abs(data[i] - 128) / 128;
+            if (v > peak) peak = v;
+          }
+          const norm = Math.min(1, Math.max(0.08, peak * 3.2));
+          setRecLevels((prev) => [...prev.slice(-27), norm]);
+          lastPush = now;
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      /* sem medidor de nível */
+    }
+  }
+
+  async function startVoiceRecording() {
+    if (recording || uploading || converting) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      cancelledRecRef.current = false;
+      const mime =
+        ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) =>
+          MediaRecorder.isTypeSupported(m),
+        ) || "audio/webm";
+      const mr = new MediaRecorder(stream, { mimeType: mime });
+      chunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      mr.start(150);
+      mediaRecRef.current = mr;
+      setRecording(true);
+      setRecSecs(0);
+      setRecLevels([]);
+      startLevelMeter(stream);
+      recTimerRef.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
+    } catch (e: any) {
+      toast.error(`${t("quick_replies.mic_error", undefined, "Não foi possível acessar o microfone")}: ${e?.message ?? ""}`);
+    }
+  }
+
+  function cancelVoiceRecording() {
+    cancelledRecRef.current = true;
+    try {
+      if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
+        mediaRecRef.current.stop();
+      }
+    } catch {}
+    mediaRecRef.current = null;
+    chunksRef.current = [];
+    stopMicResources();
+  }
+
+  async function stopAndSaveRecording() {
+    const mr = mediaRecRef.current;
+    if (!mr) return;
+    cancelledRecRef.current = false;
+    const blob: Blob = await new Promise((resolve) => {
+      mr.onstop = () => resolve(new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" }));
+      mr.stop();
+    });
+    mediaRecRef.current = null;
+    stopMicResources();
+    if (cancelledRecRef.current || blob.size === 0) return;
+
+    let finalBlob = blob;
+    let finalMime = (blob.type || "audio/webm").split(";")[0];
+    let ext = finalMime.includes("ogg") ? "ogg" : finalMime.includes("mp4") ? "m4a" : "webm";
+
+    if (!finalMime.includes("ogg")) {
+      setConverting(true);
+      try {
+        const { convertWebmToOggBlob } = await import("@/lib/audio-remux-browser");
+        const oggBlob = await convertWebmToOggBlob(blob);
+        if (oggBlob && oggBlob.size > 0) {
+          finalBlob = oggBlob;
+          finalMime = "audio/ogg";
+          ext = "ogg";
+        }
+      } catch (convErr) {
+        console.warn("[QuickReplyAudio] Remux warning:", convErr);
+      } finally {
+        setConverting(false);
+      }
+    }
+
+    const recordedFile = new File([finalBlob], `nota-de-voz-${Date.now()}.${ext}`, { type: finalMime });
+    await handleUpload(recordedFile);
+  }
+
   async function handleUpload(f: File) {
     if (!companyId) { toast.error("Empresa não identificada"); return; }
     setUploading(true);
     try {
-      const ext = f.name.split(".").pop() || "bin";
+      let uploadFile: File = f;
+      const rawMime = (f.type || "application/octet-stream").split(";")[0];
+      if (tipo === "audio" && (rawMime.includes("webm") || f.name.toLowerCase().endsWith(".webm"))) {
+        setConverting(true);
+        try {
+          const { convertWebmToOggBlob } = await import("@/lib/audio-remux-browser");
+          const oggBlob = await convertWebmToOggBlob(f);
+          if (oggBlob && oggBlob.size > 0) {
+            const baseName = f.name.replace(/\.[^.]+$/, "");
+            uploadFile = new File([oggBlob], `${baseName}.ogg`, { type: "audio/ogg" });
+          }
+        } catch {
+          /* fallback para arquivo original */
+        } finally {
+          setConverting(false);
+        }
+      }
+
+      const cleanMime = (uploadFile.type || "application/octet-stream").split(";")[0];
+      const ext = uploadFile.name.split(".").pop() || "bin";
       const path = `${companyId}/quick-replies/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error } = await supabase.storage.from("chat-media").upload(path, f, { contentType: f.type || "application/octet-stream" });
+      const { error } = await supabase.storage.from("chat-media").upload(path, uploadFile, { contentType: cleanMime });
       if (error) throw error;
       const { data } = await supabase.storage.from("chat-media").createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
       setMediaUrl(data?.signedUrl ?? "");
-      setMediaMime(f.type || "application/octet-stream");
-      setMediaNome(f.name);
+      setMediaMime(cleanMime);
+      setMediaNome(uploadFile.name);
       toast.success(t("publications.upload_success", undefined, "Upload concluído"));
     } catch (e: any) {
       toast.error(e?.message ?? "Falha no upload");
@@ -333,29 +508,122 @@ function EditDialog({
               <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={6} placeholder="Olá {{nome}}! Como posso ajudar?" />
               <div className="text-[11px] text-muted-foreground mt-1">Você pode usar variáveis: <code>{"{{nome}}"}</code></div>
             </div>
+          ) : tipo === "audio" ? (
+            <div className="space-y-3">
+              <Label>{t("quick_replies.tab_voice", undefined, "Voz")}</Label>
+              <input ref={fileRef} type="file" hidden accept="audio/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleUpload(f); }} />
+
+              {recording ? (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/5 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+                      <span className="text-xs font-semibold text-red-500">
+                        {t("quick_replies.recording_voice", undefined, "Gravando nota de voz...")}
+                      </span>
+                    </div>
+                    <span className="font-mono text-xs font-bold tabular-nums text-foreground">
+                      {`${Math.floor(recSecs / 60)}:${String(recSecs % 60).padStart(2, "0")}`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-0.5 h-8 px-1 overflow-hidden">
+                    {Array.from({ length: 28 }).map((_, i) => {
+                      const lvl = recLevels[i] ?? 0.12;
+                      return (
+                        <span
+                          key={i}
+                          className="flex-1 rounded-full bg-red-500/80 transition-all duration-75"
+                          style={{ height: `${Math.max(15, Math.round(lvl * 100))}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <Button type="button" variant="ghost" size="sm" onClick={cancelVoiceRecording} className="gap-1.5 text-muted-foreground">
+                      <X className="size-3.5" />
+                      {t("quick_replies.cancel_recording", undefined, "Cancelar")}
+                    </Button>
+                    <Button type="button" size="sm" onClick={() => void stopAndSaveRecording()} className="gap-1.5 bg-red-600 hover:bg-red-700 text-white">
+                      <Square className="size-3 fill-current" />
+                      {t("quick_replies.stop_recording", undefined, "Parar e usar")}
+                    </Button>
+                  </div>
+                </div>
+              ) : converting || uploading ? (
+                <div className="flex items-center gap-2 rounded-xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] p-3 text-xs text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin text-[color:var(--brand)] shrink-0" />
+                  <span>
+                    {converting
+                      ? t("quick_replies.converting_voice", undefined, "Otimizando nota de voz (PTT)...")
+                      : t("common.loading", undefined, "Carregando...")}
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => void startVoiceRecording()}
+                      className="gap-2 bg-[color:var(--brand)] text-primary-foreground hover:opacity-90"
+                    >
+                      <Mic className="size-4" />
+                      {mediaUrl
+                        ? t("quick_replies.re_record", undefined, "Gravar novamente")
+                        : t("quick_replies.record_voice", undefined, "Gravar nota de voz")}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} className="gap-2">
+                      <Upload className="size-4" />
+                      {t("quick_replies.or_upload_audio", undefined, "Ou enviar arquivo de áudio")}
+                    </Button>
+                  </div>
+
+                  {mediaUrl && (
+                    <div className="rounded-xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] p-2.5 space-y-2">
+                      <audio controls src={mediaUrl} className="w-full h-9" />
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span className="truncate">🎙️ {mediaNome || "nota-de-voz.ogg"}</span>
+                        <button
+                          type="button"
+                          onClick={() => { setMediaUrl(""); setMediaMime(""); setMediaNome(""); }}
+                          className="text-red-500 hover:underline shrink-0 font-medium"
+                        >
+                          {t("quick_replies.remove_audio", undefined, "Remover áudio")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("quick_replies.voice_ptt_hint", undefined, "Salvo como nota de voz nativa (OGG Opus) para ser enviada a qualquer cliente como gravada na hora.")}
+                  </p>
+                </div>
+              )}
+            </div>
           ) : (
             <div>
-              <Label>Arquivo</Label>
+              <Label>{t("quick_replies.tab_file", undefined, "Arquivo")}</Label>
               <input ref={fileRef} type="file" hidden accept={acceptForTipo} onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleUpload(f); }} />
               <div className="mt-1 space-y-2">
                 <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={uploading} className="gap-2">
                   {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                  {mediaUrl ? "Trocar arquivo" : "Selecionar arquivo"}
+                  {mediaUrl ? t("quick_replies.replace_file_btn", undefined, "Trocar arquivo") : t("quick_replies.upload_file_btn", undefined, "Selecionar arquivo")}
                 </Button>
                 {mediaUrl && (
                   <div className="text-[12px] text-muted-foreground truncate">📎 {mediaNome || mediaUrl}</div>
                 )}
               </div>
               <div>
-                <Label className="mt-3 block">Legenda (opcional)</Label>
-                <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} placeholder="Texto que acompanha a mídia" />
+                <Label className="mt-3 block">{t("quick_replies.caption_optional", undefined, "Legenda (opcional)")}</Label>
+                <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} placeholder={t("quick_replies.caption_placeholder", undefined, "Texto que acompanha a mídia")} />
               </div>
             </div>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel", undefined, "Cancelar")}</Button>
-          <Button onClick={submit} disabled={saving || uploading}>
+          <Button onClick={submit} disabled={saving || uploading || recording || converting}>
             {saving && <Loader2 className="size-4 animate-spin mr-2" />}
             {t("common.save", undefined, "Salvar")}
           </Button>

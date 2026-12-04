@@ -18,21 +18,49 @@ export const prepareR2Upload = createServerFn({ method: "POST" })
     return await createR2UploadTarget({ companyId, ...data });
   });
 
-const MAX_UPLOAD_BASE64_LENGTH = 34 * 1024 * 1024; // ~25MB binario
-
-export const uploadR2Direct = createServerFn({ method: "POST" })
+export const prepareCatalogR2Upload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (input: { fileName?: string | null; mimeType?: string | null; base64: string; storageAccountId?: string | null }) => ({
-      fileName: input?.fileName?.trim().slice(0, 160) || "archivo",
-      mimeType: input?.mimeType?.trim().slice(0, 120) || "application/octet-stream",
-      base64: String(input?.base64 || ""),
+    (input: { fileName?: string | null; mimeType?: string | null; sizeBytes: number; storageAccountId?: string | null }) => ({
+      fileName: input?.fileName?.trim().slice(0, 160) || "producto.jpg",
+      mimeType: input?.mimeType?.trim().slice(0, 120) || "image/jpeg",
+      sizeBytes: Number(input?.sizeBytes || 0),
       storageAccountId: input?.storageAccountId || null,
     }),
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { storeMediaObject, resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
+    const { createR2UploadTarget, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
+    const target = await createR2UploadTarget({ companyId, ...data, prefix: "catalog" });
+    const catalogUrl = buildCatalogMediaUrl(target.storageKey, target.storageAccountId, target.publicBaseUrl);
+    return {
+      ...target,
+      catalogUrl,
+    };
+  });
+
+const MAX_UPLOAD_BASE64_LENGTH = 34 * 1024 * 1024; // ~25MB binario
+
+export const uploadR2Direct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (input: {
+      fileName?: string | null;
+      mimeType?: string | null;
+      base64: string;
+      storageAccountId?: string | null;
+      prefix?: string | null;
+    }) => ({
+      fileName: input?.fileName?.trim().slice(0, 160) || "archivo",
+      mimeType: input?.mimeType?.trim().slice(0, 120) || "application/octet-stream",
+      base64: String(input?.base64 || ""),
+      storageAccountId: input?.storageAccountId || null,
+      prefix: input?.prefix?.trim().slice(0, 40) || null,
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { storeMediaObject, resolveR2DownloadUrlAsync, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
     const commaIdx = data.base64.indexOf(",");
     const rawB64 = commaIdx !== -1 ? data.base64.slice(commaIdx + 1) : data.base64;
     if (rawB64.length > MAX_UPLOAD_BASE64_LENGTH) {
@@ -45,12 +73,18 @@ export const uploadR2Direct = createServerFn({ method: "POST" })
       mimeType: data.mimeType,
       fileName: data.fileName,
       storageAccountId: data.storageAccountId,
+      prefix: data.prefix,
     });
     const downloadUrl =
       stored.storageUrl || (await resolveR2DownloadUrlAsync(stored.storageKey, undefined, stored.storageAccountId));
+    const catalogUrl =
+      data.prefix === "catalog"
+        ? buildCatalogMediaUrl(stored.storageKey, stored.storageAccountId, stored.storageUrl)
+        : downloadUrl;
     return {
       storageKey: stored.storageKey,
       downloadUrl,
+      catalogUrl,
       mimeType: stored.mimeType,
       storageAccountId: stored.storageAccountId,
     };

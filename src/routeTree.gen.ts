@@ -83,6 +83,7 @@ import { Route as WaCallbackRouteImport } from './routes/wa.callback'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
 import { Route as ApiPublicAiHealthRouteImport } from './routes/api/public/ai-health'
+import { Route as ApiPublicCatalogMediaRouteImport } from './routes/api/public/catalog-media'
 import { Route as ApiPublicChatMediaRouteImport } from './routes/api/public/chat-media'
 import { Route as ApiPublicDapiWebhookRouteImport } from './routes/api/public/dapi-webhook'
 import { Route as ApiPublicFormSubmitRouteImport } from './routes/api/public/form-submit'
@@ -509,6 +510,11 @@ const ApiPublicAiHealthRoute = ApiPublicAiHealthRouteImport.update({
   path: '/api/public/ai-health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCatalogMediaRoute = ApiPublicCatalogMediaRouteImport.update({
+  id: '/api/public/catalog-media',
+  path: '/api/public/catalog-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicChatMediaRoute = ApiPublicChatMediaRouteImport.update({
   id: '/api/public/chat-media',
   path: '/api/public/chat-media',
@@ -867,6 +873,7 @@ export interface FileRoutesByFullPath {
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
+  '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
   '/api/public/dapi-webhook': typeof ApiPublicDapiWebhookRoute
   '/api/public/form-submit': typeof ApiPublicFormSubmitRoute
@@ -991,6 +998,7 @@ export interface FileRoutesByTo {
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
+  '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
   '/api/public/dapi-webhook': typeof ApiPublicDapiWebhookRoute
   '/api/public/form-submit': typeof ApiPublicFormSubmitRoute
@@ -1119,6 +1127,7 @@ export interface FileRoutesById {
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
+  '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
   '/api/public/dapi-webhook': typeof ApiPublicDapiWebhookRoute
   '/api/public/form-submit': typeof ApiPublicFormSubmitRoute
@@ -1248,6 +1257,7 @@ export interface FileRouteTypes {
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/api/public/ai-health'
+    | '/api/public/catalog-media'
     | '/api/public/chat-media'
     | '/api/public/dapi-webhook'
     | '/api/public/form-submit'
@@ -1372,6 +1382,7 @@ export interface FileRouteTypes {
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/api/public/ai-health'
+    | '/api/public/catalog-media'
     | '/api/public/chat-media'
     | '/api/public/dapi-webhook'
     | '/api/public/form-submit'
@@ -1499,6 +1510,7 @@ export interface FileRouteTypes {
     | '/.lovable/oauth/consent'
     | '/.mcp/invoke-tool/$tool'
     | '/api/public/ai-health'
+    | '/api/public/catalog-media'
     | '/api/public/chat-media'
     | '/api/public/dapi-webhook'
     | '/api/public/form-submit'
@@ -1576,6 +1588,7 @@ export interface RootRouteChildren {
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
   ApiPublicAiHealthRoute: typeof ApiPublicAiHealthRoute
+  ApiPublicCatalogMediaRoute: typeof ApiPublicCatalogMediaRoute
   ApiPublicChatMediaRoute: typeof ApiPublicChatMediaRoute
   ApiPublicDapiWebhookRoute: typeof ApiPublicDapiWebhookRoute
   ApiPublicFormSubmitRoute: typeof ApiPublicFormSubmitRoute
@@ -2145,6 +2158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/catalog-media': {
+      id: '/api/public/catalog-media'
+      path: '/api/public/catalog-media'
+      fullPath: '/api/public/catalog-media'
+      preLoaderRoute: typeof ApiPublicCatalogMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/chat-media': {
       id: '/api/public/chat-media'
       path: '/api/public/chat-media'
@@ -2678,6 +2698,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
   ApiPublicAiHealthRoute: ApiPublicAiHealthRoute,
+  ApiPublicCatalogMediaRoute: ApiPublicCatalogMediaRoute,
   ApiPublicChatMediaRoute: ApiPublicChatMediaRoute,
   ApiPublicDapiWebhookRoute: ApiPublicDapiWebhookRoute,
   ApiPublicFormSubmitRoute: ApiPublicFormSubmitRoute,

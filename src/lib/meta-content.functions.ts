@@ -222,7 +222,7 @@ export const replyMetaComment = createServerFn({ method: "POST" })
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.commentId);
     let commentQuery = admin
       .from("meta_content_comments")
-      .select("id,company_id,post_id,social_account_id,external_comment_id,network,status")
+      .select("id,company_id,post_id,external_post_id,social_account_id,external_comment_id,network,status")
       .eq("company_id", companyId);
 
     if (isUuid) {
@@ -253,11 +253,41 @@ export const replyMetaComment = createServerFn({ method: "POST" })
       instagram: channel.provider === "meta_instagram",
     });
 
-    // 4. Actualización de estado en base de dados
+    // 4. Actualización de estado y persistencia inmediata de la respuesta propia en el hilo
     const { markContentCommentReplied } = await import("./meta-content-sync.server");
     await markContentCommentReplied(admin, companyId, targetExternalCommentId);
 
-    return { ok: true, result: apiResult };
+    const nowIso = new Date().toISOString();
+    const replyExternalId = String(apiResult?.id || `reply_${targetExternalCommentId}_${Date.now()}`);
+    const net = (commentRecord?.network || (channel.provider === "meta_instagram" ? "instagram" : "facebook")) as
+      | "instagram"
+      | "facebook";
+    try {
+      await admin.from("meta_content_comments").upsert(
+        {
+          company_id: companyId,
+          post_id: commentRecord?.post_id ?? null,
+          social_account_id: commentRecord?.social_account_id ?? null,
+          network: net,
+          external_comment_id: replyExternalId,
+          external_post_id: commentRecord?.external_post_id ?? null,
+          parent_external_id: targetExternalCommentId,
+          author_name: "Equipo",
+          author_username: null,
+          text: data.message,
+          is_own: true,
+          status: "replied",
+          commented_at: nowIso,
+          raw: { reply_mode: "public", replied_by_user_id: context.userId },
+          updated_at: nowIso,
+        },
+        { onConflict: "company_id,network,external_comment_id" },
+      );
+    } catch {
+      // best-effort: webhook/sync también reconciliarán
+    }
+
+    return { ok: true, externalCommentId: replyExternalId, result: apiResult };
   });
 
 /** Envía una Respuesta Privada (DM en Instagram o Messenger) directa a un comentario público. */
@@ -290,7 +320,7 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.commentId);
     let commentQuery = admin
       .from("meta_content_comments")
-      .select("id,company_id,social_account_id,external_comment_id,network,author_name,author_username,author_id")
+      .select("id,company_id,post_id,external_post_id,social_account_id,external_comment_id,network,author_name,author_username,author_id")
       .eq("company_id", companyId);
     commentQuery = isUuid
       ? commentQuery.or(`id.eq.${data.commentId},external_comment_id.eq.${data.commentId}`)
@@ -390,7 +420,141 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
       }
     }
 
-    return { ok: true, recipientId: recipientId || null, messageId, result: apiResult };
+    const nowReplyIso = new Date().toISOString();
+    const dmExternalId = `dm_${messageId}`;
+    try {
+      const dmNet = (commentRecord?.network || (channel.provider === "meta_instagram" ? "instagram" : "facebook")) as
+        | "instagram"
+        | "facebook";
+      await admin.from("meta_content_comments").upsert(
+        {
+          company_id: companyId,
+          post_id: commentRecord?.post_id ?? null,
+          social_account_id: commentRecord?.social_account_id ?? null,
+          network: dmNet,
+          external_comment_id: dmExternalId,
+          external_post_id: commentRecord?.external_post_id ?? null,
+          parent_external_id: targetExternalCommentId,
+          author_name: "Equipo",
+          author_username: null,
+          text: data.message,
+          is_own: true,
+          status: "replied",
+          commented_at: nowReplyIso,
+          raw: { reply_mode: "dm", recipient_id: recipientId || null, replied_by_user_id: context.userId },
+          updated_at: nowReplyIso,
+        },
+        { onConflict: "company_id,network,external_comment_id" },
+      );
+    } catch {
+      // best-effort
+    }
+
+    return { ok: true, recipientId: recipientId || null, messageId, externalCommentId: dmExternalId, result: apiResult };
+  });
+
+/** Modera un comentario: marcar como leído, reabrir como pendiente o reportar (con ocultamiento opcional vía Meta API). */
+export const moderateMetaComment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    commentId?: string;
+    action?: "mark_read" | "reopen" | "report";
+    reason?: string;
+    hideInMeta?: boolean;
+  }) => {
+    const commentId = String(d?.commentId ?? "").trim();
+    const action = d?.action;
+    if (!commentId) throw new Error("commentId obligatorio.");
+    if (!action || !["mark_read", "reopen", "report"].includes(action)) {
+      throw new Error("Acción de moderación inválida.");
+    }
+    return {
+      commentId,
+      action: action as "mark_read" | "reopen" | "report",
+      reason: String(d?.reason ?? "").trim().slice(0, 300),
+      hideInMeta: Boolean(d?.hideInMeta),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const admin = supabaseAdmin as any;
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.commentId);
+    let q = admin
+      .from("meta_content_comments")
+      .select("id,company_id,social_account_id,external_comment_id,network,status,is_hidden,raw")
+      .eq("company_id", companyId);
+    q = isUuid
+      ? q.or(`id.eq.${data.commentId},external_comment_id.eq.${data.commentId}`)
+      : q.eq("external_comment_id", data.commentId);
+    const { data: rows, error: findErr } = await q.limit(1);
+    if (findErr) throw new Error(findErr.message);
+    const row = rows?.[0] ?? null;
+    if (!row) throw new Error("Comentario no encontrado.");
+
+    const nowIso = new Date().toISOString();
+    if (data.action === "mark_read") {
+      const { error } = await admin
+        .from("meta_content_comments")
+        .update({ status: "read", updated_at: nowIso })
+        .eq("company_id", companyId)
+        .eq("id", row.id);
+      if (error) throw new Error(error.message);
+      return { ok: true, status: "read" as const, hiddenInMeta: false };
+    }
+
+    if (data.action === "reopen") {
+      const { error } = await admin
+        .from("meta_content_comments")
+        .update({ status: "visible", updated_at: nowIso })
+        .eq("company_id", companyId)
+        .eq("id", row.id);
+      if (error) throw new Error(error.message);
+      return { ok: true, status: "visible" as const, hiddenInMeta: false };
+    }
+
+    let hiddenInMeta = false;
+    let hideWarning: string | null = null;
+    if (data.hideInMeta && (row.network === "instagram" || row.network === "facebook") && row.external_comment_id) {
+      try {
+        const ch = await channelFor(supabaseAdmin, companyId, {
+          socialAccountId: row.social_account_id || undefined,
+          network: row.network,
+        });
+        const { metaHideComment } = await import("./meta.server");
+        await metaHideComment(ch.instance_token, row.external_comment_id, true, {
+          instagram: ch.provider === "meta_instagram",
+        });
+        hiddenInMeta = true;
+      } catch (err: any) {
+        hideWarning = err?.message || "No se pudo ocultar vía API de Meta; el reporte quedó guardado en el CRM.";
+      }
+    }
+
+    const prevRaw = row.raw && typeof row.raw === "object" && !Array.isArray(row.raw) ? row.raw : {};
+    const nextRaw = {
+      ...prevRaw,
+      report: {
+        reason: data.reason || "Inapropiado / Spam",
+        reported_by_user_id: context.userId,
+        reported_at: nowIso,
+        hidden_in_meta: hiddenInMeta,
+      },
+    };
+    const { error: updErr } = await admin
+      .from("meta_content_comments")
+      .update({
+        status: "reported",
+        is_hidden: hiddenInMeta ? true : row.is_hidden,
+        raw: nextRaw,
+        updated_at: nowIso,
+      })
+      .eq("company_id", companyId)
+      .eq("id", row.id);
+    if (updErr) throw new Error(updErr.message);
+
+    return { ok: true, status: "reported" as const, hiddenInMeta, hideWarning };
   });
 
 /** Publica texto/link/foto em uma Página. A aprovação e as permissões da Meta continuam sendo obrigatórias. */

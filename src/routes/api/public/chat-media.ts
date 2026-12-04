@@ -305,19 +305,34 @@ export const Route = createFileRoute("/api/public/chat-media")({
           return proxyStream(downloadUrl, request, fallbackMime, isDownload ? downloadFileName : null);
         }
 
+        const serveDirectOrCatalog = async (candidate: string): Promise<Response | null> => {
+          if (candidate.includes("/api/public/catalog-media")) {
+            const { parseCatalogMediaUrl, resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
+            const parsed = parseCatalogMediaUrl(candidate);
+            if (parsed) {
+              const r2Url = await resolveR2DownloadUrlAsync(parsed.storageKey, 3600, parsed.storageAccountId);
+              return proxyStream(r2Url, request, fallbackMime, isDownload ? downloadFileName : null);
+            }
+          }
+          if (candidate.startsWith("data:")) {
+            return respondBase64Data(candidate, fallbackMime, isDownload ? downloadFileName : null);
+          }
+          if (candidate.startsWith("http")) {
+            return proxyStream(candidate, request, fallbackMime, isDownload ? downloadFileName : null);
+          }
+          return null;
+        };
+
         // Caso attachment con storage_url
-        if (attachment?.storage_url && attachment.storage_url.startsWith("http")) {
-          return proxyStream(attachment.storage_url, request, fallbackMime, isDownload ? downloadFileName : null);
+        if (attachment?.storage_url) {
+          const res = await serveDirectOrCatalog(attachment.storage_url);
+          if (res) return res;
         }
 
         // Caso attachment con provider_url
         if (attachment?.provider_url) {
-          if (attachment.provider_url.startsWith("data:")) {
-            return respondBase64Data(attachment.provider_url, fallbackMime, isDownload ? downloadFileName : null);
-          }
-          if (attachment.provider_url.startsWith("http")) {
-            return proxyStream(attachment.provider_url, request, fallbackMime, isDownload ? downloadFileName : null);
-          }
+          const res = await serveDirectOrCatalog(attachment.provider_url);
+          if (res) return res;
         }
 
         // Caso mensagens.raw_payload
@@ -328,12 +343,8 @@ export const Route = createFileRoute("/api/public/chat-media")({
 
         // Caso mensagens.midia_url
         if (msg?.midia_url) {
-          if (msg.midia_url.startsWith("data:")) {
-            return respondBase64Data(msg.midia_url, fallbackMime, isDownload ? downloadFileName : null);
-          }
-          if (msg.midia_url.startsWith("http")) {
-            return proxyStream(msg.midia_url, request, fallbackMime, isDownload ? downloadFileName : null);
-          }
+          const res = await serveDirectOrCatalog(msg.midia_url);
+          if (res) return res;
         }
 
         // Caso produto de catálogo anexado
@@ -347,8 +358,9 @@ export const Route = createFileRoute("/api/public/chat-media")({
               .ilike("nome", matchName[1].trim())
               .maybeSingle();
             const prodImg = prod?.foto_url || (prod?.fotos && prod?.fotos[0]);
-            if (prodImg && typeof prodImg === "string" && prodImg.startsWith("http")) {
-              return proxyStream(prodImg, request, fallbackMime, isDownload ? downloadFileName : null);
+            if (prodImg && typeof prodImg === "string") {
+              const res = await serveDirectOrCatalog(prodImg);
+              if (res) return res;
             }
           }
         }

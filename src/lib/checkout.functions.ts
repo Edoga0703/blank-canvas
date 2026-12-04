@@ -43,6 +43,10 @@ export const createCheckoutCompany = createServerFn({ method: "POST" })
     const slug = `${slugify(data.nome)}-${Math.random().toString(36).slice(2, 6)}`;
     const trialAte = new Date(Date.now() + trialDays * 86400000).toISOString();
 
+    // Garante que o registro em public.profiles exista antes da FK em company_user
+    const { ensureUserProfile } = await import("@/lib/profiles.server");
+    await ensureUserProfile(supabaseAdmin, context.userId);
+
     // A trava por usuário no banco torna a verificação + criação atômicas.
     // Chamadas simultâneas recebem o mesmo companyId, sem criar duplicatas.
     const { data: companyId, error: provisionError } = await supabaseAdmin.rpc("provision_company_atomic", {

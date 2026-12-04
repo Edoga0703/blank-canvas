@@ -107,3 +107,100 @@ export const deleteProduto = createServerFn({ method: "POST" })
     if (error) throw error;
     return { ok: true };
   });
+
+function isLegacySupabaseUrl(url: string | null | undefined): boolean {
+  return Boolean(url && /\/storage\/v1\/object\//i.test(url));
+}
+
+function parseSupabaseBucketAndPath(url: string): { bucket: string; path: string } | null {
+  const m = url.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/i);
+  if (!m?.[1] || !m?.[2]) return null;
+  return { bucket: decodeURIComponent(m[1]), path: decodeURIComponent(m[2]) };
+}
+
+/** Copia fotos legadas do catálogo (Supabase Storage) para objetos imutáveis no Cloudflare R2. */
+export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyId(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { storeMediaObject, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
+
+    const { data: products, error } = await (supabaseAdmin as any)
+      .from("produto")
+      .select("id, nome, foto_url, fotos")
+      .eq("company_id", companyId);
+    if (error) throw new Error(error.message);
+
+    const urlCache = new Map<string, string>();
+    let migratedProducts = 0;
+    let migratedFiles = 0;
+
+    const migrateUrl = async (oldUrl: string, prodName: string, idx: number): Promise<string> => {
+      if (!isLegacySupabaseUrl(oldUrl)) return oldUrl;
+      const cached = urlCache.get(oldUrl);
+      if (cached) return cached;
+
+      let bytes: Uint8Array | null = null;
+      let mimeType = "image/jpeg";
+      const parsed = parseSupabaseBucketAndPath(oldUrl);
+      if (parsed) {
+        const dl = await supabaseAdmin.storage.from(parsed.bucket).download(parsed.path);
+        if (!dl.error && dl.data) {
+          mimeType = dl.data.type || mimeType;
+          bytes = new Uint8Array(await dl.data.arrayBuffer());
+        }
+      }
+      if (!bytes) {
+        const res = await fetch(oldUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+        if (res?.ok) {
+          mimeType = res.headers.get("content-type") || mimeType;
+          bytes = new Uint8Array(await res.arrayBuffer());
+        }
+      }
+      if (!bytes || bytes.byteLength === 0) return oldUrl;
+
+      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
+      const safeBase = (prodName || "produto").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "produto";
+      const stored = await storeMediaObject({
+        companyId,
+        bytes,
+        mimeType,
+        fileName: `${safeBase}-${idx + 1}.${ext}`,
+        prefix: "catalog",
+      });
+      const newUrl = buildCatalogMediaUrl(stored.storageKey, stored.storageAccountId, stored.storageUrl);
+      urlCache.set(oldUrl, newUrl);
+      migratedFiles += 1;
+      return newUrl;
+    };
+
+    for (const p of products ?? []) {
+      const rawFotos = Array.isArray((p as any).fotos) ? ((p as any).fotos as string[]).filter(Boolean) : [];
+      const hadLegacy =
+        isLegacySupabaseUrl(p.foto_url) || rawFotos.some((u) => isLegacySupabaseUrl(u));
+      if (!hadLegacy) continue;
+
+      const nextFotos: string[] = [];
+      for (let i = 0; i < rawFotos.length; i++) {
+        nextFotos.push(await migrateUrl(rawFotos[i], p.nome, i));
+      }
+      const nextFotoUrl = p.foto_url
+        ? await migrateUrl(p.foto_url, p.nome, 0)
+        : nextFotos[0] || null;
+
+      await (supabaseAdmin as any)
+        .from("produto")
+        .update({
+          foto_url: nextFotoUrl,
+          fotos: nextFotos.length > 0 ? nextFotos : (nextFotoUrl ? [nextFotoUrl] : []),
+        } as any)
+        .eq("id", p.id)
+        .eq("company_id", companyId);
+
+      migratedProducts += 1;
+    }
+
+    return { ok: true, migratedProducts, migratedFiles };
+  });

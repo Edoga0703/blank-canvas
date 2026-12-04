@@ -1,13 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { listProdutos, saveProduto, deleteProduto, type Produto } from "@/lib/produtos.functions";
-import { supabase } from "@/integrations/supabase/client";
+import { listProdutos, saveProduto, deleteProduto, migrateCatalogMediaToR2, type Produto } from "@/lib/produtos.functions";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Plus, Trash2, Pencil, Search, Loader2, ImageIcon, Images } from "lucide-react";
+import { Plus, Trash2, Pencil, Search, Loader2, ImageIcon, Images, CloudUpload } from "lucide-react";
 import { HelpTip } from "@/components/help-tip";
 import { ProdutoEditDialog } from "@/components/catalogo/produto-edit-dialog";
 import { brand } from "@/config/brand";
@@ -27,12 +26,38 @@ function Page() {
   const list = useServerFn(listProdutos);
   const save = useServerFn(saveProduto);
   const del = useServerFn(deleteProduto);
+  const migrateR2Fn = useServerFn(migrateCatalogMediaToR2);
 
   const [rows, setRows] = useState<Produto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [migratingR2, setMigratingR2] = useState(false);
   const [search, setSearch] = useState("");
   const [tipoFiltro, setTipoFiltro] = useState<"todos" | "produto" | "servico">("todos");
   const [editing, setEditing] = useState<Partial<Produto> | null>(null);
+
+  const legacySupabaseCount = useMemo(
+    () =>
+      rows.filter((r) => {
+        const listUrls = [r.foto_url, ...(Array.isArray(r.fotos) ? r.fotos : [])].filter(Boolean) as string[];
+        return listUrls.some((u) => /\/storage\/v1\/object\//i.test(u));
+      }).length,
+    [rows],
+  );
+
+  async function handleMigrateToR2() {
+    setMigratingR2(true);
+    try {
+      const res = await migrateR2Fn();
+      toast.success(
+        `${t("catalog.migrate_r2_ok", undefined, "Fotos migradas para Cloudflare R2")}: ${res.migratedFiles} (${res.migratedProducts})`,
+      );
+      void reload();
+    } catch (e: any) {
+      toast.error(e?.message || t("catalog.migrate_r2_err", undefined, "Falha ao migrar fotos para R2"));
+    } finally {
+      setMigratingR2(false);
+    }
+  }
 
 
   async function reload() {
@@ -78,7 +103,20 @@ function Page() {
           </h1>
           <p className="text-sm text-muted-foreground">{t("catalog.subtitle", undefined, "Produtos e serviços em um só lugar — usados pela IA, pelo Comercial e pelos Agendamentos.")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {legacySupabaseCount > 0 && (
+            <Button
+              variant="outline"
+              disabled={migratingR2}
+              onClick={() => void handleMigrateToR2()}
+              className="gap-2 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
+            >
+              {migratingR2 ? <Loader2 className="size-4 animate-spin" /> : <CloudUpload className="size-4" />}
+              {migratingR2
+                ? t("catalog.migrating_r2_btn", undefined, "Migrando para R2...")
+                : `${t("catalog.migrate_r2_btn", undefined, "Migrar fotos para R2")} (${legacySupabaseCount})`}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setEditing({ ativo: true, tipo: "servico", agendavel: true, duracao_min: 30 })} className="gap-2">
             <Plus className="size-4" /> {t("catalog.new_service", undefined, "Novo serviço")}
           </Button>

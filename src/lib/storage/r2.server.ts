@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-const { createHash, createHmac, randomUUID } = crypto;
+const { createHash, createHmac, randomUUID, timingSafeEqual } = crypto;
 import {
   resolveActiveR2UploadConfig,
   resolveR2ConfigById,
@@ -87,6 +87,7 @@ export async function storeMediaObject(input: {
   fileName?: string | null;
   occurredAt?: string | Date | null;
   storageAccountId?: string | null;
+  prefix?: string | null;
 }): Promise<StoredMediaObject> {
   const bytes = input.bytes instanceof ArrayBuffer ? new Uint8Array(input.bytes) : input.bytes;
   if (bytes.byteLength === 0) throw new Error("El archivo recibido esta vacio.");
@@ -107,7 +108,9 @@ export async function storeMediaObject(input: {
   if (Number.isNaN(occurredAt.getTime())) throw new Error("La fecha del archivo no es valida.");
   const year = occurredAt.getUTCFullYear();
   const month = String(occurredAt.getUTCMonth() + 1).padStart(2, "0");
-  const storageKey = `${input.companyId}/${year}/${month}/${digest.slice(0, 20)}-${randomUUID().slice(0, 8)}-${fileName}`;
+  const cleanPrefix = (input.prefix || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const pathBase = cleanPrefix ? `${input.companyId}/${cleanPrefix}/${year}/${month}` : `${input.companyId}/${year}/${month}`;
+  const storageKey = `${pathBase}/${digest.slice(0, 20)}-${randomUUID().slice(0, 8)}-${fileName}`;
   const { host, canonicalUri, endpoint } = objectParts(config, storageKey);
   const payloadHash = digest;
   const now = new Date();
@@ -275,12 +278,14 @@ export async function createR2UploadTarget(input: {
   mimeType?: string | null;
   sizeBytes: number;
   storageAccountId?: string | null;
+  prefix?: string | null;
 }): Promise<{
   uploadUrl: string;
   downloadUrl: string;
   storageKey: string;
   mimeType: string;
   storageAccountId: string | null;
+  publicBaseUrl: string | null;
 }> {
   if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes <= 0) {
     throw new Error("El tamaño del archivo no es válido.");
@@ -299,7 +304,9 @@ export async function createR2UploadTarget(input: {
   const now = new Date();
   const year = now.getUTCFullYear();
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const storageKey = `${input.companyId}/${year}/${month}/out-${randomUUID()}-${safeFileName(input.fileName)}`;
+  const cleanPrefix = (input.prefix || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const pathBase = cleanPrefix ? `${input.companyId}/${cleanPrefix}/${year}/${month}` : `${input.companyId}/${year}/${month}`;
+  const storageKey = `${pathBase}/out-${randomUUID()}-${safeFileName(input.fileName)}`;
   const { host, canonicalUri, endpoint } = objectParts(config, storageKey);
   const { amzDate, dateStamp } = awsDate(now);
   const scope = `${dateStamp}/auto/s3/aws4_request`;
@@ -339,6 +346,7 @@ export async function createR2UploadTarget(input: {
     storageKey,
     mimeType,
     storageAccountId: config.storageAccountId,
+    publicBaseUrl: permanentUrl(config, storageKey),
   };
 }
 
@@ -499,4 +507,75 @@ export async function measureR2BucketUsage(storageAccountId?: string | null): Pr
     totalBytes,
     ...estimateR2MonthlyUsd(totalBytes),
   };
+}
+
+function getCatalogSigningSecrets(): string[] {
+  return [
+    (process.env.MEDIA_SIGNING_SECRET || "").trim(),
+    (process.env.EXTERNAL_SERVICE_ROLE_KEY || "").trim(),
+    (process.env.APP_SERVICE_ROLE_KEY || "").trim(),
+    (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim(),
+  ].filter(Boolean);
+}
+
+/** Firma HMAC permanente para servir mídias imutáveis de catálogo em R2 sem expiração. */
+export function signCatalogMediaKey(storageKey: string, storageAccountId?: string | null): string {
+  const secret = getCatalogSigningSecrets()[0] || "catalog-media-fallback-key";
+  return createHmac("sha256", secret)
+    .update(`catalog:${storageKey}:${storageAccountId || ""}`)
+    .digest("hex");
+}
+
+export function verifyCatalogMediaSignature(
+  storageKey: string,
+  storageAccountId: string | null | undefined,
+  sig: string,
+): boolean {
+  if (!storageKey || !sig || !/^[a-f0-9]{64}$/i.test(sig)) return false;
+  if (!storageKey.includes("/catalog/") || storageKey.includes("..")) return false;
+  const secrets = getCatalogSigningSecrets();
+  const candidates = secrets.length > 0 ? secrets : ["catalog-media-fallback-key"];
+  const sigBuf = Buffer.from(sig, "hex");
+  for (const sec of candidates) {
+    const expected = createHmac("sha256", sec)
+      .update(`catalog:${storageKey}:${storageAccountId || ""}`)
+      .digest("hex");
+    const expBuf = Buffer.from(expected, "hex");
+    if (expBuf.length === sigBuf.length && timingSafeEqual(expBuf, sigBuf)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Gera a URL pública permanente e imutável de um objeto de catálogo no R2. */
+export function buildCatalogMediaUrl(
+  storageKey: string,
+  storageAccountId?: string | null,
+  permanentPublicUrl?: string | null,
+): string {
+  if (permanentPublicUrl && permanentPublicUrl.startsWith("http")) {
+    return permanentPublicUrl;
+  }
+  const sig = signCatalogMediaKey(storageKey, storageAccountId);
+  const params = new URLSearchParams({ key: storageKey, sig });
+  if (storageAccountId) params.set("sa", storageAccountId);
+  return `/api/public/catalog-media?${params.toString()}`;
+}
+
+/** Extrai key e storageAccountId de uma URL /api/public/catalog-media?... se for o caso. */
+export function parseCatalogMediaUrl(
+  url: string | null | undefined,
+): { storageKey: string; storageAccountId: string | null } | null {
+  if (!url || !url.includes("/api/public/catalog-media")) return null;
+  try {
+    const parsed = url.startsWith("http") ? new URL(url) : new URL(url, "https://local.invalid");
+    if (!parsed.pathname.endsWith("/api/public/catalog-media")) return null;
+    const key = parsed.searchParams.get("key") || "";
+    if (!key || !key.includes("/catalog/") || key.includes("..")) return null;
+    const sa = parsed.searchParams.get("sa") || null;
+    return { storageKey: key, storageAccountId: sa };
+  } catch {
+    return null;
+  }
 }

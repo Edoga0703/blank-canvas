@@ -337,6 +337,7 @@ export async function runColdArchiveToGoogleDrive(options?: {
     .or("mime_type.is.null,mime_type.neq.image/webp")
     .is("cold_storage_file_id", null)
     .not("storage_key", "is", null)
+    .not("storage_key", "ilike", "%/catalog/%")
     .lt("created_at", cutoffIso);
 
   const { data: candidates, error: candErr } = await (supabaseAdmin as any)
@@ -346,6 +347,7 @@ export async function runColdArchiveToGoogleDrive(options?: {
     .or("mime_type.is.null,mime_type.neq.image/webp")
     .is("cold_storage_file_id", null)
     .not("storage_key", "is", null)
+    .not("storage_key", "ilike", "%/catalog/%")
     .lt("created_at", cutoffIso)
     .order("created_at", { ascending: true })
     .limit(maxFiles);
@@ -397,6 +399,7 @@ export async function runColdArchiveToGoogleDrive(options?: {
   const errors: string[] = [];
 
   for (const att of rows) {
+    if (!att.storage_key || att.storage_key.includes("/catalog/")) continue;
     try {
       const downloadUrl = await resolveR2DownloadUrlAsync(att.storage_key, 300, att.storage_account_id);
       const r2Res = await fetch(downloadUrl);
@@ -567,7 +570,8 @@ export async function purgeAlreadyArchivedFromR2(maxFiles = 50): Promise<{
     .select("id", { count: "exact", head: true })
     .eq("storage_tier", "cold_drive")
     .not("cold_storage_file_id", "is", null)
-    .not("storage_key", "is", null);
+    .not("storage_key", "is", null)
+    .not("storage_key", "ilike", "%/catalog/%");
 
   const { data: rows, error } = await (supabaseAdmin as any)
     .from("message_attachments")
@@ -575,6 +579,7 @@ export async function purgeAlreadyArchivedFromR2(maxFiles = 50): Promise<{
     .eq("storage_tier", "cold_drive")
     .not("cold_storage_file_id", "is", null)
     .not("storage_key", "is", null)
+    .not("storage_key", "ilike", "%/catalog/%")
     .order("archived_at", { ascending: true })
     .limit(limit);
 
@@ -585,6 +590,7 @@ export async function purgeAlreadyArchivedFromR2(maxFiles = 50): Promise<{
   const errors: string[] = [];
 
   for (const row of rows ?? []) {
+    if (!row.storage_key || String(row.storage_key).includes("/catalog/")) continue;
     try {
       const delRes = await deleteR2Object(row.storage_key, row.storage_account_id);
       if (!delRes.ok) continue;

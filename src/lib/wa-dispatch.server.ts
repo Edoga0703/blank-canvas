@@ -267,6 +267,21 @@ export async function waSendText(
   return dapiSendText(inst.instance_name, numero, texto, options?.replyToExternalMessageId, contextInfo, inst.instance_token);
 }
 
+/** Converte URL relativa de catálogo (/api/public/catalog-media) em URL direta do R2 para entrega externa. */
+async function resolveDeliveryMediaUrl(url: string): Promise<string> {
+  if (!url || !url.includes("/api/public/catalog-media")) return url;
+  try {
+    const { parseCatalogMediaUrl, resolveR2DownloadUrlAsync } = await import("./storage/r2.server");
+    const parsed = parseCatalogMediaUrl(url);
+    if (parsed) {
+      return await resolveR2DownloadUrlAsync(parsed.storageKey, 3600, parsed.storageAccountId);
+    }
+  } catch (err: any) {
+    console.warn("[wa-dispatch] Falha ao resolver URL R2 de catálogo:", err?.message || err);
+  }
+  return url;
+}
+
 export async function waSendMedia(
   inst: WaInstance,
   numero: string,
@@ -274,13 +289,14 @@ export async function waSendMedia(
   options?: { allowHumanAgentTag?: boolean },
 ) {
   numero = assertSendableNumber(numero, inst.provider);
+  const deliveryUrl = await resolveDeliveryMediaUrl(media.url);
   if (isMetaProvider(inst.provider)) {
     if (!inst.instance_token) throw new Error(`Token da Meta ausente para conexão ${inst.instance_name}`);
     await assertMetaWindowForInstance(inst, numero);
     const { metaSendMedia } = await import("./meta.server");
     return metaSendMedia(inst.instance_token, numero, {
       mediatype: media.type,
-      media: media.url,
+      media: deliveryUrl,
       caption: media.caption,
     }, { allowHumanAgentTag: options?.allowHumanAgentTag });
   }
@@ -299,7 +315,7 @@ export async function waSendMedia(
       numero,
       {
         mediatype: media.type,
-        media: media.url,
+        media: deliveryUrl,
         caption: media.caption,
         fileName: media.fileName,
         mimetype: media.mime,
@@ -310,7 +326,7 @@ export async function waSendMedia(
     await assertMetaWindowForInstance(inst, numero);
   }
   const { dapiSendMedia } = await import("./dapi.server");
-  return dapiSendMedia(inst.instance_name, numero, media, inst.instance_token);
+  return dapiSendMedia(inst.instance_name, numero, { ...media, url: deliveryUrl }, inst.instance_token);
 }
 
 export async function waSendAudio(

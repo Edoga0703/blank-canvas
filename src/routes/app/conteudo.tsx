@@ -46,6 +46,7 @@ function ConteudoPage() {
   const listAccountsFn = useServerFn(listSocialAccounts);
 
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [accountsLoading, setAccountsLoading] = useState(true);
   const initialTab = search.tab || (search.channel || search.post ? "live" : "publish");
   const [activeTab, setActiveTab] = useState<string>(initialTab);
 
@@ -59,13 +60,17 @@ function ConteudoPage() {
 
   useEffect(() => {
     let alive = true;
+    setAccountsLoading(true);
     listAccountsFn()
       .then((res) => {
         if (alive && res?.accounts) {
           setAccounts(res.accounts);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setAccountsLoading(false);
+      });
     return () => {
       alive = false;
     };
@@ -128,13 +133,14 @@ function ConteudoPage() {
         <TabsContent value="publish" className="mt-0 focus-visible:outline-none">
           <OmnichannelPublisher
             accounts={accounts}
+            accountsLoading={accountsLoading}
             onPublished={() => setActiveTab("history")}
           />
         </TabsContent>
 
         {/* 2. Bandeja Unificada de Comentários */}
         <TabsContent value="comments" className="mt-0 focus-visible:outline-none">
-          <OmnichannelCommentsInbox />
+          <OmnichannelCommentsInbox initialPostId={search.post} />
         </TabsContent>
 
         {/* 3. Painel de Estatísticas & Métricas Propietárias */}
