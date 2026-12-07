@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-04T15:13:53.314839+00:00
+Generated: 2026-12-07T21:12:36.962732+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -417,10 +417,7 @@ Generated: 2026-12-04T15:13:53.314839+00:00
 - src/components/plugins/webhooks-entrada-panel.tsx
 - src/components/plugins/webhooks-out-panel.tsx
 - src/components/route-fallbacks.tsx
-- src/components/support/support-article.tsx
 - src/components/support/support-config-dialog.tsx
-- src/components/support/support-floating-button.tsx
-- src/components/support/support-home.tsx
 - src/components/support/support-metrics-dialog.tsx
 - src/components/templates/template-detail-dialog.tsx
 - src/components/templates/template-form-dialog.tsx

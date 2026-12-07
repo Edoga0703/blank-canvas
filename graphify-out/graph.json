@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T15:13:53.314839+00:00",
+  "generated_at": "2026-12-07T21:12:36.962732+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -823,7 +823,7 @@
     },
     {
       "path": "src/lib/dashboard.functions.ts",
-      "bytes": 25424
+      "bytes": 25689
     },
     {
       "path": "src/lib/whatsapp-connection.ts",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 65366
+      "bytes": 65571
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -1151,7 +1151,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 11776
+      "bytes": 12004
     },
     {
       "path": "src/lib/olist-ai.server.ts",
@@ -1171,7 +1171,7 @@
     },
     {
       "path": "src/lib/dashboard-ops.functions.ts",
-      "bytes": 20838
+      "bytes": 21099
     },
     {
       "path": "src/lib/system-health.functions.ts",
@@ -1199,7 +1199,7 @@
     },
     {
       "path": "src/lib/message-actions.functions.ts",
-      "bytes": 6484
+      "bytes": 6679
     },
     {
       "path": "src/lib/ai-engine.server.ts",
@@ -1387,7 +1387,7 @@
     },
     {
       "path": "src/lib/dashboard-team.functions.ts",
-      "bytes": 14317
+      "bytes": 14578
     },
     {
       "path": "src/lib/crm-contacts-import.server.ts",
@@ -1543,7 +1543,7 @@
     },
     {
       "path": "src/lib/tenant.ts",
-      "bytes": 3886
+      "bytes": 4016
     },
     {
       "path": "src/lib/dapi-test.functions.ts",
@@ -1667,7 +1667,7 @@
     },
     {
       "path": "src/components/notifications-bell.tsx",
-      "bytes": 10819
+      "bytes": 12269
     },
     {
       "path": "src/components/mobile-bottom-nav.tsx",
@@ -1675,7 +1675,7 @@
     },
     {
       "path": "src/components/onboarding-tour.tsx",
-      "bytes": 7511
+      "bytes": 7724
     },
     {
       "path": "src/components/mic-dictate-button.tsx",
@@ -1699,7 +1699,7 @@
     },
     {
       "path": "src/components/app-shell.tsx",
-      "bytes": 42282
+      "bytes": 43368
     },
     {
       "path": "src/components/brand-mark.tsx",
@@ -1942,24 +1942,12 @@
       "bytes": 8558
     },
     {
-      "path": "src/components/support/support-article.tsx",
-      "bytes": 4428
-    },
-    {
-      "path": "src/components/support/support-floating-button.tsx",
-      "bytes": 25806
-    },
-    {
       "path": "src/components/support/support-config-dialog.tsx",
       "bytes": 5983
     },
     {
       "path": "src/components/support/support-metrics-dialog.tsx",
       "bytes": 4837
-    },
-    {
-      "path": "src/components/support/support-home.tsx",
-      "bytes": 4990
     },
     {
       "path": "src/components/dashboard/kpi-card.tsx",
@@ -2115,7 +2103,7 @@
     },
     {
       "path": "src/components/ui/sonner.tsx",
-      "bytes": 4634
+      "bytes": 5537
     },
     {
       "path": "src/components/ui/sidebar.tsx",
@@ -2639,7 +2627,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 209632
+      "bytes": 209852
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2799,7 +2787,7 @@
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
-      "bytes": 26432
+      "bytes": 26668
     },
     {
       "path": "src/routes/app/meu-plano.tsx",
@@ -2835,7 +2823,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 37192
+      "bytes": 37500
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2851,7 +2839,7 @@
     },
     {
       "path": "src/routes/app/integracoes.tsx",
-      "bytes": 15599
+      "bytes": 16911
     },
     {
       "path": "src/routes/app/treinamentos.index.tsx",
@@ -2871,7 +2859,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 307766
+      "bytes": 309987
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2891,7 +2879,7 @@
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 24716
+      "bytes": 25050
     },
     {
       "path": "src/routes/app/conteudo.tsx",
@@ -2915,7 +2903,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 173042
+      "bytes": 173179
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
@@ -5145,6 +5133,14 @@
     },
     {
       "source": "src/lib/dashboard.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/dashboard.functions.ts",
+      "target": "./permissions"
+    },
+    {
+      "source": "src/lib/dashboard.functions.ts",
       "target": "./ai-admin.server"
     },
     {
@@ -5554,6 +5550,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./plan-features"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -7036,6 +7036,14 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/lib/permissions"
+    },
+    {
       "source": "src/lib/olist-ai.server.ts",
       "target": "@/lib/olist.server"
     },
@@ -7180,6 +7188,14 @@
       "target": "./company-cache"
     },
     {
+      "source": "src/lib/dashboard-ops.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/dashboard-ops.functions.ts",
+      "target": "./permissions"
+    },
+    {
       "source": "src/lib/system-health.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -7250,6 +7266,10 @@
     {
       "source": "src/lib/message-actions.functions.ts",
       "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/lib/message-actions.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/message-actions.functions.ts",
@@ -8446,6 +8466,14 @@
     {
       "source": "src/lib/dashboard-team.functions.ts",
       "target": "./ai-admin.server"
+    },
+    {
+      "source": "src/lib/dashboard-team.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/dashboard-team.functions.ts",
+      "target": "./permissions"
     },
     {
       "source": "src/lib/crm-contacts-import.server.ts",
@@ -10374,10 +10402,6 @@
     {
       "source": "src/components/app-shell.tsx",
       "target": "@/hooks/use-realtime-sounds"
-    },
-    {
-      "source": "src/components/app-shell.tsx",
-      "target": "@/components/support/support-floating-button"
     },
     {
       "source": "src/components/app-shell.tsx",
@@ -12612,82 +12636,6 @@
       "target": "@/lib/business-hours"
     },
     {
-      "source": "src/components/support/support-article.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/components/support/support-article.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/components/support/support-article.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/components/support/support-article.tsx",
-      "target": "@/components/ui/button"
-    },
-    {
-      "source": "src/components/support/support-article.tsx",
-      "target": "@/lib/support-kb"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@tanstack/react-query"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@/integrations/supabase/client"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@/components/ui/button"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@/components/ui/textarea"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "sonner"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@/lib/support.functions"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "./support-home"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "./support-article"
-    },
-    {
-      "source": "src/components/support/support-floating-button.tsx",
-      "target": "@/lib/support-kb"
-    },
-    {
       "source": "src/components/support/support-config-dialog.tsx",
       "target": "react"
     },
@@ -12762,26 +12710,6 @@
     {
       "source": "src/components/support/support-metrics-dialog.tsx",
       "target": "@/lib/support.functions"
-    },
-    {
-      "source": "src/components/support/support-home.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/components/support/support-home.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/components/support/support-home.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/components/support/support-home.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/support/support-home.tsx",
-      "target": "@/lib/support-kb"
     },
     {
       "source": "src/components/dashboard/kpi-card.tsx",
@@ -19365,10 +19293,6 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/lib/tenant"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/permissions"
     },
     {
@@ -20350,6 +20274,10 @@
     {
       "source": "src/routes/app/crm.tsx",
       "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/lib/permissions"
     },
     {
       "source": "src/routes/app/crm.tsx",
