@@ -43,7 +43,7 @@ import {
   Smile, PanelRightClose, PanelRightOpen, Pencil, Reply, Package, ChevronLeft, ChevronRight, Info, CheckCircle2,
   UserPlus, Users, Inbox, Wifi, WifiOff, Image as ImageIcon, Mic as MicIcon, Video as VideoIcon,
   Filter as FunnelIcon, Check, CheckCheck, Bell, BellOff, Contact as ContactIcon, Ban, RefreshCw,
-  CalendarPlus, Sparkles, Gauge, Download, UserRound, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock,
+  CalendarPlus, Sparkles, Gauge, Download, UserRound, UserCheck, Smartphone, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock,
 } from "lucide-react";
 import { SendContactDialog } from "@/components/chat/send-contact-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
@@ -355,12 +355,13 @@ function getInstanceVisualMeta(
 
 
 
-type Filter = "todas" | "nao_lidas" | "minhas" | "grupos" | "sem_responsavel" | "ia_ativa" | "resolvidas";
+type Filter = "todas" | "nao_lidas" | "minhas" | "equipe" | "grupos" | "sem_responsavel" | "ia_ativa" | "resolvidas";
 
 const FILTER_LABELS: Record<Filter, string> = {
   todas: "Todas as Mensagens",
   nao_lidas: "Aguardando Resposta",
   minhas: "Meus Atendimentos",
+  equipe: "Em Atendimento (Equipe)",
   grupos: "Grupos",
   sem_responsavel: "Sem Responsável",
   ia_ativa: "Atendimento IA",
@@ -372,6 +373,7 @@ const QUICK_FILTERS: { key: Filter; label: string }[] = [
   { key: "todas", label: "Todas" },
   { key: "nao_lidas", label: "Não lidas" },
   { key: "minhas", label: "Minhas" },
+  { key: "equipe", label: "Equipe" },
   { key: "grupos", label: "Grupos" },
 ];
 
@@ -401,6 +403,7 @@ function ConversasPage() {
       case "todas": return t("chat.filter_all", undefined, "Todas las Conversaciones");
       case "nao_lidas": return t("chat.filter_unread", undefined, "Esperando Respuesta");
       case "minhas": return t("chat.filter_mine", undefined, "Mis Atenciones");
+      case "equipe": return t("chat.filter_team", undefined, "En Atención (Equipo)");
       case "grupos": return t("chat.filter_groups", undefined, "Grupos");
       case "sem_responsavel": return t("chat.filter_unassigned", undefined, "Sin Responsable");
       case "ia_ativa": return t("chat.filter_ai", undefined, "Atención IA");
@@ -412,6 +415,7 @@ function ConversasPage() {
       case "todas": return t("chat.quick_all", undefined, "Todas");
       case "nao_lidas": return t("chat.quick_unread", undefined, "No leídas");
       case "minhas": return t("chat.quick_mine", undefined, "Mías");
+      case "equipe": return t("chat.quick_team", undefined, "Equipo");
       case "grupos": return t("chat.filter_groups", undefined, "Grupos");
       default: return key;
     }
@@ -571,7 +575,9 @@ function ConversasPage() {
     }
     return map;
   }, [members]);
-  const currentUserName = (userId ? membersById[userId] : null) ?? null;
+  const currentUserName =
+    (userId ? membersById[userId] : null) ??
+    (ctx.user.email ? ctx.user.email.split("@")[0] : null);
   const [readMap, setReadMap] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>(() => {
@@ -579,6 +585,7 @@ function ConversasPage() {
     // Sevcon (modo operacional): quem vê tudo abre por padrão em "Todas"; atendente restrito em "Minhas".
     if (operationalMode && canViewAllChats) return "todas";
     const saved = (localStorage.getItem("conv:filter") as Filter) || baseFilter;
+    if (saved === "equipe" && !canViewAllChats) return baseFilter;
     return hideAllTab && (saved === "todas" || saved === "sem_responsavel") ? "minhas" : saved;
   });
   const [filterOpen, setFilterOpen] = useState(false);
@@ -1589,6 +1596,7 @@ function ConversasPage() {
       switch (filter) {
         case "nao_lidas": return (unread[c.numero] ?? 0) > 0;
         case "minhas": return card?.owner_id === userId || ((card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId);
+        case "equipe": return Boolean(card?.owner_id && card.owner_id !== userId);
         case "sem_responsavel": return !card?.owner_id;
         case "ia_ativa": return iaAtiva && !resolvida;
         case "resolvidas": return resolvida;
@@ -1928,7 +1936,7 @@ function ConversasPage() {
       return nome.toLowerCase().includes(q) || c.numero.includes(q);
     });
     const groupJids = new Set([...grupos.map((g) => g.jid), ...all.filter((x) => isGrupo(x.numero)).map((x) => x.numero)]);
-    const c: Record<Filter, number> = { todas: all.filter((x) => !isGrupo(x.numero)).length, nao_lidas: 0, minhas: 0, grupos: groupJids.size, sem_responsavel: 0, ia_ativa: 0, resolvidas: 0 };
+    const c: Record<Filter, number> = { todas: all.filter((x) => !isGrupo(x.numero)).length, nao_lidas: 0, minhas: 0, equipe: 0, grupos: groupJids.size, sem_responsavel: 0, ia_ativa: 0, resolvidas: 0 };
     for (const it of all) {
       const card = cards[it.numero];
       const iaAtiva = !(pauses[it.numero] ?? false);
@@ -1938,6 +1946,7 @@ function ConversasPage() {
       if (isGrupo(it.numero)) continue;
       if ((unread[it.numero] ?? 0) > 0) c.nao_lidas++;
       if (card?.owner_id === userId || ((card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId)) c.minhas++;
+      if (card?.owner_id && card.owner_id !== userId) c.equipe++;
       if (!card?.owner_id) c.sem_responsavel++;
       if (iaAtiva && !resolvida) c.ia_ativa++;
       if (resolvida) c.resolvidas++;
@@ -2537,10 +2546,14 @@ function ConversasPage() {
           </div>
           <div className="flex-1 overflow-y-auto py-4 space-y-1">
             {(Object.keys(FILTER_LABELS) as Filter[])
-              .filter((key) => !(hideAllTab && (key === "todas" || key === "sem_responsavel")) && !(key === "grupos" && !gruposAtivos))
+              .filter((key) =>
+                !(hideAllTab && (key === "todas" || key === "sem_responsavel")) &&
+                !(key === "equipe" && !canViewAllChats) &&
+                !(key === "grupos" && !gruposAtivos),
+              )
               .map((key) => {
                 const activeFilter = filter === key;
-                const FilterIcon = key === "nao_lidas" ? Bell : key === "minhas" ? UserRound : key === "grupos" ? Users : key === "ia_ativa" ? Bot : key === "resolvidas" ? CheckCircle2 : key === "sem_responsavel" ? UserPlus : Inbox;
+                const FilterIcon = key === "nao_lidas" ? Bell : key === "minhas" ? UserRound : key === "equipe" ? UserCheck : key === "grupos" ? Users : key === "ia_ativa" ? Bot : key === "resolvidas" ? CheckCircle2 : key === "sem_responsavel" ? UserPlus : Inbox;
                 return (
                   <Button key={key} variant="ghost" onClick={() => setFilter(key)} aria-current={activeFilter ? "page" : undefined}
                     className={`w-full h-auto min-h-10 justify-start gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold whitespace-normal leading-tight ${activeFilter ? "bg-accent text-primary hover:bg-accent" : "text-muted-foreground hover:text-foreground"}`}>
@@ -2863,8 +2876,8 @@ function ConversasPage() {
                       </div>
                     )}
 
-                    {/* Seção 5: Atendente (no modo operacional) */}
-                    {operationalMode && canViewAllChats && members.length > 0 && (
+                    {/* Seção 5: Atendente (quem vê toda a equipe pode filtrar por responsável) */}
+                    {canViewAllChats && members.length > 0 && (
                       <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
                         <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
                           Atendente
@@ -3090,7 +3103,9 @@ function ConversasPage() {
 
             {/* Filtros rápidos do dia a dia */}
              <div className="mt-2.5 flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 xl:hidden">
-              {(hideAllTab ? QUICK_FILTERS_ATENDENTE : QUICK_FILTERS).filter((qf) => !(qf.key === "grupos" && !gruposAtivos)).map((qf) => {
+              {(hideAllTab ? QUICK_FILTERS_ATENDENTE : QUICK_FILTERS)
+                .filter((qf) => !(qf.key === "equipe" && !canViewAllChats) && !(qf.key === "grupos" && !gruposAtivos))
+                .map((qf) => {
                 const active = filter === qf.key;
                 const count = tabCounts[qf.key] ?? 0;
                 return (
@@ -3929,7 +3944,9 @@ function ConversasPage() {
                     ? {
                         sender:
                           quotedMsg.direcao === "saida"
-                            ? t("chat.you_badge", undefined, "Tú")
+                            ? quotedMsg.autor === "ia"
+                              ? t("chat.agent_ai", undefined, "Agente IA")
+                              : (quotedMsg.remetente_nome || (quotedMsg.user_id ? membersById[quotedMsg.user_id] : null) || t("chat.you_badge", undefined, "Tú"))
                             : isGrupo(active)
                               ? (quotedMsg.contato_nome ?? t("chat.contact", undefined, "Contacto"))
                               : (activeCard?.nome || activeConv?.nome || quotedMsg.contato_nome || t("chat.contact", undefined, "Contacto")),
@@ -3967,7 +3984,15 @@ function ConversasPage() {
                       )}
                       <Bubble
                         m={m}
-                        senderName={m.remetente_nome || (m.user_id ? membersById[m.user_id] : null)}
+                        senderName={
+                          m.remetente_nome ||
+                          (m.user_id ? (membersById[m.user_id] ?? (m.user_id === userId && ctx.user.email ? ctx.user.email.split("@")[0] : null)) : null)
+                        }
+                        isMine={
+                          Boolean(m.user_id && m.user_id === userId) &&
+                          m.remetente_nome !== "WhatsApp (celular)" &&
+                          m.remetente_nome !== "Telegram (app)"
+                        }
                         quotedSnippet={quotedSnippet}
                         companyId={companyId ?? ""}
                         onReply={handleReplyMsg}
@@ -4334,6 +4359,7 @@ const Bubble = memo(function Bubble({
   highlightText,
   isFlashing,
   senderName,
+  isMine = false,
   canDeleteMessage = true,
 }: {
   m: Msg;
@@ -4349,6 +4375,7 @@ const Bubble = memo(function Bubble({
   highlightText?: string;
   isFlashing?: boolean;
   senderName?: string | null;
+  isMine?: boolean;
   canDeleteMessage?: boolean;
 }) {
   const instanceMeta = getInstanceVisualMeta(m.instance_id, m.provider, instances);
@@ -4512,39 +4539,77 @@ const Bubble = memo(function Bubble({
               <div className="truncate opacity-95 text-[11.5px] font-normal">{quotedSnippet.text}</div>
             </div>
           )}
-          {isOut && (
-            <div className="flex items-center gap-2 mb-1.5">
-              {ia && (agentTraits || agentAvatarUrl) ? (
-                <div className="size-5 rounded-md overflow-hidden bg-blue-100 flex items-center justify-center shrink-0">
-                  <AgentAvatar traits={agentTraits} avatarUrl={agentAvatarUrl} size={20} />
-                </div>
-
-              ) : null}
-              <span className="block text-[9.5px] font-bold opacity-80 uppercase tracking-wider flex items-center gap-1.5">
-                {ia
-                  ? t("chat.agent_ai", undefined, "⚡ Agente IA")
-                  : automacao
-                    ? t("chat.automation_step", undefined, "🤖 Automação da etapa")
-                    : templateData.isTemplate
-                      ? t("chat.template_badge", undefined, "📑 Plantilla")
-                      : senderName || t("chat.attendant", undefined, "Atendente")}
-              </span>
-              {templateData.isTemplate && !ia && !automacao && (
-                <span className="inline-flex items-center gap-1 text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/20 text-white border border-white/25">
-                  Interactivo
-                </span>
-              )}
-              {instanceMeta && (
-                <span
-                  className="inline-flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-white/20 text-white border border-white/25 ml-auto"
-                  title={`Enviado por: ${instanceMeta.name}`}
-                >
-                  <span className="size-1.5 rounded-full" style={{ backgroundColor: instanceMeta.color }} />
-                  <span>{instanceMeta.name}</span>
-                </span>
-              )}
-            </div>
-          )}
+          {isOut && (() => {
+            const isPhoneEcho = senderName === "WhatsApp (celular)" || senderName === "Telegram (app)";
+            const humanAuthorLabel = isPhoneEcho
+              ? senderName
+              : isMine
+                ? (senderName ? `${senderName} (${t("chat.you_badge", undefined, "Tú")})` : t("chat.you_badge", undefined, "Tú"))
+                : (senderName || t("chat.attendant", undefined, "Atendente"));
+            return (
+              <div className="flex items-center flex-wrap gap-1.5 mb-1.5">
+                {ia && (agentTraits || agentAvatarUrl) ? (
+                  <div className="size-5 rounded-md overflow-hidden bg-blue-100 flex items-center justify-center shrink-0">
+                    <AgentAvatar traits={agentTraits} avatarUrl={agentAvatarUrl} size={20} />
+                  </div>
+                ) : null}
+                {ia ? (
+                  <span className="inline-flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-blue-400/20 text-blue-100 border border-blue-300/30">
+                    {t("chat.agent_ai", undefined, "⚡ Agente IA")}
+                  </span>
+                ) : automacao ? (
+                  <span className="inline-flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-purple-400/20 text-purple-100 border border-purple-300/30">
+                    {t("chat.automation_step", undefined, "🤖 Automação da etapa")}
+                  </span>
+                ) : templateData.isTemplate ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wider opacity-85">
+                      {t("chat.template_badge", undefined, "📑 Plantilla")}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/20 text-white border border-white/25">
+                      Interactivo
+                    </span>
+                    {humanAuthorLabel && (
+                      <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full bg-white/15 text-white/95">
+                        <UserRound className="size-2.5 shrink-0" />
+                        {humanAuthorLabel}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 text-[10px] font-bold tracking-wide px-2 py-0.5 rounded-full border",
+                      isPhoneEcho
+                        ? "bg-white/15 text-white/95 border-white/25"
+                        : isMine
+                          ? "bg-white/20 text-white border-white/30"
+                          : "bg-amber-400/25 text-amber-100 border-amber-300/45",
+                    )}
+                    title={humanAuthorLabel ?? undefined}
+                  >
+                    {isPhoneEcho ? (
+                      <Smartphone className="size-2.5 shrink-0" />
+                    ) : isMine ? (
+                      <UserRound className="size-2.5 shrink-0" />
+                    ) : (
+                      <UserCheck className="size-2.5 shrink-0" />
+                    )}
+                    <span>{humanAuthorLabel}</span>
+                  </span>
+                )}
+                {instanceMeta && (
+                  <span
+                    className="inline-flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-white/20 text-white border border-white/25 ml-auto"
+                    title={`Enviado por: ${instanceMeta.name}`}
+                  >
+                    <span className="size-1.5 rounded-full" style={{ backgroundColor: instanceMeta.color }} />
+                    <span>{instanceMeta.name}</span>
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           {media && (
             <ChatMedia messageId={m.id} tipo={media.tipo} url={media.url} nome={media.nome} outbound={isOut} onOpen={openMediaLightbox} />
           )}

@@ -304,7 +304,7 @@ export const fetchMessagesForContact = createServerFn({ method: "POST" })
     await requireConversationAccess(companyId, userId, data.numero);
 
     const MSG_COLS =
-      "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id,raw_payload";
+      "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id,raw_payload";
 
     let query = supabaseAdmin
       .from("mensagens")
