@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T21:12:36.962732+00:00",
+  "generated_at": "2026-12-07T21:40:26.818361+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1151,7 +1151,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 12004
+      "bytes": 12019
     },
     {
       "path": "src/lib/olist-ai.server.ts",
@@ -2627,7 +2627,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 209852
+      "bytes": 210070
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2859,7 +2859,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 309987
+      "bytes": 313702
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
