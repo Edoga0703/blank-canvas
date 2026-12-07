@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T21:40:26.818361+00:00",
+  "generated_at": "2026-12-07T22:11:43.502186+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -2627,7 +2627,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 210070
+      "bytes": 210337
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2859,7 +2859,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 313702
+      "bytes": 320946
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
