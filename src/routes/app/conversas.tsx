@@ -40,7 +40,7 @@ import {
   Hand, MessageSquareText, Send, Search, Bot,
   Star, ChevronDown, ChevronUp, X, Tag as TagIcon,
   Paperclip, Mic, Square, Trash2, FileText, Play, ThumbsUp, ThumbsDown, Plus, Trash, AlertCircle,
-  Smile, PanelRightClose, PanelRightOpen, Pencil, Reply, Package, ChevronLeft, ChevronRight, Info, CheckCircle2,
+  Smile, PanelRightClose, PanelRightOpen, Pencil, Reply, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, CheckCircle2,
   UserPlus, Users, Inbox, Wifi, WifiOff, Image as ImageIcon, Mic as MicIcon, Video as VideoIcon,
   Filter as FunnelIcon, Check, CheckCheck, Bell, BellOff, Contact as ContactIcon, Ban, RefreshCw,
   CalendarPlus, Sparkles, Gauge, Download, UserRound, UserCheck, Smartphone, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock,
@@ -837,13 +837,22 @@ function ConversasPage() {
   useEffect(() => {
     try { localStorage.setItem("conv:inboxWidth", String(inboxWidth)); } catch {}
   }, [inboxWidth]);
+  const [foldersCollapsed, setFoldersCollapsed] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try { return localStorage.getItem("conv:foldersCollapsed") === "1"; } catch { return false; }
+  });
+  const foldersCollapsedRef = useRef(foldersCollapsed);
+  useEffect(() => {
+    foldersCollapsedRef.current = foldersCollapsed;
+    try { localStorage.setItem("conv:foldersCollapsed", foldersCollapsed ? "1" : "0"); } catch {}
+  }, [foldersCollapsed]);
   const gridRootRef = useRef<HTMLDivElement>(null);
   const resizingRef = useRef(false);
   useEffect(() => {
     function onMove(e: MouseEvent) {
       if (!resizingRef.current || !gridRootRef.current) return;
       const left = gridRootRef.current.getBoundingClientRect().left;
-      const filterWidth = window.innerWidth >= 1280 ? 196 : 0;
+      const filterWidth = window.innerWidth >= 1280 ? (foldersCollapsedRef.current ? 64 : 196) : 0;
       const w = Math.min(INBOX_MAX, Math.max(INBOX_MIN, e.clientX - left - filterWidth));
       setInboxWidth(w);
     }
@@ -1331,10 +1340,23 @@ function ConversasPage() {
     if (ids.length) {
       const { data: pf } = await supabase.from("team_profiles" as any).select("user_id,nome").in("user_id", ids);
       perfis = pf ?? [];
+      const missingIds = ids.filter((uid: string) => !perfis.find((x) => x.user_id === uid)?.nome);
+      if (missingIds.length) {
+        const { data: fullPf } = await supabase.from("profiles").select("user_id,nome,email").in("user_id", missingIds);
+        if (fullPf?.length) {
+          for (const fp of fullPf as any[]) {
+            const idx = perfis.findIndex((x) => x.user_id === fp.user_id);
+            if (idx >= 0) perfis[idx] = { ...perfis[idx], ...fp };
+            else perfis.push(fp);
+          }
+        }
+      }
     }
     setMembers(ids.map((uid: string) => {
       const p = perfis.find((x) => x.user_id === uid);
-      return { user_id: uid, nome: p?.nome ?? null, email: null };
+      const fallbackEmail = p?.email ?? (uid === userId ? ctx.user.email ?? null : null);
+      const cleanName = String(p?.nome ?? "").trim() || (fallbackEmail ? String(fallbackEmail).split("@")[0] : null);
+      return { user_id: uid, nome: cleanName, email: fallbackEmail };
     }));
 
     // Histórico completo e cards restantes entram em segundo plano, sem bloquear a primeira pintura.
@@ -1893,8 +1915,8 @@ function ConversasPage() {
   const iaRespondeAqui = iaAtivaAqui && iaDaEtapa;
   const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0);
 
-  // Contadores por aba (sobre TODAS as conversas, sem aplicar o filtro atual)
-  const tabCounts = useMemo(() => {
+  // Contadores por aba e por responsável (sobre TODAS as conversas, sem aplicar o filtro atual)
+  const inboxCounts = useMemo(() => {
     const map = new Map<string, { numero: string; last: Msg }>();
     for (const m of msgs) if (!map.has(m.numero)) map.set(m.numero, { numero: m.numero, last: m });
     for (const card of Object.values(cards)) {
@@ -1937,6 +1959,7 @@ function ConversasPage() {
     });
     const groupJids = new Set([...grupos.map((g) => g.jid), ...all.filter((x) => isGrupo(x.numero)).map((x) => x.numero)]);
     const c: Record<Filter, number> = { todas: all.filter((x) => !isGrupo(x.numero)).length, nao_lidas: 0, minhas: 0, equipe: 0, grupos: groupJids.size, sem_responsavel: 0, ia_ativa: 0, resolvidas: 0 };
+    const byOwner: Record<string, number> = {};
     for (const it of all) {
       const card = cards[it.numero];
       const iaAtiva = !(pauses[it.numero] ?? false);
@@ -1947,12 +1970,16 @@ function ConversasPage() {
       if ((unread[it.numero] ?? 0) > 0) c.nao_lidas++;
       if (card?.owner_id === userId || ((card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId)) c.minhas++;
       if (card?.owner_id && card.owner_id !== userId) c.equipe++;
+      if (card?.owner_id) byOwner[card.owner_id] = (byOwner[card.owner_id] ?? 0) + 1;
       if (!card?.owner_id) c.sem_responsavel++;
       if (iaAtiva && !resolvida) c.ia_ativa++;
       if (resolvida) c.resolvidas++;
     }
-    return c;
+    return { tabs: c, byOwner };
   }, [msgs, search, sectorFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode, restrictChatsToMine]);
+
+  const tabCounts = inboxCounts.tabs;
+  const memberChatCounts = inboxCounts.byOwner;
 
   const channelCounts = useMemo(() => {
     const map = new Map<string, { numero: string; last: Msg; fallbackMsgs: Msg[] }>();
@@ -2530,21 +2557,37 @@ function ConversasPage() {
       <div
         ref={gridRootRef}
         data-inbox-root
-        className="grid h-full min-h-0 grid-cols-1 lg:gap-3 lg:grid-cols-[196px_var(--inbox-w)_minmax(0,1fr)]"
+        className={cn(
+          "grid h-full min-h-0 grid-cols-1 lg:gap-3",
+          foldersCollapsed ? "lg:grid-cols-[64px_var(--inbox-w)_minmax(0,1fr)]" : "lg:grid-cols-[196px_var(--inbox-w)_minmax(0,1fr)]",
+        )}
         style={{
           ["--inbox-w" as any]: `${inboxWidth}px`,
           gridTemplateColumns: typeof window !== "undefined" && window.innerWidth >= 1024
-            ? (showDetails && active ? `${window.innerWidth >= 1280 ? "196px " : ""}${inboxWidth}px minmax(0,1fr) 340px` : `${window.innerWidth >= 1280 ? "196px " : ""}${inboxWidth}px minmax(0,1fr)`)
+            ? `${window.innerWidth >= 1280 ? (foldersCollapsed ? "64px " : "196px ") : ""}${inboxWidth}px minmax(0,1fr)${showDetails && active ? " 340px" : ""}`
             : undefined,
         }}
       >
 
-        <nav aria-label="Pastas de conversas" className="inbox-panel hidden xl:flex flex-col p-3 min-h-0">
-          <div className="px-2 pt-3 pb-5 border-b border-border">
-            <h2 className="text-base font-extrabold text-foreground">{t("chat.messages", undefined, "Mensajes")}</h2>
-            <p className="text-[11px] text-muted-foreground mt-0.5">{t("chat.inboxes", undefined, "Bandejas de entrada")}</p>
+        <nav aria-label="Pastas de conversas" className={cn("inbox-panel hidden xl:flex flex-col min-h-0 transition-all duration-200", foldersCollapsed ? "p-2 items-center" : "p-3")}>
+          <div className={cn("w-full border-b border-border flex items-center", foldersCollapsed ? "justify-center py-3" : "justify-between gap-2 px-2 pt-3 pb-4")}>
+            {!foldersCollapsed && (
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-foreground truncate">{t("chat.messages", undefined, "Mensajes")}</h2>
+                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{t("chat.inboxes", undefined, "Bandejas de entrada")}</p>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setFoldersCollapsed((v) => !v)}
+              title={foldersCollapsed ? t("chat.expand_folders", undefined, "Expandir bandejas") : t("chat.collapse_folders", undefined, "Recoger bandejas")}
+              aria-label={foldersCollapsed ? t("chat.expand_folders", undefined, "Expandir bandejas") : t("chat.collapse_folders", undefined, "Recoger bandejas")}
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground hover:bg-accent transition-colors"
+            >
+              {foldersCollapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
+            </button>
           </div>
-          <div className="flex-1 overflow-y-auto py-4 space-y-1">
+          <div className={cn("flex-1 w-full overflow-y-auto py-3 space-y-1", foldersCollapsed && "flex flex-col items-center")}>
             {(Object.keys(FILTER_LABELS) as Filter[])
               .filter((key) =>
                 !(hideAllTab && (key === "todas" || key === "sem_responsavel")) &&
@@ -2552,19 +2595,92 @@ function ConversasPage() {
                 !(key === "grupos" && !gruposAtivos),
               )
               .map((key) => {
-                const activeFilter = filter === key;
+                const activeFilter = filter === key && !agentFilter;
                 const FilterIcon = key === "nao_lidas" ? Bell : key === "minhas" ? UserRound : key === "equipe" ? UserCheck : key === "grupos" ? Users : key === "ia_ativa" ? Bot : key === "resolvidas" ? CheckCircle2 : key === "sem_responsavel" ? UserPlus : Inbox;
+                const count = tabCounts[key] ?? 0;
                 return (
-                  <Button key={key} variant="ghost" onClick={() => setFilter(key)} aria-current={activeFilter ? "page" : undefined}
-                    className={`w-full h-auto min-h-10 justify-start gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold whitespace-normal leading-tight ${activeFilter ? "bg-accent text-primary hover:bg-accent" : "text-muted-foreground hover:text-foreground"}`}>
-                    <FilterIcon className="size-4 shrink-0" strokeWidth={1.8} />
-                    <span className="min-w-0 flex-1">{getFilterLabel(key)}</span>
-                    {(tabCounts[key] ?? 0) > 0 && <span className={`min-w-5 rounded-full px-1 text-center text-[10px] ${activeFilter ? "bg-card text-primary" : "bg-muted text-muted-foreground"}`}>{tabCounts[key]}</span>}
-                  </Button>
+                  <div key={key} className={foldersCollapsed ? "w-full flex justify-center" : "w-full"}>
+                    <Button
+                      variant="ghost"
+                      onClick={() => { setFilter(key); setAgentFilter(null); }}
+                      aria-current={activeFilter ? "page" : undefined}
+                      title={foldersCollapsed ? `${getFilterLabel(key)}${count > 0 ? ` (${count})` : ""}` : undefined}
+                      className={cn(
+                        foldersCollapsed
+                          ? "relative size-10 p-0 justify-center rounded-xl"
+                          : "w-full h-auto min-h-10 justify-start gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold whitespace-normal leading-tight",
+                        activeFilter ? "bg-accent text-primary hover:bg-accent" : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <FilterIcon className="size-4 shrink-0" strokeWidth={1.8} />
+                      {!foldersCollapsed && <span className="min-w-0 flex-1">{getFilterLabel(key)}</span>}
+                      {!foldersCollapsed && count > 0 && (
+                        <span className={`min-w-5 rounded-full px-1 text-center text-[10px] ${activeFilter ? "bg-card text-primary" : "bg-muted text-muted-foreground"}`}>{count}</span>
+                      )}
+                      {foldersCollapsed && count > 0 && (
+                        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold grid place-items-center leading-none">
+                          {count > 99 ? "99+" : count}
+                        </span>
+                      )}
+                    </Button>
+
+                    {key === "equipe" && canViewAllChats && !foldersCollapsed && members.length > 0 && (
+                      <div className="mt-1 ml-2 pl-2 border-l border-border/80 space-y-0.5">
+                        {[...members]
+                          .sort((a, b) => (memberChatCounts[b.user_id] ?? 0) - (memberChatCounts[a.user_id] ?? 0) || (a.nome || "").localeCompare(b.nome || ""))
+                          .map((m) => {
+                            const selectedAgent = agentFilter === m.user_id;
+                            const mCount = memberChatCounts[m.user_id] ?? 0;
+                            const label = m.nome || m.email || t("chat.attendant", undefined, "Atendente");
+                            return (
+                              <button
+                                key={m.user_id}
+                                type="button"
+                                onClick={() => {
+                                  if (selectedAgent) {
+                                    setAgentFilter(null);
+                                  } else {
+                                    setFilter("todas");
+                                    setAgentFilter(m.user_id);
+                                  }
+                                }}
+                                className={cn(
+                                  "w-full flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[11px] transition-colors",
+                                  selectedAgent
+                                    ? "bg-primary/12 text-primary font-semibold"
+                                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                                )}
+                                title={`${label}${m.user_id === userId ? ` (${t("chat.you_badge", undefined, "Tú")})` : ""} (${mCount})`}
+                              >
+                                <span
+                                  className={cn(
+                                    "size-1.5 rounded-full shrink-0",
+                                    selectedAgent ? "bg-primary" : mCount > 0 ? "bg-emerald-500" : "bg-muted-foreground/40",
+                                  )}
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                  {label}
+                                  {m.user_id === userId ? ` (${t("chat.you_badge", undefined, "Tú")})` : ""}
+                                </span>
+                                <span className={cn("text-[10px] tabular-nums px-1.5 rounded-full", selectedAgent ? "bg-primary/15 text-primary font-bold" : "text-muted-foreground/80")}>
+                                  {mCount}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
           </div>
-          <div className="border-t border-border px-2 py-3 text-[11px] text-muted-foreground">{conversations.length} {t("chat.conversations_count", undefined, "conversaciones")}</div>
+          {!foldersCollapsed ? (
+            <div className="w-full border-t border-border px-2 py-3 text-[11px] text-muted-foreground">{conversations.length} {t("chat.conversations_count", undefined, "conversaciones")}</div>
+          ) : (
+            <div className="w-full border-t border-border pt-2.5 pb-1 text-center text-[10px] font-bold text-muted-foreground tabular-nums" title={`${conversations.length} ${t("chat.conversations_count", undefined, "conversaciones")}`}>
+              {conversations.length}
+            </div>
+          )}
         </nav>
 
         {/* ============ LEFT — INBOX ============ */}
@@ -2885,7 +3001,11 @@ function ConversasPage() {
                         <div className="relative">
                           <select
                             value={agentFilter ?? ""}
-                            onChange={(e) => setAgentFilter(e.target.value || null)}
+                            onChange={(e) => {
+                              const val = e.target.value || null;
+                              if (val) setFilter("todas");
+                              setAgentFilter(val);
+                            }}
                             className="w-full h-8 px-2.5 pr-8 text-xs bg-muted/50 hover:bg-muted border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer"
                           >
                             <option value="">Todos os atendentes</option>
