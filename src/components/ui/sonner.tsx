@@ -71,23 +71,53 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const seen = useRef<Set<string | number>>(new Set());
 
   useEffect(() => {
-    // Observa novos toasts no DOM e toca som ao aparecerem
-    const observer = new MutationObserver((mutations) => {
+    // Observa apenas o container de toasts do Sonner (evita subtree: true em todo document.body)
+    const handleToastEl = (el: HTMLElement) => {
+      const id = el.getAttribute("data-sonner-toast-id") || el.id || Math.random();
+      if (seen.current.has(id)) return;
+      seen.current.add(id);
+      const type = el.getAttribute("data-type") as "success" | "error" | "info" | null;
+      playToastSound(type === "success" || type === "error" ? type : "info");
+    };
+
+    const toastObserver = new MutationObserver((mutations) => {
       for (const m of mutations) {
         m.addedNodes.forEach((node) => {
           if (!(node instanceof HTMLElement)) return;
-          const el = node.matches?.("[data-sonner-toast]") ? node : node.querySelector?.("[data-sonner-toast]");
-          if (!el) return;
-          const id = (el as HTMLElement).getAttribute("data-sonner-toast-id") || (el as HTMLElement).id || Math.random();
-          if (seen.current.has(id)) return;
-          seen.current.add(id);
-          const type = (el as HTMLElement).getAttribute("data-type") as "success" | "error" | "info" | null;
-          playToastSound(type === "success" || type === "error" ? type : "info");
+          if (node.matches?.("[data-sonner-toast]")) {
+            handleToastEl(node);
+          } else {
+            node.querySelectorAll?.("[data-sonner-toast]").forEach((el) => {
+              if (el instanceof HTMLElement) handleToastEl(el);
+            });
+          }
         });
       }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+
+    let attachedSection: Element | null = null;
+    const attach = () => {
+      const target =
+        document.querySelector('section[aria-label^="Notifications"]') ??
+        document.querySelector("[data-sonner-toaster]")?.parentElement ??
+        null;
+      if (!target || target === attachedSection) return;
+      toastObserver.disconnect();
+      attachedSection = target;
+      toastObserver.observe(target, { childList: true, subtree: true });
+      target.querySelectorAll("[data-sonner-toast]").forEach((el) => {
+        if (el instanceof HTMLElement) handleToastEl(el);
+      });
+    };
+
+    attach();
+    const bodyObserver = new MutationObserver(() => attach());
+    bodyObserver.observe(document.body, { childList: true, subtree: false });
+
+    return () => {
+      bodyObserver.disconnect();
+      toastObserver.disconnect();
+    };
   }, []);
 
   const [isMobile, setIsMobile] = useState(false);

@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { isUserPartner } from "@/lib/partners.functions";
 
@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { AgentAvatar } from "@/components/agente/agent-avatar";
+const AgentAvatar = lazy(() =>
+  import("@/components/agente/agent-avatar").then((m) => ({ default: m.AgentAvatar }))
+);
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
@@ -36,9 +38,10 @@ import type { CompanyRow, Membership } from "@/lib/tenant";
 import { useWhatsappStatus } from "@/hooks/use-whatsapp-status";
 import { useUnreadConversations } from "@/hooks/use-unread-conversations";
 import { useRealtimeSounds, useSoundsMuted } from "@/hooks/use-realtime-sounds";
-import { SupportFloatingButton } from "@/components/support/support-floating-button";
 import { TrialBanner } from "@/components/trial-banner";
-import { OnboardingTour } from "@/components/onboarding-tour";
+const OnboardingTour = lazy(() =>
+  import("@/components/onboarding-tour").then((m) => ({ default: m.OnboardingTour }))
+);
 import { useFeatureFlags, type FlagEntry } from "@/hooks/use-feature-flags";
 import { useCapacidades } from "@/hooks/use-capacidades";
 import { useLanguage } from "@/lib/i18n/context";
@@ -455,12 +458,7 @@ export function AppShell({
       {!isTrainingPath && (
         <MobileBottomNav items={mobileItems} onNavigateStart={startModuleNavigation} activePath={activePath} />
       )}
-      {!isTrainingPath && (
-        <div className="hidden lg:block">
-          <SupportFloatingButton companyId={company?.id ?? null} />
-        </div>
-      )}
-      <OnboardingTour userId={userId} />
+      <LazyOnboardingTour userId={userId} />
 
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
@@ -623,12 +621,14 @@ function Sidebar({
             >
               <div className="relative shrink-0">
                 {activePath.startsWith("/app/agente") && (activeAgent?.avatar_traits || activeAgent?.avatar_url) ? (
-                  <AgentAvatar 
-                    traits={activeAgent.avatar_traits} 
-                    avatarUrl={activeAgent.avatar_url} 
-                    size={40} 
-                    className="ring-2 ring-white/25"
-                  />
+                  <Suspense fallback={<div className="size-10 rounded-full bg-accent animate-pulse ring-2 ring-white/25" />}>
+                    <AgentAvatar 
+                      traits={activeAgent.avatar_traits} 
+                      avatarUrl={activeAgent.avatar_url} 
+                      size={40} 
+                      className="ring-2 ring-white/25"
+                    />
+                  </Suspense>
                 ) : (
                   <div
                     className="size-10 rounded-full grid place-items-center text-[13px] font-bold text-foreground bg-accent overflow-hidden ring-2 ring-border"
@@ -863,6 +863,41 @@ function WhatsappDisconnectedBanner() {
         {t("connection.go_to_connection", undefined, "Ir para Conexão")}
       </Link>
     </div>
+  );
+}
+
+function LazyOnboardingTour({ userId }: { userId?: string | null }) {
+  const [mountTour, setMountTour] = useState(() => {
+    if (!userId || typeof window === "undefined") return false;
+    try {
+      return !localStorage.getItem(`capiversa_tour_done_${userId}`);
+    } catch {
+      return false;
+    }
+  });
+  const [startImmediately, setStartImmediately] = useState(false);
+
+  useEffect(() => {
+    if (!userId || mountTour) return;
+    try {
+      if (!localStorage.getItem(`capiversa_tour_done_${userId}`)) {
+        setMountTour(true);
+        return;
+      }
+    } catch { /* ignore */ }
+    const onStart = () => {
+      setStartImmediately(true);
+      setMountTour(true);
+    };
+    window.addEventListener("tour:start", onStart, { once: true });
+    return () => window.removeEventListener("tour:start", onStart);
+  }, [userId, mountTour]);
+
+  if (!mountTour) return null;
+  return (
+    <Suspense fallback={null}>
+      <OnboardingTour userId={userId} startImmediately={startImmediately} />
+    </Suspense>
   );
 }
 

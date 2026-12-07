@@ -118,8 +118,18 @@ function RelatoriosPage() {
 
   useEffect(() => { void load(); }, []);
   useEffect(() => {
-    const timer = setInterval(() => void load(true), 30000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void load(true);
+    }, 30000);
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden) void load(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
 
   const rows = useMemo(() => {

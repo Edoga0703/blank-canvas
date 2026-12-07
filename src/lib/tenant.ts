@@ -50,6 +50,8 @@ export function canTransferConversation(
   if (isSuperAdmin) return true;
   if (!membership) return false;
   if (membership.role === "owner" || membership.role === "admin") return true;
+  const override = membership.permissions_override?.["conversas.transfer"];
+  if (typeof override === "boolean") return override;
   const permission = membership.custom_permissions?.conversas?.transfer;
   return permission !== false;
 }

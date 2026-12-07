@@ -101,11 +101,15 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
 
     if (!companyId) return empty;
 
-    // Atendente só enxerga o que é dele (cards sob sua responsabilidade).
-    const { data: myMembership } = await supabase
-      .from("company_user").select("role")
-      .eq("company_id", companyId).eq("user_id", userId).maybeSingle();
-    const scopedOwnerId = (myMembership?.role === "atendente") ? userId : null;
+    // Usuários sem 'crm.view_all' / 'relatorios.view' enxergam apenas seus próprios leads.
+    const { getUserEffectivePermissions } = await import("./permissions.server");
+    const { hasPermission } = await import("./permissions");
+    const resolvedPerms = await getUserEffectivePermissions(supabase, companyId, userId);
+    const canViewAllMetrics =
+      resolvedPerms.isSuperAdmin ||
+      hasPermission(resolvedPerms.permissions, "crm.view_all") ||
+      hasPermission(resolvedPerms.permissions, "relatorios.view");
+    const scopedOwnerId = canViewAllMetrics ? null : userId;
 
 
 

@@ -68,7 +68,7 @@ function renderContent(s: TourStep) {
   );
 }
 
-export function OnboardingTour({ userId }: { userId?: string | null }) {
+export function OnboardingTour({ userId, startImmediately }: { userId?: string | null; startImmediately?: boolean }) {
   const [run, setRun] = useState(false);
   const navigate = useNavigate();
 
@@ -77,6 +77,11 @@ export function OnboardingTour({ userId }: { userId?: string | null }) {
     // pequena espera pra sidebar/rota estarem prontas
     setTimeout(() => setRun(true), 400);
   }, [navigate]);
+
+  // Trigger diferido quando carregado sob demanda via "Fazer tour novamente"
+  useEffect(() => {
+    if (startImmediately) start();
+  }, [startImmediately, start]);
 
   // Auto-start no primeiro login
   useEffect(() => {

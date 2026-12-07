@@ -47,69 +47,41 @@ export function NotificationsBell({
   variant = "icon",
 }: { companyId?: string | null; variant?: "icon" | "menu" }) {
   const { t } = useLanguage();
-  const [items, setItems] = useState<Notif[]>([]);
+  const [items, setItems] = useState<Notif[]>(() => getCachedNotifs(companyId));
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const instanceRef = useRef<string>(Math.random().toString(36).slice(2));
-  const currentUserIdRef = useRef<string | null>(null);
   const isMobile = useIsMobile();
 
-  async function load() {
-    if (!companyId) { setItems([]); return; }
-    let uid = currentUserIdRef.current;
-    if (!uid) {
-      const { data: auth } = await supabase.auth.getUser();
-      uid = auth?.user?.id ?? null;
-      currentUserIdRef.current = uid;
-    }
-    let q = supabase
-      .from("notificacao")
-      .select("id,tipo,titulo,descricao,link,lida_em,created_at")
-      .eq("company_id", companyId);
-    if (uid) {
-      q = q.or(`user_id.is.null,user_id.eq.${uid}`);
-    }
-    const { data } = await q.order("created_at", { ascending: false }).limit(20);
-    setItems((data ?? []) as Notif[]);
-  }
-
   useEffect(() => {
-    let active = true;
-    const safeLoad = (payload?: any) => {
-      if (!active) return;
-      const targetUid = payload?.new?.user_id;
-      if (targetUid && currentUserIdRef.current && targetUid !== currentUserIdRef.current) {
-        return;
-      }
-      void load();
-    };
-    safeLoad();
-
-    if (!companyId) return () => { active = false; };
-    const unsub = subscribeSharedNotif(companyId, safeLoad);
-
-    return () => {
-      active = false;
-      unsub();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!companyId) {
+      setItems([]);
+      return;
+    }
+    setItems(getCachedNotifs(companyId));
+    return subscribeSharedNotif(companyId, (nextItems) => {
+      setItems(nextItems);
+    });
   }, [companyId]);
 
   const unread = items.filter((n) => !n.lida_em).length;
 
   async function markRead(id: string) {
-    setItems((p) => p.map((n) => (n.id === id ? { ...n, lida_em: new Date().toISOString() } : n)));
-    await supabase.from("notificacao").update({ lida_em: new Date().toISOString() }).eq("id", id);
+    if (!companyId) return;
+    const now = new Date().toISOString();
+    updateSharedNotifs(companyId, (prev) => prev.map((n) => (n.id === id ? { ...n, lida_em: now } : n)));
+    await supabase.from("notificacao").update({ lida_em: now }).eq("id", id);
   }
 
   async function markAll() {
+    if (!companyId) return;
     const ids = items.filter((n) => !n.lida_em).map((n) => n.id);
     if (!ids.length) return;
     const now = new Date().toISOString();
-    setItems((p) => p.map((n) => (n.lida_em ? n : { ...n, lida_em: now })));
+    updateSharedNotifs(companyId, (prev) => prev.map((n) => (n.lida_em ? n : { ...n, lida_em: now })));
+    const uid = await resolveCachedUserId();
     let q = supabase.from("notificacao").update({ lida_em: now }).in("id", ids);
-    if (currentUserIdRef.current) {
-      q = q.or(`user_id.is.null,user_id.eq.${currentUserIdRef.current}`);
+    if (uid) {
+      q = q.or(`user_id.is.null,user_id.eq.${uid}`);
     }
     await q;
   }
@@ -235,20 +207,89 @@ export function NotificationsBell({
   );
 }
 
+let cachedUserId: string | null | undefined;
+let userIdPromise: Promise<string | null> | null = null;
+
+async function resolveCachedUserId(): Promise<string | null> {
+  if (cachedUserId !== undefined) return cachedUserId;
+  if (!userIdPromise) {
+    userIdPromise = supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (data.session?.user?.id) return data.session.user.id;
+        const { data: auth } = await supabase.auth.getUser();
+        return auth?.user?.id ?? null;
+      })
+      .catch(() => null)
+      .then((uid) => {
+        cachedUserId = uid;
+        userIdPromise = null;
+        return uid;
+      });
+  }
+  return userIdPromise;
+}
+
 const sharedNotifHub = new Map<
   string,
-  { listeners: Set<(payload?: any) => void>; timerId: number; channel: ReturnType<typeof supabase.channel> | null }
+  {
+    items: Notif[];
+    loaded: boolean;
+    inflight: Promise<void> | null;
+    listeners: Set<(items: Notif[]) => void>;
+    timerId: number;
+    channel: ReturnType<typeof supabase.channel> | null;
+  }
 >();
 
-function subscribeSharedNotif(companyId: string, onEvent: (payload?: any) => void): () => void {
+function getCachedNotifs(companyId?: string | null): Notif[] {
+  if (!companyId) return [];
+  return sharedNotifHub.get(companyId)?.items ?? [];
+}
+
+function updateSharedNotifs(companyId: string, updater: (prev: Notif[]) => Notif[]) {
+  const entry = sharedNotifHub.get(companyId);
+  if (!entry) return;
+  entry.items = updater(entry.items);
+  for (const fn of entry.listeners) fn(entry.items);
+}
+
+function fetchSharedNotifs(companyId: string): Promise<void> {
+  const entry = sharedNotifHub.get(companyId);
+  if (!entry) return Promise.resolve();
+  if (entry.inflight) return entry.inflight;
+
+  entry.inflight = (async () => {
+    try {
+      const uid = await resolveCachedUserId();
+      let q = supabase
+        .from("notificacao")
+        .select("id,tipo,titulo,descricao,link,lida_em,created_at")
+        .eq("company_id", companyId);
+      if (uid) {
+        q = q.or(`user_id.is.null,user_id.eq.${uid}`);
+      }
+      const { data } = await q.order("created_at", { ascending: false }).limit(20);
+      const cur = sharedNotifHub.get(companyId);
+      if (!cur) return;
+      cur.items = (data ?? []) as Notif[];
+      cur.loaded = true;
+      for (const fn of cur.listeners) fn(cur.items);
+    } finally {
+      const cur = sharedNotifHub.get(companyId);
+      if (cur) cur.inflight = null;
+    }
+  })();
+
+  return entry.inflight;
+}
+
+function subscribeSharedNotif(companyId: string, onItems: (items: Notif[]) => void): () => void {
   let entry = sharedNotifHub.get(companyId);
   if (!entry) {
-    const listeners = new Set<(payload?: any) => void>();
-    const notify = (payload?: any) => {
-      for (const fn of listeners) fn(payload);
-    };
+    const listeners = new Set<(items: Notif[]) => void>();
     const timerId = window.setInterval(() => {
-      if (!document.hidden) notify();
+      if (!document.hidden) void fetchSharedNotifs(companyId);
     }, 60_000);
 
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -258,21 +299,30 @@ function subscribeSharedNotif(companyId: string, onEvent: (payload?: any) => voi
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "notificacao", filter: `company_id=eq.${companyId}` },
-          notify,
+          (payload: any) => {
+            const targetUid = payload?.new?.user_id;
+            if (targetUid && cachedUserId && targetUid !== cachedUserId) return;
+            void fetchSharedNotifs(companyId);
+          },
         )
         .subscribe();
     } catch (error) {
       console.warn("Realtime notifications unavailable; polling remains active.", error);
     }
-    entry = { listeners, timerId, channel };
+    entry = { items: [], loaded: false, inflight: null, listeners, timerId, channel };
     sharedNotifHub.set(companyId, entry);
   }
-  entry.listeners.add(onEvent);
+  entry.listeners.add(onItems);
+  if (entry.loaded) {
+    onItems(entry.items);
+  } else {
+    void fetchSharedNotifs(companyId);
+  }
 
   return () => {
     const cur = sharedNotifHub.get(companyId);
     if (!cur) return;
-    cur.listeners.delete(onEvent);
+    cur.listeners.delete(onItems);
     if (cur.listeners.size === 0) {
       window.clearInterval(cur.timerId);
       if (cur.channel) void supabase.removeChannel(cur.channel);

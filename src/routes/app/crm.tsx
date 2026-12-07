@@ -53,6 +53,7 @@ import { applyStageMovement, syncPendingLeadsAnalysis, getBackgroundReanalysisSt
 import { CrmCopilotSheet } from "@/components/crm/crm-copilot-sheet";
 import { CrmBulkAnalyzerDialog } from "@/components/crm/crm-bulk-analyzer-dialog";
 import { useLanguage, translateDefaultStageName, translateDefaultPipelineName } from "@/lib/i18n/context";
+import { hasPermission } from "@/lib/permissions";
 
 
 export const Route = createFileRoute("/app/crm")({
@@ -82,9 +83,11 @@ function KanbanPage() {
   const companyId = ctx.company?.id ?? "";
   const userId = ctx.user.id;
   const role = (ctx as any).membership?.role as string | undefined;
-  const canFilterByOwner = role === "owner" || role === "admin" || (ctx as any).isSuperAdmin;
-  // Atendente não mexe em etapas nem em automações do Kanban.
-  const canGerenciarEtapas = canFilterByOwner;
+  const canViewAllLeads =
+    role === "owner" || role === "admin" || Boolean((ctx as any).isSuperAdmin) || hasPermission(ctx.permissions, "crm.view_all");
+  const canFilterByOwner = canViewAllLeads;
+  const canGerenciarEtapas =
+    role === "owner" || role === "admin" || Boolean((ctx as any).isSuperAdmin) || hasPermission(ctx.permissions, "crm.edit_stages");
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [activePipelineId, setActivePipelineId] = useState<string | null>(null);
   const [allStages, setAllStages] = useState<KanbanStage[]>([]);
@@ -394,8 +397,6 @@ function KanbanPage() {
   const cards = useMemo(() => {
     let list = allCards;
 
-    const isAtendente = role === "atendente";
-
     if (activePipelineId) {
       const visibleStageIds = new Set(stages.map((s) => s.id));
       list = list.filter((c) => (
@@ -403,15 +404,15 @@ function KanbanPage() {
       ));
     }
 
-    // Restrição de visibilidade para Atendentes no Kanban:
+    // Restrição de visibilidade no Kanban apenas para quem NÃO possui 'crm.view_all':
     const modoOperacional = (ctx.company as any)?.atendimento_operacional === true;
-    if (isAtendente && !(ctx as any).isSuperAdmin && modoOperacional) {
+    if (!canViewAllLeads && modoOperacional) {
       // SevyCon: funil inteiro visível; só cards designados ao departamento do atendente, em qualquer etapa.
       list = list.filter((c) => {
         const dep = (c as any).department_id as string | null;
         return !!dep && myDeptIds.includes(dep);
       });
-    } else if (isAtendente && !(ctx as any).isSuperAdmin) {
+    } else if (!canViewAllLeads) {
       list = list.filter((c) => {
         const ownerId = (c as any).owner_id;
         if (!ownerId || ownerId === userId) return true;

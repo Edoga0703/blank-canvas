@@ -118,7 +118,9 @@ function ContatosPage() {
     if (!companyId) return;
     setLoading(true);
     try {
-      let q = supabase.from("crm_cards").select("*", { count: "exact" }).eq("company_id", companyId);
+      const CONTACT_LIST_COLS =
+        "id,company_id,numero,nome,foto_url,origem,stage_id,pipeline_id,owner_id,department_id,tags,valor,email,status,ultima_em,ultima_mensagem,observacao,proxima_acao,tipo_contato,provider,transfer_para_user_id,transfer_de_user_id,transfer_status,created_at";
+      let q = supabase.from("crm_cards").select(CONTACT_LIST_COLS, { count: "exact" }).eq("company_id", companyId);
 
       if (statusFilter === "internos") {
         q = q.eq("tipo_contato", "interno");

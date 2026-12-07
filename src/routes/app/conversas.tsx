@@ -94,7 +94,6 @@ import { listarGrupos, enviarMensagemGrupo } from "@/lib/grupos.functions";
 import { responderTransferencia } from "@/lib/sectors.functions";
 import { Forward } from "lucide-react";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
-import { canTransferConversation } from "@/lib/tenant";
 import { hasPermission } from "@/lib/permissions";
 import { salvarRelatorioAtendimento, sugerirRelatorioAtendimento, type AtendimentoSituacao } from "@/lib/atendimento-relatorios.functions";
 import { prepareR2Upload, uploadR2Direct } from "@/lib/storage/r2.functions";
@@ -420,15 +419,19 @@ function ConversasPage() {
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id;
   const userId = ctx.user.id;
-  const canTransfer = canTransferConversation(ctx.membership, ctx.isSuperAdmin);
+  const canTransfer = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.transfer");
+  const canViewAllChats = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.view_all");
+  const canDeleteChats = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.delete");
   const canManageConnection = hasPermission(ctx.permissions, "conexao.manage");
   const operationalMode = ctx.company?.atendimento_operacional === true;
   // Grupos do WhatsApp só ficam visíveis em contas com o recurso habilitado.
   const gruposAtivos = (ctx.company as any)?.grupos_ativos === true;
-  const operationalManager = operationalMode && (ctx.membership?.role === "owner" || ctx.membership?.role === "admin" || ctx.isSuperAdmin);
-  // Atendente não vê a aba "Todas": só os atendimentos designados a ele.
-  const isAtendenteUser = (ctx as any).membership?.role === "atendente" && !ctx.isSuperAdmin;
-  const baseFilter: Filter = isAtendenteUser ? "minhas" : "todas";
+  const operationalManager = operationalMode && canViewAllChats;
+  // No modo operacional sem 'conversas.view_all', oculta as abas globais ("Todas" / "Sem responsável").
+  // Fora do modo operacional, todos podem ver "Todas" e "Sem responsável" para assumir conversas livres.
+  const restrictChatsToMine = !canViewAllChats;
+  const hideAllTab = restrictChatsToMine && operationalMode;
+  const baseFilter: Filter = hideAllTab ? "minhas" : "todas";
 
   const sendFn = useServerFn(sendWhatsappText);
   const enviarGrupoFn = useServerFn(enviarMensagemGrupo);
@@ -573,10 +576,10 @@ function ConversasPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>(() => {
     if (typeof window === "undefined") return baseFilter;
-    // Sevcon (modo operacional): admin abre por padrão em "Todas"; atendente em "Minhas".
-    if (operationalMode && !isAtendenteUser) return "todas";
+    // Sevcon (modo operacional): quem vê tudo abre por padrão em "Todas"; atendente restrito em "Minhas".
+    if (operationalMode && canViewAllChats) return "todas";
     const saved = (localStorage.getItem("conv:filter") as Filter) || baseFilter;
-    return isAtendenteUser && (saved === "todas" || saved === "sem_responsavel") ? "minhas" : saved;
+    return hideAllTab && (saved === "todas" || saved === "sem_responsavel") ? "minhas" : saved;
   });
   const [filterOpen, setFilterOpen] = useState(false);
 
@@ -737,7 +740,7 @@ function ConversasPage() {
 
   // Não lidas no padrão WhatsApp: mensagens de entrada posteriores à última
   // leitura OU à última resposta enviada pela equipe naquela conversa.
-  const unread = useMemo(() => {
+  const unreadBase = useMemo(() => {
     const lastOut: Record<string, number> = {};
     for (const m of msgs) {
       if (m.direcao === "entrada") continue;
@@ -747,7 +750,6 @@ function ConversasPage() {
     const counts: Record<string, number> = {};
     for (const m of msgs) {
       if (m.direcao !== "entrada") continue;
-      if (m.numero === active) continue;
       const raw = readMap[m.numero];
       if (raw === CONV_FORCE_UNREAD) {
         // Marcada manualmente como não lida: conta entradas sem resposta (mín. 1)
@@ -762,10 +764,17 @@ function ConversasPage() {
       counts[m.numero] = (counts[m.numero] ?? 0) + 1;
     }
     for (const [numero, raw] of Object.entries(readMap)) {
-      if (raw === CONV_FORCE_UNREAD && numero !== active && !counts[numero]) counts[numero] = 1;
+      if (raw === CONV_FORCE_UNREAD && !counts[numero]) counts[numero] = 1;
     }
     return counts;
-  }, [msgs, readMap, active]);
+  }, [msgs, readMap]);
+
+  const unread = useMemo(() => {
+    if (!active || !unreadBase[active]) return unreadBase;
+    const next = { ...unreadBase };
+    delete next[active];
+    return next;
+  }, [unreadBase, active]);
 
   const [composer, setComposer] = useState("");
   useEffect(() => { setOverrideInstanceId(null); }, [active]);
@@ -1197,7 +1206,7 @@ function ConversasPage() {
   // PostgREST limita 1000 linhas por request. Buscamos em páginas para manter
   // TODO o histórico da conta disponível (sem cortar conversas antigas).
   const MSG_COLS =
-    "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id,raw_payload";
+    "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id";
 
   const CARD_COLS =
     "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,created_at";
@@ -1394,10 +1403,21 @@ function ConversasPage() {
       const hasTmp = prev.some((m) => m.id.startsWith("tmp-"));
       if (!hasNew && !hasTmp) return prev; // Sem novas mensagens: preserva a referência original e pula re-renders
 
+      const prevById = new Map<string, Msg>();
+      for (const m of prev) prevById.set(m.id, m);
+
       const byId = new Map<string, Msg>();
       // mantém otimistas (tmp-)
       for (const m of prev) if (m.id.startsWith("tmp-")) byId.set(m.id, m);
-      for (const m of data as unknown as Msg[]) byId.set(m.id, m);
+      for (const m of data as unknown as Msg[]) {
+        const existing = prevById.get(m.id);
+        byId.set(
+          m.id,
+          existing?.raw_payload && !(m as any).raw_payload
+            ? { ...m, raw_payload: existing.raw_payload }
+            : m,
+        );
+      }
       // remove otimistas que já tem versão real
       for (const m of data as unknown as Msg[]) {
         for (const [k, v] of byId) {
@@ -1517,8 +1537,6 @@ function ConversasPage() {
 
     let list = Array.from(map.values());
 
-    const isAtendente = (ctx as any).membership?.role === "atendente";
-
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter((c) => (c.nome ?? "").toLowerCase().includes(q) || c.numero.includes(q));
@@ -1530,14 +1548,14 @@ function ConversasPage() {
       if (isGrupo(c.numero)) return filter === "grupos";
       if (filter === "grupos") return false;
 
-      // Restrição de visibilidade para Atendentes:
-      // Só vê se for dono (owner_id === userId) OU se não tiver dono (!owner_id)
-      // Convites pendentes também aparecem para quem recebeu.
+      // Visibilidade baseada na permissão 'conversas.view_all':
+      // - Com 'conversas.view_all': vê todas em "Todas", apenas as suas em "Minhas", livres em "Sem responsável".
+      // - Sem 'conversas.view_all': vê suas próprias + livres (sem responsável) fora do modo operacional para poder assumir.
       const convitePraMim =
         (card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId;
-      if (isAtendente && !ctx.isSuperAdmin && !convitePraMim) {
+      if (restrictChatsToMine && !convitePraMim) {
         const ownerId = (card as any)?.owner_id;
-        // No modo operacional o atendente só enxerga o que foi designado a ele.
+        // No modo operacional o atendente sem 'view_all' só enxerga o que foi designado a ele.
         if (operationalMode ? ownerId !== userId : ownerId && ownerId !== userId) return false;
         // Se o atendente pertence a setores, não vê conversas de outros setores.
         const dep = (card as any)?.department_id as string | null | undefined;
@@ -1579,7 +1597,7 @@ function ConversasPage() {
     });
     // ordena SEMPRE pela última mensagem (mais recente no topo)
     return list.sort((a, b) => +new Date(b.last.created_at) - +new Date(a.last.created_at));
-  }, [msgs, search, filter, sectorFilter, agentFilter, channelFilter, pipelineFilter, stageFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode]);
+  }, [msgs, search, filter, sectorFilter, agentFilter, channelFilter, pipelineFilter, stageFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode, restrictChatsToMine]);
 
   const visibleConversations = useMemo(() => {
     return conversations.slice(0, conversationFeedLimit);
@@ -1888,15 +1906,13 @@ function ConversasPage() {
       }
     }
     
-    const isAtendente = (ctx as any).membership?.role === "atendente";
-
     const all = Array.from(map.values()).filter((c) => {
       const card = cards[c.numero];
       
-      // Restrição de visibilidade para Atendentes no contador:
+      // Restrição de visibilidade no contador quando NÃO possui 'conversas.view_all':
       const convitePraMim =
         (card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId;
-      if (isAtendente && !ctx.isSuperAdmin && !convitePraMim && !isGrupo(c.numero)) {
+      if (restrictChatsToMine && !convitePraMim && !isGrupo(c.numero)) {
         const ownerId = (card as any)?.owner_id;
         if (operationalMode ? ownerId !== userId : ownerId && ownerId !== userId) return false;
         const dep = (card as any)?.department_id as string | null | undefined;
@@ -1927,7 +1943,7 @@ function ConversasPage() {
       if (resolvida) c.resolvidas++;
     }
     return c;
-  }, [msgs, search, sectorFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode]);
+  }, [msgs, search, sectorFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode, restrictChatsToMine]);
 
   const channelCounts = useMemo(() => {
     const map = new Map<string, { numero: string; last: Msg; fallbackMsgs: Msg[] }>();
@@ -2185,6 +2201,23 @@ function ConversasPage() {
           updated = retry.data;
           error = retry.error;
         }
+      }
+
+      if (!error && !updated) {
+        const inserted = await supabase
+          .from("crm_cards")
+          .insert({
+            company_id: companyId,
+            numero,
+            nome: activeConv?.nome ?? numero,
+            owner_id: userId,
+            ultima_em: activeConv?.last?.created_at ?? new Date().toISOString(),
+            status: "novo",
+          } as any)
+          .select(CARD_COLS)
+          .maybeSingle();
+        updated = inserted.data;
+        error = inserted.error;
       }
 
       return { ok: !error, error: error?.message, row: (updated as unknown as LeadCard | null) ?? null };
@@ -2504,7 +2537,7 @@ function ConversasPage() {
           </div>
           <div className="flex-1 overflow-y-auto py-4 space-y-1">
             {(Object.keys(FILTER_LABELS) as Filter[])
-              .filter((key) => !(isAtendenteUser && (key === "todas" || key === "sem_responsavel")) && !(key === "grupos" && !gruposAtivos))
+              .filter((key) => !(hideAllTab && (key === "todas" || key === "sem_responsavel")) && !(key === "grupos" && !gruposAtivos))
               .map((key) => {
                 const activeFilter = filter === key;
                 const FilterIcon = key === "nao_lidas" ? Bell : key === "minhas" ? UserRound : key === "grupos" ? Users : key === "ia_ativa" ? Bot : key === "resolvidas" ? CheckCircle2 : key === "sem_responsavel" ? UserPlus : Inbox;
@@ -2831,7 +2864,7 @@ function ConversasPage() {
                     )}
 
                     {/* Seção 5: Atendente (no modo operacional) */}
-                    {operationalMode && !isAtendenteUser && members.length > 0 && (
+                    {operationalMode && canViewAllChats && members.length > 0 && (
                       <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
                         <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
                           Atendente
@@ -3057,7 +3090,7 @@ function ConversasPage() {
 
             {/* Filtros rápidos do dia a dia */}
              <div className="mt-2.5 flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 xl:hidden">
-              {(isAtendenteUser ? QUICK_FILTERS_ATENDENTE : QUICK_FILTERS).filter((qf) => !(qf.key === "grupos" && !gruposAtivos)).map((qf) => {
+              {(hideAllTab ? QUICK_FILTERS_ATENDENTE : QUICK_FILTERS).filter((qf) => !(qf.key === "grupos" && !gruposAtivos)).map((qf) => {
                 const active = filter === qf.key;
                 const count = tabCounts[qf.key] ?? 0;
                 return (
@@ -3242,29 +3275,33 @@ function ConversasPage() {
                                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); runAction(c.numero, pauses[c.numero] === false ? "bloquear" : "desbloquear"); }}>
                                   <Ban className="size-3.5 mr-2" /> {pauses[c.numero] === false ? "Bloquear" : "Desbloquear"}
                                 </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem 
-                                  className="text-red-500 focus:text-red-500 focus:bg-red-50"
-                                  onClick={(e) => { 
-                                    e.stopPropagation(); 
-                                    if(confirm(`Deseja apagar a conversa de "${c.nome || c.numero}" apenas no sistema Capiconversa?`)) {
-                                      runAction(c.numero, "excluir_local"); 
-                                    }
-                                  }}
-                                >
-                                  <Trash2 className="size-3.5 mr-2" /> Remover do sistema
-                                </DropdownMenuItem>
-                                <DropdownMenuItem 
-                                  className="text-red-500 focus:text-red-500 focus:bg-red-50 font-semibold"
-                                  onClick={(e) => { 
-                                    e.stopPropagation(); 
-                                    if(confirm(`ATENÇÃO: Ação IRREVERSÍVEL.\n\nExcluir conversa de "${c.nome || c.numero}" no WhatsApp (celular) e no sistema?`)) {
-                                      runAction(c.numero, "excluir"); 
-                                    }
-                                  }}
-                                >
-                                  <Trash className="size-3.5 mr-2" /> Excluir no WhatsApp
-                                </DropdownMenuItem>
+                                {canDeleteChats && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem 
+                                      className="text-red-500 focus:text-red-500 focus:bg-red-50"
+                                      onClick={(e) => { 
+                                        e.stopPropagation(); 
+                                        if(confirm(`Deseja apagar a conversa de "${c.nome || c.numero}" apenas no sistema Capiconversa?`)) {
+                                          runAction(c.numero, "excluir_local"); 
+                                        }
+                                      }}
+                                    >
+                                      <Trash2 className="size-3.5 mr-2" /> Remover do sistema
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem 
+                                      className="text-red-500 focus:text-red-500 focus:bg-red-50 font-semibold"
+                                      onClick={(e) => { 
+                                        e.stopPropagation(); 
+                                        if(confirm(`ATENÇÃO: Ação IRREVERSÍVEL.\n\nExcluir conversa de "${c.nome || c.numero}" no WhatsApp (celular) e no sistema?`)) {
+                                          runAction(c.numero, "excluir"); 
+                                        }
+                                      }}
+                                    >
+                                      <Trash className="size-3.5 mr-2" /> Excluir no WhatsApp
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
@@ -3890,7 +3927,12 @@ function ConversasPage() {
                     : null;
                   const quotedSnippet = quotedMsg
                     ? {
-                        sender: quotedMsg.direcao === "saida" ? t("chat.you_badge", undefined, "Você") : (quotedMsg.contato_nome ?? t("chat.contact", undefined, "Contato")),
+                        sender:
+                          quotedMsg.direcao === "saida"
+                            ? t("chat.you_badge", undefined, "Tú")
+                            : isGrupo(active)
+                              ? (quotedMsg.contato_nome ?? t("chat.contact", undefined, "Contacto"))
+                              : (activeCard?.nome || activeConv?.nome || quotedMsg.contato_nome || t("chat.contact", undefined, "Contacto")),
                         text: stripAiMediaAnalysis(quotedMsg.texto) || (quotedMsg.midia_tipo ? `[${quotedMsg.midia_tipo}]` : ""),
                         id: quotedMsg.id,
                       }
@@ -3937,6 +3979,7 @@ function ConversasPage() {
                         instances={instances}
                         highlightText={inChatSearchOpen ? inChatQuery : undefined}
                         isFlashing={flashingMessageId === m.id}
+                        canDeleteMessage={canDeleteChats}
                       />
                     </div>
                   );
@@ -3947,7 +3990,7 @@ function ConversasPage() {
               <Composer
                 key={active}
                 active={active}
-                activeName={activeConv?.nome ?? null}
+                activeName={activeGroup?.nome ?? activeCard?.nome ?? activeConv?.nome ?? null}
                 channel={activeChannel}
                 templates={templates}
                 quickReplies={quickReplies}
@@ -4291,6 +4334,7 @@ const Bubble = memo(function Bubble({
   highlightText,
   isFlashing,
   senderName,
+  canDeleteMessage = true,
 }: {
   m: Msg;
   quotedSnippet?: { sender: string; text: string; id?: string | null } | null;
@@ -4305,6 +4349,7 @@ const Bubble = memo(function Bubble({
   highlightText?: string;
   isFlashing?: boolean;
   senderName?: string | null;
+  canDeleteMessage?: boolean;
 }) {
   const instanceMeta = getInstanceVisualMeta(m.instance_id, m.provider, instances);
   const { t } = useLanguage();
@@ -4388,7 +4433,7 @@ const Bubble = memo(function Bubble({
   const isDeleted = Boolean(m.deletado_em || m.texto === "🚫 Mensagem apagada");
   // Borrar y editar solo están disponibles si se tiene conectada la API No Oficial (Meta Oficial no lo soporta)
   const canEdit = !isDeleted && isOut && !isOfficialMessage && !!hasUnofficialInstance && m.autor !== "ia" && m.autor !== "automacao" && !!m.texto && !media && ageMs < 15 * 60 * 1000 && (m as any).status_envio !== "erro" && (m as any).status_envio !== "falha";
-  const canDelete = !isDeleted && (isOut ? (!isOfficialMessage && !!hasUnofficialInstance) : true);
+  const canDelete = canDeleteMessage && !isDeleted && (isOut ? (!isOfficialMessage && !!hasUnofficialInstance) : true);
 
   return (
     <div
@@ -5617,13 +5662,18 @@ function Composer({
           <Reply className="size-3.5 mt-0.5 text-[color:var(--brand)] shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="text-[10.5px] font-semibold text-[color:var(--brand)]">
-              Respondendo a {replyTo.direcao === "saida" ? "você" : (replyTo.contato_nome ?? "contato")}
+              {tr("chat.replying_to", "Respondiendo a")}{" "}
+              {replyTo.direcao === "saida"
+                ? tr("chat.you_badge", "Tú")
+                : isGrupo(active)
+                  ? (replyTo.contato_nome ?? tr("chat.contact", "Contacto"))
+                  : (activeName || replyTo.contato_nome || tr("chat.contact", "Contacto"))}
             </div>
             <div className="text-[12px] text-muted-foreground truncate">
               {stripAiMediaAnalysis(replyTo.texto) || (replyTo.midia_tipo ? `[${replyTo.midia_tipo}]` : "")}
             </div>
           </div>
-          <button type="button" onClick={() => onCancelReply?.()} className="p-1 rounded hover:bg-[color:var(--panel)]" title="Cancelar">
+          <button type="button" onClick={() => onCancelReply?.()} className="p-1 rounded hover:bg-[color:var(--panel)]" title={tr("common.cancel", "Cancelar")}>
             <X className="size-3.5" />
           </button>
         </div>
@@ -5675,7 +5725,7 @@ function Composer({
                     className="size-2 rounded-full shrink-0"
                     style={{ backgroundColor: activeMeta?.color || "#10b981" }}
                   />
-                  <span className="text-muted-foreground font-normal hidden sm:inline">Responder por:</span>
+                  <span className="text-muted-foreground font-normal hidden sm:inline">{tr("chat.reply_via", "Responder por:")}</span>
                   <span className="font-bold truncate max-w-[120px]">
                     {activeSendInstance?.display_name || activeSendInstance?.instance_name || "WhatsApp"}
                   </span>
@@ -5726,7 +5776,7 @@ function Composer({
             className="h-8 shrink-0 rounded-full px-2.5 text-[12px] sm:px-3 sm:text-[12.5px]"
           >
             <MessageSquareText className="size-3.5 shrink-0" />
-            <span className="whitespace-nowrap">Mensagens rápidas</span>
+            <span className="whitespace-nowrap">{tr("chat.quick_replies", "Respuestas Rápidas")}</span>
           </Button>
           <button type="button" onClick={() => favoritesRef.current?.scrollBy({ left: -220, behavior: "smooth" })} className={`size-7 shrink-0 rounded-full grid place-items-center border border-[color:var(--hairline)] text-muted-foreground hover:bg-[color:var(--panel-2)] ${favoriteScroll.left ? "visible" : "invisible"}`} aria-label="Ver favoritos anteriores" tabIndex={favoriteScroll.left ? 0 : -1}>
             <ChevronLeft className="size-4" />

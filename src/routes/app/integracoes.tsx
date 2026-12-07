@@ -78,14 +78,35 @@ function WebhooksTab() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
+  const [logsLoaded, setLogsLoaded] = useState(false);
+  const [loadingLogs, setLoadingLogs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
 
+  async function loadLogs() {
+    setLoadingLogs(true);
+    try {
+      const l = await logsFn();
+      setLogs(l as any);
+      setLogsLoaded(true);
+    } finally {
+      setLoadingLogs(false);
+    }
+  }
+
   async function refresh() {
     setLoading(true);
-    try { const [r, l] = await Promise.all([list(), logsFn()]); setRows(r as any); setLogs(l as any); }
-    finally { setLoading(false); }
+    try {
+      const r = await list();
+      setRows(r as any);
+      if (logsLoaded) {
+        const l = await logsFn();
+        setLogs(l as any);
+      }
+    } finally {
+      setLoading(false);
+    }
   }
   useEffect(() => { if (ativo) void refresh(); else setLoading(false); }, [ativo]);
 
@@ -143,7 +164,7 @@ function WebhooksTab() {
                       const r: any = await testFn({ data: { id: w.id } });
                       if (r?.ok) toast.success(`Teste enviado (HTTP ${r.status})`);
                       else toast.error(r?.erro ?? `Falha no envio${r?.status ? ` (HTTP ${r.status})` : ""}`);
-                      await refresh();
+                      await Promise.all([refresh(), loadLogs()]);
                     } catch (e: any) { toast.error(e?.message ?? "Erro no teste"); }
                     finally { setTestingId(null); }
                   }}
@@ -160,22 +181,40 @@ function WebhooksTab() {
         </div>
       )}
 
-      {logs.length > 0 && (
-        <Card className="p-4">
-          <h3 className="font-semibold mb-2 text-sm">Últimas entregas</h3>
-          <div className="space-y-1 max-h-60 overflow-auto">
-            {logs.map((l) => (
-              <div key={l.id} className="text-xs flex items-center gap-2 font-mono">
-                <span className="text-muted-foreground">{new Date(l.created_at).toLocaleString()}</span>
-                <span>{l.evento}</span>
-                <span className={l.status_code >= 200 && l.status_code < 300 ? "text-emerald-600" : "text-red-600"}>
-                  {l.status_code ?? "ERR"}
-                </span>
-                {l.erro && <span className="text-red-500 truncate">{l.erro}</span>}
-              </div>
-            ))}
+      {rows.length > 0 && (
+        !logsLoaded ? (
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => void loadLogs()} disabled={loadingLogs}>
+              {loadingLogs && <Loader2 className="size-3.5 mr-1.5 animate-spin" />}
+              Últimas entregas (logs)
+            </Button>
           </div>
-        </Card>
+        ) : (
+          <Card className="p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-semibold text-sm">Últimas entregas</h3>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void loadLogs()} disabled={loadingLogs}>
+                {loadingLogs ? <Loader2 className="size-3.5 animate-spin" /> : "Atualizar"}
+              </Button>
+            </div>
+            {logs.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Nenhuma entrega registrada.</p>
+            ) : (
+              <div className="space-y-1 max-h-60 overflow-auto">
+                {logs.map((l) => (
+                  <div key={l.id} className="text-xs flex items-center gap-2 font-mono">
+                    <span className="text-muted-foreground">{new Date(l.created_at).toLocaleString()}</span>
+                    <span>{l.evento}</span>
+                    <span className={l.status_code >= 200 && l.status_code < 300 ? "text-emerald-600" : "text-red-600"}>
+                      {l.status_code ?? "ERR"}
+                    </span>
+                    {l.erro && <span className="text-red-500 truncate">{l.erro}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        )
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>

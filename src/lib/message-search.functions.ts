@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "@/lib/company-cache";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getUserEffectivePermissions } from "@/lib/permissions.server";
+import { hasPermission } from "@/lib/permissions";
 
 export interface MessageSearchResult {
   id: string;
@@ -27,37 +29,29 @@ export async function requireConversationAccess(
   userId: string,
   numero: string,
 ): Promise<boolean> {
-  const [{ data: company }, { data: membership }] = await Promise.all([
+  const [{ data: company }, resolved] = await Promise.all([
     supabaseAdmin
       .from("company")
       .select("atendimento_operacional")
       .eq("id", companyId)
       .maybeSingle(),
-    supabaseAdmin
-      .from("company_user")
-      .select("role")
-      .eq("company_id", companyId)
-      .eq("user_id", userId)
-      .maybeSingle(),
+    getUserEffectivePermissions(supabaseAdmin, companyId, userId),
   ]);
 
-  if (!membership) {
-    throw new Error("Acesso negado: usuário não pertence à empresa.");
-  }
-
-  // Proprietários, administradores ou empresas fora do modo operacional têm acesso completo
-  if (["owner", "admin"].includes(membership.role) || !company?.atendimento_operacional) {
+  // Quem possui 'conversas.view_all' (owner, admin, super_admin ou atendente com permissão)
+  // ou empresas fora do modo operacional possuem acesso integral às conversas.
+  if (hasPermission(resolved.permissions, "conversas.view_all") || !company?.atendimento_operacional) {
     return true;
   }
 
-  // Modo operacional restrito: atendente só pode acessar números de cards atribuídos a ele
-  // P1.7: Usa limit(1) em vez de maybeSingle() para evitar erro quando existem múltiplos cards com o mesmo número
+  // Modo operacional restrito sem 'conversas.view_all':
+  // permite acessar conversas atribuídas ao usuário ou transferência pendente para ele.
   const { data: cards, error: cardErr } = await supabaseAdmin
     .from("crm_cards")
     .select("id")
     .eq("company_id", companyId)
     .eq("numero", numero)
-    .eq("owner_id", userId)
+    .or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`)
     .limit(1);
 
   if (cardErr || !cards || cards.length === 0) {
@@ -84,24 +78,19 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
       return { results: [] };
     }
 
-    // Verificar se a empresa está em modo operacional e o usuário é atendente restrito
-    const [{ data: company }, { data: membership }] = await Promise.all([
+    // Verificar se a empresa está em modo operacional e se o usuário possui 'conversas.view_all'
+    const [{ data: company }, resolved] = await Promise.all([
       supabaseAdmin
         .from("company")
         .select("atendimento_operacional")
         .eq("id", companyId)
         .maybeSingle(),
-      supabaseAdmin
-        .from("company_user")
-        .select("role")
-        .eq("company_id", companyId)
-        .eq("user_id", userId)
-        .maybeSingle(),
+      getUserEffectivePermissions(supabaseAdmin, companyId, userId),
     ]);
 
-    const isAtendente = membership?.role === "atendente";
+    const canViewAllChats = hasPermission(resolved.permissions, "conversas.view_all");
     const isOperational = company?.atendimento_operacional === true;
-    const isRestricted = isAtendente && isOperational;
+    const isRestricted = !canViewAllChats && isOperational;
 
     // P1.7: Tenta primeiro via RPC atômica search_company_messages (filtra carteira no banco antes do LIMIT)
     let rows: any[] = [];
@@ -254,23 +243,17 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
       return { contacts: [] };
     }
 
-    const [{ data: company }, { data: membership }] = await Promise.all([
+    const [{ data: company }, resolved] = await Promise.all([
       supabaseAdmin
         .from("company")
         .select("atendimento_operacional")
         .eq("id", companyId)
         .maybeSingle(),
-      supabaseAdmin
-        .from("company_user")
-        .select("role")
-        .eq("company_id", companyId)
-        .eq("user_id", userId)
-        .maybeSingle(),
+      getUserEffectivePermissions(supabaseAdmin, companyId, userId),
     ]);
 
-    const isAtendente = membership?.role === "atendente";
+    const canViewAllChats = hasPermission(resolved.permissions, "conversas.view_all");
     const isOperational = company?.atendimento_operacional === true;
-    const isRestricted = isAtendente && isOperational;
 
     // Sanitizar termo para evitar conflitos na sintaxe PostgREST
     const sanitized = query.replace(/[%,()]/g, " ").trim();
@@ -284,8 +267,13 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
       .order("ultima_em", { ascending: false, nullsFirst: false })
       .limit(limit);
 
-    if (isRestricted) {
-      cardQuery = cardQuery.eq("owner_id", userId);
+    if (!canViewAllChats) {
+      if (isOperational) {
+        cardQuery = cardQuery.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+      } else {
+        // Fora do modo operacional, usuários sem 'conversas.view_all' podem encontrar conversas sem responsável para assumir.
+        cardQuery = cardQuery.or(`owner_id.is.null,owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+      }
     }
 
     const { data: cards, error } = await cardQuery;

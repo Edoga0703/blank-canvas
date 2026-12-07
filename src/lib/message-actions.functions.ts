@@ -107,6 +107,8 @@ export const deleteMessage = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, cid, userId, "conversas.delete", "Você não tem permissão para excluir mensagens.");
 
     const { data: cur } = await supabase
       .from("mensagens")

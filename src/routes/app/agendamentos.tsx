@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -125,8 +125,15 @@ function AgendamentosPage() {
     }
   }, [_load]);
 
+  const leadsLoadedRef = useRef(false);
   useEffect(() => { void carregar(); }, [carregar]);
-  useEffect(() => { _leads().then((r: any) => setLeads(r ?? [])).catch(() => {}); }, []);
+  useEffect(() => {
+    if ((!formAberto && !msgAberto) || leadsLoadedRef.current) return;
+    leadsLoadedRef.current = true;
+    _leads()
+      .then((r: any) => setLeads(r ?? []))
+      .catch(() => { leadsLoadedRef.current = false; });
+  }, [formAberto, msgAberto, _leads]);
 
   const itens: Item[] = dados?.itens ?? [];
   const bloqueios: Bloqueio[] = dados?.bloqueios ?? [];

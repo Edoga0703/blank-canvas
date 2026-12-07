@@ -1314,6 +1314,8 @@ export const handleChatAction = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
 
     if (data.action === "excluir" || data.action === "excluir_local") {
+      const { assertPermission } = await import("./permissions.server");
+      await assertPermission(supabase, companyId, userId, "conversas.delete", "Você não tem permissão para excluir conversas.");
       await supabase.from("mensagens").delete().eq("company_id", companyId).eq("numero", data.numero);
       await supabase.from("crm_cards").update({ owner_id: null } as any).eq("company_id", companyId).eq("numero", data.numero);
       await supabase.from("crm_cards").delete().eq("company_id", companyId).eq("numero", data.numero);

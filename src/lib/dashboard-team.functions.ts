@@ -124,9 +124,14 @@ export const getTeamOps = createServerFn({ method: "POST" })
     }
     if (!companyId) return EMPTY;
 
-    const { data: membership } = await supabase
-      .from("company_user").select("role").eq("company_id", companyId).eq("user_id", userId).maybeSingle();
-    const soEu = membership?.role === "atendente" ? userId : null;
+    const { getUserEffectivePermissions } = await import("./permissions.server");
+    const { hasPermission } = await import("./permissions");
+    const resolvedPerms = await getUserEffectivePermissions(supabase, companyId, userId);
+    const canViewAllMetrics =
+      resolvedPerms.isSuperAdmin ||
+      hasPermission(resolvedPerms.permissions, "crm.view_all") ||
+      hasPermission(resolvedPerms.permissions, "relatorios.view");
+    const soEu = canViewAllMetrics ? null : userId;
 
     const desde = startFrom(data.range);
     const desdeIso = desde.toISOString();
