@@ -7,13 +7,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import {
   Loader2, Power, QrCode, Trash2, Pause, Play,
   Activity, Smartphone,
   Plus, ChevronDown, ChevronRight, Search, WifiOff,
-  Plug, History,
+  Plug, History, Users, RefreshCw,
 } from "lucide-react";
 import { InstagramGlyph, MessengerGlyph, WhatsAppGlyph, TelegramGlyph } from "@/components/ui/channel-icons";
 import { brand } from "@/config/brand";
@@ -24,6 +25,7 @@ import {
   reconfigureWebhook, listWhatsappInstances, syncDapiCoexistenceHistory,
   setWhatsappPaused,
 } from "@/lib/whatsapp.functions";
+import { getGruposStatus, toggleGruposAtivos, sincronizarGrupos } from "@/lib/grupos.functions";
 import { usePlanFeatures } from "@/hooks/use-plan-features";
 import { PlanUsageBadge } from "@/components/plan-usage-badge";
 import { NovaConexaoDialog } from "@/components/conexao/nova-conexao-dialog";
@@ -34,6 +36,7 @@ import { TelegramConnectDialog } from "@/components/conexao/telegram-connect-dia
 import { MetaConnectDialog } from "@/components/conexao/meta-connect-dialog";
 import { MetaCapiCard } from "@/components/config/meta-capi-card";
 import { requirePermission } from "@/lib/route-guards";
+import { invalidateAppContextCache } from "@/routes/app";
 
 export const Route = createFileRoute("/app/conexao")({
   beforeLoad: ({ context }) => requirePermission(context, "conexao.manage"),
@@ -80,6 +83,13 @@ function ConexoesPage() {
   const [metaDialog, setMetaDialog] = useState<"facebook" | "instagram" | null>(null);
   const setPaused = useServerFn(setWhatsappPaused);
   const listInstances = useServerFn(listWhatsappInstances);
+  const fetchGruposStatus = useServerFn(getGruposStatus);
+  const toggleGruposFn = useServerFn(toggleGruposAtivos);
+  const syncGruposFn = useServerFn(sincronizarGrupos);
+
+  const [gruposAtivos, setGruposAtivos] = useState(Boolean((company as any)?.grupos_ativos));
+  const [togglingGrupos, setTogglingGrupos] = useState(false);
+  const [syncingGrupos, setSyncingGrupos] = useState(false);
 
   const plan = usePlanFeatures();
   const listPlugins = useServerFn(listStorePlugins);
@@ -108,6 +118,7 @@ function ConexoesPage() {
   useEffect(() => {
     void refresh();
     void loadPlugins();
+    void fetchGruposStatus().then((st) => setGruposAtivos(st.gruposAtivos)).catch(() => {});
     if (routeSearch?.tab === "instagram") setMetaDialog("instagram");
     else if (routeSearch?.tab === "facebook" || routeSearch?.tab === "messenger") setMetaDialog("facebook");
     else if (routeSearch?.tab === "telegram") setTelegramOpen(true);
@@ -561,6 +572,82 @@ function ConexoesPage() {
             );
           })}
         </div>
+
+        {/* Card de configuración de Grupos de WhatsApp (D-API No Oficial) */}
+        {(() => {
+          const dapiAccounts = instances.filter((i) => (i.provider ?? i.provider_type ?? "dapi") === "dapi");
+          const hasConnectedDapi = dapiAccounts.some((i) => i.status === "connected" || i.status === "open");
+          return (
+            <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-border">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className={`size-11 rounded-xl flex items-center justify-center shrink-0 ${gruposAtivos ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"}`}>
+                  <Users className="size-5" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-sm">
+                      {t("connection.groups_title", undefined, "Grupos de WhatsApp (API No Oficial)")}
+                    </span>
+                    <Badge variant={gruposAtivos ? "default" : "outline"} className="text-[10px] px-1.5 py-0 h-4">
+                      {gruposAtivos ? t("common.active", undefined, "Activo") : t("common.inactive", undefined, "Inactivo")}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {t("connection.groups_desc", undefined, "Permite recibir y responder mensajes de grupos en el Inbox (atención 100% humana, sin crear leads ni activar IA). Requiere conexión por QR Code.")}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                {gruposAtivos && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                    disabled={syncingGrupos || !hasConnectedDapi}
+                    onClick={async () => {
+                      setSyncingGrupos(true);
+                      try {
+                        const res = await syncGruposFn();
+                        toast.success(
+                          t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
+                        );
+                      } catch (e: any) {
+                        toast.error(e?.message || t("connection.groups_sync_error", undefined, "Error al sincronizar grupos"));
+                      } finally {
+                        setSyncingGrupos(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw className={`size-3.5 ${syncingGrupos ? "animate-spin" : ""}`} />
+                    {t("connection.sync_groups", undefined, "Sincronizar grupos")}
+                  </Button>
+                )}
+                <Switch
+                  checked={gruposAtivos}
+                  disabled={togglingGrupos || (dapiAccounts.length === 0 && !gruposAtivos)}
+                  onCheckedChange={async (checked) => {
+                    setTogglingGrupos(true);
+                    try {
+                      const res = await toggleGruposFn({ data: { ativo: checked } });
+                      invalidateAppContextCache();
+                      setGruposAtivos(res.gruposAtivos);
+                      toast.success(
+                        checked
+                          ? t("connection.groups_enabled", undefined, "Grupos habilitados. Ya aparecerán en Conversaciones.")
+                          : t("connection.groups_disabled", undefined, "Grupos desactivados."),
+                      );
+                    } catch (e: any) {
+                      toast.error(e?.message || t("common.error", undefined, "Error al guardar"));
+                    } finally {
+                      setTogglingGrupos(false);
+                    }
+                  }}
+                />
+              </div>
+            </Card>
+          );
+        })()}
 
         {!isUnlimited && !canAdd && (
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-center space-y-2 max-w-md mx-auto">

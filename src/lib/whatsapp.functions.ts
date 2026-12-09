@@ -780,6 +780,7 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
       company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
+      ...(data.numero.includes("@g.us") ? { grupo_jid: data.numero } : {}),
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano",
@@ -876,22 +877,34 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
       });
     }
 
-    await supabase.from("contact_pause").upsert(
-      { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
-      { onConflict: "company_id,numero" },
-    );
+    if (data.numero.includes("@g.us")) {
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("whatsapp_grupo")
+            .update({ ultima_em: new Date().toISOString(), instance_id: inst.id ?? null })
+            .eq("company_id", companyId)
+            .eq("jid", data.numero);
+        } catch { /* best-effort */ }
+      })();
+    } else {
+      await supabase.from("contact_pause").upsert(
+        { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
+        { onConflict: "company_id,numero" },
+      );
 
-    void (async () => {
-      try {
-        await (sbAdmin as any)
-          .from("crm_cards")
-          .update({ ultima_em: new Date().toISOString(), updated_at: new Date().toISOString() })
-          .eq("company_id", companyId)
-          .eq("numero", data.numero);
-        const { checkAndAnalyzeLeadCooldown } = await import("./crm-lead-analyzer.server");
-        await checkAndAnalyzeLeadCooldown(companyId, data.numero);
-      } catch { /* best-effort */ }
-    })();
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("crm_cards")
+            .update({ ultima_em: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq("company_id", companyId)
+            .eq("numero", data.numero);
+          const { checkAndAnalyzeLeadCooldown } = await import("./crm-lead-analyzer.server");
+          await checkAndAnalyzeLeadCooldown(companyId, data.numero);
+        } catch { /* best-effort */ }
+      })();
+    }
 
     const finalError = sessionDead
       ? "Seu WhatsApp foi desconectado. Vá em Conexões e leia o QR Code novamente para voltar a enviar mensagens."
@@ -990,6 +1003,7 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
       company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
+      ...(data.numero.includes("@g.us") ? { grupo_jid: data.numero } : {}),
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano",
@@ -1064,22 +1078,34 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
       });
     }
 
-    await supabase.from("contact_pause").upsert(
-      { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
-      { onConflict: "company_id,numero" },
-    );
+    if (data.numero.includes("@g.us")) {
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("whatsapp_grupo")
+            .update({ ultima_em: new Date().toISOString(), instance_id: inst.id ?? null })
+            .eq("company_id", companyId)
+            .eq("jid", data.numero);
+        } catch { /* best-effort */ }
+      })();
+    } else {
+      await supabase.from("contact_pause").upsert(
+        { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
+        { onConflict: "company_id,numero" },
+      );
 
-    void (async () => {
-      try {
-        await (sbAdmin as any)
-          .from("crm_cards")
-          .update({ ultima_em: new Date().toISOString(), updated_at: new Date().toISOString() })
-          .eq("company_id", companyId)
-          .eq("numero", data.numero);
-        const { checkAndAnalyzeLeadCooldown } = await import("./crm-lead-analyzer.server");
-        await checkAndAnalyzeLeadCooldown(companyId, data.numero);
-      } catch { /* best-effort */ }
-    })();
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("crm_cards")
+            .update({ ultima_em: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq("company_id", companyId)
+            .eq("numero", data.numero);
+          const { checkAndAnalyzeLeadCooldown } = await import("./crm-lead-analyzer.server");
+          await checkAndAnalyzeLeadCooldown(companyId, data.numero);
+        } catch { /* best-effort */ }
+      })();
+    }
 
     const finalError = sessionDead
       ? "Seu WhatsApp foi desconectado. Vá em Conexões e leia o QR Code novamente para voltar a enviar mensagens."

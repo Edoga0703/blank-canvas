@@ -119,7 +119,52 @@ export async function getInstanceForContact(
   const effectiveColumns = selectCols.join(",");
 
   const cleanNumero = String(numero || "").trim();
+  const isGroupJid = cleanNumero.includes("@g.us");
   const isPhoneLike = /^\+?\d[\d\s().-]{6,}$/.test(cleanNumero);
+
+  // Grupos do WhatsApp (@g.us) operam exclusivamente via D-API Não Oficial (QR / Pareamento)
+  if (isGroupJid) {
+    if (explicitInstanceId) {
+      const { data: explicitInst } = await supabase
+        .from("whatsapp_instances")
+        .select(effectiveColumns)
+        .eq("id", explicitInstanceId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (explicitInst && (explicitInst.provider === "dapi" || !explicitInst.provider)) {
+        return explicitInst;
+      }
+    }
+    const { data: groupRow } = await supabase
+      .from("whatsapp_grupo")
+      .select("instance_id")
+      .eq("company_id", companyId)
+      .eq("jid", cleanNumero)
+      .maybeSingle();
+    if (groupRow?.instance_id) {
+      const { data: grpInst } = await supabase
+        .from("whatsapp_instances")
+        .select(effectiveColumns)
+        .eq("id", groupRow.instance_id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (grpInst && (grpInst.provider === "dapi" || !grpInst.provider) && (grpInst.status === "connected" || grpInst.status === "open") && !grpInst.paused) {
+        return grpInst;
+      }
+    }
+    const { data: dapiRows } = await supabase
+      .from("whatsapp_instances")
+      .select(effectiveColumns)
+      .eq("company_id", companyId)
+      .eq("provider", "dapi");
+    const list = (dapiRows ?? []) as any[];
+    const connected = list.filter((i) => (i.status === "connected" || i.status === "open") && !i.paused);
+    const chosen = sortInstances(connected)[0] ?? sortInstances(list)[0] ?? null;
+    if (!chosen?.instance_name) {
+      throw new Error("Nenhuma conexão WhatsApp QR Code (D-API) disponível para enviar em grupos.");
+    }
+    return chosen;
+  }
 
   // 0. Determina expectedChannel consultando crm_cards e a última mensagem NÃO falhada
   const [{ data: card }, { data: lastMsg }] = await Promise.all([

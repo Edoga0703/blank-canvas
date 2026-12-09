@@ -584,7 +584,7 @@ export async function dapiSendText(
     payload.context = { message_id: quotedMessageId }; // Suporte oficial Meta Cloud API
     if (contextInfo) {
       payload.contextInfo = contextInfo;
-    } else {
+    } else if (!cleanTo.includes("@g.us")) {
       payload.contextInfo = {
         stanzaId: quotedMessageId,
         participant: `${cleanTo}@s.whatsapp.net`,
@@ -1549,4 +1549,210 @@ export async function dapiGetHistorySyncStatus(
   return dapiFetch<any>(`/history/sync/${encodeURIComponent(sessionId)}/status`, {
     method: "GET",
   }, 15_000, apiKey);
+}
+
+/** Lista todos los grupos de WhatsApp vinculados a la sesión D-API. */
+export async function dapiListGroups(
+  sessionId: string,
+  opts?: { participants?: boolean; pictures?: boolean },
+  apiKey?: string | null,
+): Promise<any[]> {
+  const qs = new URLSearchParams({ sessionId });
+  if (opts?.participants !== false) qs.set("participants", "true");
+  if (opts?.pictures !== false) qs.set("pictures", "true");
+
+  let res: any;
+  try {
+    res = await dapiFetch<any>(`/groups/list?${qs.toString()}`, { method: "GET" }, 25_000, apiKey);
+  } catch (err: any) {
+    if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+      res = await dapiFetch<any>(`/groups?${qs.toString()}`, { method: "GET" }, 25_000, apiKey);
+    } else {
+      throw err;
+    }
+  }
+  const list = Array.isArray(res?.groups)
+    ? res.groups
+    : Array.isArray(res?.data)
+      ? res.data
+      : Array.isArray(res?.chats)
+        ? res.chats
+        : Array.isArray(res)
+          ? res
+          : [];
+  return list;
+}
+
+/** Obtiene metadatos y participantes de un grupo específico en D-API. */
+export async function dapiGetGroupInfo(
+  sessionId: string,
+  groupId: string,
+  apiKey?: string | null,
+): Promise<any> {
+  const cleanGroup = groupId.trim();
+  const encGroup = encodeURIComponent(cleanGroup);
+  const encSess = encodeURIComponent(sessionId);
+  try {
+    const res = await dapiFetch<any>(
+      `/groups/${encGroup}/info?sessionId=${encSess}`,
+      { method: "GET" },
+      15_000,
+      apiKey,
+    );
+    return res?.groupInfo || res?.group || res?.data || res;
+  } catch (err: any) {
+    if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+      const res = await dapiFetch<any>(
+        `/groups/info?sessionId=${encSess}&groupId=${encGroup}`,
+        { method: "GET" },
+        15_000,
+        apiKey,
+      );
+      return res?.groupInfo || res?.group || res?.data || res;
+    }
+    throw err;
+  }
+}
+
+/** Crea un nuevo grupo de WhatsApp en D-API. */
+export async function dapiCreateGroup(
+  sessionId: string,
+  params: { name: string; participants: string[]; description?: string },
+  apiKey?: string | null,
+): Promise<any> {
+  const cleanParticipants = Array.from(
+    new Set(params.participants.map((p) => String(p || "").replace(/\D/g, "")).filter(Boolean)),
+  );
+  const res = await dapiFetch<any>(
+    "/groups/create",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId,
+        name: params.name.trim(),
+        participants: cleanParticipants,
+        ...(params.description?.trim() ? { description: params.description.trim() } : {}),
+      }),
+    },
+    20_000,
+    apiKey,
+  );
+  return res?.group || res?.data || res;
+}
+
+/** Agrega, remueve, promueve o degrada participantes en un grupo. */
+export async function dapiManageGroupParticipants(
+  sessionId: string,
+  groupId: string,
+  params: { action: "add" | "remove" | "promote" | "demote"; participants: string[] },
+  apiKey?: string | null,
+): Promise<any> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  const cleanParticipants = Array.from(
+    new Set(
+      params.participants
+        .map((p) => (String(p).includes("@") ? String(p).trim() : String(p).replace(/\D/g, "")))
+        .filter(Boolean),
+    ),
+  );
+  return dapiFetch<any>(
+    `/groups/${encGroup}/participants`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        sessionId,
+        action: params.action,
+        participants: cleanParticipants,
+      }),
+    },
+    15_000,
+    apiKey,
+  );
+}
+
+/** Obtiene el enlace de invitación de un grupo. */
+export async function dapiGetGroupInvite(
+  sessionId: string,
+  groupId: string,
+  apiKey?: string | null,
+): Promise<string | null> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  const encSess = encodeURIComponent(sessionId);
+  const res = await dapiFetch<any>(
+    `/groups/${encGroup}/invite?sessionId=${encSess}`,
+    { method: "GET" },
+    15_000,
+    apiKey,
+  );
+  const link = res?.inviteUrl || res?.link || res?.url || res?.data?.inviteUrl || res?.data?.link;
+  if (link) return String(link);
+  const code = res?.inviteCode || res?.code || res?.data?.code;
+  return code ? `https://chat.whatsapp.com/${code}` : null;
+}
+
+/** Revoca y regenera el enlace de invitación de un grupo. */
+export async function dapiRevokeGroupInvite(
+  sessionId: string,
+  groupId: string,
+  apiKey?: string | null,
+): Promise<string | null> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  const res = await dapiFetch<any>(
+    `/groups/${encGroup}/invite/revoke`,
+    {
+      method: "POST",
+      body: JSON.stringify({ sessionId }),
+    },
+    15_000,
+    apiKey,
+  );
+  const link = res?.inviteUrl || res?.link || res?.url || res?.data?.inviteUrl || res?.data?.link;
+  if (link) return String(link);
+  const code = res?.inviteCode || res?.code || res?.data?.code;
+  return code ? `https://chat.whatsapp.com/${code}` : null;
+}
+
+/** Actualiza configuraciones del grupo (ej. announce: solo admins envían mensajes). */
+export async function dapiUpdateGroupSettings(
+  sessionId: string,
+  groupId: string,
+  settings: { announce?: boolean; locked?: boolean; restrict?: boolean },
+  apiKey?: string | null,
+): Promise<any> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  return dapiFetch<any>(
+    `/groups/${encGroup}/settings`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ sessionId, ...settings }),
+    },
+    15_000,
+    apiKey,
+  );
+}
+
+/** Actualiza el nombre o descripción de un grupo. */
+export async function dapiUpdateGroupMeta(
+  sessionId: string,
+  groupId: string,
+  meta: { name?: string; description?: string },
+  apiKey?: string | null,
+): Promise<void> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  if (meta.name !== undefined) {
+    await dapiFetch<any>(
+      `/groups/${encGroup}/name`,
+      { method: "PUT", body: JSON.stringify({ sessionId, name: meta.name.trim() }) },
+      15_000,
+      apiKey,
+    );
+  }
+  if (meta.description !== undefined) {
+    await dapiFetch<any>(
+      `/groups/${encGroup}/description`,
+      { method: "PUT", body: JSON.stringify({ sessionId, description: meta.description.trim() }) },
+      15_000,
+      apiKey,
+    );
+  }
 }

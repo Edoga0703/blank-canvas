@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
 import { getSectorRouting, encaminharCard, type RoutingData } from "@/lib/sectors.functions";
+import { useLanguage } from "@/lib/i18n/context";
 
 const MANTER = "__manter__";
 const NENHUM = "__nenhum__";
@@ -36,6 +37,7 @@ export function EncaminharDialog({
   numero: string | null;
   onDone?: (r: { department_id: string | null; stage_id: string | null; owner_id: string | null }) => void;
 }) {
+  const { t } = useLanguage();
   const loadRouting = useServerFn(getSectorRouting);
   const encaminhar = useServerFn(encaminharCard);
 
@@ -62,7 +64,7 @@ export function EncaminharDialog({
           setStageId(first.stages?.[0]?.id ?? "");
         }
       })
-      .catch((e: any) => toast.error(e?.message ?? "Erro ao carregar setores"))
+      .catch((e: any) => toast.error(e?.message ?? t("chat.transfer_load_error", undefined, "Error al cargar sectores")))
       .finally(() => setLoading(false));
   }, [open, loadRouting]);
 
@@ -116,8 +118,8 @@ export function EncaminharDialog({
       const result = await encaminhar({ data: payload });
       toast.success(
         (result as any)?.pendente
-          ? "Convite enviado. O atendente precisa aceitar para assumir."
-          : "Atendimento encaminhado",
+          ? t("chat.transfer_sent_invite", undefined, "Invitación enviada. El agente debe aceptar para asumir.")
+          : t("chat.transfer_done", undefined, "Atención transferida"),
       );
       onDone?.({
         department_id: payload.department_id ?? null,
@@ -126,7 +128,7 @@ export function EncaminharDialog({
       });
       onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao encaminhar");
+      toast.error(e?.message ?? t("chat.transfer_error", undefined, "Error al transferir"));
     } finally {
       setSaving(false);
     }
@@ -136,8 +138,8 @@ export function EncaminharDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Encaminhar atendimento</DialogTitle>
-          <DialogDescription>Escolha o setor, a etapa do funil e o responsável.</DialogDescription>
+          <DialogTitle>{t("chat.transfer_title", undefined, "Transferir atención")}</DialogTitle>
+          <DialogDescription>{t("chat.transfer_desc", undefined, "Elige el sector, la etapa del embudo y el responsable.")}</DialogDescription>
         </DialogHeader>
 
         {loading ? (
@@ -146,27 +148,29 @@ export function EncaminharDialog({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Setor</Label>
-              <Select value={setorId} onValueChange={setSetorId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o setor" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(routing?.sectors ?? []).map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {(routing?.sectors?.length ?? 0) > 0 && (
+              <div className="space-y-1.5">
+                <Label>{t("chat.transfer_sector", undefined, "Sector (opcional)")}</Label>
+                <Select value={setorId} onValueChange={setSetorId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("chat.transfer_sector_placeholder", undefined, "Selecciona el sector")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(routing?.sectors ?? []).map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className={`space-y-1.5 ${(routing?.pipelines?.length ?? 0) > 1 ? "" : "hidden"}`}>
-              <Label>Funil</Label>
+              <Label>{t("chat.transfer_pipeline", undefined, "Embudo")}</Label>
               <Select value={pipelineId} onValueChange={setPipelineId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione o funil" />
+                  <SelectValue placeholder={t("chat.transfer_pipeline_placeholder", undefined, "Selecciona el embudo")} />
                 </SelectTrigger>
                 <SelectContent>
                   {(routing?.pipelines ?? []).map((p) => (
@@ -179,10 +183,10 @@ export function EncaminharDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label>Etapa</Label>
+              <Label>{t("chat.transfer_stage", undefined, "Etapa")}</Label>
               <Select value={stageId} onValueChange={setStageId} disabled={!pipeline}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione a etapa" />
+                  <SelectValue placeholder={t("chat.transfer_stage_placeholder", undefined, "Selecciona la etapa")} />
                 </SelectTrigger>
                 <SelectContent>
                   {(pipeline?.stages ?? []).map((s) => (
@@ -195,17 +199,17 @@ export function EncaminharDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label>Responsável</Label>
+              <Label>{t("chat.transfer_owner", undefined, "Responsable")}</Label>
               <Select value={ownerId} onValueChange={setOwnerId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione o atendente" />
+                  <SelectValue placeholder={t("chat.transfer_owner_placeholder", undefined, "Selecciona el agente")} />
                 </SelectTrigger>
                 <SelectContent>
                   {!routing?.manualDistribution && setorId && (
-                    <SelectItem value={AUTOMATICO}>Distribuir automaticamente</SelectItem>
+                    <SelectItem value={AUTOMATICO}>{t("chat.transfer_auto", undefined, "Distribuir automáticamente")}</SelectItem>
                   )}
-                  <SelectItem value={MANTER}>Manter responsável atual</SelectItem>
-                  <SelectItem value={NENHUM}>Sem responsável</SelectItem>
+                  <SelectItem value={MANTER}>{t("chat.transfer_keep", undefined, "Mantener responsable actual")}</SelectItem>
+                  <SelectItem value={NENHUM}>{t("chat.transfer_none", undefined, "Sin responsable")}</SelectItem>
                   {responsaveis.map((m) => (
                     <SelectItem key={m.user_id} value={m.user_id}>
                       {m.nome}
@@ -215,7 +219,7 @@ export function EncaminharDialog({
               </Select>
               {setor && setor.membros.length === 0 && (
                 <p className="text-[11.5px] text-muted-foreground">
-                  Nenhum usuário vinculado a este setor — mostrando toda a equipe.
+                  {t("chat.transfer_sector_empty", undefined, "Ningún usuario vinculado a este sector — mostrando todo el equipo.")}
                 </p>
               )}
             </div>
@@ -229,9 +233,9 @@ export function EncaminharDialog({
                   onChange={(e) => setRequerAceite(e.target.checked)}
                 />
                 <span className="text-sm">
-                  <span className="font-medium">Pedir aceite do atendente</span>
+                  <span className="font-medium">{t("chat.transfer_require_accept", undefined, "Pedir aceptación del agente")}</span>
                   <span className="block text-xs text-muted-foreground">
-                    A conversa aparece como convite em "Minhas" e só passa a ser dele depois de aceitar.
+                    {t("chat.transfer_require_accept_desc", undefined, "La conversación aparece como invitación en \"Mías\" y solo pasa a ser suya después de aceptar.")}
                   </span>
                 </span>
               </label>
@@ -241,11 +245,11 @@ export function EncaminharDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
+            {t("common.cancel", undefined, "Cancelar")}
           </Button>
           <Button onClick={() => void salvar()} disabled={saving || (!setorId && !stageId && ownerId === MANTER)}>
             {saving && <Loader2 className="size-4 animate-spin" />}
-            Encaminhar
+            {t("chat.transfer_submit", undefined, "Transferir")}
           </Button>
         </DialogFooter>
       </DialogContent>

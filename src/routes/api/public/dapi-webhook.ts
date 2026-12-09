@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
-import { dapiDownloadMedia } from "@/lib/dapi.server";
+import { dapiDownloadMedia, dapiGetGroupInfo } from "@/lib/dapi.server";
 import { transcribeIncomingAudio } from "@/lib/media-understanding.server";
 
 /**
@@ -732,6 +732,48 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             });
           }
 
+          if (
+            eventName.startsWith("groups_participants.") ||
+            eventName.startsWith("group_participants.") ||
+            eventName === "groups.update" ||
+            eventName === "group.update"
+          ) {
+            const groupJid = String(data?.groupId || data?.jid || data?.id || data?.chat_id || "").trim();
+            if (groupJid && groupJid.endsWith("@g.us")) {
+              try {
+                const { data: co } = await supabaseAdmin
+                  .from("company")
+                  .select("grupos_ativos")
+                  .eq("id", inst.company_id)
+                  .maybeSingle();
+                if ((co as any)?.grupos_ativos) {
+                  const info = await dapiGetGroupInfo(sessionId, groupJid, inst.instance_token).catch(() => null);
+                  if (info) {
+                    const nome = String(info.subject || info.name || "").trim();
+                    const foto = String(info.profilePictureUrl || info.picture || "").trim() || null;
+                    const count = Array.isArray(info.participants) ? info.participants.length : typeof info.size === "number" ? info.size : null;
+                    await (supabaseAdmin as any).from("whatsapp_grupo").upsert(
+                      {
+                        company_id: inst.company_id,
+                        instance_id: inst.id,
+                        jid: groupJid,
+                        ...(nome ? { nome } : {}),
+                        ...(foto ? { foto_url: foto } : {}),
+                        ...(count !== null ? { participantes: count } : {}),
+                        updated_at: new Date().toISOString(),
+                      },
+                      { onConflict: "company_id,jid" },
+                    );
+                  }
+                }
+              } catch { /* best-effort */ }
+            }
+            return new Response(JSON.stringify({ ok: true, event: eventName }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+
           // 1. Manejo de estados de conexión (connection.status, connection.qrcode, connection.paircode)
           if (eventName === "connection.status") {
             const rawStatus = String(data.status || data.state || "").toLowerCase();
@@ -1020,14 +1062,25 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             const senderPart = parseDapiParticipant(data.from || data.sender || data.key?.remoteJid || data.remoteJid, data);
             const recipientPart = parseDapiParticipant(data.to || data.recipient_id || data.recipient, data);
 
-            const isGroup = Boolean(
-              data.is_group ||
-              data.isGroup ||
-              (senderPart.jid && senderPart.jid.endsWith("@g.us")) ||
-              (recipientPart.jid && recipientPart.jid.endsWith("@g.us")) ||
-              (typeof data.from === "string" && data.from.endsWith("@g.us")) ||
-              (data.chat_id && String(data.chat_id).endsWith("@g.us"))
+            const pickGroupJid = (...vals: any[]): string | null => {
+              for (const v of vals) {
+                if (typeof v === "string" && v.trim().endsWith("@g.us")) return v.trim();
+              }
+              return null;
+            };
+            const resolvedGroupJid = pickGroupJid(
+              data.chat_id,
+              data.chatId,
+              data.groupId,
+              data.group_id,
+              data.key?.remoteJid,
+              data.remoteJid,
+              senderPart.jid,
+              recipientPart.jid,
+              data.from,
+              data.to,
             );
+            const isGroup = Boolean(data.is_group || data.isGroup || resolvedGroupJid);
             if (isGroup) {
               const { data: co } = await supabaseAdmin
                 .from("company")
@@ -1035,24 +1088,137 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                 .eq("id", inst.company_id)
                 .maybeSingle();
               if ((co as any)?.grupos_ativos) {
-                const groupJid =
-                  (senderPart.jid && senderPart.jid.endsWith("@g.us") ? senderPart.jid : null) ||
-                  (recipientPart.jid && recipientPart.jid.endsWith("@g.us") ? recipientPart.jid : null) ||
-                  (typeof data.from === "string" && data.from.endsWith("@g.us") ? data.from : null) ||
-                  (data.chat_id && String(data.chat_id).endsWith("@g.us") ? String(data.chat_id) : null);
+                const groupJid = resolvedGroupJid;
                 if (groupJid) {
-                  const groupText = extractDapiText(data);
                   const groupMsgId = String(data.id || data.message_id || data.key?.id || `grp_${Date.now()}`);
+                  const groupDataType = resolveDapiMediaType(data);
+                  const groupText = extractDapiText(data);
+
+                  if (fromMe) {
+                    const echoCheck = await isAutomatedOrExistingEcho({
+                      companyId: inst.company_id,
+                      phone: groupJid,
+                      messageId: groupMsgId,
+                      safeText: groupText,
+                      mediaType: groupDataType,
+                    });
+                    if (echoCheck.matched) {
+                      if (echoCheck.rowId) {
+                        await supabaseAdmin
+                          .from("mensagens")
+                          .update({
+                            status_envio: "enviado",
+                            ...(groupMsgId && !groupMsgId.startsWith("grp_") ? { whatsapp_message_id: groupMsgId } : {}),
+                          } as any)
+                          .eq("id", echoCheck.rowId);
+                      }
+                      return new Response(JSON.stringify({ ok: true, groupEcho: true }), {
+                        status: 200,
+                        headers: { "Content-Type": "application/json" },
+                      });
+                    }
+                  }
+
+                  let groupMediaUrl: string | null = data.media_url || data.media_data?.early_media_url || null;
+                  let groupMime: string | null = data.media_data?.mimetype || data.mimetype || (groupDataType === "sticker" ? "image/webp" : null);
+                  const groupFileName: string | null =
+                    data.fileName ||
+                    data.filename ||
+                    data.media_data?.fileName ||
+                    data.message?.documentMessage?.fileName ||
+                    null;
+
+                  if (["image", "audio", "video", "document", "sticker"].includes(groupDataType) && !groupMediaUrl) {
+                    const rawMsg =
+                      data.message?.imageMessage ||
+                      data.message?.audioMessage ||
+                      data.message?.pttMessage ||
+                      data.message?.videoMessage ||
+                      data.message?.documentMessage ||
+                      data.message?.stickerMessage ||
+                      {};
+                    const downloaded = await dapiDownloadMedia(sessionId, groupMsgId, {
+                      direct_path: data.direct_path || data.directPath || data.media_data?.direct_path || rawMsg.directPath || null,
+                      media_key: data.media_key || data.mediaKey || data.media_data?.media_key || rawMsg.mediaKey || null,
+                      mimetype: groupMime || rawMsg.mimetype || null,
+                      url: data.url || data.media_data?.url || rawMsg.url || null,
+                    }).catch(() => null);
+                    if (downloaded?.base64) {
+                      const rawB64 = String(downloaded.base64);
+                      groupMime = downloaded.mimetype || groupMime || "application/octet-stream";
+                      groupMediaUrl = rawB64.startsWith("data:") ? rawB64 : `data:${groupMime};base64,${rawB64}`;
+                    } else if (downloaded?.media_url) {
+                      groupMediaUrl = downloaded.media_url;
+                    }
+                  }
+
+                  const { data: existingGroup } = await (supabaseAdmin as any)
+                    .from("whatsapp_grupo")
+                    .select("nome,foto_url,participantes")
+                    .eq("company_id", inst.company_id)
+                    .eq("jid", groupJid)
+                    .maybeSingle();
+
+                  const webhookGroupName = String(data.chatName || data.groupName || data.chat?.name || "").trim();
+                  let resolvedGroupName =
+                    (webhookGroupName && webhookGroupName !== groupJid ? webhookGroupName : null) ||
+                    (existingGroup?.nome && existingGroup.nome !== groupJid ? existingGroup.nome : null);
+                  let resolvedGroupFoto = existingGroup?.foto_url ?? null;
+                  let resolvedParticipantes = existingGroup?.participantes ?? null;
+
+                  if (!resolvedGroupName) {
+                    const info = await dapiGetGroupInfo(sessionId, groupJid, inst.instance_token).catch(() => null);
+                    if (info) {
+                      const infoName = String(info.subject || info.name || "").trim();
+                      if (infoName && infoName !== groupJid) resolvedGroupName = infoName;
+                      const infoPic = String(info.profilePictureUrl || info.picture || "").trim();
+                      if (infoPic) resolvedGroupFoto = infoPic;
+                      if (Array.isArray(info.participants)) resolvedParticipantes = info.participants.length;
+                    }
+                  }
+
                   const nowIso = new Date().toISOString();
                   await (supabaseAdmin as any).from("whatsapp_grupo").upsert(
                     {
                       company_id: inst.company_id,
+                      instance_id: inst.id,
                       jid: groupJid,
-                      nome: data.chatName || data.groupName || data.chat?.name || groupJid,
+                      nome: resolvedGroupName || groupJid,
+                      ...(resolvedGroupFoto ? { foto_url: resolvedGroupFoto } : {}),
+                      ...(resolvedParticipantes !== null ? { participantes: resolvedParticipantes } : {}),
                       ultima_em: nowIso,
+                      updated_at: nowIso,
                     },
                     { onConflict: "company_id,jid" },
                   );
+
+                  const memberPart = parseDapiParticipant(
+                    data.participant || data.key?.participant || data.author || data.sender || data.from,
+                    data,
+                  );
+                  const participantSenderName = String(
+                    data.pushName ||
+                    data.from_name ||
+                    memberPart.name ||
+                    senderPart.name ||
+                    memberPart.phone ||
+                    senderPart.phone ||
+                    "",
+                  ).trim() || null;
+
+                  const fallbackMediaText =
+                    groupDataType === "image"
+                      ? "📷 Foto"
+                      : groupDataType === "video"
+                        ? "🎥 Vídeo"
+                        : groupDataType === "audio"
+                          ? "🎤 Áudio"
+                          : groupDataType === "sticker"
+                            ? "Sticker"
+                            : groupDataType === "document"
+                              ? `📎 ${groupFileName || "Documento"}`
+                              : "";
+
                   await (supabaseAdmin as any).from("mensagens").upsert(
                     {
                       company_id: inst.company_id,
@@ -1060,10 +1226,15 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       instance_id: inst.id,
                       numero: groupJid,
                       grupo_jid: groupJid,
-                      contato_nome: data.pushName || data.from_name || senderPart.name || null,
+                      contato_nome: fromMe ? null : participantSenderName,
+                      remetente_nome: fromMe ? "WhatsApp (celular)" : null,
                       direcao: fromMe ? "saida" : "entrada",
                       autor: fromMe ? "humano" : "contato",
-                      texto: groupText || "",
+                      texto: groupText || fallbackMediaText,
+                      ...(groupDataType !== "text" ? { midia_tipo: groupDataType } : {}),
+                      ...(groupMediaUrl ? { midia_url: groupMediaUrl } : {}),
+                      ...(groupMime ? { midia_mime: groupMime } : {}),
+                      ...(groupFileName ? { midia_nome: groupFileName } : {}),
                       provider: inst.provider || "dapi",
                       whatsapp_message_id: groupMsgId,
                       status_envio: fromMe ? "enviado" : "recebido",

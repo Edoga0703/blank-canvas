@@ -22,6 +22,10 @@ const APP_CONTEXT_CACHE_MS = 5 * 60_000;
 
 let appContextCache: { userId: string; ctx: Ctx; expiresAt: number } | null = null;
 
+export function invalidateAppContextCache() {
+  appContextCache = null;
+}
+
 function applyAppGuards(ctx: Ctx, pathname: string) {
   if (!ctx.company) {
     // Sem empresa: usuário novo. Não mostramos tela de checkout — o app.tsx

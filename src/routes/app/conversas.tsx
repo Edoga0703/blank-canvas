@@ -90,7 +90,7 @@ import { markConvRead, markConvUnread, getConvReadMap, CONV_FORCE_UNREAD } from 
 import { getInboxSectors, type SectorOption } from "@/lib/sectors.functions";
 import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { ForwardMessageDialog } from "@/components/chat/forward-message-dialog";
-import { listarGrupos, enviarMensagemGrupo } from "@/lib/grupos.functions";
+import { listarGrupos, enviarMensagemGrupo, sincronizarGrupos, criarGrupoWhatsapp, getGruposStatus } from "@/lib/grupos.functions";
 import { responderTransferencia } from "@/lib/sectors.functions";
 import { Forward } from "lucide-react";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
@@ -429,7 +429,7 @@ function ConversasPage() {
   const canManageConnection = hasPermission(ctx.permissions, "conexao.manage");
   const operationalMode = ctx.company?.atendimento_operacional === true;
   // Grupos do WhatsApp só ficam visíveis em contas com o recurso habilitado.
-  const gruposAtivos = (ctx.company as any)?.grupos_ativos === true;
+  const [gruposAtivos, setGruposAtivos] = useState<boolean>((ctx.company as any)?.grupos_ativos === true);
   const operationalManager = operationalMode && canViewAllChats;
   // No modo operacional sem 'conversas.view_all', oculta as abas globais ("Todas" / "Sem responsável").
   // Fora do modo operacional, todos podem ver "Todas" e "Sem responsável" para assumir conversas livres.
@@ -440,6 +440,15 @@ function ConversasPage() {
   const sendFn = useServerFn(sendWhatsappText);
   const enviarGrupoFn = useServerFn(enviarMensagemGrupo);
   const listarGruposFn = useServerFn(listarGrupos);
+  const getGruposStatusFn = useServerFn(getGruposStatus);
+  const syncGruposFn = useServerFn(sincronizarGrupos);
+  const criarGrupoFn = useServerFn(criarGrupoWhatsapp);
+  const [syncingGrupos, setSyncingGrupos] = useState(false);
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupNumbers, setNewGroupNumbers] = useState("");
+  const [newGroupDesc, setNewGroupDesc] = useState("");
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const responderTransferenciaFn = useServerFn(responderTransferencia);
   const sendCsatFn = useServerFn(sendCsat);
   const moveDestinoFn = useServerFn(moveLeadToCsatDestino);
@@ -1857,27 +1866,31 @@ function ConversasPage() {
   }, [threadOriginInstance]);
 
   const activeSendInstance = useMemo(() => {
+    const validForThread = (i: (typeof instances)[number]) =>
+      activeIsGrupo
+        ? (i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official"))
+        : instanceMatchesChannel(i, activeChannel);
     if (overrideInstanceId) {
       const match = instances.find(
         (i) =>
           i.id === overrideInstanceId &&
-          instanceMatchesChannel(i, activeChannel) &&
+          validForThread(i) &&
           (i.status === "connected" || i.status === "open") &&
           !i.paused
       );
       return match ?? null;
     }
-    if (stickyInstance) return stickyInstance;
-    if (threadOriginInstance) return null;
+    if (stickyInstance && (!activeIsGrupo || validForThread(stickyInstance))) return stickyInstance;
+    if (threadOriginInstance && (!activeIsGrupo || validForThread(threadOriginInstance))) return null;
     return (
       instances.find(
         (i) =>
-          instanceMatchesChannel(i, activeChannel) &&
+          validForThread(i) &&
           (i.status === "connected" || i.status === "open") &&
           !i.paused
       ) || null
     );
-  }, [overrideInstanceId, stickyInstance, threadOriginInstance, instances, activeChannel]);
+  }, [overrideInstanceId, stickyInstance, threadOriginInstance, instances, activeChannel, activeIsGrupo]);
 
   const otherConnectedWa = useMemo(() => {
     return instances.filter(
@@ -2098,6 +2111,15 @@ function ConversasPage() {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line
   }, [active, conversations.length]);
+
+  // Sincroniza flag live de grupos desde backend (evita caché stale al activar en Conexiones)
+  useEffect(() => {
+    void getGruposStatusFn()
+      .then((st) => {
+        if (typeof st?.gruposAtivos === "boolean") setGruposAtivos(st.gruposAtivos);
+      })
+      .catch(() => {});
+  }, [getGruposStatusFn]);
 
   // Carrega a lista completa desde o início para manter o contador correto.
   useEffect(() => {
@@ -2375,7 +2397,14 @@ function ConversasPage() {
     setReplyTo(null);
     try {
       if (isGrupo(active)) {
-        await enviarGrupoFn({ data: { jid: active, texto: txt } });
+        await enviarGrupoFn({
+          data: {
+            jid: active,
+            texto: txt,
+            replyToMessageId: currentReply?.id ?? null,
+            instanceId: targetInstId,
+          },
+        });
         if (companyId) void refreshRecent(companyId);
       } else {
         const result = await sendFn({ data: { numero: active, texto: txt, contatoNome: activeConv?.nome ?? null, replyToMessageId: currentReply?.id ?? null, instanceId: targetInstId } });
@@ -3307,6 +3336,124 @@ function ConversasPage() {
             )}
           </div>
 
+          {filter === "grupos" && gruposAtivos && (
+            <div className="px-3 py-2 border-b border-border/70 bg-muted/20 flex items-center justify-between gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px] gap-1.5 flex-1"
+                disabled={syncingGrupos}
+                onClick={async () => {
+                  setSyncingGrupos(true);
+                  try {
+                    const res = await syncGruposFn();
+                    setGrupos(res.groups ?? []);
+                    toast.success(
+                      t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
+                    );
+                  } catch (e: any) {
+                    toast.error(e?.message ?? t("connection.groups_sync_error", undefined, "Erro ao sincronizar grupos"));
+                  } finally {
+                    setSyncingGrupos(false);
+                  }
+                }}
+              >
+                <RefreshCw className={`size-3 ${syncingGrupos ? "animate-spin" : ""}`} />
+                {t("chat.groups_sync_btn", undefined, "Sincronizar")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 text-[11px] gap-1 flex-1"
+                onClick={() => setCreateGroupOpen(true)}
+              >
+                <Plus className="size-3" />
+                {t("chat.groups_new_btn", undefined, "Nuevo grupo")}
+              </Button>
+            </div>
+          )}
+
+          <Dialog open={createGroupOpen} onOpenChange={setCreateGroupOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>{t("chat.groups_create_title", undefined, "Crear grupo de WhatsApp")}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3 pt-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">{t("chat.groups_create_name", undefined, "Nombre del grupo")}</label>
+                  <Input
+                    value={newGroupName}
+                    onChange={(e) => setNewGroupName(e.target.value)}
+                    placeholder={t("chat.groups_create_name_ph", undefined, "Ej: Soporte VIP Clientes")}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">{t("chat.groups_create_participants", undefined, "Participantes (números separados por coma o línea)")}</label>
+                  <textarea
+                    value={newGroupNumbers}
+                    onChange={(e) => setNewGroupNumbers(e.target.value)}
+                    rows={3}
+                    placeholder={"573001234567\n584121234567"}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">{t("chat.group_description", undefined, "Descripción")} ({t("common.optional", undefined, "opcional")})</label>
+                  <Input
+                    value={newGroupDesc}
+                    onChange={(e) => setNewGroupDesc(e.target.value)}
+                    placeholder={t("chat.groups_create_desc_ph", undefined, "Reglas o bienvenida del grupo")}
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button type="button" variant="outline" onClick={() => setCreateGroupOpen(false)}>
+                    {t("common.cancel", undefined, "Cancelar")}
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={creatingGroup || !newGroupName.trim() || !newGroupNumbers.trim()}
+                    onClick={async () => {
+                      const nums = newGroupNumbers
+                        .split(/[\s,;]+/)
+                        .map((s) => s.replace(/\D/g, ""))
+                        .filter((s) => s.length >= 7);
+                      if (nums.length === 0) {
+                        toast.error(t("chat.group_invalid_phone", undefined, "Ingresa al menos un número válido con código de país."));
+                        return;
+                      }
+                      setCreatingGroup(true);
+                      try {
+                        const created = await criarGrupoFn({
+                          data: {
+                            nome: newGroupName.trim(),
+                            participantes: nums,
+                            descricao: newGroupDesc.trim() || undefined,
+                          },
+                        });
+                        toast.success(t("chat.groups_created", undefined, "Grupo creado correctamente."));
+                        setCreateGroupOpen(false);
+                        setNewGroupName("");
+                        setNewGroupNumbers("");
+                        setNewGroupDesc("");
+                        const list = await listarGruposFn().catch(() => []);
+                        setGrupos(Array.isArray(list) ? list : []);
+                        if (created?.jid) setActive(created.jid);
+                      } catch (e: any) {
+                        toast.error(e?.message ?? t("chat.group_action_error", undefined, "No se pudo crear el grupo."));
+                      } finally {
+                        setCreatingGroup(false);
+                      }
+                    }}
+                  >
+                    {creatingGroup && <Loader2 className="size-3.5 animate-spin mr-1" />}
+                    {t("chat.groups_create_submit", undefined, "Crear grupo")}
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+
 
 
 
@@ -3782,8 +3929,8 @@ function ConversasPage() {
                           size="sm"
                           variant="outline"
                           className="size-9 p-0 rounded-full shadow-xs text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)] transition-colors"
-                          title="Mais ações"
-                          aria-label="Mais ações"
+                          title={t("chat.more_actions", undefined, "Más ações")}
+                          aria-label={t("chat.more_actions", undefined, "Más ações")}
                         >
                           <MoreVertical className="size-4" />
                         </Button>
@@ -3792,26 +3939,9 @@ function ConversasPage() {
                         {canTransfer && (
                           <DropdownMenuItem onClick={() => setEncaminharOpen(true)} className="flex items-center gap-2 cursor-pointer py-2">
                             <Forward className="size-4 text-primary" />
-                            <span>Encaminhar conversa</span>
+                            <span>{t("chat.forward_conversation", undefined, "Transferir conversación")}</span>
                           </DropdownMenuItem>
                         )}
-                        <DropdownMenuItem
-                          onClick={async () => {
-                            if (!active) return;
-                            try {
-                              const result: any = await sendCsatFn({ data: { numero: active, contatoNome: activeConv?.nome ?? null } });
-                              if (result?.ok === false) {
-                                toast.warning(result.message || "Não foi possível enviar a pesquisa.");
-                              } else {
-                                toast.success("Pesquisa de satisfação enviada");
-                              }
-                            } catch (e: any) { toast.error(e?.message ?? "Erro ao enviar"); }
-                          }}
-                          className="flex items-center gap-2 cursor-pointer py-2"
-                        >
-                          <Star className="size-4 text-amber-500" />
-                          <span>Enviar pesquisa CSAT</span>
-                        </DropdownMenuItem>
                         {resumoAtivo && (
                           <DropdownMenuItem
                             disabled={resumoLoading}
@@ -4221,6 +4351,11 @@ function ConversasPage() {
               <GrupoDetailsPanel
                 jid={active}
                 nomeFallback={activeGroup?.nome ?? activeConv?.nome ?? activeCard?.nome ?? null}
+                onGroupUpdated={() => {
+                  void listarGruposFn()
+                    .then((g: any) => setGrupos(Array.isArray(g) ? g : []))
+                    .catch(() => {});
+                }}
                 onOpenPrivate={(numero, nome) => {
                   setActive(numero);
                   setCards((current) => current[numero] ? current : ({ ...current, [numero]: { numero, nome, company_id: companyId } as any }));
@@ -4629,19 +4764,27 @@ const Bubble = memo(function Bubble({
             </DropdownMenu>
           )}
 
-          {!isOut && instanceMeta && (
-            <div className="flex items-center gap-1.5 mb-1.5">
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: instanceMeta.lightBg,
-                  color: instanceMeta.text,
-                  border: `1px solid ${instanceMeta.color}50`,
-                }}
-              >
-                <span className="size-1.5 rounded-full" style={{ backgroundColor: instanceMeta.color }} />
-                <span>Línea: {instanceMeta.name}</span>
-              </span>
+          {!isOut && (instanceMeta || (m.numero?.includes("@g.us") && m.contato_nome)) && (
+            <div className="flex items-center flex-wrap gap-1.5 mb-1.5">
+              {m.numero?.includes("@g.us") && m.contato_nome && (
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[color:var(--brand-text)]">
+                  <UserRound className="size-2.5 shrink-0" />
+                  <span>{m.contato_nome}</span>
+                </span>
+              )}
+              {instanceMeta && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
+                  style={{
+                    backgroundColor: instanceMeta.lightBg,
+                    color: instanceMeta.text,
+                    border: `1px solid ${instanceMeta.color}50`,
+                  }}
+                >
+                  <span className="size-1.5 rounded-full" style={{ backgroundColor: instanceMeta.color }} />
+                  <span>Línea: {instanceMeta.name}</span>
+                </span>
+              )}
             </div>
           )}
           {quotedSnippet && (

@@ -5,6 +5,8 @@ import { phoneVariants, normalizeBrPhone } from "@/lib/br-phone";
 export type ThreadNumero = { numero: string; found: boolean };
 
 export async function resolveThread(admin: any, companyId: string, numero: string): Promise<ThreadNumero> {
+  const trimmed = String(numero || "").trim();
+  if (trimmed.includes("@g.us")) return { numero: trimmed, found: true };
   const variants = phoneVariants(numero);
   const fallback = normalizeBrPhone(numero) || (variants[0] ?? String(numero || "").replace(/\D/g, ""));
   if (variants.length <= 1) return { numero: fallback, found: false };
