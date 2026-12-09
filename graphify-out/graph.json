@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T22:11:43.502186+00:00",
+  "generated_at": "2026-12-09T14:59:29.428500+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -723,7 +723,7 @@
     },
     {
       "path": "src/routes/app.tsx",
-      "bytes": 12243
+      "bytes": 12318
     },
     {
       "path": "src/routes/sitemap[.]xml.ts",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 65571
+      "bytes": 66559
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -975,7 +975,7 @@
     },
     {
       "path": "src/lib/whatsapp-helpers.ts",
-      "bytes": 13083
+      "bytes": 14851
     },
     {
       "path": "src/lib/ai-pool.server.ts",
@@ -1003,7 +1003,7 @@
     },
     {
       "path": "src/lib/dapi.server.ts",
-      "bytes": 48441
+      "bytes": 54690
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1159,7 +1159,7 @@
     },
     {
       "path": "src/lib/grupos.functions.ts",
-      "bytes": 5742
+      "bytes": 24909
     },
     {
       "path": "src/lib/agenda.functions.ts",
@@ -1219,7 +1219,7 @@
     },
     {
       "path": "src/lib/phone-thread.server.ts",
-      "bytes": 1894
+      "bytes": 2015
     },
     {
       "path": "src/lib/user-scope.ts",
@@ -2403,7 +2403,7 @@
     },
     {
       "path": "src/components/chat/encaminhar-dialog.tsx",
-      "bytes": 9203
+      "bytes": 10385
     },
     {
       "path": "src/components/chat/forward-message-dialog.tsx",
@@ -2415,7 +2415,7 @@
     },
     {
       "path": "src/components/chat/grupo-details-panel.tsx",
-      "bytes": 5473
+      "bytes": 15991
     },
     {
       "path": "src/components/chat/media-preview-dialog.tsx",
@@ -2627,7 +2627,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 210337
+      "bytes": 221479
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2819,7 +2819,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 31525
+      "bytes": 36397
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2859,7 +2859,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 320946
+      "bytes": 328094
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2939,7 +2939,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 60141
+      "bytes": 68637
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
@@ -7081,7 +7081,39 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
       "target": "./user-scope"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -15620,6 +15652,10 @@
       "target": "@/lib/sectors.functions"
     },
     {
+      "source": "src/components/chat/encaminhar-dialog.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/chat/forward-message-dialog.tsx",
       "target": "react"
     },
@@ -15713,6 +15749,10 @@
     },
     {
       "source": "src/components/chat/grupo-details-panel.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/chat/grupo-details-panel.tsx",
       "target": "@/components/ui/avatar-viewer"
     },
     {
@@ -15722,6 +15762,10 @@
     {
       "source": "src/components/chat/grupo-details-panel.tsx",
       "target": "@/lib/grupos.functions"
+    },
+    {
+      "source": "src/components/chat/grupo-details-panel.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/chat/media-preview-dialog.tsx",
@@ -18405,6 +18449,10 @@
     },
     {
       "source": "src/routes/app/conexao.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/routes/app/conexao.tsx",
       "target": "@/components/ui/tooltip"
     },
     {
@@ -18434,6 +18482,10 @@
     {
       "source": "src/routes/app/conexao.tsx",
       "target": "@/lib/whatsapp.functions"
+    },
+    {
+      "source": "src/routes/app/conexao.tsx",
+      "target": "@/lib/grupos.functions"
     },
     {
       "source": "src/routes/app/conexao.tsx",
@@ -18474,6 +18526,10 @@
     {
       "source": "src/routes/app/conexao.tsx",
       "target": "@/lib/route-guards"
+    },
+    {
+      "source": "src/routes/app/conexao.tsx",
+      "target": "@/routes/app"
     },
     {
       "source": "src/routes/app/conexao.tsx",
