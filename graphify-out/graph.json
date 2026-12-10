@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T14:59:29.428500+00:00",
+  "generated_at": "2026-12-10T13:54:24.408266+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -723,7 +723,7 @@
     },
     {
       "path": "src/routes/app.tsx",
-      "bytes": 12318
+      "bytes": 13058
     },
     {
       "path": "src/routes/sitemap[.]xml.ts",
@@ -739,7 +739,7 @@
     },
     {
       "path": "src/routes/entrar.tsx",
-      "bytes": 34041
+      "bytes": 37064
     },
     {
       "path": "src/routes/mobile.tsx",
@@ -755,7 +755,7 @@
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 38551
+      "bytes": 43843
     },
     {
       "path": "src/routes/termos.tsx",
@@ -931,7 +931,7 @@
     },
     {
       "path": "src/lib/plan-features.ts",
-      "bytes": 9964
+      "bytes": 10282
     },
     {
       "path": "src/lib/meta-message-media.server.ts",
@@ -1003,7 +1003,7 @@
     },
     {
       "path": "src/lib/dapi.server.ts",
-      "bytes": 54690
+      "bytes": 58009
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1159,7 +1159,7 @@
     },
     {
       "path": "src/lib/grupos.functions.ts",
-      "bytes": 24909
+      "bytes": 32932
     },
     {
       "path": "src/lib/agenda.functions.ts",
@@ -1507,7 +1507,7 @@
     },
     {
       "path": "src/lib/checkout.functions.ts",
-      "bytes": 3357
+      "bytes": 4933
     },
     {
       "path": "src/lib/produtos.functions.ts",
@@ -2074,6 +2074,10 @@
       "bytes": 1246
     },
     {
+      "path": "src/components/ui/international-phone-input.tsx",
+      "bytes": 6397
+    },
+    {
       "path": "src/components/ui/select.tsx",
       "bytes": 5749
     },
@@ -2415,7 +2419,7 @@
     },
     {
       "path": "src/components/chat/grupo-details-panel.tsx",
-      "bytes": 15991
+      "bytes": 28709
     },
     {
       "path": "src/components/chat/media-preview-dialog.tsx",
@@ -2627,7 +2631,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 221479
+      "bytes": 266148
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2803,7 +2807,7 @@
     },
     {
       "path": "src/routes/app/onboarding.tsx",
-      "bytes": 20541
+      "bytes": 26609
     },
     {
       "path": "src/routes/app/dashboard.tsx",
@@ -2859,7 +2863,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 328094
+      "bytes": 332807
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -4661,10 +4665,6 @@
     },
     {
       "source": "src/routes/entrar.tsx",
-      "target": "@/lib/masks"
-    },
-    {
-      "source": "src/routes/entrar.tsx",
       "target": "@/lib/br-phone"
     },
     {
@@ -4674,6 +4674,10 @@
     {
       "source": "src/routes/entrar.tsx",
       "target": "@/components/language-switcher"
+    },
+    {
+      "source": "src/routes/entrar.tsx",
+      "target": "@/components/ui/international-phone-input"
     },
     {
       "source": "src/routes/entrar.tsx",
@@ -4874,6 +4878,14 @@
     {
       "source": "src/routes/index.tsx",
       "target": "@/lib/plan-features"
+    },
+    {
+      "source": "src/routes/index.tsx",
+      "target": "@/components/language-switcher"
+    },
+    {
+      "source": "src/routes/index.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/routes/index.tsx",
@@ -7098,6 +7110,14 @@
     {
       "source": "src/lib/grupos.functions.ts",
       "target": "./user-scope"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -13180,6 +13200,18 @@
       "target": "@/lib/utils"
     },
     {
+      "source": "src/components/ui/international-phone-input.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/ui/international-phone-input.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/ui/international-phone-input.tsx",
+      "target": "@/lib/utils"
+    },
+    {
       "source": "src/components/ui/select.tsx",
       "target": "react"
     },
@@ -18290,6 +18322,14 @@
     {
       "source": "src/routes/app/onboarding.tsx",
       "target": "@/lib/masks"
+    },
+    {
+      "source": "src/routes/app/onboarding.tsx",
+      "target": "@/lib/br-phone"
+    },
+    {
+      "source": "src/routes/app/onboarding.tsx",
+      "target": "@/components/ui/international-phone-input"
     },
     {
       "source": "src/routes/app/onboarding.tsx",

@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-09T14:59:29.428500+00:00
+Generated: 2026-12-10T13:54:24.408266+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -252,6 +252,7 @@ Generated: 2026-12-09T14:59:29.428500+00:00
 - initials-avatar
 - input
 - input-otp
+- international-phone-input
 - label
 - menubar
 - navigation-menu
@@ -453,6 +454,7 @@ Generated: 2026-12-09T14:59:29.428500+00:00
 - src/components/ui/initials-avatar.tsx
 - src/components/ui/input-otp.tsx
 - src/components/ui/input.tsx
+- src/components/ui/international-phone-input.tsx
 - src/components/ui/label.tsx
 - src/components/ui/menubar.tsx
 - src/components/ui/navigation-menu.tsx
