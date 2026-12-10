@@ -210,7 +210,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
-const NO_FLASH_THEME = `(()=>{try{var t=localStorage.getItem('theme');if(t==='dark')document.documentElement.classList.add('dark');else document.documentElement.classList.remove('dark');var l=localStorage.getItem('capiversa_locale')||'es';document.documentElement.lang=l;}catch(e){}})();`;
+const NO_FLASH_THEME = `(()=>{try{var t=localStorage.getItem('theme');if(t==='dark')document.documentElement.classList.add('dark');else document.documentElement.classList.remove('dark');var l=localStorage.getItem('capiversa_locale')||'es';document.documentElement.lang=l;var r=function(m){m=String(m||'');if(/Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|Unable to preload CSS|Unexpected token '<'/.test(m)){var k='capiversa_chunk_reload';var last=Number(sessionStorage.getItem(k)||0);if(Date.now()-last>8000){sessionStorage.setItem(k,String(Date.now()));location.reload();}}};window.addEventListener('vite:preloadError',function(e){e&&e.preventDefault&&e.preventDefault();r('Failed to fetch dynamically imported module');});window.addEventListener('error',function(e){if(e&&e.target&&e.target.tagName==='SCRIPT'&&e.target.src){r('Failed to fetch dynamically imported module');}else if(e&&e.message){r(e.message);}},true);window.addEventListener('unhandledrejection',function(e){r(e&&e.reason&&(e.reason.message||e.reason));});}catch(e){}})();`;
 
 function RootShell({ children }: { children: ReactNode }) {
   return (

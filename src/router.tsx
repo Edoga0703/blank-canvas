@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
-import { RouteErrorComponent } from "./components/route-fallbacks";
+import { RouteErrorComponent, RoutePendingComponent } from "./components/route-fallbacks";
 
 export const getRouter = () => {
   const queryClient = new QueryClient({
@@ -27,6 +27,7 @@ export const getRouter = () => {
     defaultStaleTime: 30_000,
     defaultPendingMs: 0,
     defaultPendingMinMs: 0,
+    defaultPendingComponent: RoutePendingComponent,
     defaultErrorComponent: RouteErrorComponent,
   });
 

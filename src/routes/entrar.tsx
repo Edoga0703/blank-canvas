@@ -49,7 +49,7 @@ function safeNext(v: unknown): string | undefined {
 
 export const Route = createFileRoute("/entrar")({
   ssr: false,
-  head: () => ({ meta: [{ title: `${brand.name} — Começar` }] }),
+  head: () => ({ meta: [{ title: brand.name }] }),
   validateSearch: (s: Record<string, unknown>): Search => ({
     modo: s.modo === "login" ? "login" : "signup",
     plano: typeof s.plano === "string" ? s.plano : undefined,
