@@ -8,7 +8,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { listPublicPlansFn } from "@/lib/plan-admin.functions";
-import { extractEnabledModuleLabels } from "@/lib/plan-features";
+import { extractEnabledModuleKeys } from "@/lib/plan-features";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   Check,
   Bot,
@@ -31,17 +33,17 @@ import {
 } from "lucide-react";
 
 
-const HOME_TITLE = "Capiconversa — IA que atende WhatsApp e organiza o CRM";
+const HOME_TITLE = "Capiconversa — IA que atiende WhatsApp y organiza tu CRM";
 const HOME_DESC =
-  "Capiconversa é uma plataforma de atendimento, vendas e CRM com IA, integrada ao Google Agenda para criar e gerenciar compromissos autorizados pelo usuário.";
+  "Capiconversa es una plataforma de atención, ventas y CRM con IA, integrada con WhatsApp, redes sociales y Google Calendar para calificar leads y agendar citas en automático.";
 const SITE_URL = "https://capiconversa.com";
 
-const FAQ_QA = [
-  { q: "Como o Agente de IA atende meus clientes no WhatsApp?", a: "Você conecta seu WhatsApp por QR Code e treina a IA em uma tela simples, contando sobre sua empresa, produtos e tom de voz. A partir daí ela responde 24/7 no módulo de Conversas, qualifica o lead e só passa pra humano quando precisa." },
-  { q: "O CRM Kanban organiza os leads automaticamente?", a: "Sim. Cada conversa vira um card no funil e a IA move o lead pela etapa certa conforme a qualificação avança. Você acompanha vendas, follow-up e pós-venda em um Kanban visual, sem precisar preencher planilha." },
-  { q: "Consigo agendar reuniões e compromissos com ajuda da IA?", a: "Consegue. O módulo de Agendamentos tem calendário próprio e a IA marca reuniões, consultas e serviços direto na conversa do WhatsApp — confirma horário, envia lembrete e atualiza o CRM." },
-  { q: "Como funcionam as Campanhas e o Catálogo?", a: "Em Campanhas você dispara mensagens em massa segmentando pela etapa do CRM ou por tags de contato. No Catálogo você cadastra produtos e serviços com foto e preço, e a IA usa isso pra recomendar e vender dentro da conversa." },
-  { q: "Posso ter vários atendentes e mais de um WhatsApp?", a: "Sim! Temos planos flexíveis para equipes de todos os tamanhos, com múltiplas conexões de WhatsApp API Oficial Meta e WhatsApp QR Code, Instagram, Facebook e Telegram, além de permissões granulares por usuário." },
+const FAQ_DEFAULT_KEYS = [
+  { qKey: "landing.faq_1_q", qDef: "¿Cómo atiende el Agente de IA a mis clientes en WhatsApp?", aKey: "landing.faq_1_a", aDef: "Conectas tu WhatsApp por QR Code o API Oficial de Meta y entrenas la IA en minutos con la info de tu negocio. Desde ahí responde 24/7, califica al cliente y pasa a un humano solo cuando corresponde." },
+  { qKey: "landing.faq_2_q", qDef: "¿El CRM Kanban organiza los leads automáticamente?", aKey: "landing.faq_2_a", aDef: "Sí. Cada conversación crea una tarjeta en tu embudo y la IA mueve el lead por las etapas según avanza la calificación, sin usar hojas de cálculo." },
+  { qKey: "landing.faq_3_q", qDef: "¿Puedo agendar reuniones y citas con ayuda de la IA?", aKey: "landing.faq_3_a", aDef: "Sí. El módulo de Agendamientos cuenta con calendario propio e integración con Google Calendar para que la IA confirme horarios y envíe recordatorios directo en WhatsApp." },
+  { qKey: "landing.faq_4_q", qDef: "¿Cómo funcionan las Campañas y el Catálogo?", aKey: "landing.faq_4_a", aDef: "En Campañas envías mensajes segmentados por etapa del CRM o etiquetas. En Catálogo cargas productos o servicios con foto y precio para que la IA los recomiende en la charla." },
+  { qKey: "landing.faq_5_q", qDef: "¿Puedo tener varios agentes y más de un WhatsApp?", aKey: "landing.faq_5_a", aDef: "¡Sí! Nuestros planes soportan equipos completos con múltiples líneas de WhatsApp (QR y API Oficial), Instagram, Facebook y Telegram, además de permisos por rol." },
 ];
 
 export const Route = createFileRoute("/")({
@@ -72,14 +74,14 @@ export const Route = createFileRoute("/")({
               applicationCategory: "BusinessApplication",
               operatingSystem: "Web",
               description: HOME_DESC,
-              offers: { "@type": "Offer", price: "79.90", priceCurrency: "BRL" },
+              offers: { "@type": "Offer", price: "14.90", priceCurrency: "USD" },
             },
             {
               "@type": "FAQPage",
-              mainEntity: FAQ_QA.map((it) => ({
+              mainEntity: FAQ_DEFAULT_KEYS.map((it) => ({
                 "@type": "Question",
-                name: it.q,
-                acceptedAnswer: { "@type": "Answer", text: it.a },
+                name: it.qDef,
+                acceptedAnswer: { "@type": "Answer", text: it.aDef },
               })),
             },
           ],
@@ -118,22 +120,22 @@ export const Route = createFileRoute("/")({
 
 const BLUE = "#334155";
 
-async function goCta(path: string, plano: string = "pro") {
+async function goCta(path: string, isPlanSpecific = false) {
   if (path === "#planos") {
     const el = document.getElementById("planos");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   if (path === "/entrar" || path.startsWith("/entrar?")) {
-    const qs = path.includes("?") ? path.slice(path.indexOf("?")) : `?plano=${plano}`;
+    const qs = path.includes("?") ? path.slice(path.indexOf("?")) : "";
     try {
       const { data } = await supabase.auth.getUser();
       if (data.user) {
-        window.location.href = `/app/checkout${qs}`;
+        window.location.href = isPlanSpecific && qs ? `/app/checkout${qs}` : "/app/dashboard";
         return;
       }
     } catch {}
-    window.location.href = path === "/entrar" ? `/entrar?modo=signup&plano=${plano}` : path;
+    window.location.href = path === "/entrar" ? "/entrar?modo=signup" : path;
     return;
   }
   window.location.href = path;
@@ -165,6 +167,7 @@ function Landing() {
 }
 
 function Header() {
+  const { t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -183,24 +186,25 @@ function Header() {
           <img src={capiversaLogo.url} alt="Capiconversa" className="h-7 sm:h-8 md:h-9 w-auto" />
         </a>
         <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#12263A]/70">
-          <a href="#como-funciona" className="hover:text-[#334155] transition-colors">Como funciona</a>
-          <a href="#recursos" className="hover:text-[#334155] transition-colors">Recursos</a>
-          <a href="#planos" className="hover:text-[#334155] transition-colors">Planos</a>
-          <a href="#faq" className="hover:text-[#334155] transition-colors">FAQ</a>
+          <a href="#como-funciona" className="hover:text-[#334155] transition-colors">{t("landing.nav_how", undefined, "Cómo funciona")}</a>
+          <a href="#recursos" className="hover:text-[#334155] transition-colors">{t("landing.nav_features", undefined, "Funciones")}</a>
+          <a href="#planos" className="hover:text-[#334155] transition-colors">{t("landing.nav_plans", undefined, "Planes")}</a>
+          <a href="#faq" className="hover:text-[#334155] transition-colors">{t("landing.nav_faq", undefined, "FAQ")}</a>
         </nav>
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <LanguageSwitcher variant="compact" className="border border-gray-200 bg-white/80 text-[#12263A]" />
           <button
-            onClick={() => (window.location.href = "/entrar")}
+            onClick={() => (window.location.href = "/entrar?modo=login")}
             className="hidden sm:inline-flex px-3 md:px-4 py-2 text-sm font-semibold text-[#12263A]/80 hover:text-[#334155] transition-colors"
           >
-            Entrar
+            {t("auth.enter", undefined, "Entrar")}
           </button>
           <button
             onClick={() => goCta("/entrar")}
             className="px-3 sm:px-4 py-2 bg-primary text-primary-foreground rounded-full text-xs sm:text-sm font-bold hover:bg-primary/90 transition-colors whitespace-nowrap"
           >
-            <span className="sm:hidden">Testar grátis</span>
-            <span className="hidden sm:inline">Teste grátis por 7 dias</span>
+            <span className="sm:hidden">{t("landing.try_free_short", undefined, "Probar gratis")}</span>
+            <span className="hidden sm:inline">{t("landing.try_free_7d", undefined, "Prueba gratis 7 días")}</span>
           </button>
         </div>
       </div>
@@ -209,6 +213,7 @@ function Header() {
 }
 
 function Hero() {
+  const { t } = useLanguage();
   return (
     <section className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 md:gap-12 items-center">
       {/* Subtle grid background */}
@@ -232,13 +237,14 @@ function Hero() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#334155] opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#334155]"></span>
           </span>
-          Venda mais, trabalhe menos
+          {t("landing.hero_badge", undefined, "Vende más, trabaja menos")}
         </div>
         <h1 className="font-display font-black mb-5 md:mb-8" style={{ fontSize: "clamp(1.9rem, 5vw, 5.25rem)", lineHeight: 1.05, letterSpacing: "-0.035em" }}>
-          Tenha o controle da sua operação. <span className="text-[#334155]">E transforme mais oportunidades em vendas.</span>
+          {t("landing.hero_title_1", undefined, "Toma el control de tu operación.")}{" "}
+          <span className="text-[#334155]">{t("landing.hero_title_2", undefined, "Y convierte más oportunidades en ventas.")}</span>
         </h1>
         <p className="text-base sm:text-lg md:text-xl text-[#12263A]/70 max-w-xl mx-auto lg:mx-0 mb-4 leading-relaxed">
-          Não perca mais clientes por demora no atendimento. O Capiconversa captura seus leads, qualifica em segundos e organiza tudo em um funil visual perfeito. Seu único trabalho será entregar o produto.
+          {t("landing.hero_desc", undefined, "No pierdas más clientes por demoras en responder. Capiconversa captura tus leads, califica en segundos y organiza todo en un embudo visual perfecto.")}
         </p>
 
         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 md:gap-6">
@@ -246,7 +252,7 @@ function Hero() {
             onClick={() => goCta("/entrar")}
             className="px-6 sm:px-8 py-3.5 sm:py-4 bg-primary text-primary-foreground rounded-full font-bold text-sm sm:text-base md:text-lg hover:scale-[1.03] transition-transform cursor-pointer shadow-lg shadow-[#334155]/25"
           >
-            Teste grátis por 7 dias
+            {t("landing.try_free_7d", undefined, "Prueba gratis 7 días")}
           </button>
         </div>
       </div>
@@ -274,8 +280,8 @@ function Hero() {
             <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
           <div className="text-left">
-            <div className="text-[11px] sm:text-xs font-bold text-[#12263A]">Nova conversa</div>
-            <div className="text-[9px] sm:text-[10px] text-[#12263A]/60">WhatsApp · há 2s</div>
+            <div className="text-[11px] sm:text-xs font-bold text-[#12263A]">{t("landing.card_new_chat", undefined, "Nueva conversación")}</div>
+            <div className="text-[9px] sm:text-[10px] text-[#12263A]/60">{t("landing.card_new_chat_sub", undefined, "WhatsApp · hace 2s")}</div>
           </div>
         </div>
 
@@ -284,8 +290,8 @@ function Hero() {
             <TrendingUp className="w-4 h-4" />
           </div>
           <div className="text-left">
-            <div className="text-xs font-bold text-[#12263A]">+R$ 12.480 hoje</div>
-            <div className="text-[10px] text-[#12263A]/60">↑ 23% vs ontem</div>
+            <div className="text-xs font-bold text-[#12263A]">{t("landing.card_rev_val", undefined, "+$ 12,480 hoy")}</div>
+            <div className="text-[10px] text-[#12263A]/60">{t("landing.card_rev_sub", undefined, "↑ 23% vs ayer")}</div>
           </div>
         </div>
 
@@ -295,8 +301,8 @@ function Hero() {
             <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
           <div className="text-left">
-            <div className="text-[11px] sm:text-xs font-bold text-[#12263A]">Sistema agiu</div>
-            <div className="text-[9px] sm:text-[10px] text-[#12263A]/60">Lead qualificado</div>
+            <div className="text-[11px] sm:text-xs font-bold text-[#12263A]">{t("landing.card_ai_title", undefined, "La IA respondió")}</div>
+            <div className="text-[9px] sm:text-[10px] text-[#12263A]/60">{t("landing.card_ai_sub", undefined, "Lead calificado")}</div>
           </div>
         </div>
 
@@ -305,8 +311,8 @@ function Hero() {
             <Calendar className="w-4 h-4" />
           </div>
           <div className="text-left">
-            <div className="text-xs font-bold text-[#12263A]">Reunião agendada</div>
-            <div className="text-[10px] text-[#12263A]/60">Amanhã, 14h</div>
+            <div className="text-xs font-bold text-[#12263A]">{t("landing.card_meeting_title", undefined, "Reunión agendada")}</div>
+            <div className="text-[10px] text-[#12263A]/60">{t("landing.card_meeting_sub", undefined, "Mañana, 14h")}</div>
           </div>
         </div>
 
@@ -317,11 +323,12 @@ function Hero() {
 
 
 function Metrics() {
+  const { t } = useLanguage();
   const items = [
-    { v: "24/7", l: "Atendimento" },
-    { v: "100%", l: "Automação CRM", blue: true },
-    { v: "2 min", l: "Setup" },
-    { v: "3x", l: "Mais conversão" },
+    { v: "24/7", l: t("landing.metric_247", undefined, "Atención") },
+    { v: "100%", l: t("landing.metric_crm", undefined, "Automatización CRM"), blue: true },
+    { v: "2 min", l: t("landing.metric_setup", undefined, "Setup") },
+    { v: "3x", l: t("landing.metric_conv", undefined, "Más conversión") },
   ];
   return (
     <section className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
@@ -349,20 +356,22 @@ function Metrics() {
 }
 
 function HowItWorks() {
+  const { t } = useLanguage();
   const steps = [
-    { n: "01", t: "Conecte seu WhatsApp", d: "Em 30 segundos sua conta está pronta. Sem configurações complexas ou APIs oficiais caras." },
-    { n: "02", t: "Treine a IA em 1 clique", d: "Suba seu PDF ou cole seu site. O Capiconversa aprende tudo sobre seu negócio instantaneamente." },
-    { n: "03", t: "Veja a mágica no CRM", d: "Contatos salvos, leads qualificados e agenda cheia sem que você precise digitar uma palavra." },
+    { n: "01", t: t("landing.step_1_t", undefined, "Conecta tu WhatsApp"), d: t("landing.step_1_d", undefined, "En 30 segundos tu cuenta está lista por QR Code o API Oficial de Meta.") },
+    { n: "02", t: t("landing.step_2_t", undefined, "Entrena la IA en 1 clic"), d: t("landing.step_2_d", undefined, "Sube tu PDF o describe tu negocio. Capiconversa aprende tus productos y tono al instante.") },
+    { n: "03", t: t("landing.step_3_t", undefined, "Mira el resultado en el CRM"), d: t("landing.step_3_d", undefined, "Contactos guardados, leads calificados y citas agendadas sin mover un dedo.") },
   ];
   return (
     <section id="como-funciona" className="flex flex-col gap-10 md:gap-14">
       <div className="mx-auto max-w-3xl text-center">
-        <div className="text-sm font-bold text-[#334155] uppercase tracking-widest mb-4">Agente de IA</div>
+        <div className="text-sm font-bold text-[#334155] uppercase tracking-widest mb-4">{t("landing.how_eyebrow", undefined, "Agente de IA")}</div>
         <h2 className="font-bold font-display leading-[1.05] tracking-tight" style={{ fontSize: "clamp(1.75rem, 3.6vw, 3.75rem)" }}>
-          Seu agente de IA trabalha por você, <span className="text-[#334155]">qualifica leads 24 horas por dia.</span>
+          {t("landing.how_title_1", undefined, "Tu agente de IA trabaja por ti,")}{" "}
+          <span className="text-[#334155]">{t("landing.how_title_2", undefined, "califica leads las 24 horas.")}</span>
         </h2>
         <p className="mt-5 text-base md:text-lg text-[#12263A]/60 mx-auto max-w-2xl">
-          Enquanto você toma um café, a IA atende, entende e move cada lead pra frente no CRM — todos os dias, sem folga.
+          {t("landing.how_desc", undefined, "Mientras te enfocas en crecer, la IA atiende, entiende y avanza cada lead en el CRM — todos los días, sin descanso.")}
         </p>
       </div>
 
@@ -398,75 +407,30 @@ function HowItWorks() {
 }
 
 const FEATURES_LIST = [
-  {
-    key: "dashboard",
-    icon: LayoutDashboard,
-    tag: "Visão geral",
-    title: "Dashboard em tempo real",
-    desc: "Todas as métricas que importam num painel só.",
-  },
-  {
-    key: "conversas",
-    icon: MessageSquareText,
-    tag: "Inbox WhatsApp",
-    title: "Conversas integradas",
-    desc: "WhatsApp da empresa unificado, com IA e humano lado a lado.",
-  },
-  {
-    key: "crm",
-    icon: KanbanSquare,
-    tag: "Pipeline",
-    title: "CRM Kanban por funis",
-    desc: "Venda, follow-up e pós-venda em etapas visuais.",
-  },
-  {
-    key: "agente",
-    icon: Bot,
-    tag: "Inteligência",
-    title: "Agente de IA",
-    desc: "Qualifica, faz follow-up e vende no seu tom de voz.",
-  },
-  {
-    key: "respostas",
-    icon: Zap,
-    tag: "Produtividade",
-    title: "Respostas rápidas",
-    desc: "Modelos com texto, áudio, imagem, vídeo e documento.",
-  },
-  {
-    key: "agendamentos",
-    icon: Calendar,
-    tag: "Agenda",
-    title: "Agendamentos com IA",
-    desc: "Compromissos, serviços e reuniões numa agenda visual.",
-  },
-  {
-    key: "campanhas",
-    icon: Megaphone,
-    tag: "Marketing",
-    title: "Campanhas de disparo",
-    desc: "Mensagens em massa segmentadas, com métricas de resposta.",
-  },
-  {
-    key: "catalogo",
-    icon: ShoppingBag,
-    tag: "Vitrine",
-    title: "Catálogo",
-    desc: "Produtos e serviços que a IA oferta na hora certa.",
-  },
+  { key: "dashboard", icon: LayoutDashboard, tagKey: "landing.feat_dashboard_tag", tagDef: "Vista general", titleKey: "landing.feat_dashboard_t", titleDef: "Dashboard en tiempo real", descKey: "landing.feat_dashboard_d", descDef: "Todas las métricas clave de tu operación en un solo panel." },
+  { key: "conversas", icon: MessageSquareText, tagKey: "landing.feat_conversas_tag", tagDef: "Inbox WhatsApp", titleKey: "landing.feat_conversas_t", titleDef: "Conversaciones unificadas", descKey: "landing.feat_conversas_d", descDef: "WhatsApp, Instagram, Facebook y Telegram con IA y equipo humano lado a lado." },
+  { key: "crm", icon: KanbanSquare, tagKey: "landing.feat_crm_tag", tagDef: "Pipeline", titleKey: "landing.feat_crm_t", titleDef: "CRM Kanban por embudos", descKey: "landing.feat_crm_d", descDef: "Ventas, seguimiento y posventa en etapas visuales." },
+  { key: "agente", icon: Bot, tagKey: "landing.feat_agente_tag", tagDef: "Inteligencia", titleKey: "landing.feat_agente_t", titleDef: "Agente de IA", descKey: "landing.feat_agente_d", descDef: "Califica, da seguimiento y vende con tu tono de marca." },
+  { key: "respostas", icon: Zap, tagKey: "landing.feat_respostas_tag", tagDef: "Productividad", titleKey: "landing.feat_respostas_t", titleDef: "Respuestas rápidas", descKey: "landing.feat_respostas_d", descDef: "Plantillas con texto, audio, imagen, video y documentos." },
+  { key: "agendamentos", icon: Calendar, tagKey: "landing.feat_agendamentos_tag", tagDef: "Agenda", titleKey: "landing.feat_agendamentos_t", titleDef: "Agendamientos con IA", descKey: "landing.feat_agendamentos_d", descDef: "Citas, servicios y reuniones en una agenda visual." },
+  { key: "campanhas", icon: Megaphone, tagKey: "landing.feat_campanhas_tag", tagDef: "Marketing", titleKey: "landing.feat_campanhas_t", titleDef: "Campañas masivas", descKey: "landing.feat_campanhas_d", descDef: "Envíos segmentados por etapa o etiqueta con métricas de respuesta." },
+  { key: "catalogo", icon: ShoppingBag, tagKey: "landing.feat_catalogo_tag", tagDef: "Catálogo", titleKey: "landing.feat_catalogo_t", titleDef: "Catálogo de productos", descKey: "landing.feat_catalogo_d", descDef: "Productos y servicios que la IA recomienda y vende en el chat." },
 ];
 
 
 function Features() {
+  const { t } = useLanguage();
   return (
     <section id="recursos" className="flex flex-col gap-12">
       <div className="mx-auto max-w-3xl text-center">
-        <div className="text-sm font-bold text-[#334155] uppercase tracking-widest mb-4">Recursos</div>
+        <div className="text-sm font-bold text-[#334155] uppercase tracking-widest mb-4">{t("landing.feat_eyebrow", undefined, "Funciones")}</div>
         <h2 className="font-bold font-display leading-[1.05] tracking-tight" style={{ fontSize: "clamp(1.75rem, 3.6vw, 3.75rem)" }}>
-          Uma plataforma. <span className="text-[#334155]">Oito módulos</span> que trabalham juntos.
+          {t("landing.feat_title_1", undefined, "Una plataforma.")}{" "}
+          <span className="text-[#334155]">{t("landing.feat_title_2", undefined, "Ocho módulos")}</span>{" "}
+          {t("landing.feat_title_3", undefined, "que trabajan juntos.")}
         </h2>
         <p className="mt-5 text-base md:text-lg text-[#12263A]/60 mx-auto max-w-2xl">
-          Do primeiro "oi" no WhatsApp até o pós-venda — tudo conversando entre si, sem gambiarra, sem plugin, sem outra assinatura.
+          {t("landing.feat_desc", undefined, "Desde el primer 'hola' por WhatsApp hasta la posventa — todo conectado en un solo lugar.")}
         </p>
       </div>
 
@@ -498,15 +462,15 @@ function Features() {
                     featured ? "text-white/70" : "text-[#334155]/70"
                   }`}
                 >
-                  {f.tag}
+                  {t(f.tagKey, undefined, f.tagDef)}
                 </span>
               </div>
               <div>
                 <h3 className={`text-xl font-bold font-display leading-tight ${featured ? "text-white" : "text-[#12263A]"}`}>
-                  {f.title}
+                  {t(f.titleKey, undefined, f.titleDef)}
                 </h3>
                 <p className={`mt-2 text-sm leading-relaxed ${featured ? "text-white/80" : "text-[#12263A]/60"}`}>
-                  {f.desc}
+                  {t(f.descKey, undefined, f.descDef)}
                 </p>
               </div>
             </div>
@@ -534,11 +498,16 @@ function formatCurrency(cents: number, currency: "BRL" | "USD") {
 }
 
 function Pricing() {
+  const { language, t } = useLanguage();
   const fetchPublicPlans = useServerFn(listPublicPlansFn);
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currency, setCurrency] = useState<"BRL" | "USD">("BRL");
+  const [currency, setCurrency] = useState<"BRL" | "USD">(language === "pt" ? "BRL" : "USD");
   const [cycle, setCycle] = useState<"month" | "annual">("month");
+
+  useEffect(() => {
+    setCurrency(language === "pt" ? "BRL" : "USD");
+  }, [language]);
 
   useEffect(() => {
     let active = true;
@@ -564,32 +533,22 @@ function Pricing() {
     <section id="planos" className="relative flex flex-col items-center gap-10">
       <div className="text-center max-w-3xl space-y-4">
         <div className="text-sm font-bold text-[#334155] uppercase tracking-widest">
-          Planos transparentes
+          {t("landing.plans_eyebrow", undefined, "Planes transparentes")}
         </div>
         <h2
           className="font-bold font-display leading-[1.05]"
           style={{ fontSize: "clamp(1.75rem, 3.6vw, 3.75rem)" }}
         >
-          Escolha o plano ideal para sua <span className="text-[#334155]">operação.</span>
+          {t("landing.plans_title_1", undefined, "Elige el plan ideal para tu")}{" "}
+          <span className="text-[#334155]">{t("landing.plans_title_2", undefined, "operación.")}</span>
         </h2>
         <p className="text-[#12263A]/60">
-          Comece grátis com créditos de IA inclusos e escale com WhatsApp API Oficial Meta ($0 por conexão), QR Code, Instagram, Facebook e Telegram.
+          {t("landing.plans_desc", undefined, "Empieza gratis con créditos de IA incluidos y escala con WhatsApp API Oficial Meta ($0 por conexión), QR Code, Instagram, Facebook y Telegram.")}
         </p>
 
-        {/* Controles Moeda (Brasil R$ / Venezuela-LATAM US$) + Ciclo (Mensal / Anual) */}
+        {/* Controles Moeda (Internacional US$ / Brasil R$) + Ciclo */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <div className="inline-flex rounded-full border border-gray-200 bg-white p-1 shadow-sm">
-            <button
-              type="button"
-              onClick={() => setCurrency("BRL")}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                currency === "BRL"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-[#12263A]/70 hover:text-[#12263A]"
-              }`}
-            >
-              Brasil (R$)
-            </button>
             <button
               type="button"
               onClick={() => setCurrency("USD")}
@@ -599,7 +558,18 @@ function Pricing() {
                   : "text-[#12263A]/70 hover:text-[#12263A]"
               }`}
             >
-              Venezuela / LATAM (US$)
+              {t("landing.currency_intl", undefined, "Internacional / LATAM (US$)")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrency("BRL")}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                currency === "BRL"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-[#12263A]/70 hover:text-[#12263A]"
+              }`}
+            >
+              {t("landing.currency_brl", undefined, "Brasil (R$)")}
             </button>
           </div>
 
@@ -613,7 +583,7 @@ function Pricing() {
                   : "text-[#12263A]/70 hover:text-[#12263A]"
               }`}
             >
-              Mensal
+              {t("landing.cycle_monthly", undefined, "Mensual")}
             </button>
             <button
               type="button"
@@ -624,7 +594,7 @@ function Pricing() {
                   : "text-[#12263A]/70 hover:text-[#12263A]"
               }`}
             >
-              Anual
+              {t("landing.cycle_annual", undefined, "Anual")}
               <span className="rounded-full bg-emerald-500 text-white text-[10px] px-2 py-0.5 font-bold">
                 -{maxDiscount}%
               </span>
@@ -658,18 +628,25 @@ function Pricing() {
                 ? Number(plan.preco_anual_usd_cents || Math.round(monthlyCents * (1 - pct / 100)))
                 : Number(plan.preco_anual_brl_cents || Math.round(monthlyCents * (1 - pct / 100)));
             const displayCents = cycle === "annual" ? annualMonthlyCents : monthlyCents;
-            const moduleLabels = extractEnabledModuleLabels(plan.features, plan.slug);
+            const moduleItems = extractEnabledModuleKeys(plan.features, plan.slug);
             const isPopular = Boolean(plan.destaque);
+            const qrCount = Number(plan.limite_instancias ?? 0);
+            const qrWord = qrCount === 1
+              ? t("landing.perk_qr_single", undefined, "conexión")
+              : t("landing.perk_qr_plural", undefined, "conexiones");
 
             const perks = [
-              `Até ${plan.limite_usuarios ?? 1} usuários com permissões`,
-              `${plan.limite_conexoes_oficiais ?? 0} conexões WhatsApp API Oficial Meta ($0)`,
-              `${plan.limite_instancias ?? 0} ${Number(plan.limite_instancias ?? 0) === 1 ? "conexão" : "conexões"} WhatsApp QR Code`,
-              `${Number(plan.creditos_mensais ?? 0).toLocaleString("pt-BR")} créditos de IA/mês (${Number(plan.creditos_trial ?? 300)} no trial)`,
-              "Contatos e mensagens ilimitados",
-              ...moduleLabels.filter(
-                (lbl) => !lbl.startsWith("WhatsApp "),
-              ),
+              t("landing.perk_users", { count: plan.limite_usuarios ?? 1 }, `Hasta ${plan.limite_usuarios ?? 1} usuarios con permisos`),
+              t("landing.perk_meta_api", { count: plan.limite_conexoes_oficiais ?? 0 }, `${plan.limite_conexoes_oficiais ?? 0} conexiones WhatsApp API Oficial Meta ($0)`),
+              `${qrCount} ${qrWord} WhatsApp QR Code`,
+              t("landing.perk_ai_credits", {
+                monthly: Number(plan.creditos_mensais ?? 0).toLocaleString(language === "pt" ? "pt-BR" : language === "en" ? "en-US" : "es-ES"),
+                trial: Number(plan.creditos_trial ?? 300),
+              }, `${Number(plan.creditos_mensais ?? 0).toLocaleString("es-ES")} créditos IA/mes (${Number(plan.creditos_trial ?? 300)} en prueba)`),
+              t("landing.perk_unlimited", undefined, "Contactos y mensajes ilimitados"),
+              ...moduleItems
+                .filter((m) => !m.label.startsWith("WhatsApp "))
+                .map((m) => t(`plan_modules.${m.key}`, undefined, m.label)),
             ];
 
             return (
@@ -692,7 +669,7 @@ function Pricing() {
                     </div>
                     {isPopular && (
                       <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500 text-white">
-                        Mais popular
+                        {t("landing.most_popular", undefined, "Más popular")}
                       </span>
                     )}
                   </div>
@@ -712,7 +689,7 @@ function Pricing() {
                       {formatCurrency(displayCents, currency)}
                     </span>
                     <span className={isPopular ? "text-white/60 text-sm" : "text-[#12263A]/50 text-sm"}>
-                      /mês
+                      {t("landing.per_month", undefined, "/mes")}
                     </span>
                   </div>
 
@@ -722,8 +699,8 @@ function Pricing() {
                     }`}
                   >
                     {cycle === "annual"
-                      ? `Cobrança anual (${formatCurrency(displayCents * 12, currency)}/ano · -${pct}%)`
-                      : `${plan.trial_days ?? 7} dias grátis · sem cartão`}
+                      ? `${t("landing.annual_billing", undefined, "Cobro anual")} (${formatCurrency(displayCents * 12, currency)}/${t("landing.year_unit", undefined, "año")} · -${pct}%)`
+                      : `${plan.trial_days ?? 7} ${t("landing.free_no_card", undefined, "días gratis · sin tarjeta")}`}
                   </div>
 
                   <ul className="space-y-2.5 mb-8 text-left">
@@ -748,6 +725,7 @@ function Pricing() {
                     onClick={() =>
                       goCta(
                         `/entrar?modo=signup&plano=${encodeURIComponent(plan.slug)}&moeda=${currency}&ciclo=${cycle}`,
+                        true,
                       )
                     }
                     className={`w-full py-3.5 rounded-full font-bold text-sm sm:text-base transition-colors flex items-center justify-center gap-2 ${
@@ -756,14 +734,15 @@ function Pricing() {
                         : "bg-primary text-primary-foreground hover:bg-primary/90"
                     }`}
                   >
-                    Começar {plan.trial_days ?? 7} dias grátis <ArrowRight className="w-4 h-4" />
+                    {t("landing.start_trial_days", undefined, "Comenzar prueba de")} {plan.trial_days ?? 7} {t("landing.days_unit", undefined, "días")}{" "}
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                   <div
                     className={`text-[11px] text-center mt-3 ${
                       isPopular ? "text-white/60" : "text-[#12263A]/50"
                     }`}
                   >
-                    Sem fidelidade · Cancele quando quiser
+                    {t("landing.no_lockin", undefined, "Sin permanencia · Cancela cuando quieras")}
                   </div>
                 </div>
               </div>
@@ -776,36 +755,40 @@ function Pricing() {
 }
 
 function Faq() {
+  const { t } = useLanguage();
   const [open, setOpen] = useState<number | null>(0);
   return (
     <section id="faq" className="flex flex-col gap-12">
       <div className="mx-auto max-w-3xl text-center">
-        <div className="text-sm font-bold text-[#334155] uppercase tracking-widest mb-4">FAQ</div>
+        <div className="text-sm font-bold text-[#334155] uppercase tracking-widest mb-4">{t("landing.faq_eyebrow", undefined, "FAQ")}</div>
         <h2 className="font-bold font-display leading-[1.05] tracking-tight" style={{ fontSize: "clamp(1.75rem, 3.6vw, 3.75rem)" }}>
-          Dúvidas <span className="text-[#334155]">rápidas</span> sobre a plataforma.
+          {t("landing.faq_title_1", undefined, "Dudas")} <span className="text-[#334155]">{t("landing.faq_title_2", undefined, "rápidas")}</span>{" "}
+          {t("landing.faq_title_3", undefined, "sobre la plataforma.")}
         </h2>
         <p className="mt-5 text-base md:text-lg text-[#12263A]/60 mx-auto max-w-2xl">
-          Como cada módulo trabalha por você — do primeiro contato no WhatsApp até o fechamento no CRM.
+          {t("landing.faq_desc", undefined, "Cómo trabaja cada módulo para ti — desde el primer contacto en WhatsApp hasta el cierre en el CRM.")}
         </p>
       </div>
       <div className="max-w-3xl w-full mx-auto flex flex-col gap-3">
-        {FAQ_QA.map((it, i) => {
+        {FAQ_DEFAULT_KEYS.map((it, i) => {
           const isOpen = open === i;
+          const q = t(it.qKey, undefined, it.qDef);
+          const a = t(it.aKey, undefined, it.aDef);
           return (
             <button
-              key={it.q}
+              key={it.qKey}
               onClick={() => setOpen(isOpen ? null : i)}
               className={`text-left bg-white border rounded-2xl p-5 sm:p-6 transition-all ${
                 isOpen ? "border-[#334155]/40 shadow-lg shadow-[#334155]/5" : "border-gray-200 hover:border-gray-300"
               }`}
             >
               <div className="flex items-center justify-between gap-4">
-                <div className="font-bold text-base md:text-lg font-display">{it.q}</div>
+                <div className="font-bold text-base md:text-lg font-display">{q}</div>
                 <div className={`w-8 h-8 rounded-full grid place-items-center shrink-0 transition-colors ${isOpen ? "bg-primary text-primary-foreground" : "bg-gray-100 text-[#12263A]/60"}`}>
                   {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                 </div>
               </div>
-              {isOpen && <p className="text-[#12263A]/70 leading-relaxed mt-4">{it.a}</p>}
+              {isOpen && <p className="text-[#12263A]/70 leading-relaxed mt-4">{a}</p>}
             </button>
           );
         })}
@@ -815,6 +798,7 @@ function Faq() {
 }
 
 function CtaImpacto() {
+  const { t } = useLanguage();
   return (
     <section className="relative overflow-hidden rounded-[1.75rem] sm:rounded-[2rem] md:rounded-[2.5rem] bg-gradient-to-br from-[#334155] via-[#25364B] to-[#12263A] px-6 py-10 sm:p-10 md:p-16 text-white">
       <div className="absolute inset-0 opacity-[0.12]" style={{ backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)", backgroundSize: "48px 48px" }} />
@@ -822,19 +806,20 @@ function CtaImpacto() {
       <div className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-[#334155]/40 blur-3xl" />
       <div className="relative z-10 max-w-4xl mx-auto flex flex-col items-center text-center gap-6 sm:gap-8">
         <span className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full border border-white/20 bg-white/10 backdrop-blur text-[10px] sm:text-xs font-semibold uppercase tracking-[0.2em]">
-          Chega de perder venda no WhatsApp
+          {t("landing.cta_badge", undefined, "Deja de perder ventas por WhatsApp")}
         </span>
         <h2 className="font-display font-black leading-[1.05]" style={{ fontSize: "clamp(1.75rem, 4.5vw, 4.5rem)" }}>
-          Enquanto você lê isso, um lead seu está sendo <span className="text-white/60">ignorado</span>.
+          {t("landing.cta_title_1", undefined, "Mientras lees esto, un lead tuyo está siendo")}{" "}
+          <span className="text-white/60">{t("landing.cta_title_2", undefined, "ignorado")}</span>.
         </h2>
         <p className="text-base sm:text-lg md:text-xl text-white/80 max-w-2xl leading-relaxed">
-          O Capiconversa responde, qualifica e agenda no automático — 24 horas por dia. Você entra na conversa só quando o cliente está pronto para comprar.
+          {t("landing.cta_desc", undefined, "Capiconversa responde, califica y agenda en automático 24/7. Tú entras a la conversación solo cuando el cliente está listo para comprar.")}
         </p>
         <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 pt-2 w-full sm:w-auto">
           <button onClick={() => goCta("#planos")} className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl bg-white text-[#334155] font-bold text-sm sm:text-base shadow-2xl shadow-black/30 hover:scale-[1.03] transition-transform">
-            Ver planos e começar agora →
+            {t("landing.cta_btn", undefined, "Ver planos y empezar ahora →")}
           </button>
-          <span className="text-xs sm:text-sm text-white/70">Teste grátis por 7 dias · sem cartão</span>
+          <span className="text-xs sm:text-sm text-white/70">{t("landing.cta_sub", undefined, "Prueba gratis por 7 días · sin tarjeta")}</span>
         </div>
       </div>
     </section>
@@ -843,6 +828,7 @@ function CtaImpacto() {
 
 
 function Footer() {
+  const { t } = useLanguage();
   return (
     <footer className="border-t border-black/5 bg-white">
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
@@ -851,10 +837,10 @@ function Footer() {
           <span className="text-sm text-[#12263A]/40">© {new Date().getFullYear()}</span>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#12263A]/60">
-          <a href="/termos" className="hover:text-[#334155]">Termos</a>
-          <a href="/privacidade" className="hover:text-[#334155]">Privacidade</a>
-          <a href="/reembolso" className="hover:text-[#334155]">Reembolso</a>
-          <a href="/entrar" className="hover:text-[#334155]">Entrar</a>
+          <a href="/termos" className="hover:text-[#334155]">{t("landing.footer_terms", undefined, "Términos")}</a>
+          <a href="/privacidade" className="hover:text-[#334155]">{t("landing.footer_privacy", undefined, "Privacidad")}</a>
+          <a href="/reembolso" className="hover:text-[#334155]">{t("landing.footer_refund", undefined, "Reembolso")}</a>
+          <a href="/entrar?modo=login" className="hover:text-[#334155]">{t("auth.enter", undefined, "Entrar")}</a>
         </div>
       </div>
     </footer>

@@ -199,6 +199,13 @@ export function extractEnabledModuleLabels(rawFeatures: unknown, slug?: string |
     .map((m) => m.label);
 }
 
+export function extractEnabledModuleKeys(rawFeatures: unknown, slug?: string | null): Array<{ key: string; label: string }> {
+  const map = normalizePlanFeatures(rawFeatures, slug);
+  return PLAN_MODULES
+    .filter((m) => m.category !== "controle" && map[m.key])
+    .map((m) => ({ key: m.key, label: m.label }));
+}
+
 export type PlanFeatures = {
   providersIA: Array<"gemini" | "openai" | "anthropic" | "drael">;
   googleCalendar: boolean;

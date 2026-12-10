@@ -6,12 +6,15 @@ import {
   dapiCreateGroup,
   dapiGetGroupInfo,
   dapiGetGroupInvite,
+  dapiHandleGroupJoinRequests,
+  dapiListGroupJoinRequests,
   dapiListGroups,
   dapiManageGroupParticipants,
   dapiRevokeGroupInvite,
   dapiSendText,
   dapiSetIgnoreSettings,
   dapiUpdateGroupMeta,
+  dapiUpdateGroupPicture,
   dapiUpdateGroupSettings,
 } from "./dapi.server";
 
@@ -21,6 +24,8 @@ export type GrupoWhatsapp = {
   foto_url: string | null;
   participantes: number | null;
   ultima_em: string | null;
+  instance_id?: string | null;
+  instance_ids?: string[];
 };
 
 export type GrupoParticipante = {
@@ -32,17 +37,27 @@ export type GrupoParticipante = {
   superadmin?: boolean;
 };
 
+export type GrupoJoinRequest = {
+  jid: string;
+  numero: string | null;
+  nome: string | null;
+  requestedAt: string | null;
+};
+
 export type GrupoDetalhe = GrupoWhatsapp & {
   descricao: string | null;
   announce?: boolean;
   locked?: boolean;
+  selfIsAdmin?: boolean;
+  instance_ids?: string[];
+  joinRequests?: GrupoJoinRequest[];
   lista: GrupoParticipante[];
 };
 
 async function listarInstanciasDapi(admin: any, companyId: string) {
   const { data } = await admin
     .from("whatsapp_instances")
-    .select("id,instance_name,provider,status,paused,instance_token")
+    .select("id,instance_name,provider,status,paused,instance_token,numero")
     .eq("company_id", companyId)
     .eq("provider", "dapi");
   return (data ?? []) as any[];
@@ -63,7 +78,17 @@ async function instanciaDapi(admin: any, companyId: string, preferredInstanceId?
 }
 
 function normalizeGroupJid(raw: any): string {
-  const s = String(raw?.jid || raw?.id || raw?.groupId || raw?.remoteJid || raw?.chatId || "").trim();
+  const s = String(
+    raw?.jid ||
+      raw?.groupId ||
+      raw?.groupInfo?.jid ||
+      raw?.data?.jid ||
+      raw?.data?.groupId ||
+      raw?.id ||
+      raw?.remoteJid ||
+      raw?.chatId ||
+      "",
+  ).trim();
   if (!s) return "";
   return s.includes("@") ? s : `${s}@g.us`;
 }
@@ -131,6 +156,7 @@ async function sincronizarGruposInternal(admin: any, companyId: string): Promise
   }
 
   let synced = 0;
+  const instanceIdsByJid = new Map<string, Set<string>>();
   for (const inst of conectadas) {
     try {
       const apiKey = inst.instance_token || null;
@@ -138,6 +164,8 @@ async function sincronizarGruposInternal(admin: any, companyId: string): Promise
       for (const raw of rawGroups) {
         const jid = normalizeGroupJid(raw);
         if (!jid || !jid.endsWith("@g.us")) continue;
+        if (!instanceIdsByJid.has(jid)) instanceIdsByJid.set(jid, new Set());
+        instanceIdsByJid.get(jid)!.add(inst.id);
 
         const existing = existingMap.get(jid);
         const nome = normalizeGroupName(raw, jid) ?? existing?.nome ?? jid;
@@ -186,12 +214,21 @@ async function sincronizarGruposInternal(admin: any, companyId: string): Promise
 
   const { data: finalRows } = await (admin as any)
     .from("whatsapp_grupo")
-    .select("jid,nome,foto_url,participantes,ultima_em")
+    .select("jid,nome,foto_url,participantes,ultima_em,instance_id")
     .eq("company_id", companyId)
     .order("ultima_em", { ascending: false, nullsFirst: false })
     .limit(500);
 
-  return { synced, groups: (finalRows ?? []) as GrupoWhatsapp[] };
+  const groups: GrupoWhatsapp[] = (finalRows ?? []).map((r: any) => {
+    const set = instanceIdsByJid.get(r.jid) ?? new Set<string>();
+    if (r.instance_id) set.add(r.instance_id);
+    return {
+      ...r,
+      instance_ids: Array.from(set),
+    };
+  });
+
+  return { synced, groups };
 }
 
 /** Retorna se o módulo de grupos está ativo e se há conexões D-API QR disponíveis. */
@@ -295,13 +332,38 @@ export const listarGrupos = createServerFn({ method: "GET" })
       .maybeSingle();
     if (!(company as any)?.grupos_ativos) return [];
 
-    const { data } = await (supabaseAdmin as any)
-      .from("whatsapp_grupo")
-      .select("jid,nome,foto_url,participantes,ultima_em")
-      .eq("company_id", companyId)
-      .order("ultima_em", { ascending: false, nullsFirst: false })
-      .limit(500);
-    return (data ?? []) as GrupoWhatsapp[];
+    const [{ data }, { data: msgInsts }] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("whatsapp_grupo")
+        .select("jid,nome,foto_url,participantes,ultima_em,instance_id")
+        .eq("company_id", companyId)
+        .order("ultima_em", { ascending: false, nullsFirst: false })
+        .limit(500),
+      (supabaseAdmin as any)
+        .from("mensagens")
+        .select("numero,instance_id")
+        .eq("company_id", companyId)
+        .like("numero", "%@g.us")
+        .not("instance_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(500),
+    ]);
+
+    const msgMap = new Map<string, Set<string>>();
+    for (const row of msgInsts ?? []) {
+      if (!row?.numero || !row?.instance_id) continue;
+      if (!msgMap.has(row.numero)) msgMap.set(row.numero, new Set());
+      msgMap.get(row.numero)!.add(row.instance_id);
+    }
+
+    return ((data ?? []) as any[]).map((g) => {
+      const set = new Set<string>(msgMap.get(g.jid) ?? []);
+      if (g.instance_id) set.add(g.instance_id);
+      return {
+        ...g,
+        instance_ids: Array.from(set),
+      } as GrupoWhatsapp;
+    });
   });
 
 /** Envia uma mensagem de texto para um grupo do WhatsApp via D-API. */
@@ -428,18 +490,42 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
       .eq("jid", data.jid)
       .maybeSingle();
 
-    const inst = await instanciaDapi(supabaseAdmin, companyId, row?.instance_id);
+    const instancias = await listarInstanciasDapi(supabaseAdmin, companyId);
+    const conectadas = instancias.filter((i) => (i.status === "connected" || i.status === "open") && !i.paused);
+    const preferredInst = await instanciaDapi(supabaseAdmin, companyId, row?.instance_id);
     let remote: any = null;
-    if (inst && (inst.status === "connected" || inst.status === "open")) {
-      try {
-        remote = await dapiGetGroupInfo(inst.instance_name, data.jid, inst.instance_token);
-      } catch {
-        try {
-          const all = await dapiListGroups(inst.instance_name, { participants: true, pictures: true }, inst.instance_token);
-          remote = all.find((g) => normalizeGroupJid(g) === data.jid) ?? null;
-        } catch {
-          remote = null;
+    const memberInstanceIds = new Set<string>();
+
+    if (conectadas.length > 0) {
+      const checks = await Promise.allSettled(
+        conectadas.map(async (inst) => {
+          const info = await dapiGetGroupInfo(inst.instance_name, data.jid, inst.instance_token);
+          return { inst, info };
+        }),
+      );
+      for (const r of checks) {
+        if (r.status === "fulfilled" && r.value.info) {
+          memberInstanceIds.add(r.value.inst.id);
+          if (!remote || r.value.inst.id === preferredInst?.id) {
+            remote = r.value.info;
+          }
         }
+      }
+    }
+    if (memberInstanceIds.size === 0 && row?.instance_id) {
+      memberInstanceIds.add(row.instance_id);
+    }
+
+    if (!remote && preferredInst && (preferredInst.status === "connected" || preferredInst.status === "open")) {
+      try {
+        const all = await dapiListGroups(preferredInst.instance_name, { participants: true, pictures: true }, preferredInst.instance_token);
+        const found = all.find((g) => normalizeGroupJid(g) === data.jid) ?? null;
+        if (found) {
+          remote = found;
+          memberInstanceIds.add(preferredInst.id);
+        }
+      } catch {
+        remote = null;
       }
     }
 
@@ -462,13 +548,19 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
             ? remote.size
             : (row?.participantes ?? null);
 
+    const primaryInstId =
+      (row?.instance_id && memberInstanceIds.has(row.instance_id) ? row.instance_id : null) ??
+      Array.from(memberInstanceIds)[0] ??
+      preferredInst?.id ??
+      null;
+
     if (remote) {
       await (supabaseAdmin as any)
         .from("whatsapp_grupo")
         .upsert(
           {
             company_id: companyId,
-            instance_id: inst?.id ?? row?.instance_id ?? null,
+            instance_id: primaryInstId,
             jid: data.jid,
             nome,
             foto_url,
@@ -481,15 +573,59 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
         .catch(() => {});
     }
 
+    const selfRole = String(remote?.self_role || "").toLowerCase();
+    const activeInst = (primaryInstId ? instancias.find((i) => i.id === primaryInstId) : null) ?? preferredInst;
+    const selfDigits = String(activeInst?.numero || preferredInst?.numero || "").replace(/\D/g, "");
+    const selfInList = selfDigits ? lista.find((p) => p.numero === selfDigits) : undefined;
+    const selfIsAdmin =
+      selfRole === "admin" || selfRole === "superadmin"
+        ? true
+        : selfRole === "member"
+          ? false
+          : selfInList
+            ? selfInList.admin
+            : undefined;
+
+    const inlineJoinReqsRaw =
+      (Array.isArray(remote?.joinRequests) && remote.joinRequests) ||
+      (Array.isArray(remote?.pendingParticipants) && remote.pendingParticipants) ||
+      (Array.isArray(remote?.join_requests) && remote.join_requests) ||
+      [];
+    let joinRequests: GrupoJoinRequest[] = inlineJoinReqsRaw
+      .map((item: any) => {
+        const jidVal = String(item?.jid || item?.participant || item?.id || "").trim();
+        const digits = String(item?.phone || item?.numero || jidVal.split("@")[0] || "").replace(/\D/g, "");
+        return {
+          jid: jidVal || (digits ? `${digits}@s.whatsapp.net` : ""),
+          numero: digits ? `+${digits}` : null,
+          nome: item?.name || item?.nome || item?.pushName || null,
+          requestedAt: item?.requestedAt || item?.timestamp || null,
+        };
+      })
+      .filter((r: GrupoJoinRequest) => Boolean(r.jid));
+
+    if (
+      joinRequests.length === 0 &&
+      selfIsAdmin !== false &&
+      activeInst &&
+      (activeInst.status === "connected" || activeInst.status === "open")
+    ) {
+      joinRequests = await dapiListGroupJoinRequests(activeInst.instance_name, data.jid, activeInst.instance_token);
+    }
+
     return {
       jid: data.jid,
       nome,
       foto_url,
       participantes,
       ultima_em: row?.ultima_em ?? null,
+      instance_id: primaryInstId,
+      instance_ids: Array.from(memberInstanceIds),
       descricao: remote?.description || remote?.desc || null,
       announce: typeof remote?.announce === "boolean" ? remote.announce : undefined,
       locked: typeof remote?.locked === "boolean" ? remote.locked : typeof remote?.restrict === "boolean" ? remote.restrict : undefined,
+      selfIsAdmin,
+      joinRequests,
       lista,
     };
   });
@@ -671,6 +807,99 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
           .eq("jid", data.jid);
       }
     }
+
+    return { ok: true };
+  });
+
+/** Atualiza a foto de perfil de um grupo via D-API (URL HTTPS ou Data URI base64). */
+export const atualizarFotoGrupo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      jid: z.string().min(5),
+      picture: z.string().min(10).max(4_500_000),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: grpRow } = await (supabaseAdmin as any)
+      .from("whatsapp_grupo")
+      .select("instance_id")
+      .eq("company_id", companyId)
+      .eq("jid", data.jid)
+      .maybeSingle();
+
+    const inst = await instanciaDapi(supabaseAdmin, companyId, grpRow?.instance_id);
+    if (!inst || (inst.status !== "connected" && inst.status !== "open")) {
+      throw new Error("Conexão WhatsApp desconectada.");
+    }
+
+    await dapiUpdateGroupPicture(inst.instance_name, data.jid, data.picture, inst.instance_token);
+
+    let updatedFotoUrl: string | null = data.picture.startsWith("http") ? data.picture.trim() : null;
+    try {
+      const refreshed = await dapiGetGroupInfo(inst.instance_name, data.jid, inst.instance_token);
+      const remoteFoto = normalizeGroupPhoto(refreshed);
+      if (remoteFoto) updatedFotoUrl = remoteFoto;
+    } catch {
+      /* mejor esfuerzo */
+    }
+
+    if (updatedFotoUrl) {
+      await (supabaseAdmin as any)
+        .from("whatsapp_grupo")
+        .update({ foto_url: updatedFotoUrl, updated_at: new Date().toISOString() })
+        .eq("company_id", companyId)
+        .eq("jid", data.jid);
+    }
+
+    return { ok: true, foto_url: updatedFotoUrl };
+  });
+
+/** Aprueba o rechaza solicitudes pendientes de ingreso a un grupo. */
+export const gerenciarSolicitacoesGrupo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      jid: z.string().min(5),
+      action: z.enum(["approve", "reject"]),
+      participantes: z.array(z.string().min(5)).min(1),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: grpRow } = await (supabaseAdmin as any)
+      .from("whatsapp_grupo")
+      .select("instance_id")
+      .eq("company_id", companyId)
+      .eq("jid", data.jid)
+      .maybeSingle();
+
+    const inst = await instanciaDapi(supabaseAdmin, companyId, grpRow?.instance_id);
+    if (!inst || (inst.status !== "connected" && inst.status !== "open")) {
+      throw new Error("Conexão WhatsApp desconectada.");
+    }
+
+    const normalized = data.participantes
+      .map((p) => (p.includes("@") ? p.trim() : p.replace(/\D/g, "")))
+      .filter((p) => p.length >= 6);
+    if (normalized.length === 0) {
+      throw new Error("Número de participante inválido.");
+    }
+
+    await dapiHandleGroupJoinRequests(
+      inst.instance_name,
+      data.jid,
+      data.action,
+      normalized,
+      inst.instance_token,
+    );
 
     return { ok: true };
   });

@@ -4,12 +4,21 @@ import { slugify } from "@/lib/tenant";
 
 export const createCheckoutCompany = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { nome: string; plano_slug?: string }) => {
-    const nome = String(d.nome || "").trim();
-    if (nome.length < 2) throw new Error("Informe o nome da sua empresa.");
-    const plano_slug = d.plano_slug ? String(d.plano_slug).toLowerCase().trim() : null;
-    return { nome, plano_slug };
-  })
+  .inputValidator(
+    (d: { nome: string; plano_slug?: string; moeda?: string; pais?: string; telefone?: string; referral_code?: string }) => {
+      const nome = String(d.nome || "").trim();
+      if (nome.length < 2) throw new Error("Informe o nome da sua empresa.");
+      const plano_slug = d.plano_slug ? String(d.plano_slug).toLowerCase().trim() : null;
+      return {
+        nome,
+        plano_slug,
+        moeda: d.moeda ? String(d.moeda).toUpperCase().trim() : undefined,
+        pais: d.pais ? String(d.pais).toUpperCase().trim() : undefined,
+        telefone: d.telefone ? String(d.telefone).trim() : undefined,
+        referral_code: d.referral_code ? String(d.referral_code).trim() : undefined,
+      };
+    },
+  )
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -60,20 +69,50 @@ export const createCheckoutCompany = createServerFn({ method: "POST" })
       throw new Error(provisionError?.message || "Falha ao criar empresa");
     }
 
-    // Garantir saldo inicial de créditos de IA no trial caso provision_company_atomic tenha deixado em 0
+    // Garantir saldo inicial de créditos de IA e metadados iniciais caso provision_company_atomic tenha deixado em branco
     try {
-      const { data: compRow } = await supabaseAdmin
+      const { data: compRow } = await (supabaseAdmin as any)
         .from("company")
-        .select("creditos_saldo")
+        .select("creditos_saldo, moeda, pais, telefone")
         .eq("id", companyId)
         .maybeSingle();
+      const patch: Record<string, any> = {};
       if (Number(compRow?.creditos_saldo ?? 0) <= 0 && creditosTrial > 0) {
-        await supabaseAdmin
-          .from("company")
-          .update({ creditos_saldo: creditosTrial })
-          .eq("id", companyId);
+        patch.creditos_saldo = creditosTrial;
+      }
+      if (!compRow?.moeda && data.moeda) patch.moeda = data.moeda;
+      if (!compRow?.pais && data.pais) patch.pais = data.pais;
+      if (!compRow?.telefone && data.telefone) patch.telefone = data.telefone;
+      if (Object.keys(patch).length > 0) {
+        await (supabaseAdmin as any).from("company").update(patch).eq("id", companyId);
       }
     } catch {}
+
+    // Vincula código de indicação (parceiro), se veio no cadastro
+    if (data.referral_code) {
+      try {
+        const { data: partner } = await supabaseAdmin
+          .from("parceiro")
+          .select("id")
+          .eq("codigo_indicacao", data.referral_code)
+          .eq("status", "ativo")
+          .maybeSingle();
+        if (partner) {
+          const { data: existing } = await supabaseAdmin
+            .from("parceiro_indicacao")
+            .select("id")
+            .eq("company_id", companyId)
+            .maybeSingle();
+          if (!existing) {
+            await supabaseAdmin.from("parceiro_indicacao").insert({
+              parceiro_id: partner.id,
+              company_id: companyId,
+              status: "ativo",
+            });
+          }
+        }
+      } catch {}
+    }
 
     return { companyId: companyId as string };
   });

@@ -154,13 +154,26 @@ export const Route = createFileRoute("/app")({
         throw redirect({ to: "/master/painel" });
       }
 
-      // Cliente novo sem empresa: provisiona automaticamente com o plano padrão
-      // (evita tela de checkout — libera acesso completo com trial imediato).
+      // Cliente novo sem empresa: provisiona automaticamente com o plano escolhido (ou padrão)
+      // — libera acesso completo com trial imediato e encaminha direto ao onboarding (Opción A).
       try {
         const { createCheckoutCompany } = await import("@/lib/checkout.functions");
+        const meta = (u.user.user_metadata as Record<string, any> | undefined) ?? {};
         const local = u.user.email?.split("@")[0]?.replace(/[._-]+/g, " ").trim();
-        const nome = local ? `Empresa de ${local}` : "Minha empresa";
-        await createCheckoutCompany({ data: { nome } });
+        const nome = meta.full_name
+          ? String(meta.full_name).trim()
+          : local
+            ? `Empresa de ${local}`
+            : "Mi empresa";
+        await createCheckoutCompany({
+          data: {
+            nome,
+            plano_slug: typeof meta.selected_plan_slug === "string" && meta.selected_plan_slug ? meta.selected_plan_slug : undefined,
+            moeda: typeof meta.preferred_currency === "string" && meta.preferred_currency ? meta.preferred_currency : undefined,
+            telefone: typeof meta.telefone === "string" && meta.telefone ? meta.telefone : undefined,
+            referral_code: typeof meta.referral_code === "string" && meta.referral_code ? meta.referral_code : undefined,
+          },
+        });
       } catch (e) {
         console.error("auto-provision company falhou", e);
       }

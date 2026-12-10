@@ -1684,9 +1684,16 @@ export async function dapiGetGroupInvite(
     15_000,
     apiKey,
   );
-  const link = res?.inviteUrl || res?.link || res?.url || res?.data?.inviteUrl || res?.data?.link;
+  const link =
+    res?.inviteLink ||
+    res?.inviteUrl ||
+    res?.link ||
+    res?.url ||
+    res?.data?.inviteLink ||
+    res?.data?.inviteUrl ||
+    res?.data?.link;
   if (link) return String(link);
-  const code = res?.inviteCode || res?.code || res?.data?.code;
+  const code = res?.inviteCode || res?.code || res?.data?.inviteCode || res?.data?.code;
   return code ? `https://chat.whatsapp.com/${code}` : null;
 }
 
@@ -1706,9 +1713,16 @@ export async function dapiRevokeGroupInvite(
     15_000,
     apiKey,
   );
-  const link = res?.inviteUrl || res?.link || res?.url || res?.data?.inviteUrl || res?.data?.link;
+  const link =
+    res?.inviteLink ||
+    res?.inviteUrl ||
+    res?.link ||
+    res?.url ||
+    res?.data?.inviteLink ||
+    res?.data?.inviteUrl ||
+    res?.data?.link;
   if (link) return String(link);
-  const code = res?.inviteCode || res?.code || res?.data?.code;
+  const code = res?.inviteCode || res?.code || res?.data?.inviteCode || res?.data?.code;
   return code ? `https://chat.whatsapp.com/${code}` : null;
 }
 
@@ -1755,4 +1769,100 @@ export async function dapiUpdateGroupMeta(
       apiKey,
     );
   }
+}
+
+/** Actualiza la foto de perfil de un grupo (URL HTTPS o Data URI base64). */
+export async function dapiUpdateGroupPicture(
+  sessionId: string,
+  groupId: string,
+  picture: string,
+  apiKey?: string | null,
+): Promise<any> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  const cleanPicture = picture.trim();
+  const payload = JSON.stringify({
+    sessionId,
+    picture: cleanPicture,
+    image: cleanPicture,
+  });
+  try {
+    return await dapiFetch<any>(
+      `/groups/${encGroup}/picture`,
+      { method: "PUT", body: payload },
+      25_000,
+      apiKey,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("404") || msg.includes("405") || msg.includes("NOT_FOUND")) {
+      return await dapiFetch<any>(
+        `/groups/${encGroup}/profile-picture`,
+        { method: "PUT", body: payload },
+        25_000,
+        apiKey,
+      );
+    }
+    throw err;
+  }
+}
+
+/** Lista solicitudes pendientes de entrada si la instancia D-API lo soporta. */
+export async function dapiListGroupJoinRequests(
+  sessionId: string,
+  groupId: string,
+  apiKey?: string | null,
+): Promise<Array<{ jid: string; numero: string | null; nome: string | null; requestedAt: string | null }>> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  const encSess = encodeURIComponent(sessionId);
+  try {
+    const res = await dapiFetch<any>(
+      `/groups/${encGroup}/join-requests?sessionId=${encSess}`,
+      { method: "GET" },
+      10_000,
+      apiKey,
+    );
+    const raw =
+      (Array.isArray(res?.joinRequests) && res.joinRequests) ||
+      (Array.isArray(res?.requests) && res.requests) ||
+      (Array.isArray(res?.data?.joinRequests) && res.data.joinRequests) ||
+      (Array.isArray(res?.data?.requests) && res.data.requests) ||
+      (Array.isArray(res?.data) && res.data) ||
+      (Array.isArray(res) && res) ||
+      [];
+    return raw
+      .map((item: any) => {
+        const jid = String(item?.jid || item?.participant || item?.id || "").trim();
+        const phoneDigits = String(item?.phone || item?.numero || jid.split("@")[0] || "").replace(/\D/g, "");
+        return {
+          jid: jid || (phoneDigits ? `${phoneDigits}@s.whatsapp.net` : ""),
+          numero: phoneDigits ? `+${phoneDigits}` : null,
+          nome: item?.name || item?.nome || item?.pushName || null,
+          requestedAt: item?.requestedAt || item?.timestamp || null,
+        };
+      })
+      .filter((r: any) => Boolean(r.jid));
+  } catch {
+    return [];
+  }
+}
+
+/** Aprueba o rechaza solicitudes de ingreso a un grupo con aprobación activada. */
+export async function dapiHandleGroupJoinRequests(
+  sessionId: string,
+  groupId: string,
+  action: "approve" | "reject",
+  participants: string[],
+  apiKey?: string | null,
+): Promise<any> {
+  const encGroup = encodeURIComponent(groupId.trim());
+  const clean = participants.map((p) => p.trim()).filter(Boolean);
+  return dapiFetch<any>(
+    `/groups/${encGroup}/join-requests/${action}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ sessionId, participants: clean }),
+    },
+    20_000,
+    apiKey,
+  );
 }

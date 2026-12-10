@@ -90,7 +90,7 @@ import { markConvRead, markConvUnread, getConvReadMap, CONV_FORCE_UNREAD } from 
 import { getInboxSectors, type SectorOption } from "@/lib/sectors.functions";
 import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { ForwardMessageDialog } from "@/components/chat/forward-message-dialog";
-import { listarGrupos, enviarMensagemGrupo, sincronizarGrupos, criarGrupoWhatsapp, getGruposStatus } from "@/lib/grupos.functions";
+import { listarGrupos, enviarMensagemGrupo, sincronizarGrupos, criarGrupoWhatsapp, getGruposStatus, detalhesGrupo } from "@/lib/grupos.functions";
 import { responderTransferencia } from "@/lib/sectors.functions";
 import { Forward } from "lucide-react";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
@@ -441,6 +441,7 @@ function ConversasPage() {
   const enviarGrupoFn = useServerFn(enviarMensagemGrupo);
   const listarGruposFn = useServerFn(listarGrupos);
   const getGruposStatusFn = useServerFn(getGruposStatus);
+  const detalhesGrupoFn = useServerFn(detalhesGrupo);
   const syncGruposFn = useServerFn(sincronizarGrupos);
   const criarGrupoFn = useServerFn(criarGrupoWhatsapp);
   const [syncingGrupos, setSyncingGrupos] = useState(false);
@@ -899,7 +900,7 @@ function ConversasPage() {
   const notifMutedRef = useRef(notifMuted);
   useEffect(() => { notifMutedRef.current = notifMuted; }, [notifMuted]);
   const [encaminharOpen, setEncaminharOpen] = useState(false);
-  const [grupos, setGrupos] = useState<{ jid: string; nome: string | null; foto_url: string | null; participantes: number | null; ultima_em: string | null }[]>([]);
+  const [grupos, setGrupos] = useState<{ jid: string; nome: string | null; foto_url: string | null; participantes: number | null; ultima_em: string | null; instance_id?: string | null; instance_ids?: string[] }[]>([]);
   const wppStatus = useWhatsappStatus(30000); // Frequência aumentada para 30s
   const threadRef = useRef<HTMLDivElement>(null);
 
@@ -1843,6 +1844,48 @@ function ConversasPage() {
   // Grupos são abertos para toda a equipe: ninguém precisa assumir para responder.
   const activeIsGrupo = !!active && isGrupo(active);
 
+  const allowedGroupInstanceIds = useMemo(() => {
+    if (!activeIsGrupo) return undefined;
+    const set = new Set<string>();
+    if ((activeGroup as any)?.instance_id) set.add((activeGroup as any).instance_id);
+    for (const id of ((activeGroup as any)?.instance_ids ?? []) as string[]) {
+      if (id) set.add(id);
+    }
+    for (const m of thread) {
+      if (m.status_envio === "falha" || !m.instance_id) continue;
+      const inst = instances.find((i) => i.id === m.instance_id);
+      if (inst && (inst.provider === "dapi" || (!inst.provider && (inst as any).provider_type !== "dapi_official"))) {
+        set.add(m.instance_id);
+      }
+    }
+    return Array.from(set);
+  }, [activeIsGrupo, activeGroup, thread, instances]);
+
+  useEffect(() => {
+    if (!activeIsGrupo || !active) return;
+    let alive = true;
+    void detalhesGrupoFn({ data: { jid: active } })
+      .then((det) => {
+        if (!alive || !det) return;
+        setGrupos((prev) =>
+          prev.map((g) =>
+            g.jid === active
+              ? {
+                  ...g,
+                  nome: det.nome ?? g.nome,
+                  foto_url: det.foto_url ?? g.foto_url,
+                  participantes: det.participantes ?? g.participantes,
+                  instance_id: det.instance_id ?? g.instance_id,
+                  instance_ids: det.instance_ids ?? g.instance_ids,
+                }
+              : g,
+          ),
+        );
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [activeIsGrupo, active, detalhesGrupoFn]);
+
   const activeChannel = useMemo<CanalChat>(() => {
     return getChannel(activeCard, activeConv?.last, thread);
   }, [activeCard, activeConv?.last, thread]);
@@ -1866,10 +1909,17 @@ function ConversasPage() {
   }, [threadOriginInstance]);
 
   const activeSendInstance = useMemo(() => {
-    const validForThread = (i: (typeof instances)[number]) =>
-      activeIsGrupo
-        ? (i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official"))
-        : instanceMatchesChannel(i, activeChannel);
+    const validForThread = (i: (typeof instances)[number]) => {
+      if (activeIsGrupo) {
+        const isDapiQr = i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official");
+        if (!isDapiQr) return false;
+        if (allowedGroupInstanceIds && allowedGroupInstanceIds.length > 0) {
+          return allowedGroupInstanceIds.includes(i.id);
+        }
+        return true;
+      }
+      return instanceMatchesChannel(i, activeChannel);
+    };
     if (overrideInstanceId) {
       const match = instances.find(
         (i) =>
@@ -1890,20 +1940,34 @@ function ConversasPage() {
           !i.paused
       ) || null
     );
-  }, [overrideInstanceId, stickyInstance, threadOriginInstance, instances, activeChannel, activeIsGrupo]);
+  }, [overrideInstanceId, stickyInstance, threadOriginInstance, instances, activeChannel, activeIsGrupo, allowedGroupInstanceIds]);
 
   const otherConnectedWa = useMemo(() => {
     return instances.filter(
       (i) =>
-        instanceMatchesChannel(i, "whatsapp") &&
+        (activeIsGrupo
+          ? (i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official")) &&
+            (!allowedGroupInstanceIds?.length || allowedGroupInstanceIds.includes(i.id))
+          : instanceMatchesChannel(i, "whatsapp")) &&
         (i.status === "connected" || i.status === "open") &&
         !i.paused &&
         i.id !== threadOriginInstance?.id
     );
-  }, [instances, threadOriginInstance?.id]);
+  }, [instances, threadOriginInstance?.id, activeIsGrupo, allowedGroupInstanceIds]);
 
   const isLineDisconnected = useMemo(() => {
-    if (!active || activeIsGrupo || overrideInstanceId) return false;
+    if (!active || overrideInstanceId) return false;
+    if (activeIsGrupo) {
+      const validGroupConnected = instances.some((i) => {
+        const isDapiQr = i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official");
+        if (!isDapiQr) return false;
+        if (allowedGroupInstanceIds && allowedGroupInstanceIds.length > 0 && !allowedGroupInstanceIds.includes(i.id)) {
+          return false;
+        }
+        return (i.status === "connected" || i.status === "open") && !i.paused;
+      });
+      return !validGroupConnected;
+    }
     if (threadOriginInstance) {
       const isUp = threadOriginInstance.status === "connected" || threadOriginInstance.status === "open";
       if (!isUp || Boolean(threadOriginInstance.paused)) return true;
@@ -1915,7 +1979,7 @@ function ConversasPage() {
       if (!hasAnyConnectedWa) return true;
     }
     return false;
-  }, [active, activeIsGrupo, overrideInstanceId, threadOriginInstance, activeChannel, instances]);
+  }, [active, activeIsGrupo, overrideInstanceId, threadOriginInstance, activeChannel, instances, allowedGroupInstanceIds]);
   const activeStage = activeCard?.stage_id ? stages.find((s) => s.id === activeCard.stage_id) : null;
   // Empresa usa agente de IA? (alguma etapa em modo IA/auto com IA)
   const usaIa = useMemo(() => stages.some((s) => s.modo_atendimento === "ia"), [stages]);
@@ -4159,7 +4223,7 @@ function ConversasPage() {
                 )}
                 {!loadingOlder && hasMoreOlder[active ?? ""] === false && thread.length > 0 && (
                   <div className="text-center py-2 text-[11px] text-muted-foreground italic">
-                    Início da conversa
+                    {t("chat.conversation_start", undefined, "Inicio de la conversación")}
                   </div>
                 )}
                 {chatViewers.length > 0 && (
@@ -4266,6 +4330,8 @@ function ConversasPage() {
                 key={active}
                 active={active}
                 activeName={activeGroup?.nome ?? activeCard?.nome ?? activeConv?.nome ?? null}
+                isGroup={activeIsGrupo}
+                allowedGroupInstanceIds={allowedGroupInstanceIds}
                 channel={activeChannel}
                 templates={templates}
                 quickReplies={quickReplies}
@@ -5101,13 +5167,15 @@ const InternalNoteBubble = memo(function InternalNoteBubble({
 });
 
 function Composer({
-  active, activeName, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, onAssumir, onEncaminhar, replyTo, onCancelReply,
+  active, activeName, isGroup = false, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, onAssumir, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
   members = [], onSendInternalNote, onTypingChange,
 }: {
   active: string;
   activeName: string | null;
+  isGroup?: boolean;
+  allowedGroupInstanceIds?: string[];
   channel?: CanalChat;
   templates: MessageTemplate[];
   quickReplies: QuickReply[];
@@ -5142,9 +5210,19 @@ function Composer({
   onTypingChange?: (isTyping: boolean) => void;
 }) {
   const connectedInstances = (instances || []).filter((i) => (i.status === "connected" || i.status === "open" || i.provider?.startsWith("meta_") || i.provider === "telegram") && !i.paused);
-  const waInstances = (instances || []).filter(
-    (i) => instanceMatchesChannel(i, "whatsapp") && (i.status === "connected" || i.status === "open") && !i.paused
-  );
+  const waInstances = (instances || []).filter((i) => {
+    const up = (i.status === "connected" || i.status === "open") && !i.paused;
+    if (!up) return false;
+    if (isGroup) {
+      const isDapiQr = i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official");
+      if (!isDapiQr) return false;
+      if (allowedGroupInstanceIds && allowedGroupInstanceIds.length > 0) {
+        return allowedGroupInstanceIds.includes(i.id);
+      }
+      return true;
+    }
+    return instanceMatchesChannel(i, "whatsapp");
+  });
   const [notifyingAdmin, setNotifyingAdmin] = useState(false);
   const activeMeta = activeSendInstance ? getInstanceVisualMeta(activeSendInstance.id, activeSendInstance.provider, instances || []) : null;
   const lineBlocked = Boolean(isLineDisconnected && !activeSendInstance);
@@ -6041,13 +6119,28 @@ function Composer({
 
       {!recording && (
         <div className="px-2.5 sm:px-4 pt-2 flex items-center gap-1.5 min-w-0">
+          {(channel === "whatsapp" || !channel) && isGroup && waInstances.length === 1 && (
+            <div
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[12px] font-semibold shrink-0"
+              title={waInstances[0]?.numero ? `+${waInstances[0].numero}` : undefined}
+            >
+              <span
+                className="size-2 rounded-full shrink-0"
+                style={{ backgroundColor: activeMeta?.color || "#10b981" }}
+              />
+              <span className="text-muted-foreground font-normal hidden sm:inline">{tr("chat.reply_via", "Responder por:")}</span>
+              <span className="font-bold truncate max-w-[140px]">
+                {waInstances[0]?.display_name || waInstances[0]?.instance_name || "WhatsApp"}
+              </span>
+            </div>
+          )}
           {(channel === "whatsapp" || !channel) && waInstances.length > 1 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
                   className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[12px] font-semibold hover:bg-emerald-500/20 transition shadow-sm shrink-0"
-                  title="Cambiar línea de WhatsApp para responder"
+                  title={tr("chat.choose_whatsapp_line", "Elegir línea de WhatsApp")}
                 >
                   <span
                     className="size-2 rounded-full shrink-0"
@@ -6062,7 +6155,7 @@ function Composer({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-64 p-1 z-50">
                 <div className="px-2.5 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Elegir línea de WhatsApp
+                  {tr("chat.choose_whatsapp_line", "Elegir línea de WhatsApp")}
                 </div>
                 {waInstances.map((inst: any) => {
                   const meta = getInstanceVisualMeta(inst.id, inst.provider, instances || []);
@@ -6086,7 +6179,7 @@ function Composer({
                       </div>
                       {isSticky && (
                         <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-semibold shrink-0">
-                          Automático
+                          {tr("chat.auto_badge", "Automático")}
                         </span>
                       )}
                     </DropdownMenuItem>
@@ -6189,7 +6282,9 @@ function Composer({
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {tr("chat.replyToClient", "Responder al cliente")}
+              {isGroup
+                ? tr("chat.replyToGroup", "Responder al grupo")
+                : tr("chat.replyToClient", "Responder al cliente")}
             </button>
             <button
               type="button"
@@ -6383,26 +6478,30 @@ function Composer({
               contatoNome={activeName}
             />
 
-            <AiAssistButton
-              numero={active}
-              rascunho={text}
-              disabled={disabled}
-              onTexto={(t) => {
-                setText(t);
-                setTimeout(() => inputRef.current?.focus(), 0);
-              }}
-            />
+            {!isGroup && (
+              <>
+                <AiAssistButton
+                  numero={active}
+                  rascunho={text}
+                  disabled={disabled}
+                  onTexto={(t) => {
+                    setText(t);
+                    setTimeout(() => inputRef.current?.focus(), 0);
+                  }}
+                />
 
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => setAgendarOpen(true)}
-              title="Agendar"
-              aria-label="Agendar"
-              className="size-10 shrink-0 rounded-full grid place-items-center text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)] transition disabled:opacity-50"
-            >
-              <CalendarPlus className="size-5" />
-            </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setAgendarOpen(true)}
+                  title="Agendar"
+                  aria-label="Agendar"
+                  className="size-10 shrink-0 rounded-full grid place-items-center text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)] transition disabled:opacity-50"
+                >
+                  <CalendarPlus className="size-5" />
+                </button>
+              </>
+            )}
 
             <textarea
               ref={inputRef}
@@ -6440,10 +6539,10 @@ function Composer({
 
               placeholder={
                 lineBlocked
-                  ? "Linha desconectada — reconecte ou selecione outra linha…"
+                  ? tr("chat.composer_line_disconnected", "Línea desconectada — reconecta o elige otra línea…")
                   : isMobileWidth
-                    ? "Mensagem…  (/ atalhos)"
-                    : "Escreva uma mensagem…   (/ para respostas rápidas)"
+                    ? tr("chat.composer_placeholder_mobile", "Mensaje…  (/ atajos)")
+                    : tr("chat.composer_placeholder", "Escribe un mensaje…   (/ para respuestas rápidas)")
               }
               disabled={busy || lineBlocked}
               rows={1}
