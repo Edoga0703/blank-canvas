@@ -113,9 +113,27 @@ export async function getActiveInstanceForContact(
   };
 }
 
+async function persistCloudCredentialsIfChanged(
+  inst: WaInstance,
+  phoneNumberId?: string | null,
+  accessToken?: string | null,
+) {
+  if (!inst.id) return;
+  const patch: Record<string, any> = {};
+  if (phoneNumberId && phoneNumberId !== inst.phone_number_id) patch.phone_number_id = phoneNumberId;
+  if (accessToken && accessToken !== inst.instance_token) patch.instance_token = accessToken;
+  if (Object.keys(patch).length > 0) {
+    void (supabaseAdmin as any)
+      .from("whatsapp_instances")
+      .update(patch)
+      .eq("id", inst.id);
+  }
+}
+
 /**
  * Para `dapi_official` cuando se responde citando un `wamid.` válido, envía directo a Meta Graph API
  * con `context: { message_id }` (garantizando la cita nativa aunque D-API ignore `contextInfo` en `cloud_api`).
+ * Si el token cacheado en `whatsapp_instances` falla o falta, refresca el `SYSTEM_USER` token desde D-API y reintenta.
  */
 async function tryOfficialMetaQuotedReply(
   inst: WaInstance,
@@ -128,45 +146,39 @@ async function tryOfficialMetaQuotedReply(
   if (inst.provider !== "dapi_official") return null;
   if (!replyToExternalMessageId || !replyToExternalMessageId.startsWith("wamid.")) return null;
 
+  const { metaCloudSendMessage, dapiGetCloudAccessToken } = await import("./dapi.server");
+  const cloudLookupId = inst.external_connection_id || inst.instance_name;
+
   let phoneNumberId = inst.phone_number_id ?? null;
   let accessToken =
     inst.instance_token && inst.instance_token.startsWith("EAA") ? inst.instance_token : null;
 
-  if (!phoneNumberId || !accessToken) {
-    try {
-      const { dapiGetCloudAccessToken } = await import("./dapi.server");
-      const tokInfo = await dapiGetCloudAccessToken(inst.external_connection_id || inst.instance_name);
-      if (tokInfo?.phoneNumberId) phoneNumberId = tokInfo.phoneNumberId;
-      if (tokInfo?.accessToken) accessToken = tokInfo.accessToken;
-      if (inst.id && (phoneNumberId || accessToken)) {
-        const patch: Record<string, any> = {};
-        if (phoneNumberId && phoneNumberId !== inst.phone_number_id) patch.phone_number_id = phoneNumberId;
-        if (accessToken && accessToken !== inst.instance_token) patch.instance_token = accessToken;
-        if (Object.keys(patch).length > 0) {
-          void (supabaseAdmin as any)
-            .from("whatsapp_instances")
-            .update(patch)
-            .eq("id", inst.id);
-        }
-      }
-    } catch {
-      // fallback a D-API abajo
-    }
-  }
-
-  if (!phoneNumberId || !accessToken) return null;
-
-  try {
-    const { metaCloudSendMessage } = await import("./dapi.server");
-    return await metaCloudSendMessage({
-      phoneNumberId,
-      accessToken,
+  const sendDirect = async (pnId: string, token: string) =>
+    metaCloudSendMessage({
+      phoneNumberId: pnId,
+      accessToken: token,
       to: numero,
       quotedMessageId: replyToExternalMessageId,
       type: payload.type,
       text: payload.type === "text" ? payload.text : undefined,
       location: payload.type === "location" ? payload.location : undefined,
     });
+
+  if (phoneNumberId && accessToken) {
+    try {
+      return await sendDirect(phoneNumberId, accessToken);
+    } catch (firstErr: any) {
+      console.warn("[wa-dispatch] Meta Cloud quoted retry con token fresco de D-API:", firstErr?.message || firstErr);
+    }
+  }
+
+  try {
+    const tokInfo = await dapiGetCloudAccessToken(cloudLookupId);
+    const freshPnId = tokInfo?.phoneNumberId || phoneNumberId;
+    const freshToken = tokInfo?.accessToken || accessToken;
+    if (!freshPnId || !freshToken) return null;
+    await persistCloudCredentialsIfChanged(inst, freshPnId, freshToken);
+    return await sendDirect(freshPnId, freshToken);
   } catch (err: any) {
     console.warn("[wa-dispatch] Meta Cloud quoted send fallback a D-API:", err?.message || err);
     return null;

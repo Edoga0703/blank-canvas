@@ -882,14 +882,26 @@ function ConversasPage() {
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const effectiveReplyTo = useMemo(() => {
     if (!replyTo || !active) return null;
-    if (replyTo.numero === active) return replyTo;
-    if (!isGrupo(active) && !isGrupo(replyTo.numero)) {
-      const c1 = numeroComparable(replyTo.numero);
-      const c2 = numeroComparable(active);
-      if (c1 && c2 && c1 === c2) return replyTo;
-    }
-    return null;
-  }, [replyTo, active]);
+    const isSameChat =
+      replyTo.numero === active ||
+      (!isGrupo(active) &&
+        !isGrupo(replyTo.numero) &&
+        Boolean(numeroComparable(replyTo.numero)) &&
+        numeroComparable(replyTo.numero) === numeroComparable(active));
+    if (!isSameChat) return null;
+    if (!replyTo.id.startsWith("tmp-")) return replyTo;
+    const replyTs = +new Date(replyTo.created_at);
+    const activeComp = isGrupo(active) ? active : numeroComparable(active);
+    const resolved = msgs.find(
+      (m) =>
+        !m.id.startsWith("tmp-") &&
+        m.direcao === replyTo.direcao &&
+        (m.numero === active || (!isGrupo(m.numero) && activeComp && numeroComparable(m.numero) === activeComp)) &&
+        ((m.texto ?? "") === (replyTo.texto ?? "") || (m.midia_tipo && m.midia_tipo === replyTo.midia_tipo)) &&
+        Math.abs(+new Date(m.created_at) - replyTs) < 90_000,
+    );
+    return resolved ?? replyTo;
+  }, [replyTo, active, msgs]);
   const [newConvOpen, setNewConvOpen] = useState(false);
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
   const [notifMuted, setNotifMuted] = useState(() => {
@@ -1064,7 +1076,7 @@ function ConversasPage() {
     setReplyTo(null);
     setInChatSearchOpen(false);
     setInChatQuery("");
-    // rola pra última mensagem ao trocar de conversa / receber nova
+    // rola pra última mensagem apenas ao trocar de conversa (evita apagar replyTo ou puxar scroll ao receber mensagens em outros chats)
     const scrollToBottom = () => {
       const el = threadRef.current;
       if (el) el.scrollTop = el.scrollHeight;
@@ -1075,9 +1087,8 @@ function ConversasPage() {
       setTimeout(scrollToBottom, 60);
       setTimeout(scrollToBottom, 200);
       setTimeout(scrollToBottom, 500);
-      setTimeout(scrollToBottom, 1000);
+      setTimeout(scrollToBottom, 900);
     });
-    // Re-rola quando mídias (imagens/vídeos/áudios) terminam de carregar e alteram a altura
     const elThread = threadRef.current;
     if (elThread) {
       const media = elThread.querySelectorAll("img, video, audio");
@@ -1101,7 +1112,7 @@ function ConversasPage() {
         } catch {}
       })();
     }
-  }, [active, msgs.length]);
+  }, [active]);
 
   // Histórico progressivo do chat ativo (50 mensagens recentes + scroll inverso)
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -1654,6 +1665,28 @@ function ConversasPage() {
       .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
   }, [msgs, active]);
 
+  const lastThreadHeadRef = useRef<{ active: string | null; msgId: string | null }>({ active: null, msgId: null });
+  const newestActiveMsg = thread.length > 0 ? thread[thread.length - 1] : null;
+  useEffect(() => {
+    if (!active) {
+      lastThreadHeadRef.current = { active: null, msgId: null };
+      return;
+    }
+    const newestId = newestActiveMsg?.id ?? null;
+    const prev = lastThreadHeadRef.current;
+    lastThreadHeadRef.current = { active, msgId: newestId };
+    if (prev.active !== active) return; // Troca de chat já rola via effect de [active]
+    if (!newestId || newestId === prev.msgId) return;
+    const el = threadRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 260;
+    if (newestActiveMsg?.direcao === "saida" || nearBottom) {
+      requestAnimationFrame(() => {
+        if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
+      });
+    }
+  }, [active, newestActiveMsg?.id, newestActiveMsg?.direcao]);
+
   // ---- Presença em vivo por chat (100% efêmera, apenas conversa aberta) ----
   const [chatViewers, setChatViewers] = useState<Array<{ user_id: string; name: string; typing?: boolean }>>([]);
   const presenceChRef = useRef<any>(null);
@@ -1834,6 +1867,88 @@ function ConversasPage() {
   }, [companyId, thread, msgsByIdMap]);
 
   const handleReplyMsg = useCallback((msg: Msg) => setReplyTo(msg), []);
+
+  const flashAndScrollToDomMsg = useCallback((targetId: string): boolean => {
+    const el = document.getElementById(`msg-${targetId}`);
+    if (!el) return false;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlashingMessageId(targetId);
+    setTimeout(() => setFlashingMessageId((p) => (p === targetId ? null : p)), 2400);
+    return true;
+  }, []);
+
+  const jumpToQuotedMessage = useCallback(async (targetId?: string | null, fallbackWamid?: string | null) => {
+    const byMap =
+      (targetId ? msgsByIdMap.get(targetId) : undefined) ??
+      (fallbackWamid ? msgsByIdMap.get(fallbackWamid) : undefined) ??
+      null;
+    const resolvedId = byMap?.id ?? targetId ?? null;
+
+    if (resolvedId && flashAndScrollToDomMsg(resolvedId)) {
+      return;
+    }
+    if (!companyId || !active || (!resolvedId && !fallbackWamid)) return;
+
+    try {
+      let targetRow: Msg | null = byMap;
+      if (!targetRow) {
+        const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        let q = supabase.from("mensagens").select(MSG_COLS).eq("company_id", companyId);
+        if (resolvedId && uuidRe.test(resolvedId)) {
+          q = q.eq("id", resolvedId);
+        } else if (fallbackWamid) {
+          q = q.eq("whatsapp_message_id", fallbackWamid);
+        } else {
+          return;
+        }
+        const { data } = await q.limit(1).maybeSingle();
+        if (data) targetRow = data as unknown as Msg;
+      }
+
+      if (!targetRow) {
+        toast.info(t("chat.quoted_not_found", undefined, "La mensaje citada ya no está disponible en el historial."));
+        return;
+      }
+
+      const activeComp = isGrupo(active) ? active : numeroComparable(active);
+      const belongsHere =
+        targetRow.numero === active ||
+        (!isGrupo(targetRow.numero) && activeComp && numeroComparable(targetRow.numero) === activeComp);
+      if (!belongsHere) {
+        toast.info(t("chat.quoted_not_found", undefined, "La mensaje citada pertenece a otra conversación."));
+        return;
+      }
+
+      const candidateNumeros = Array.from(new Set([active, targetRow.numero].filter(Boolean)));
+      const { data: sliceRows } = await supabase
+        .from("mensagens")
+        .select(MSG_COLS)
+        .eq("company_id", companyId)
+        .in("numero", candidateNumeros)
+        .gte("created_at", targetRow.created_at)
+        .order("created_at", { ascending: true })
+        .limit(300);
+
+      const loadedRows = [targetRow, ...((sliceRows as unknown as Msg[]) ?? [])];
+      setMsgs((prev) => {
+        const byId = new Map<string, Msg>();
+        for (const item of prev) byId.set(item.id, item);
+        for (const item of loadedRows) byId.set(item.id, item);
+        return Array.from(byId.values()).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
+      });
+
+      const finalId = targetRow.id;
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          if (!flashAndScrollToDomMsg(finalId)) {
+            setTimeout(() => void flashAndScrollToDomMsg(finalId), 120);
+          }
+        }, 60);
+      });
+    } catch (err) {
+      console.warn("[jumpToQuotedMessage] error:", err);
+    }
+  }, [active, companyId, flashAndScrollToDomMsg, msgsByIdMap, t]);
 
   const inChatMatches = useMemo(() => {
     if (!inChatSearchOpen || !inChatQuery.trim() || inChatQuery.trim().length < 2) return [];
@@ -4306,9 +4421,14 @@ function ConversasPage() {
                   }
                   const m = item.msg;
                   const i = item.msgIdx;
-                  const quotedMsg = m.reply_to_id
-                    ? (msgsByIdMap.get(m.reply_to_id) ?? null)
-                    : null;
+                  const rp = (m as any).raw_payload?.data;
+                  const ctxRaw = rp?.context || rp?.contextInfo || rp?.message?.extendedTextMessage?.contextInfo || rp?.message?.contextInfo;
+                  const rawQuotedWamid: string | null =
+                    ctxRaw?.id || ctxRaw?.stanzaId || ctxRaw?.stanza_id || ctxRaw?.quoted_message_id || null;
+                  const quotedMsg =
+                    (m.reply_to_id ? msgsByIdMap.get(m.reply_to_id) : undefined) ??
+                    (rawQuotedWamid ? msgsByIdMap.get(rawQuotedWamid) : undefined) ??
+                    null;
                   const quotedSnippet = quotedMsg
                     ? {
                         sender:
@@ -4321,23 +4441,23 @@ function ConversasPage() {
                               : (activeCard?.nome || activeConv?.nome || quotedMsg.contato_nome || t("chat.contact", undefined, "Contacto")),
                         text: stripAiMediaAnalysis(quotedMsg.texto) || (quotedMsg.midia_tipo ? `[${quotedMsg.midia_tipo}]` : ""),
                         id: quotedMsg.id,
+                        wamid: quotedMsg.whatsapp_message_id ?? rawQuotedWamid,
                         mediaUrl: quotedMsg.midia_url ?? null,
                         mediaType: quotedMsg.midia_tipo ?? null,
                       }
                     : (() => {
-                        const rp = (m as any).raw_payload?.data;
-                        const ctx = rp?.context || rp?.message?.extendedTextMessage?.contextInfo || rp?.message?.contextInfo;
                         const quotedTxt =
-                          ctx?.quotedMessage?.conversation ||
-                          ctx?.quotedMessage?.extendedTextMessage?.text ||
-                          ctx?.quoted_content ||
-                          ctx?.body ||
+                          ctxRaw?.quotedMessage?.conversation ||
+                          ctxRaw?.quotedMessage?.extendedTextMessage?.text ||
+                          ctxRaw?.quoted_content ||
+                          ctxRaw?.body ||
                           null;
-                        if (quotedTxt) {
+                        if (quotedTxt || rawQuotedWamid) {
                           return {
                             sender: t("chat.quoted_message", undefined, "Mensagem citada"),
-                            text: stripAiMediaAnalysis(quotedTxt),
+                            text: quotedTxt ? stripAiMediaAnalysis(quotedTxt) : t("chat.quoted_message", undefined, "Mensagem citada"),
                             id: null,
+                            wamid: rawQuotedWamid,
                           };
                         }
                         return null;
@@ -4345,7 +4465,7 @@ function ConversasPage() {
                   const prev = thread[i - 1];
                   const showSep = !prev || !isSameDay(prev.created_at, m.created_at);
                   return (
-                    <div key={m.id} id={`msg-${m.id}`} className="contents">
+                    <div key={m.id} className="contents">
                       {showSep && (
                         <div key={`sep-${m.id}`} className="flex items-center justify-center my-2">
                           <span className="text-[10.5px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-[color:var(--panel)] border border-[color:var(--hairline)] text-muted-foreground">
@@ -4367,6 +4487,7 @@ function ConversasPage() {
                         quotedSnippet={quotedSnippet}
                         companyId={companyId ?? ""}
                         onReply={handleReplyMsg}
+                        onJumpToMessage={jumpToQuotedMessage}
                         onRetry={retryFailedMessage}
                         retryDisabled={!activeIsGrupo && isLineDisconnected && !activeSendInstance}
                         hasUnofficialInstance={instances.some(i => (i.provider === "dapi" || (i as any).provider_type === "dapi") && (i.status === "connected" || i.status === "open") && !i.paused)}
@@ -4729,6 +4850,7 @@ const Bubble = memo(function Bubble({
   quotedSnippet,
   companyId,
   onReply,
+  onJumpToMessage,
   onRetry,
   retryDisabled,
   agentTraits,
@@ -4742,9 +4864,10 @@ const Bubble = memo(function Bubble({
   canDeleteMessage = true,
 }: {
   m: Msg;
-  quotedSnippet?: { sender: string; text: string; id?: string | null; mediaUrl?: string | null; mediaType?: string | null } | null;
+  quotedSnippet?: { sender: string; text: string; id?: string | null; wamid?: string | null; mediaUrl?: string | null; mediaType?: string | null } | null;
   companyId: string;
   onReply?: (m: Msg) => void;
+  onJumpToMessage?: (targetId?: string | null, fallbackWamid?: string | null) => void;
   onRetry?: (m: Msg) => Promise<void> | void;
   retryDisabled?: boolean;
   agentTraits?: any;
@@ -4843,6 +4966,7 @@ const Bubble = memo(function Bubble({
 
   return (
     <div
+      id={`msg-${m.id}`}
       className={`flex ${isOut ? "justify-end" : "justify-start"} group relative`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => { if (!showReactions && !menuOpen) setShowActions(false); }}
@@ -4913,10 +5037,10 @@ const Bubble = memo(function Bubble({
           )}
           {quotedSnippet && (
             <div
-              onClick={() => {
-                if (quotedSnippet.id) {
-                  const el = document.getElementById(`msg-${quotedSnippet.id}`);
-                  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+              onClick={(e) => {
+                e.stopPropagation();
+                if (quotedSnippet.id || quotedSnippet.wamid) {
+                  onJumpToMessage?.(quotedSnippet.id ?? null, quotedSnippet.wamid ?? null);
                 }
               }}
               className={`mb-1.5 px-2.5 py-1.5 rounded border-l-4 text-[11.5px] cursor-pointer transition-opacity hover:opacity-90 flex items-center gap-2 ${isOut ? "bg-white/15 border-white/80 text-white" : "bg-black/5 border-[color:var(--brand)] text-foreground"}`}

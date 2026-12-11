@@ -377,22 +377,28 @@ export function buildWebhookUrl(token?: string | null, _provider: string = "dapi
 
 export function extractWhatsappMessageId(resp: any): string | null {
   if (!resp || typeof resp !== "object") return null;
-  const direct =
-    resp?.id ??
-    resp?.messageId ??
-    resp?.key?.id ??
-    resp?.data?.id ??
-    resp?.data?.messageId ??
-    resp?.data?.key?.id ??
-    resp?.data?.message?.key?.id ??
-    resp?.message?.key?.id ??
-    resp?.messages?.[0]?.id ??
-    resp?.data?.messages?.[0]?.id ??
-    resp?.response?.key?.id ??
-    resp?.response?.message?.key?.id ??
-    resp?.result?.key?.id ??
-    null;
-  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  const candidates = [
+    resp?.messages?.[0]?.id,
+    resp?.data?.messages?.[0]?.id,
+    resp?.messageId,
+    resp?.message_id,
+    resp?.data?.messageId,
+    resp?.data?.message_id,
+    resp?.key?.id,
+    resp?.data?.key?.id,
+    resp?.data?.message?.key?.id,
+    resp?.message?.key?.id,
+    resp?.response?.key?.id,
+    resp?.response?.message?.key?.id,
+    resp?.result?.key?.id,
+    resp?.id,
+    resp?.data?.id,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim());
+  const wamid = candidates.find((v) => v.startsWith("wamid."));
+  if (wamid) return wamid;
+  if (candidates.length > 0) return candidates[0]!;
   const seen = new Set<any>();
   const stack: any[] = [resp];
   while (stack.length) {

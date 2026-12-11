@@ -42,23 +42,23 @@ export function extractDapiResponseId(res: unknown): string {
   if (!res || typeof res !== "object") return "";
   const r = res as Record<string, any>;
   const candidates = [
-    r.id,
+    r.messages?.[0]?.id,
+    r.data?.messages?.[0]?.id,
     r.messageId,
     r.message_id,
-    r.key?.id,
-    r.data?.id,
     r.data?.messageId,
     r.data?.message_id,
+    r.key?.id,
     r.data?.key?.id,
     r.data?.message?.key?.id,
     r.message?.key?.id,
-    r.messages?.[0]?.id,
-    r.data?.messages?.[0]?.id,
-    r.result?.id,
     r.result?.key?.id,
-  ];
-  const found = candidates.find((v): v is string => typeof v === "string" && v.trim().length > 0);
-  return found ? found.trim() : "";
+    r.id,
+    r.data?.id,
+    r.result?.id,
+  ].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+  const trimmed = candidates.map((v) => v.trim());
+  return trimmed.find((v) => v.startsWith("wamid.")) ?? trimmed[0] ?? "";
 }
 
 function getBaseUrl(): string {

@@ -472,6 +472,59 @@ export const setWhatsappProvider = createServerFn({ method: "POST" })
     return { ok: true, provider: "dapi" as const };
   });
 
+async function resolveReplyTargetForOutbound(
+  sbAdmin: any,
+  companyId: string,
+  targetNumero: string,
+  replyToMessageId: string | null | undefined,
+  isGroup: boolean,
+): Promise<{ validReplyId: string | null; whatsappMessageId: string | null; quotedText: string | null; quoted: any }> {
+  const empty = { validReplyId: null, whatsappMessageId: null, quotedText: null, quoted: undefined };
+  const candidateId = String(replyToMessageId || "").trim();
+  if (!candidateId) return empty;
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRe.test(candidateId)) return empty;
+
+  const { data: orig } = await sbAdmin
+    .from("mensagens")
+    .select("whatsapp_message_id,texto,direcao,numero,midia_tipo")
+    .eq("id", candidateId)
+    .eq("company_id", companyId)
+    .maybeSingle();
+  if (!orig) return empty;
+
+  const tail8 = (v: unknown) => String(v || "").replace(/\D/g, "").slice(-8);
+  const sameContact =
+    orig.numero === targetNumero ||
+    (orig.numero &&
+      targetNumero &&
+      !isGroup &&
+      (normalizePhone(orig.numero) === normalizePhone(targetNumero) ||
+        phoneVariants(orig.numero).some((v) => phoneVariants(targetNumero).includes(v)) ||
+        (tail8(orig.numero).length === 8 && tail8(orig.numero) === tail8(targetNumero))));
+  if (!sameContact) return empty;
+
+  const sanitized = stripAiMediaAnalysis(orig.texto);
+  const quotedText = sanitized || (orig.midia_tipo ? `[${orig.midia_tipo}]` : null);
+  const quoted = orig.whatsapp_message_id
+    ? {
+        key: {
+          id: orig.whatsapp_message_id,
+          remoteJid: isGroup ? orig.numero : `${orig.numero}@s.whatsapp.net`,
+          fromMe: orig.direcao === "saida",
+        },
+        message: { conversation: quotedText ?? "" },
+      }
+    : undefined;
+
+  return {
+    validReplyId: candidateId,
+    whatsappMessageId: orig.whatsapp_message_id ?? null,
+    quotedText,
+    quoted,
+  };
+}
+
 export const sendWhatsappText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; texto: string; contatoNome?: string | null; replyToMessageId?: string | null; instanceId?: string | null }) => d)
@@ -517,38 +570,16 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
 
     // Mensagens em Capiconversa são ilimitadas (sem bloqueio de envio por cota)
 
-    let quoted: any = undefined;
-    let quotedText: string | null = null;
-    let validReplyId: string | null = null;
-    if (data.replyToMessageId) {
-      const { data: orig } = await supabase
-        .from("mensagens")
-        .select("whatsapp_message_id,texto,direcao,numero,midia_tipo")
-        .eq("id", data.replyToMessageId)
-        .eq("company_id", companyId)
-        .maybeSingle();
-      const sameContact =
-        orig?.numero === data.numero ||
-        (orig?.numero &&
-          data.numero &&
-          (normalizePhone(orig.numero) === normalizePhone(data.numero) ||
-            phoneVariants(orig.numero).some((v) => phoneVariants(data.numero).includes(v))));
-      if (orig && sameContact) {
-        validReplyId = data.replyToMessageId;
-        const sanitized = stripAiMediaAnalysis(orig.texto);
-        quotedText = sanitized || (orig.midia_tipo ? `[${orig.midia_tipo}]` : null);
-        if (orig.whatsapp_message_id) {
-          quoted = {
-            key: {
-              id: orig.whatsapp_message_id,
-              remoteJid: `${orig.numero}@s.whatsapp.net`,
-              fromMe: orig.direcao === "saida",
-            },
-            message: { conversation: quotedText ?? "" },
-          };
-        }
-      }
-    }
+    const resolvedReply = await resolveReplyTargetForOutbound(
+      sbAdmin,
+      companyId,
+      data.numero,
+      data.replyToMessageId,
+      data.numero.includes("@g.us"),
+    );
+    const validReplyId = resolvedReply.validReplyId;
+    const quotedText = resolvedReply.quotedText;
+    const quoted = resolvedReply.quoted;
 
     // Fallback inteligente: se a preferencial dapi_official estiver fora da janela 24h (e sem seleção explícita), mas houver dapi não-oficial conectada
     if (!data.instanceId && inst.provider === "dapi_official") {
@@ -633,7 +664,7 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
       if ((error as any).code === "23505" || error.message?.includes("mensagens_company_id_provider_whatsapp_message_id_key") || error.message?.includes("whatsapp_message_id")) {
         // Concorrência: o webhook de entrega gravou primeiro no mesmo milissegundo
         if (waId) {
-          const { data: existing } = await supabase
+          const { data: existing } = await sbAdmin
             .from("mensagens")
             .select("id")
             .eq("company_id", companyId)
@@ -643,7 +674,12 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
             insertedId = existing.id;
             await (sbAdmin as any)
               .from("mensagens")
-              .update({ user_id: userId, remetente_nome: senderName, autor: "humano" })
+              .update({
+                user_id: userId,
+                remetente_nome: senderName,
+                autor: "humano",
+                ...(validReplyId ? { reply_to_id: validReplyId } : {}),
+              })
               .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
@@ -753,27 +789,15 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
     }
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
 
-    let replyExternalId: string | null = null;
-    let validReplyId: string | null = null;
-    if (data.replyToMessageId) {
-      const { data: orig } = await supabase
-        .from("mensagens")
-        .select("whatsapp_message_id,numero")
-        .eq("id", data.replyToMessageId)
-        .eq("company_id", companyId)
-        .maybeSingle();
-      const sameContact =
-        orig?.numero === data.numero ||
-        (orig?.numero &&
-          data.numero &&
-          !isGroup &&
-          (normalizePhone(orig.numero) === normalizePhone(data.numero) ||
-            phoneVariants(orig.numero).some((v) => phoneVariants(data.numero).includes(v))));
-      if (orig && sameContact) {
-        validReplyId = data.replyToMessageId;
-        replyExternalId = orig.whatsapp_message_id ?? null;
-      }
-    }
+    const resolvedReply = await resolveReplyTargetForOutbound(
+      sbAdmin,
+      companyId,
+      data.numero,
+      data.replyToMessageId,
+      isGroup,
+    );
+    const validReplyId = resolvedReply.validReplyId;
+    const replyExternalId = resolvedReply.whatsappMessageId;
 
     if (!data.instanceId && !isGroup && inst.provider === "dapi_official") {
       try {
@@ -869,8 +893,30 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
       status_envio: permanentFailure ? "falha" : sendError ? "pendente" : waId ? "enviado" : "pendente",
     } as any).select("id").single();
 
-    if (error && !((error as any).code === "23505" || error.message?.includes("whatsapp_message_id"))) {
-      throw new Error(error.message);
+    if (error) {
+      if ((error as any).code === "23505" || error.message?.includes("whatsapp_message_id")) {
+        if (waId) {
+          const { data: existing } = await sbAdmin
+            .from("mensagens")
+            .select("id")
+            .eq("company_id", companyId)
+            .eq("whatsapp_message_id", waId)
+            .maybeSingle();
+          if (existing?.id) {
+            await (sbAdmin as any)
+              .from("mensagens")
+              .update({
+                user_id: userId,
+                remetente_nome: senderName,
+                autor: "humano",
+                ...(validReplyId ? { reply_to_id: validReplyId } : {}),
+              })
+              .eq("id", existing.id);
+          }
+        }
+      } else {
+        throw new Error(error.message);
+      }
     }
 
     if (isGroup) {
@@ -1016,7 +1062,7 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     if (error) {
       if ((error as any).code === "23505" || error.message?.includes("mensagens_company_id_provider_whatsapp_message_id_key") || error.message?.includes("whatsapp_message_id")) {
         if (waId) {
-          const { data: existing } = await supabase
+          const { data: existing } = await sbAdmin
             .from("mensagens")
             .select("id")
             .eq("company_id", companyId)
@@ -1026,7 +1072,11 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
             insertedId = existing.id;
             await (sbAdmin as any)
               .from("mensagens")
-              .update({ user_id: userId, remetente_nome: senderName, autor: "humano" })
+              .update({
+                user_id: userId,
+                remetente_nome: senderName,
+                autor: "humano",
+              })
               .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
@@ -1239,7 +1289,7 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
     if (error) {
       if ((error as any).code === "23505" || error.message?.includes("mensagens_company_id_provider_whatsapp_message_id_key") || error.message?.includes("whatsapp_message_id")) {
         if (waId) {
-          const { data: existing } = await supabase
+          const { data: existing } = await sbAdmin
             .from("mensagens")
             .select("id")
             .eq("company_id", companyId)
@@ -1249,7 +1299,11 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
             insertedId = existing.id;
             await (sbAdmin as any)
               .from("mensagens")
-              .update({ user_id: userId, remetente_nome: senderName, autor: "humano" })
+              .update({
+                user_id: userId,
+                remetente_nome: senderName,
+                autor: "humano",
+              })
               .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
