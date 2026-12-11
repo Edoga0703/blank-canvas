@@ -427,13 +427,16 @@ export async function dapiCreateOfficialConnection(params: {
   phoneNumberId?: string;
   accessToken?: string;
   webhookUrl?: string;
+  webhookMode?: "normalized" | "meta_passthrough";
 }): Promise<{ success: boolean; sessionId: string; status: string }> {
+  const targetMode = params.webhookMode || "meta_passthrough";
   // 1. Sincronizar webhook en D-API para la sesión o conexión oficial (Popup ou manual)
+  // Usamos meta_passthrough para conservar context.id (respuestas citadas), ubicación completa y ediciones de Coexistencia.
   if (params.webhookUrl) {
     await dapiSetWebhookConfig(params.sessionId, params.webhookUrl).catch(() => null);
     await dapiFetch<any>(`/connections/cloud-api/${encodeURIComponent(params.sessionId)}`, {
       method: "PATCH",
-      body: JSON.stringify({ webhookUrl: params.webhookUrl, webhookMode: "normalized" }),
+      body: JSON.stringify({ webhookUrl: params.webhookUrl, webhookMode: targetMode }),
     }).catch(() => null);
   }
 
@@ -444,7 +447,7 @@ export async function dapiCreateOfficialConnection(params: {
       wabaId: params.wabaId,
       phoneNumberId: params.phoneNumberId,
       accessToken: params.accessToken,
-      ...(params.webhookUrl ? { webhookUrl: params.webhookUrl, webhookMode: "normalized" } : {}),
+      ...(params.webhookUrl ? { webhookUrl: params.webhookUrl, webhookMode: targetMode } : {}),
     };
 
     try {

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
-import { dapiDownloadMedia, dapiGetGroupInfo } from "@/lib/dapi.server";
+import { dapiDownloadMedia, dapiGetCloudAccessToken, dapiGetGroupInfo } from "@/lib/dapi.server";
 import { transcribeIncomingAudio } from "@/lib/media-understanding.server";
 import { findConnectedOfficialSibling } from "@/lib/whatsapp-helpers";
 import { formatLocationMessageText } from "@/lib/location-format";
@@ -24,18 +24,56 @@ function extractDapiContextInfo(data: any): any {
   );
 }
 
+async function downloadMetaGraphMediaDirect(
+  mediaId: string,
+  metaToken: string,
+  fallbackMime: string | null,
+): Promise<{ mediaUrl: string | null; mimeType: string | null }> {
+  try {
+    const metaInfoRes = await fetch(
+      `https://graph.facebook.com/v22.0/${encodeURIComponent(mediaId)}`,
+      {
+        headers: { Authorization: `Bearer ${metaToken.trim()}` },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!metaInfoRes.ok) return { mediaUrl: null, mimeType: fallbackMime };
+    const metaInfo: any = await metaInfoRes.json().catch(() => null);
+    const dlUrl = metaInfo?.url ? String(metaInfo.url) : "";
+    if (!dlUrl) return { mediaUrl: null, mimeType: fallbackMime };
+
+    const binRes = await fetch(dlUrl, {
+      headers: { Authorization: `Bearer ${metaToken.trim()}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!binRes.ok) return { mediaUrl: null, mimeType: fallbackMime };
+    const buf = await binRes.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > 16 * 1024 * 1024) {
+      return { mediaUrl: null, mimeType: fallbackMime };
+    }
+    const resolvedMime =
+      (metaInfo?.mime_type || binRes.headers.get("content-type") || fallbackMime || "application/octet-stream")
+        .split(";")[0]
+        .trim();
+    const b64 = Buffer.from(buf).toString("base64");
+    return { mediaUrl: `data:${resolvedMime};base64,${b64}`, mimeType: resolvedMime };
+  } catch {
+    return { mediaUrl: null, mimeType: fallbackMime };
+  }
+}
+
 async function downloadMetaRawMediaIfPresent(
   sessionId: string,
   m: any,
   msgType: string,
   msgId: string,
-  apiKey?: string | null,
+  instMeta?: { instanceToken?: string | null; externalConnectionId?: string | null },
 ): Promise<{ mediaUrl: string | null; mimeType: string | null; fileName: string | null }> {
   if (!["image", "video", "audio", "document", "sticker"].includes(msgType)) {
     return { mediaUrl: null, mimeType: null, fileName: null };
   }
   const mediaObj = m?.[msgType] || {};
-  const mimeType = mediaObj?.mime_type ? String(mediaObj.mime_type) : msgType === "sticker" ? "image/webp" : null;
+  let mimeType = mediaObj?.mime_type ? String(mediaObj.mime_type) : msgType === "sticker" ? "image/webp" : null;
   const fileName = mediaObj?.filename ? String(mediaObj.filename) : null;
   const targetMediaId = String(mediaObj?.id || msgId || "").trim();
   let mediaUrl: string | null = mediaObj?.url || null;
@@ -45,17 +83,32 @@ async function downloadMetaRawMediaIfPresent(
         sessionId,
         targetMediaId,
         { mimetype: mimeType, url: mediaObj?.url || null },
-        apiKey,
+        instMeta?.instanceToken,
       );
       if (downloaded?.base64) {
         const rawB64 = String(downloaded.base64);
-        const resolvedMime = downloaded.mimetype || mimeType || "application/octet-stream";
-        mediaUrl = rawB64.startsWith("data:") ? rawB64 : `data:${resolvedMime};base64,${rawB64}`;
+        mimeType = downloaded.mimetype || mimeType || "application/octet-stream";
+        mediaUrl = rawB64.startsWith("data:") ? rawB64 : `data:${mimeType};base64,${rawB64}`;
       } else if (downloaded?.media_url) {
         mediaUrl = downloaded.media_url;
       }
     } catch {
-      // best-effort media fetch for meta_passthrough
+      // fallback a Meta Graph abajo
+    }
+  }
+  if (!mediaUrl && targetMediaId) {
+    let metaToken =
+      instMeta?.instanceToken && instMeta.instanceToken.startsWith("EAA") ? instMeta.instanceToken : null;
+    if (!metaToken) {
+      const tok = await dapiGetCloudAccessToken(instMeta?.externalConnectionId || sessionId).catch(() => null);
+      if (tok?.accessToken) metaToken = tok.accessToken;
+    }
+    if (metaToken) {
+      const direct = await downloadMetaGraphMediaDirect(targetMediaId, metaToken, mimeType);
+      if (direct.mediaUrl) {
+        mediaUrl = direct.mediaUrl;
+        mimeType = direct.mimeType || mimeType;
+      }
     }
   }
   return { mediaUrl, mimeType, fileName };
@@ -406,7 +459,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
           let inst: any = null;
           let instErr: any = null;
 
-          const cols = "id, company_id, user_id, instance_name, provider, status, paused, webhook_token, numero, phone_number_id, external_connection_id";
+          const cols = "id, company_id, user_id, instance_name, provider, status, paused, webhook_token, instance_token, numero, phone_number_id, external_connection_id";
           if (sessionIdRaw) {
             const q1 = await (supabaseAdmin as any)
               .from("whatsapp_instances")
@@ -429,6 +482,17 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             }
           }
 
+          if (!inst && token) {
+            const qTok = await (supabaseAdmin as any)
+              .from("whatsapp_instances")
+              .select(cols)
+              .eq("webhook_token", token)
+              .limit(1)
+              .maybeSingle();
+            inst = qTok.data;
+            instErr = qTok.error;
+          }
+
           if (!inst && isMetaRaw) {
             const firstMetaPhoneId = body.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id;
             if (firstMetaPhoneId) {
@@ -441,17 +505,6 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
               inst = qPhone.data;
               instErr = qPhone.error;
             }
-          }
-
-          if (!inst && token) {
-            const qTok = await (supabaseAdmin as any)
-              .from("whatsapp_instances")
-              .select(cols)
-              .eq("webhook_token", token)
-              .limit(1)
-              .maybeSingle();
-            inst = qTok.data;
-            instErr = qTok.error;
           }
 
           const sessionId = sessionIdRaw || inst?.instance_name || "";
@@ -652,7 +705,10 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       m,
                       parsedMsg.type,
                       msgId,
-                      inst.instance_token,
+                      {
+                        instanceToken: inst.instance_token,
+                        externalConnectionId: (inst as any).external_connection_id,
+                      },
                     );
                     await ingestMessagingEvent({
                       provider: "dapi",
@@ -693,6 +749,54 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                     if (wa && nm) contactsMap.set(wa, nm);
                   }
                   for (const m of val?.messages || []) {
+                    const mRawType = String(m?.type || "").toLowerCase();
+                    if (mRawType === "reaction" && m?.reaction?.message_id) {
+                      const targetMsgId = String(m.reaction.message_id).trim();
+                      const emoji = m.reaction.emoji ? String(m.reaction.emoji) : null;
+                      if (targetMsgId) {
+                        await supabaseAdmin
+                          .from("mensagens")
+                          .update({ reacao: emoji } as any)
+                          .eq("company_id", inst.company_id)
+                          .eq("whatsapp_message_id", targetMsgId);
+                        processedMetaCount++;
+                      }
+                      continue;
+                    }
+                    if (mRawType === "revoke" || (mRawType === "unsupported" && m?.revoke?.original_message_id)) {
+                      const revokedId = String(m?.revoke?.original_message_id || m?.original_message_id || "").trim();
+                      if (revokedId) {
+                        await supabaseAdmin
+                          .from("mensagens")
+                          .update({
+                            deletado_em: new Date().toISOString(),
+                            texto: "🚫 Mensagem apagada",
+                            midia_url: null,
+                            midia_tipo: null,
+                          } as any)
+                          .eq("company_id", inst.company_id)
+                          .eq("whatsapp_message_id", revokedId);
+                        processedMetaCount++;
+                      }
+                      continue;
+                    }
+                    if (mRawType === "edit" && m?.edit?.original_message_id) {
+                      const editedId = String(m.edit.original_message_id).trim();
+                      const editedBody = extractMetaRawMessageText(m.edit.message || m.edit);
+                      if (editedId && editedBody.text) {
+                        await supabaseAdmin
+                          .from("mensagens")
+                          .update({
+                            texto: editedBody.text,
+                            editado_em: new Date().toISOString(),
+                          } as any)
+                          .eq("company_id", inst.company_id)
+                          .eq("whatsapp_message_id", editedId);
+                        processedMetaCount++;
+                      }
+                      continue;
+                    }
+
                     const fromDigits = String(m?.from || "").replace(/\D/g, "");
                     if (!fromDigits) continue;
                     const parsedMsg = extractMetaRawMessageText(m);
@@ -702,8 +806,16 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       m,
                       parsedMsg.type,
                       msgId,
-                      inst.instance_token,
+                      {
+                        instanceToken: inst.instance_token,
+                        externalConnectionId: (inst as any).external_connection_id,
+                      },
                     );
+                    let finalText = parsedMsg.text;
+                    if (parsedMsg.type === "audio" && resolvedMedia.mediaUrl) {
+                      const transcribed = await transcribeIncomingAudio(resolvedMedia.mediaUrl, resolvedMedia.mimeType).catch(() => null);
+                      if (transcribed) finalText = transcribed;
+                    }
                     await ingestMessagingEvent({
                       provider: "dapi",
                       externalConnectionId: sessionId || inst.instance_name,
@@ -719,9 +831,10 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                           from_name: contactsMap.get(fromDigits) || undefined,
                           to: metaDisplayPhone || ownPhoneDigits,
                           type: parsedMsg.type,
-                          text: parsedMsg.text,
-                          message: parsedMsg.text,
+                          text: finalText,
+                          message: finalText,
                           context: m?.context ?? undefined,
+                          referral: m?.referral ?? undefined,
                           media_url: resolvedMedia.mediaUrl,
                           mimetype: resolvedMedia.mimeType,
                           filename: resolvedMedia.fileName,
