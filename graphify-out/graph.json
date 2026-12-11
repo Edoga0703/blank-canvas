@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T14:56:34.883605+00:00",
+  "generated_at": "2026-12-11T18:44:13.445960+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 74252
+      "bytes": 74911
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -1003,7 +1003,7 @@
     },
     {
       "path": "src/lib/dapi.server.ts",
-      "bytes": 59610
+      "bytes": 61582
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "src/lib/wa-dispatch.server.ts",
-      "bytes": 18315
+      "bytes": 22210
     },
     {
       "path": "src/lib/telegram-comments.server.ts",
@@ -2663,7 +2663,7 @@
     },
     {
       "path": "src/lib/messaging/providers/dapi.server.ts",
-      "bytes": 15682
+      "bytes": 15883
     },
     {
       "path": "src/lib/content/providers/youtube.server.ts",
@@ -2951,7 +2951,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 74589
+      "bytes": 74651
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
@@ -8030,6 +8030,14 @@
     {
       "source": "src/lib/wa-dispatch.server.ts",
       "target": "@/lib/whatsapp-helpers"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
