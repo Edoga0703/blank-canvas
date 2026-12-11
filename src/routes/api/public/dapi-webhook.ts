@@ -24,12 +24,49 @@ function extractDapiContextInfo(data: any): any {
   );
 }
 
-async function downloadMetaGraphMediaDirect(
-  mediaId: string,
+function isProtectedMetaMediaUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const u = url.toLowerCase();
+  return u.includes("fbsbx.com") || u.includes("graph.facebook.com") || u.includes("whatsapp.net");
+}
+
+async function fetchMetaBinaryAsDataUri(
+  dlUrl: string,
   metaToken: string,
   fallbackMime: string | null,
 ): Promise<{ mediaUrl: string | null; mimeType: string | null }> {
   try {
+    const binRes = await fetch(dlUrl, {
+      headers: { Authorization: `Bearer ${metaToken.trim()}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!binRes.ok) return { mediaUrl: null, mimeType: fallbackMime };
+    const buf = await binRes.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > 16 * 1024 * 1024) {
+      return { mediaUrl: null, mimeType: fallbackMime };
+    }
+    const resolvedMime =
+      (binRes.headers.get("content-type") || fallbackMime || "application/octet-stream")
+        .split(";")[0]
+        .trim();
+    const b64 = Buffer.from(buf).toString("base64");
+    return { mediaUrl: `data:${resolvedMime};base64,${b64}`, mimeType: resolvedMime };
+  } catch {
+    return { mediaUrl: null, mimeType: fallbackMime };
+  }
+}
+
+async function downloadMetaGraphMediaDirect(
+  mediaId: string,
+  metaToken: string,
+  fallbackMime: string | null,
+  directProtectedUrl?: string | null,
+): Promise<{ mediaUrl: string | null; mimeType: string | null }> {
+  try {
+    if (directProtectedUrl && isProtectedMetaMediaUrl(directProtectedUrl)) {
+      const directBin = await fetchMetaBinaryAsDataUri(directProtectedUrl, metaToken, fallbackMime);
+      if (directBin.mediaUrl) return directBin;
+    }
     const metaInfoRes = await fetch(
       `https://graph.facebook.com/v22.0/${encodeURIComponent(mediaId)}`,
       {
@@ -41,22 +78,8 @@ async function downloadMetaGraphMediaDirect(
     const metaInfo: any = await metaInfoRes.json().catch(() => null);
     const dlUrl = metaInfo?.url ? String(metaInfo.url) : "";
     if (!dlUrl) return { mediaUrl: null, mimeType: fallbackMime };
-
-    const binRes = await fetch(dlUrl, {
-      headers: { Authorization: `Bearer ${metaToken.trim()}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!binRes.ok) return { mediaUrl: null, mimeType: fallbackMime };
-    const buf = await binRes.arrayBuffer();
-    if (!buf.byteLength || buf.byteLength > 16 * 1024 * 1024) {
-      return { mediaUrl: null, mimeType: fallbackMime };
-    }
-    const resolvedMime =
-      (metaInfo?.mime_type || binRes.headers.get("content-type") || fallbackMime || "application/octet-stream")
-        .split(";")[0]
-        .trim();
-    const b64 = Buffer.from(buf).toString("base64");
-    return { mediaUrl: `data:${resolvedMime};base64,${b64}`, mimeType: resolvedMime };
+    const resolvedFallback = metaInfo?.mime_type ? String(metaInfo.mime_type) : fallbackMime;
+    return await fetchMetaBinaryAsDataUri(dlUrl, metaToken, resolvedFallback);
   } catch {
     return { mediaUrl: null, mimeType: fallbackMime };
   }
@@ -76,26 +99,9 @@ async function downloadMetaRawMediaIfPresent(
   let mimeType = mediaObj?.mime_type ? String(mediaObj.mime_type) : msgType === "sticker" ? "image/webp" : null;
   const fileName = mediaObj?.filename ? String(mediaObj.filename) : null;
   const targetMediaId = String(mediaObj?.id || msgId || "").trim();
-  let mediaUrl: string | null = mediaObj?.url || null;
-  if (!mediaUrl && targetMediaId) {
-    try {
-      const downloaded = await dapiDownloadMedia(
-        sessionId,
-        targetMediaId,
-        { mimetype: mimeType, url: mediaObj?.url || null },
-        instMeta?.instanceToken,
-      );
-      if (downloaded?.base64) {
-        const rawB64 = String(downloaded.base64);
-        mimeType = downloaded.mimetype || mimeType || "application/octet-stream";
-        mediaUrl = rawB64.startsWith("data:") ? rawB64 : `data:${mimeType};base64,${rawB64}`;
-      } else if (downloaded?.media_url) {
-        mediaUrl = downloaded.media_url;
-      }
-    } catch {
-      // fallback a Meta Graph abajo
-    }
-  }
+  const rawUrl: string | null = mediaObj?.url ? String(mediaObj.url) : null;
+  let mediaUrl: string | null = rawUrl && !isProtectedMetaMediaUrl(rawUrl) ? rawUrl : null;
+
   if (!mediaUrl && targetMediaId) {
     let metaToken =
       instMeta?.instanceToken && instMeta.instanceToken.startsWith("EAA") ? instMeta.instanceToken : null;
@@ -104,11 +110,30 @@ async function downloadMetaRawMediaIfPresent(
       if (tok?.accessToken) metaToken = tok.accessToken;
     }
     if (metaToken) {
-      const direct = await downloadMetaGraphMediaDirect(targetMediaId, metaToken, mimeType);
+      const direct = await downloadMetaGraphMediaDirect(targetMediaId, metaToken, mimeType, rawUrl);
       if (direct.mediaUrl) {
         mediaUrl = direct.mediaUrl;
         mimeType = direct.mimeType || mimeType;
       }
+    }
+  }
+  if (!mediaUrl && targetMediaId) {
+    try {
+      const downloaded = await dapiDownloadMedia(
+        sessionId,
+        targetMediaId,
+        { mimetype: mimeType, url: rawUrl },
+        instMeta?.instanceToken,
+      );
+      if (downloaded?.base64) {
+        const rawB64 = String(downloaded.base64);
+        mimeType = downloaded.mimetype || mimeType || "application/octet-stream";
+        mediaUrl = rawB64.startsWith("data:") ? rawB64 : `data:${mimeType};base64,${rawB64}`;
+      } else if (downloaded?.media_url && !isProtectedMetaMediaUrl(downloaded.media_url)) {
+        mediaUrl = downloaded.media_url;
+      }
+    } catch {
+      // ignore
     }
   }
   return { mediaUrl, mimeType, fileName };
