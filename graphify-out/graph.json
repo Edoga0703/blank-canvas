@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T20:12:29.661866+00:00",
+  "generated_at": "2026-12-11T20:23:57.872052+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -2951,7 +2951,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 80054
+      "bytes": 81094
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
