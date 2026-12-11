@@ -618,6 +618,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                             type: parsedMsg.type,
                             text: parsedMsg.text,
                             message: parsedMsg.text,
+                            context: m?.context ?? undefined,
                             timestamp: m?.timestamp,
                             coexistence: "history",
                             isHistorySync: true,

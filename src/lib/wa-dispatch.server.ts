@@ -26,6 +26,7 @@ export type WaInstance = {
   paused: boolean;
   phone_number_id?: string | null;
   waba_id?: string | null;
+  external_connection_id?: string | null;
 };
 
 const DEFAULT_WA_PROVIDERS: WaProvider[] = ["dapi", "dapi_official"];
@@ -46,7 +47,7 @@ export async function getActiveInstance(
   const providersFilter = allowedProviders.length > 0 ? allowedProviders : DEFAULT_WA_PROVIDERS;
   const { data: inst } = await supabaseAdmin
     .from("whatsapp_instances")
-    .select("id, instance_name, instance_token, status, paused, provider, provider_type, phone_number_id, waba_id")
+    .select("id, instance_name, instance_token, status, paused, provider, provider_type, phone_number_id, waba_id, external_connection_id")
     .eq("company_id", companyId)
     .in("provider", providersFilter)
     .in("status", ["connected", "open"])
@@ -68,6 +69,7 @@ export async function getActiveInstance(
     paused: !!(inst as any).paused,
     phone_number_id: (inst as any).phone_number_id ?? null,
     waba_id: (inst as any).waba_id ?? null,
+    external_connection_id: (inst as any).external_connection_id ?? null,
   };
 }
 
@@ -82,7 +84,7 @@ export async function getActiveInstanceForContact(
     supabaseAdmin,
     companyId,
     numero,
-    "id,instance_name,display_name,instance_token,status,provider,provider_type,phone_number_id,waba_id,paused",
+    "id,instance_name,display_name,instance_token,status,provider,provider_type,phone_number_id,waba_id,external_connection_id,paused",
     userId,
     instanceIdOverride,
   );
@@ -107,7 +109,68 @@ export async function getActiveInstanceForContact(
     paused: !!(inst as any).paused,
     phone_number_id: (inst as any).phone_number_id ?? null,
     waba_id: (inst as any).waba_id ?? null,
+    external_connection_id: (inst as any).external_connection_id ?? null,
   };
+}
+
+/**
+ * Para `dapi_official` cuando se responde citando un `wamid.` válido, envía directo a Meta Graph API
+ * con `context: { message_id }` (garantizando la cita nativa aunque D-API ignore `contextInfo` en `cloud_api`).
+ */
+async function tryOfficialMetaQuotedReply(
+  inst: WaInstance,
+  numero: string,
+  replyToExternalMessageId: string | null | undefined,
+  payload:
+    | { type: "text"; text: string }
+    | { type: "location"; location: { latitude: number; longitude: number; name?: string | null; address?: string | null } },
+): Promise<{ id: string; provider: string; raw: any } | null> {
+  if (inst.provider !== "dapi_official") return null;
+  if (!replyToExternalMessageId || !replyToExternalMessageId.startsWith("wamid.")) return null;
+
+  let phoneNumberId = inst.phone_number_id ?? null;
+  let accessToken =
+    inst.instance_token && inst.instance_token.startsWith("EAA") ? inst.instance_token : null;
+
+  if (!phoneNumberId || !accessToken) {
+    try {
+      const { dapiGetCloudAccessToken } = await import("./dapi.server");
+      const tokInfo = await dapiGetCloudAccessToken(inst.external_connection_id || inst.instance_name);
+      if (tokInfo?.phoneNumberId) phoneNumberId = tokInfo.phoneNumberId;
+      if (tokInfo?.accessToken) accessToken = tokInfo.accessToken;
+      if (inst.id && (phoneNumberId || accessToken)) {
+        const patch: Record<string, any> = {};
+        if (phoneNumberId && phoneNumberId !== inst.phone_number_id) patch.phone_number_id = phoneNumberId;
+        if (accessToken && accessToken !== inst.instance_token) patch.instance_token = accessToken;
+        if (Object.keys(patch).length > 0) {
+          void (supabaseAdmin as any)
+            .from("whatsapp_instances")
+            .update(patch)
+            .eq("id", inst.id);
+        }
+      }
+    } catch {
+      // fallback a D-API abajo
+    }
+  }
+
+  if (!phoneNumberId || !accessToken) return null;
+
+  try {
+    const { metaCloudSendMessage } = await import("./dapi.server");
+    return await metaCloudSendMessage({
+      phoneNumberId,
+      accessToken,
+      to: numero,
+      quotedMessageId: replyToExternalMessageId,
+      type: payload.type,
+      text: payload.type === "text" ? payload.text : undefined,
+      location: payload.type === "location" ? payload.location : undefined,
+    });
+  } catch (err: any) {
+    console.warn("[wa-dispatch] Meta Cloud quoted send fallback a D-API:", err?.message || err);
+    return null;
+  }
 }
 
 async function assertMetaWindowForInstance(inst: WaInstance, numero: string) {
@@ -254,17 +317,31 @@ export async function waSendText(
   }
   if (inst.provider === "dapi_official") {
     await assertMetaWindowForInstance(inst, numero);
+    const officialDirect = await tryOfficialMetaQuotedReply(inst, numero, options?.replyToExternalMessageId, {
+      type: "text",
+      text: texto,
+    });
+    if (officialDirect) return officialDirect;
   }
   const { dapiSendText } = await import("./dapi.server");
+  const isOfficial = inst.provider === "dapi_official";
+  const safeExternalReplyId =
+    options?.replyToExternalMessageId &&
+    (!isOfficial || options.replyToExternalMessageId.startsWith("wamid."))
+      ? options.replyToExternalMessageId
+      : null;
+
   let contextInfo: any = undefined;
-  if (options?.replyToExternalMessageId) {
-    contextInfo = {
-      stanzaId: options.replyToExternalMessageId,
-      participant: `${numero}@s.whatsapp.net`,
-      quotedMessage: options.quotedText ? { conversation: options.quotedText } : undefined,
-    };
+  if (safeExternalReplyId) {
+    contextInfo = isOfficial
+      ? { stanzaId: safeExternalReplyId }
+      : {
+          stanzaId: safeExternalReplyId,
+          ...(numero.includes("@g.us") ? {} : { participant: `${numero}@s.whatsapp.net` }),
+          quotedMessage: options?.quotedText ? { conversation: options.quotedText } : undefined,
+        };
   }
-  return dapiSendText(inst.instance_name, numero, texto, options?.replyToExternalMessageId, contextInfo, inst.instance_token);
+  return dapiSendText(inst.instance_name, numero, texto, safeExternalReplyId, contextInfo, inst.instance_token);
 }
 
 /** Converte URL relativa de catálogo (/api/public/catalog-media) em URL direta do R2 para entrega externa. */
@@ -384,14 +461,33 @@ export async function waSendLocation(
   }
   if (inst.provider === "dapi_official") {
     await assertMetaWindowForInstance(inst, numero);
+    const officialDirect = await tryOfficialMetaQuotedReply(inst, numero, location.replyToExternalMessageId, {
+      type: "location",
+      location: {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        name: location.name ?? null,
+        address: location.address ?? null,
+      },
+    });
+    if (officialDirect) return officialDirect;
   }
   const { dapiSendLocation } = await import("./dapi.server");
+  const isOfficial = inst.provider === "dapi_official";
+  const safeExternalReplyId =
+    location.replyToExternalMessageId &&
+    (!isOfficial || location.replyToExternalMessageId.startsWith("wamid."))
+      ? location.replyToExternalMessageId
+      : null;
+
   let contextInfo: any = undefined;
-  if (location.replyToExternalMessageId && !numero.includes("@g.us")) {
-    contextInfo = {
-      stanzaId: location.replyToExternalMessageId,
-      participant: `${numero}@s.whatsapp.net`,
-    };
+  if (safeExternalReplyId && (!numero.includes("@g.us") || isOfficial)) {
+    contextInfo = isOfficial
+      ? { stanzaId: safeExternalReplyId }
+      : {
+          stanzaId: safeExternalReplyId,
+          participant: `${numero}@s.whatsapp.net`,
+        };
   }
   return dapiSendLocation(
     inst.instance_name,
@@ -401,7 +497,7 @@ export async function waSendLocation(
       longitude: location.longitude,
       name: location.name ?? null,
       address: location.address ?? null,
-      quotedMessageId: location.replyToExternalMessageId ?? null,
+      quotedMessageId: safeExternalReplyId,
       contextInfo,
     },
     inst.instance_token,

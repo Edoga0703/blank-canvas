@@ -560,6 +560,84 @@ export async function dapiDeleteSession(sessionId: string): Promise<boolean> {
   return res?.success ?? true;
 }
 
+function buildDapiContextInfo(
+  cleanTo: string,
+  quotedMessageId?: string | null,
+  contextInfo?: Record<string, any> | null,
+): Record<string, any> | undefined {
+  if (contextInfo && typeof contextInfo === "object") {
+    return contextInfo;
+  }
+  if (!quotedMessageId) return undefined;
+  return cleanTo.includes("@g.us")
+    ? { stanzaId: quotedMessageId }
+    : { stanzaId: quotedMessageId, participant: `${cleanTo}@s.whatsapp.net` };
+}
+
+/**
+ * Envío directo vía Meta Cloud Graph API para conexiones `dapi_official` cuando
+ * necesitamos citar un `wamid.` con garantía oficial (`context.message_id`).
+ */
+export async function metaCloudSendMessage(params: {
+  phoneNumberId: string;
+  accessToken: string;
+  to: string;
+  quotedMessageId?: string | null;
+  type: "text" | "location";
+  text?: string;
+  location?: { latitude: number; longitude: number; name?: string | null; address?: string | null };
+}): Promise<{ id: string; provider: string; raw: any }> {
+  const cleanTo = params.to.replace(/\D/g, "");
+  const body: Record<string, any> = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: cleanTo,
+  };
+  if (params.quotedMessageId && params.quotedMessageId.startsWith("wamid.")) {
+    body.context = { message_id: params.quotedMessageId };
+  }
+  if (params.type === "location" && params.location) {
+    body.type = "location";
+    body.location = {
+      latitude: Number(params.location.latitude),
+      longitude: Number(params.location.longitude),
+      ...(params.location.name ? { name: String(params.location.name).trim() } : {}),
+      ...(params.location.address ? { address: String(params.location.address).trim() } : {}),
+    };
+  } else {
+    body.type = "text";
+    body.text = {
+      preview_url: true,
+      body: String(params.text || ""),
+    };
+  }
+
+  const url = `https://graph.facebook.com/v22.0/${encodeURIComponent(params.phoneNumberId)}/messages`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${params.accessToken.trim()}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    /* noop */
+  }
+  if (!res.ok) {
+    const errMsg = json?.error?.message || text || res.statusText || `HTTP ${res.status}`;
+    throw new DapiHttpError(`Meta Cloud API [${res.status}]: ${errMsg}`, res.status, json);
+  }
+  const id = extractDapiResponseId(json);
+  return { id, provider: "dapi_official", raw: json };
+}
+
 /**
  * Envío de texto con soporte a cita (quoted).
  */
@@ -572,25 +650,13 @@ export async function dapiSendText(
   apiKey?: string | null,
 ): Promise<{ id: string; provider: string; raw: any }> {
   const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
+  const resolvedContextInfo = buildDapiContextInfo(cleanTo, quotedMessageId, contextInfo);
   const payload: Record<string, any> = {
     sessionId,
     to: cleanTo,
     text,
-    message: text,
+    ...(resolvedContextInfo ? { contextInfo: resolvedContextInfo } : {}),
   };
-  if (quotedMessageId) {
-    payload.stanzaId = quotedMessageId;
-    payload.quotedMessageId = quotedMessageId;
-    payload.context = { message_id: quotedMessageId }; // Suporte oficial Meta Cloud API
-    if (contextInfo) {
-      payload.contextInfo = contextInfo;
-    } else if (!cleanTo.includes("@g.us")) {
-      payload.contextInfo = {
-        stanzaId: quotedMessageId,
-        participant: `${cleanTo}@s.whatsapp.net`,
-      };
-    }
-  }
 
   const res = await postWithRouteFallback<any>(
     "/messages/send/text",
@@ -1051,6 +1117,7 @@ export async function dapiSendLocation(
   apiKey?: string | null,
 ): Promise<{ id: string; provider: string; raw: any }> {
   const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
+  const resolvedContextInfo = buildDapiContextInfo(cleanTo, location.quotedMessageId, location.contextInfo);
   const payload: Record<string, any> = {
     sessionId,
     to: cleanTo,
@@ -1059,21 +1126,7 @@ export async function dapiSendLocation(
   };
   if (location.name) payload.name = String(location.name).trim();
   if (location.address) payload.address = String(location.address).trim();
-  if (location.quotedMessageId) {
-    payload.quotedMessageId = location.quotedMessageId;
-    payload.stanzaId = location.quotedMessageId;
-    payload.context = { message_id: location.quotedMessageId };
-    if (location.contextInfo) {
-      payload.contextInfo = location.contextInfo;
-    } else if (!cleanTo.includes("@g.us")) {
-      payload.contextInfo = {
-        stanzaId: location.quotedMessageId,
-        participant: `${cleanTo}@s.whatsapp.net`,
-      };
-    }
-  } else if (location.contextInfo) {
-    payload.contextInfo = location.contextInfo;
-  }
+  if (resolvedContextInfo) payload.contextInfo = resolvedContextInfo;
 
   const res = await postWithRouteFallback<any>(
     "/messages/send/location",

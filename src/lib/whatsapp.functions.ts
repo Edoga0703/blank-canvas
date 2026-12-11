@@ -1,4 +1,4 @@
-import { normalizePhone } from "./br-phone";
+import { normalizePhone, phoneVariants } from "./br-phone";
 import { stripAiMediaAnalysis } from "./utils";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -480,7 +480,7 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
-    let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token", userId, data.instanceId);
+    let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id", userId, data.instanceId);
     {
       const { canonicalOutboundNumero } = await import("./phone-thread.server");
       const canon = await canonicalOutboundNumero(sbAdmin, companyId, data.numero, inst as any);
@@ -529,19 +529,24 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
         .maybeSingle();
       const sameContact =
         orig?.numero === data.numero ||
-        (orig?.numero && data.numero && normalizePhone(orig.numero) === normalizePhone(data.numero));
-      if (orig?.whatsapp_message_id && sameContact) {
+        (orig?.numero &&
+          data.numero &&
+          (normalizePhone(orig.numero) === normalizePhone(data.numero) ||
+            phoneVariants(orig.numero).some((v) => phoneVariants(data.numero).includes(v))));
+      if (orig && sameContact) {
         validReplyId = data.replyToMessageId;
         const sanitized = stripAiMediaAnalysis(orig.texto);
         quotedText = sanitized || (orig.midia_tipo ? `[${orig.midia_tipo}]` : null);
-        quoted = {
-          key: {
-            id: orig.whatsapp_message_id,
-            remoteJid: `${orig.numero}@s.whatsapp.net`,
-            fromMe: orig.direcao === "saida",
-          },
-          message: { conversation: quotedText ?? "" },
-        };
+        if (orig.whatsapp_message_id) {
+          quoted = {
+            key: {
+              id: orig.whatsapp_message_id,
+              remoteJid: `${orig.numero}@s.whatsapp.net`,
+              fromMe: orig.direcao === "saida",
+            },
+            message: { conversation: quotedText ?? "" },
+          };
+        }
       }
     }
 
@@ -584,6 +589,8 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
           provider: inst.provider as any,
           status: inst.status,
           paused: false,
+          phone_number_id: (inst as any).phone_number_id ?? null,
+          external_connection_id: (inst as any).external_connection_id ?? null,
         },
         data.numero,
         data.texto,
@@ -728,7 +735,7 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
       sbAdmin,
       companyId,
       data.numero,
-      "id,instance_name,display_name,status,paused,numero,provider,instance_token",
+      "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id",
       userId,
       data.instanceId,
     );
@@ -757,10 +764,14 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
         .maybeSingle();
       const sameContact =
         orig?.numero === data.numero ||
-        (orig?.numero && data.numero && !isGroup && normalizePhone(orig.numero) === normalizePhone(data.numero));
-      if (orig?.whatsapp_message_id && sameContact) {
+        (orig?.numero &&
+          data.numero &&
+          !isGroup &&
+          (normalizePhone(orig.numero) === normalizePhone(data.numero) ||
+            phoneVariants(orig.numero).some((v) => phoneVariants(data.numero).includes(v))));
+      if (orig && sameContact) {
         validReplyId = data.replyToMessageId;
-        replyExternalId = orig.whatsapp_message_id;
+        replyExternalId = orig.whatsapp_message_id ?? null;
       }
     }
 
@@ -810,6 +821,8 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
           provider: inst.provider as any,
           status: inst.status,
           paused: false,
+          phone_number_id: (inst as any).phone_number_id ?? null,
+          external_connection_id: (inst as any).external_connection_id ?? null,
         },
         data.numero,
         {

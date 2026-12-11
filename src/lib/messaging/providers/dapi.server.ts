@@ -376,10 +376,15 @@ export const dapiProvider: MessagingProvider = {
           replyToExternalMessageId:
             data.quotedMessageId ||
             data.quoted_message_id ||
+            data.replyToId ||
+            data.reply_to?.id ||
             data.context?.id ||
             data.context?.message_id ||
             data.context_info?.quoted_message_id ||
             data.context_info?.stanza_id ||
+            anyContextInfo?.quoted_message_id ||
+            anyContextInfo?.quotedMessageId ||
+            anyContextInfo?.message_id ||
             anyContextInfo?.stanzaId ||
             anyContextInfo?.stanza_id ||
             data.quotedMessage?.id ||
