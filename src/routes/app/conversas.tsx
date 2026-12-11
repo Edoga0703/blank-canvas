@@ -1871,7 +1871,15 @@ function ConversasPage() {
   const flashAndScrollToDomMsg = useCallback((targetId: string): boolean => {
     const el = document.getElementById(`msg-${targetId}`);
     if (!el) return false;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const container = threadRef.current;
+    if (container && container.scrollHeight > container.clientHeight + 4) {
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      const targetTop = container.scrollTop + (eRect.top - cRect.top) - (cRect.height / 2) + (eRect.height / 2);
+      container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+    } else {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     setFlashingMessageId(targetId);
     setTimeout(() => setFlashingMessageId((p) => (p === targetId ? null : p)), 2400);
     return true;
@@ -1938,13 +1946,13 @@ function ConversasPage() {
       });
 
       const finalId = targetRow.id;
-      requestAnimationFrame(() => {
-        setTimeout(() => {
-          if (!flashAndScrollToDomMsg(finalId)) {
-            setTimeout(() => void flashAndScrollToDomMsg(finalId), 120);
-          }
-        }, 60);
-      });
+      let attempts = 0;
+      const tryScrollWhenMounted = () => {
+        if (flashAndScrollToDomMsg(finalId) || attempts >= 12) return;
+        attempts += 1;
+        setTimeout(tryScrollWhenMounted, 50);
+      };
+      requestAnimationFrame(tryScrollWhenMounted);
     } catch (err) {
       console.warn("[jumpToQuotedMessage] error:", err);
     }
@@ -4967,7 +4975,7 @@ const Bubble = memo(function Bubble({
   return (
     <div
       id={`msg-${m.id}`}
-      className={`flex ${isOut ? "justify-end" : "justify-start"} group relative`}
+      className={`flex ${isOut ? "justify-end" : "justify-start"} group relative scroll-my-16`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => { if (!showReactions && !menuOpen) setShowActions(false); }}
       onDoubleClick={() => onReply?.(m)}

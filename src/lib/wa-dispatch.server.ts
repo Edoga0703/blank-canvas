@@ -180,7 +180,21 @@ async function tryOfficialMetaQuotedReply(
     await persistCloudCredentialsIfChanged(inst, freshPnId, freshToken);
     return await sendDirect(freshPnId, freshToken);
   } catch (err: any) {
-    console.warn("[wa-dispatch] Meta Cloud quoted send fallback a D-API:", err?.message || err);
+    const errMsg = err?.message || String(err);
+    console.warn("[wa-dispatch] Meta Cloud quoted send fallback a D-API:", errMsg);
+    try {
+      await (supabaseAdmin as any).from("webhook_errors").insert({
+        company_id: inst.company_id ?? null,
+        origem: "meta_quoted_reply_fallback",
+        erro: String(errMsg).slice(0, 500),
+        payload: {
+          instance: inst.instance_name,
+          phoneNumberId: phoneNumberId ?? null,
+          to: numero,
+          replyToExternalMessageId,
+        },
+      });
+    } catch { /* best-effort diagnostic */ }
     return null;
   }
 }
