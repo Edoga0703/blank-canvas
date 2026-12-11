@@ -11,6 +11,7 @@ import {
   dapiSendMedia,
   dapiSendTemplate,
 } from "@/lib/dapi.server";
+import { formatLocationMessageText } from "@/lib/location-format";
 
 function sent(messageId: string, raw?: unknown): SendResult {
   if (!messageId) throw new Error("D-API no devolvió identificador de mensaje.");
@@ -108,12 +109,18 @@ function extractText(data: any): string {
     data.location ||
     data.message?.locationMessage ||
     data.message?.liveLocationMessage ||
-    (data.type === "location" ? data : null);
-  const lat = loc?.latitude ?? loc?.degreesLatitude ?? data.latitude;
-  const lng = loc?.longitude ?? loc?.degreesLongitude ?? data.longitude;
-  if (typeof lat === "number" && typeof lng === "number") {
-    const label = loc?.name || loc?.address || data.caption || "";
-    return `📍 Localização: ${lat}, ${lng}${label ? ` (${label})` : ""}`;
+    (data.type === "location" ? (data.data && typeof data.data === "object" ? data.data : data) : null);
+  const rawLat = loc?.latitude ?? loc?.degreesLatitude ?? loc?.degrees_latitude ?? data.latitude ?? data.degrees_latitude;
+  const rawLng = loc?.longitude ?? loc?.degreesLongitude ?? loc?.degrees_longitude ?? data.longitude ?? data.degrees_longitude;
+  const lat = rawLat !== undefined && rawLat !== null && rawLat !== "" ? Number(rawLat) : NaN;
+  const lng = rawLng !== undefined && rawLng !== null && rawLng !== "" ? Number(rawLng) : NaN;
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return formatLocationMessageText({
+      latitude: lat,
+      longitude: lng,
+      name: loc?.name || data.caption || null,
+      address: loc?.address || null,
+    });
   }
 
   // 2. Tarjeta de Contacto vCard (Activa <ChatVCard /> en conversas.tsx)
@@ -333,6 +340,25 @@ export const dapiProvider: MessagingProvider = {
         eventName === "coexistence.history" ||
         Date.now() - occurredAtDate.getTime() > 15 * 60 * 1000;
 
+      const anyContextInfo =
+        data.contextInfo ||
+        data.context_info ||
+        data.message?.contextInfo ||
+        data.message?.extendedTextMessage?.contextInfo ||
+        data.message?.imageMessage?.contextInfo ||
+        data.message?.videoMessage?.contextInfo ||
+        data.message?.audioMessage?.contextInfo ||
+        data.message?.documentMessage?.contextInfo ||
+        data.message?.stickerMessage?.contextInfo ||
+        data.message?.locationMessage?.contextInfo ||
+        data.raw_message?.contextInfo ||
+        data.raw_message?.extendedTextMessage?.contextInfo ||
+        data.raw_message?.imageMessage?.contextInfo ||
+        data.raw_message?.videoMessage?.contextInfo ||
+        data.raw_message?.audioMessage?.contextInfo ||
+        data.raw_message?.documentMessage?.contextInfo ||
+        null;
+
       return [
         {
           type: "message",
@@ -352,8 +378,11 @@ export const dapiProvider: MessagingProvider = {
             data.quoted_message_id ||
             data.context?.id ||
             data.context?.message_id ||
-            data.message?.extendedTextMessage?.contextInfo?.stanzaId ||
-            data.message?.imageMessage?.contextInfo?.stanzaId ||
+            data.context_info?.quoted_message_id ||
+            data.context_info?.stanza_id ||
+            anyContextInfo?.stanzaId ||
+            anyContextInfo?.stanza_id ||
+            data.quotedMessage?.id ||
             null,
           attachments,
           raw: body,

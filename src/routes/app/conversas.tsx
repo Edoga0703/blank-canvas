@@ -43,9 +43,10 @@ import {
   Smile, PanelRightClose, PanelRightOpen, Pencil, Reply, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, CheckCircle2,
   UserPlus, Users, Inbox, Wifi, WifiOff, Image as ImageIcon, Mic as MicIcon, Video as VideoIcon,
   Filter as FunnelIcon, Check, CheckCheck, Bell, BellOff, Contact as ContactIcon, Ban, RefreshCw,
-  CalendarPlus, Sparkles, Gauge, Download, UserRound, UserCheck, Smartphone, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock,
+  CalendarPlus, Sparkles, Gauge, Download, UserRound, UserCheck, Smartphone, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock, MapPin,
 } from "lucide-react";
 import { SendContactDialog } from "@/components/chat/send-contact-dialog";
+import { SendLocationDialog } from "@/components/chat/send-location-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
 import { FormattedMessageText } from "@/components/chat/formatted-message-text";
 import { searchMessagesGlobal, fetchMessagesForContact, searchContactsGlobal, type MessageSearchResult, type ContactSearchResult } from "@/lib/message-search.functions";
@@ -72,7 +73,7 @@ import { reactMessage, editMessage, deleteMessage } from "@/lib/message-actions.
 import { toast, isAbortLike } from "@/components/ui/sonner";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { AvatarViewer } from "@/components/ui/avatar-viewer";
-import { sendWhatsappText, setContactIaActive, sendWhatsappMedia, sendWhatsappAudio, getWhatsappProfilePic, handleChatAction, syncWhatsappHistory, notifyDisconnectedInstance } from "@/lib/whatsapp.functions";
+import { sendWhatsappText, sendWhatsappLocation, setContactIaActive, sendWhatsappMedia, sendWhatsappAudio, getWhatsappProfilePic, handleChatAction, syncWhatsappHistory, notifyDisconnectedInstance } from "@/lib/whatsapp.functions";
 import { QuickScheduleDialog } from "@/components/agenda/quick-schedule-dialog";
 import { LeadDrawer, LeadDetailsPanel, LeadTagsInline, type LeadCard, type Stage, type Member } from "@/components/crm/lead-drawer";
 import { GrupoDetailsPanel } from "@/components/chat/grupo-details-panel";
@@ -82,7 +83,7 @@ import { QuickRepliesDialog } from "@/components/chat/quick-replies-dialog";
 import { listProdutos, type Produto } from "@/lib/produtos.functions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { WhatsappAudio } from "@/components/chat/whatsapp-audio";
-import { ChatMedia } from "@/components/chat/chat-media";
+import { ChatMedia, QuotedMediaThumb } from "@/components/chat/chat-media";
 import { ChatLocation, parseLocationText } from "@/components/chat/chat-location";
 import { MediaLightbox, openMediaLightbox } from "@/components/chat/media-lightbox";
 import { MediaPreviewDialog } from "@/components/chat/media-preview-dialog";
@@ -438,6 +439,7 @@ function ConversasPage() {
   const baseFilter: Filter = hideAllTab ? "minhas" : "todas";
 
   const sendFn = useServerFn(sendWhatsappText);
+  const sendLocationFn = useServerFn(sendWhatsappLocation);
   const enviarGrupoFn = useServerFn(enviarMensagemGrupo);
   const listarGruposFn = useServerFn(listarGrupos);
   const getGruposStatusFn = useServerFn(getGruposStatus);
@@ -1784,14 +1786,52 @@ function ConversasPage() {
     return items;
   }, [thread, internalNotes]);
 
+  const [quotedCache, setQuotedCache] = useState<Record<string, Msg>>({});
+  const fetchedQuotedIdsRef = useRef<Set<string>>(new Set());
+
   const msgsByIdMap = useMemo(() => {
     const map = new Map<string, Msg>();
+    for (const qm of Object.values(quotedCache)) {
+      map.set(qm.id, qm);
+      if (qm.whatsapp_message_id) map.set(qm.whatsapp_message_id, qm);
+    }
     for (const m of msgs) {
       map.set(m.id, m);
       if (m.whatsapp_message_id) map.set(m.whatsapp_message_id, m);
     }
     return map;
-  }, [msgs]);
+  }, [msgs, quotedCache]);
+
+  // Si un mensaje responde a uno muy antiguo fuera de los 3000 cargados, lo recuperamos bajo demanda para mostrar texto y miniatura
+  useEffect(() => {
+    if (!companyId || !thread.length) return;
+    const missingIds = Array.from(
+      new Set(
+        thread
+          .map((m) => m.reply_to_id)
+          .filter((id): id is string => Boolean(id) && !msgsByIdMap.has(id!) && !fetchedQuotedIdsRef.current.has(id!)),
+      ),
+    );
+    if (!missingIds.length) return;
+    missingIds.forEach((id) => fetchedQuotedIdsRef.current.add(id));
+    let cancelled = false;
+    void supabase
+      .from("mensagens")
+      .select(MSG_COLS)
+      .eq("company_id", companyId)
+      .in("id", missingIds)
+      .then(({ data }) => {
+        if (cancelled || !data?.length) return;
+        setQuotedCache((prev) => {
+          const next = { ...prev };
+          for (const row of data as unknown as Msg[]) {
+            next[row.id] = row;
+          }
+          return next;
+        });
+      });
+    return () => { cancelled = true; };
+  }, [companyId, thread, msgsByIdMap]);
 
   const handleReplyMsg = useCallback((msg: Msg) => setReplyTo(msg), []);
 
@@ -2492,18 +2532,33 @@ function ConversasPage() {
       return;
     }
     try {
-      const result = await sendFn({
-        data: {
-          numero: active,
-          texto: failedMsg.texto,
-          contatoNome: activeConv?.nome ?? null,
-          replyToMessageId: failedMsg.reply_to_id ?? null,
-          instanceId: activeSendInstance?.id ?? null,
-        },
-      });
-      if (!result.ok) {
-        toast.error(result.error ?? "A mensagem não foi enviada.");
-        return;
+      const parsedLoc = parseLocationText(failedMsg.texto);
+      if (parsedLoc) {
+        await sendLocationFn({
+          data: {
+            numero: active,
+            latitude: parsedLoc.lat,
+            longitude: parsedLoc.lng,
+            name: parsedLoc.label ?? null,
+            contatoNome: activeConv?.nome ?? null,
+            replyToMessageId: failedMsg.reply_to_id ?? null,
+            instanceId: activeSendInstance?.id ?? null,
+          },
+        });
+      } else {
+        const result = await sendFn({
+          data: {
+            numero: active,
+            texto: failedMsg.texto,
+            contatoNome: activeConv?.nome ?? null,
+            replyToMessageId: failedMsg.reply_to_id ?? null,
+            instanceId: activeSendInstance?.id ?? null,
+          },
+        });
+        if (!result.ok) {
+          toast.error(result.error ?? "A mensagem não foi enviada.");
+          return;
+        }
       }
       try {
         await supabase.from("mensagens").delete().eq("id", failedMsg.id);
@@ -4266,6 +4321,8 @@ function ConversasPage() {
                               : (activeCard?.nome || activeConv?.nome || quotedMsg.contato_nome || t("chat.contact", undefined, "Contacto")),
                         text: stripAiMediaAnalysis(quotedMsg.texto) || (quotedMsg.midia_tipo ? `[${quotedMsg.midia_tipo}]` : ""),
                         id: quotedMsg.id,
+                        mediaUrl: quotedMsg.midia_url ?? null,
+                        mediaType: quotedMsg.midia_tipo ?? null,
                       }
                     : (() => {
                         const rp = (m as any).raw_payload?.data;
@@ -4341,6 +4398,7 @@ function ConversasPage() {
                 members={members}
                 onSendInternalNote={handleSendInternalNote}
                 onTypingChange={signalComposerTyping}
+                onRefreshRecent={companyId ? () => void refreshRecent(companyId) : undefined}
                 companyId={companyId ?? ""}
                 iaAtiva={activeIsGrupo ? false : iaRespondeAqui}
                 onAssumir={() => void assumir()}
@@ -4684,7 +4742,7 @@ const Bubble = memo(function Bubble({
   canDeleteMessage = true,
 }: {
   m: Msg;
-  quotedSnippet?: { sender: string; text: string; id?: string | null } | null;
+  quotedSnippet?: { sender: string; text: string; id?: string | null; mediaUrl?: string | null; mediaType?: string | null } | null;
   companyId: string;
   onReply?: (m: Msg) => void;
   onRetry?: (m: Msg) => Promise<void> | void;
@@ -4861,11 +4919,20 @@ const Bubble = memo(function Bubble({
                   el?.scrollIntoView({ behavior: "smooth", block: "center" });
                 }
               }}
-              className={`mb-1.5 px-2.5 py-1.5 rounded border-l-4 text-[11.5px] cursor-pointer transition-opacity hover:opacity-90 ${isOut ? "bg-white/15 border-white/80 text-white" : "bg-black/5 border-[color:var(--brand)] text-foreground"} truncate`}
+              className={`mb-1.5 px-2.5 py-1.5 rounded border-l-4 text-[11.5px] cursor-pointer transition-opacity hover:opacity-90 flex items-center gap-2 ${isOut ? "bg-white/15 border-white/80 text-white" : "bg-black/5 border-[color:var(--brand)] text-foreground"}`}
               title={t("chat.go_to_quoted", undefined, "Ir para a mensagem citada")}
             >
-              <div className="opacity-75 text-[10px] font-bold tracking-tight">{quotedSnippet.sender}</div>
-              <div className="truncate opacity-95 text-[11.5px] font-normal">{quotedSnippet.text}</div>
+              <div className="min-w-0 flex-1">
+                <div className="opacity-75 text-[10px] font-bold tracking-tight truncate">{quotedSnippet.sender}</div>
+                <div className="truncate opacity-95 text-[11.5px] font-normal">{quotedSnippet.text}</div>
+              </div>
+              {quotedSnippet.mediaType && (
+                <QuotedMediaThumb
+                  messageId={quotedSnippet.id}
+                  tipo={quotedSnippet.mediaType}
+                  url={quotedSnippet.mediaUrl}
+                />
+              )}
             </div>
           )}
           {isOut && (() => {
@@ -4979,7 +5046,7 @@ const Bubble = memo(function Bubble({
               )}
               {m.texto && !(m.midia_tipo === "sticker" || media?.tipo === "sticker" || (m.texto === "Sticker" && ((m as any).raw_payload?.data?.media_url || (m as any).raw_payload?.data?.type === "sticker"))) && !(media && (media.tipo === "audio" || (media.tipo === "document" && m.texto.startsWith("📎")))) && (
                 parseLocationText(m.texto)
-                  ? <ChatLocation loc={parseLocationText(m.texto)!} outbound={isOut} />
+                  ? <ChatLocation loc={parseLocationText(m.texto)!} outbound={isOut} onForward={() => setForwardOpen(true)} />
                   : (
                     m.texto === "[ÁUDIO]" ? null : (
                       <FormattedMessageText text={m.texto} isOut={isOut} highlightText={highlightText} />
@@ -5170,7 +5237,7 @@ function Composer({
   active, activeName, isGroup = false, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, onAssumir, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
-  members = [], onSendInternalNote, onTypingChange,
+  members = [], onSendInternalNote, onTypingChange, onRefreshRecent,
 }: {
   active: string;
   activeName: string | null;
@@ -5208,6 +5275,7 @@ function Composer({
   members?: Member[];
   onSendInternalNote?: (body: string, mentionedUserIds: string[]) => Promise<void>;
   onTypingChange?: (isTyping: boolean) => void;
+  onRefreshRecent?: () => void;
 }) {
   const connectedInstances = (instances || []).filter((i) => (i.status === "connected" || i.status === "open" || i.provider?.startsWith("meta_") || i.provider === "telegram") && !i.paused);
   const waInstances = (instances || []).filter((i) => {
@@ -5226,7 +5294,7 @@ function Composer({
   const [notifyingAdmin, setNotifyingAdmin] = useState(false);
   const activeMeta = activeSendInstance ? getInstanceVisualMeta(activeSendInstance.id, activeSendInstance.provider, instances || []) : null;
   const lineBlocked = Boolean(isLineDisconnected && !activeSendInstance);
-  const { t: tr, formatCurrency: fmtCurr } = useLanguage();
+  const { t: tr, formatCurrency: fmtCurr, localeCode } = useLanguage();
   const [composerMode, setComposerMode] = useState<"reply" | "note">("reply");
   const [mentionedIds, setMentionedIds] = useState<string[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -5263,6 +5331,7 @@ function Composer({
   const [stagedProduto, setStagedProduto] = useState<Produto | null>(null);
   const [showProdutos, setShowProdutos] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
 
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [produtosLoaded, setProdutosLoaded] = useState(false);
@@ -6064,8 +6133,8 @@ function Composer({
       )}
 
       {replyTo && (
-        <div className="mx-4 mt-2 flex items-start gap-2 px-3 py-2 rounded-lg border-l-2 border-[color:var(--brand)] bg-[color:var(--panel-2)]">
-          <Reply className="size-3.5 mt-0.5 text-[color:var(--brand)] shrink-0" />
+        <div className="mx-4 mt-2 flex items-center gap-2.5 px-3 py-2 rounded-lg border-l-2 border-[color:var(--brand)] bg-[color:var(--panel-2)]">
+          <Reply className="size-3.5 text-[color:var(--brand)] shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="text-[10.5px] font-semibold text-[color:var(--brand)]">
               {tr("chat.replying_to", "Respondiendo a")}{" "}
@@ -6079,6 +6148,13 @@ function Composer({
               {stripAiMediaAnalysis(replyTo.texto) || (replyTo.midia_tipo ? `[${replyTo.midia_tipo}]` : "")}
             </div>
           </div>
+          {replyTo.midia_tipo && (
+            <QuotedMediaThumb
+              messageId={replyTo.id}
+              tipo={replyTo.midia_tipo}
+              url={replyTo.midia_url}
+            />
+          )}
           <button type="button" onClick={() => onCancelReply?.()} className="p-1 rounded hover:bg-[color:var(--panel)]" title={tr("common.cancel", "Cancelar")}>
             <X className="size-3.5" />
           </button>
@@ -6464,6 +6540,7 @@ function Composer({
               disabled={disabled}
               onAttach={() => fileRef.current?.click()}
               onContact={() => setContactOpen(true)}
+              onLocation={() => setLocationOpen(true)}
               onCatalog={() => void openProdutos()}
 
               onEmoji={(e) => {
@@ -6476,6 +6553,19 @@ function Composer({
               onOpenChange={setContactOpen}
               numero={active}
               contatoNome={activeName}
+            />
+            <SendLocationDialog
+              open={locationOpen}
+              onOpenChange={setLocationOpen}
+              numero={active}
+              contatoNome={activeName}
+              replyToMessageId={replyTo?.id ?? null}
+              instanceId={activeSendInstance?.id ?? null}
+              companyId={companyId}
+              onSent={() => {
+                onCancelReply?.();
+                onRefreshRecent?.();
+              }}
             />
 
             {!isGroup && (
@@ -6547,6 +6637,10 @@ function Composer({
               disabled={busy || lineBlocked}
               rows={1}
               wrap="soft"
+              lang={localeCode}
+              spellCheck={true}
+              autoCorrect="on"
+              autoCapitalize="sentences"
               className="chat-composer-textarea no-scrollbar flex-1 min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words max-h-[150px] min-h-[46px] lg:min-h-[52px] bg-muted border border-border rounded-[20px] px-3.5 sm:px-4 py-3 text-[13.5px] leading-snug outline-none focus:border-primary/60"
             />
 
@@ -6722,15 +6816,18 @@ function ComposerPlusMenu({
   onAttach,
   onCatalog,
   onContact,
+  onLocation,
   onEmoji,
 }: {
   disabled?: boolean;
   onAttach: () => void;
   onCatalog: () => void;
   onContact: () => void;
+  onLocation: () => void;
 
   onEmoji: (e: string) => void;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "emoji">("menu");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -6778,6 +6875,14 @@ function ComposerPlusMenu({
             >
               <UserRound className="size-4 text-muted-foreground" />
               <span>Contato</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onLocation(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+            >
+              <MapPin className="size-4 text-muted-foreground" />
+              <span>{t("chat.location", undefined, "Ubicación")}</span>
             </button>
             <button
               type="button"

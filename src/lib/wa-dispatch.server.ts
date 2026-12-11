@@ -360,6 +360,54 @@ export async function waSendAudio(
   return dapiSendAudio(inst.instance_name, numero, audioBase64OrUrl, true, inst.instance_token);
 }
 
+export async function waSendLocation(
+  inst: WaInstance,
+  numero: string,
+  location: {
+    latitude: number;
+    longitude: number;
+    name?: string | null;
+    address?: string | null;
+    replyToExternalMessageId?: string | null;
+    allowHumanAgentTag?: boolean;
+  },
+) {
+  numero = assertSendableNumber(numero, inst.provider);
+  const { formatLocationMessageText } = await import("./location-format");
+  const fallbackText = formatLocationMessageText(location);
+
+  if (isMetaProvider(inst.provider) || inst.provider === "telegram") {
+    return waSendText(inst, numero, fallbackText, {
+      replyToExternalMessageId: location.replyToExternalMessageId,
+      allowHumanAgentTag: location.allowHumanAgentTag,
+    });
+  }
+  if (inst.provider === "dapi_official") {
+    await assertMetaWindowForInstance(inst, numero);
+  }
+  const { dapiSendLocation } = await import("./dapi.server");
+  let contextInfo: any = undefined;
+  if (location.replyToExternalMessageId && !numero.includes("@g.us")) {
+    contextInfo = {
+      stanzaId: location.replyToExternalMessageId,
+      participant: `${numero}@s.whatsapp.net`,
+    };
+  }
+  return dapiSendLocation(
+    inst.instance_name,
+    numero,
+    {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      name: location.name ?? null,
+      address: location.address ?? null,
+      quotedMessageId: location.replyToExternalMessageId ?? null,
+      contextInfo,
+    },
+    inst.instance_token,
+  );
+}
+
 export async function waSendTemplate(
   inst: WaInstance,
   numero: string,

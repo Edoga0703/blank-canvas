@@ -1036,6 +1036,56 @@ export async function dapiSendContact(
   return { id, provider: "dapi", raw: res };
 }
 
+/** [Ambas] Envía una tarjeta de ubicación geográfica nativa */
+export async function dapiSendLocation(
+  sessionId: string,
+  to: string,
+  location: {
+    latitude: number;
+    longitude: number;
+    name?: string | null;
+    address?: string | null;
+    quotedMessageId?: string | null;
+    contextInfo?: Record<string, any> | null;
+  },
+  apiKey?: string | null,
+): Promise<{ id: string; provider: string; raw: any }> {
+  const cleanTo = to.includes("@g.us") ? to.trim() : to.replace(/\D/g, "");
+  const payload: Record<string, any> = {
+    sessionId,
+    to: cleanTo,
+    latitude: Number(location.latitude),
+    longitude: Number(location.longitude),
+  };
+  if (location.name) payload.name = String(location.name).trim();
+  if (location.address) payload.address = String(location.address).trim();
+  if (location.quotedMessageId) {
+    payload.quotedMessageId = location.quotedMessageId;
+    payload.stanzaId = location.quotedMessageId;
+    payload.context = { message_id: location.quotedMessageId };
+    if (location.contextInfo) {
+      payload.contextInfo = location.contextInfo;
+    } else if (!cleanTo.includes("@g.us")) {
+      payload.contextInfo = {
+        stanzaId: location.quotedMessageId,
+        participant: `${cleanTo}@s.whatsapp.net`,
+      };
+    }
+  } else if (location.contextInfo) {
+    payload.contextInfo = location.contextInfo;
+  }
+
+  const res = await postWithRouteFallback<any>(
+    "/messages/send/location",
+    "/messages/location",
+    payload,
+    15_000,
+    apiKey,
+  );
+  const id = extractDapiResponseId(res);
+  return { id, provider: "dapi", raw: res };
+}
+
 /** [Solo API No Oficial - dapi] Envía indicador "Escribiendo..." o "Grabando audio..." */
 export async function dapiSendPresence(
   sessionId: string,

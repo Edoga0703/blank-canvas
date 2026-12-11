@@ -1,8 +1,46 @@
 import { resolveCompanyIdCached } from "./company-cache";
+import { phoneVariants } from "./br-phone";
 
 export function deriveInstanceName(companyId: string, suffix?: string) {
   const base = `dapi_${companyId.replace(/-/g, "").slice(0, 8)}`;
   return suffix ? `${base}_${suffix}` : base;
+}
+
+/**
+ * Busca si la misma empresa tiene una instancia Meta Oficial (`dapi_official`)
+ * conectada y activa con el mismo número telefónico que una instancia QR (`dapi`).
+ */
+export async function findConnectedOfficialSibling(
+  supabase: any,
+  companyId: string,
+  inst: { id?: string | null; provider?: string | null; numero?: string | null },
+): Promise<{ id: string; instance_name: string; numero: string | null } | null> {
+  if (!companyId || (inst?.provider || "dapi") !== "dapi") return null;
+  const srcDigits = String(inst?.numero || "").replace(/\D/g, "");
+  if (!srcDigits) return null;
+
+  const srcVariants = new Set(phoneVariants(srcDigits));
+  const { data: rows } = await supabase
+    .from("whatsapp_instances")
+    .select("id, instance_name, numero, status, paused")
+    .eq("company_id", companyId)
+    .eq("provider", "dapi_official")
+    .in("status", ["connected", "open"]);
+
+  for (const row of (rows ?? []) as any[]) {
+    if (row.paused) continue;
+    const targetDigits = String(row.numero || "").replace(/\D/g, "");
+    if (!targetDigits) continue;
+    const targetVariants = phoneVariants(targetDigits);
+    if (targetVariants.some((v) => srcVariants.has(v))) {
+      return {
+        id: row.id,
+        instance_name: row.instance_name,
+        numero: row.numero ?? null,
+      };
+    }
+  }
+  return null;
 }
 
 export function sortInstances(rows: any[] = []) {

@@ -184,6 +184,42 @@ async function persistMessage(
     }
   }
 
+  // Deduplicación cruzada entre instancias del mismo canal (ej. Meta Oficial vs QR del mismo número)
+  const occurredMsEarly = event.occurredAt ? new Date(event.occurredAt).getTime() : NaN;
+  const isHistoricalEarly =
+    Boolean(event.isHistorySync) ||
+    (!isNaN(occurredMsEarly) && occurredMsEarly > 0 && Date.now() - occurredMsEarly > 15 * 60 * 1000);
+  if (
+    event.direction === "incoming" &&
+    !isHistoricalEarly &&
+    event.phone &&
+    !event.phone.includes("@g.us") &&
+    connection.channel === "whatsapp"
+  ) {
+    const dupCutoff = new Date(Date.now() - 15_000).toISOString();
+    const incomingTextClean = (event.text || "").trim();
+    const { data: recentIncoming } = await (supabaseAdmin as any)
+      .from("mensagens")
+      .select("id, instance_id, texto, midia_tipo")
+      .eq("company_id", connection.company_id)
+      .eq("numero", event.phone)
+      .eq("direcao", "entrada")
+      .gte("created_at", dupCutoff)
+      .order("created_at", { ascending: false })
+      .limit(5);
+
+    const matchedCross = (recentIncoming ?? []).find((row: any) => {
+      if (!row?.instance_id || row.instance_id === connection.id) return false;
+      if (incomingTextClean && String(row.texto || "").trim() === incomingTextClean) return true;
+      const incomingKind = event.attachments[0]?.kind ?? null;
+      if (!incomingTextClean && incomingKind && row.midia_tipo === incomingKind) return true;
+      return false;
+    });
+    if (matchedCross?.id) {
+      return matchedCross;
+    }
+  }
+
   const { data: message, error } = await (supabaseAdmin as any)
     .from("mensagens")
     .upsert(

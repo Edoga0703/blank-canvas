@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Loader2, Wand2, MessageSquareQuote, Sparkles, SlidersHorizontal, Check } from "lucide-react";
+import { Loader2, Wand2, MessageSquareQuote, Sparkles, SlidersHorizontal, Check, RotateCcw } from "lucide-react";
 import {
   assistenteChatDisponivel,
   sugerirProximaMensagem,
@@ -41,7 +41,12 @@ export function AiAssistButton({
   const [defaultRule, setDefaultRule] = useState("");
   const [ruleLoaded, setRuleLoaded] = useState(false);
   const [savingRule, setSavingRule] = useState(false);
+  const [prevDraft, setPrevDraft] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPrevDraft(null);
+  }, [numero]);
 
   useEffect(() => {
     let vivo = true;
@@ -77,20 +82,22 @@ export function AiAssistButton({
 
   if (!liberado) return null;
 
-  async function run(tipo: "sugerir" | "estruturar") {
+  async function run(tipo: "sugerir" | "estruturar", overrideInstruction?: string) {
     if (busy) return;
     if (tipo === "estruturar" && rascunho.trim().length < 2) {
       toast.error(t("chat.assist_idea_required", "Escribe una idea rápida en el campo para que la IA la estructure."));
       return;
     }
+    const previousDraft = rascunho;
     setBusy(tipo);
     try {
-      const custom = instrucao.trim() || null;
+      const custom = (overrideInstruction ?? instrucao).trim() || null;
       const r = tipo === "sugerir"
         ? await sugerir({ data: { numero, instrucao: custom } })
         : await estruturar({ data: { rascunho, numero, instrucao: custom } });
       const texto = (r?.texto || "").trim();
       if (!texto) throw new Error(t("chat.assist_empty", "La IA no devolvió texto."));
+      if (previousDraft.trim().length > 0) setPrevDraft(previousDraft);
       onTexto(texto);
       setOpen(false);
       toast.success(t("chat.assist_ready", "Mensaje generado — revísalo y envíalo."));
@@ -128,6 +135,33 @@ export function AiAssistButton({
     {
       label: t("chat.assist_preset_data", "Pedir datos"),
       text: t("chat.assist_preset_data_val", "Pide de forma corta los datos necesarios para continuar."),
+    },
+  ];
+
+  const rewriteActions = [
+    {
+      label: t("chat.assist_fix_spelling", "Corregir"),
+      instruction: "Corrige únicamente ortografía, acentos y puntuación manteniendo exactamente el mismo mensaje y tono.",
+    },
+    {
+      label: t("chat.assist_friendly", "Amigable"),
+      instruction: "Reescribe este borrador con un tono más cercano, amigable y empático.",
+    },
+    {
+      label: t("chat.assist_pro", "Profesional"),
+      instruction: "Reescribe este borrador con un tono formal, claro y profesional.",
+    },
+    {
+      label: t("chat.assist_summarize", "Resumir"),
+      instruction: "Resume este mensaje manteniendo lo esencial en 1 o 2 frases cortas.",
+    },
+    {
+      label: t("chat.assist_to_es", "→ ES"),
+      instruction: "Traduce este mensaje de forma natural al Español.",
+    },
+    {
+      label: t("chat.assist_to_pt", "→ PT"),
+      instruction: "Traduz esta mensagem de forma natural para o Português.",
     },
   ];
 
@@ -265,6 +299,44 @@ export function AiAssistButton({
               </span>
             </button>
           </div>
+
+          {rascunho.trim().length >= 2 && (
+            <div className="border-t border-[color:var(--hairline)] pt-1.5 px-1 space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {t("chat.assist_instant_rewrite", "Mejorar borrador en 1 clic")}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {rewriteActions.map((act) => (
+                  <button
+                    key={act.label}
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => void run("estruturar", act.instruction)}
+                    className="rounded-md border border-[color:var(--hairline)] bg-[color:var(--panel-2)] px-2 py-1 text-[10.5px] font-medium text-foreground hover:border-[color:var(--brand)] hover:text-[color:var(--brand)] transition disabled:opacity-50"
+                  >
+                    {act.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {prevDraft !== null && (
+            <div className="border-t border-[color:var(--hairline)] pt-1 px-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onTexto(prevDraft);
+                  setPrevDraft(null);
+                  setOpen(false);
+                }}
+                className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-[color:var(--hairline)] bg-background py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="size-3" />
+                <span>{t("chat.assist_undo", "Restaurar borrador anterior")}</span>
+              </button>
+            </div>
+          )}
 
           <div className="px-2 pt-0.5 pb-1 text-[10.5px] text-muted-foreground border-t border-[color:var(--hairline)]">
             {t("chat.assist_footer", "El texto pasa al campo de escritura. Tú decides cuándo enviar.")}

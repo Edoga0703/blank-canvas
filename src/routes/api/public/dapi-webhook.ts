@@ -4,6 +4,62 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
 import { dapiDownloadMedia, dapiGetGroupInfo } from "@/lib/dapi.server";
 import { transcribeIncomingAudio } from "@/lib/media-understanding.server";
+import { findConnectedOfficialSibling } from "@/lib/whatsapp-helpers";
+import { formatLocationMessageText } from "@/lib/location-format";
+import { phoneVariants } from "@/lib/br-phone";
+
+function extractDapiContextInfo(data: any): any {
+  return (
+    data?.contextInfo ||
+    data?.context_info ||
+    data?.message?.contextInfo ||
+    data?.message?.extendedTextMessage?.contextInfo ||
+    data?.message?.imageMessage?.contextInfo ||
+    data?.message?.videoMessage?.contextInfo ||
+    data?.message?.audioMessage?.contextInfo ||
+    data?.message?.documentMessage?.contextInfo ||
+    data?.message?.stickerMessage?.contextInfo ||
+    data?.message?.locationMessage?.contextInfo ||
+    null
+  );
+}
+
+async function downloadMetaRawMediaIfPresent(
+  sessionId: string,
+  m: any,
+  msgType: string,
+  msgId: string,
+  apiKey?: string | null,
+): Promise<{ mediaUrl: string | null; mimeType: string | null; fileName: string | null }> {
+  if (!["image", "video", "audio", "document", "sticker"].includes(msgType)) {
+    return { mediaUrl: null, mimeType: null, fileName: null };
+  }
+  const mediaObj = m?.[msgType] || {};
+  const mimeType = mediaObj?.mime_type ? String(mediaObj.mime_type) : msgType === "sticker" ? "image/webp" : null;
+  const fileName = mediaObj?.filename ? String(mediaObj.filename) : null;
+  const targetMediaId = String(mediaObj?.id || msgId || "").trim();
+  let mediaUrl: string | null = mediaObj?.url || null;
+  if (!mediaUrl && targetMediaId) {
+    try {
+      const downloaded = await dapiDownloadMedia(
+        sessionId,
+        targetMediaId,
+        { mimetype: mimeType, url: mediaObj?.url || null },
+        apiKey,
+      );
+      if (downloaded?.base64) {
+        const rawB64 = String(downloaded.base64);
+        const resolvedMime = downloaded.mimetype || mimeType || "application/octet-stream";
+        mediaUrl = rawB64.startsWith("data:") ? rawB64 : `data:${resolvedMime};base64,${rawB64}`;
+      } else if (downloaded?.media_url) {
+        mediaUrl = downloaded.media_url;
+      }
+    } catch {
+      // best-effort media fetch for meta_passthrough
+    }
+  }
+  return { mediaUrl, mimeType, fileName };
+}
 
 /**
  * Helper forense para extraer JID, número telefónico y nombre desde cualquier formato
@@ -99,11 +155,12 @@ async function isAutomatedOrExistingEcho(params: {
   messageId: string;
   safeText: string;
   mediaType?: string;
+  instanceId?: string | null;
 }): Promise<{ matched: boolean; rowId: string | null }> {
-  const { companyId, phone, messageId, safeText, mediaType } = params;
+  const { companyId, phone, messageId, safeText, mediaType, instanceId } = params;
 
   // 1. Por ID exacto de mensaje en WhatsApp
-  if (messageId && !messageId.startsWith("dapi_")) {
+  if (messageId && !messageId.startsWith("dapi_") && !messageId.startsWith("coex_echo_")) {
     const { data: existingById } = await supabaseAdmin
       .from("mensagens")
       .select("id")
@@ -114,40 +171,58 @@ async function isAutomatedOrExistingEcho(params: {
     if (existingById?.id) return { matched: true, rowId: existingById.id };
   }
 
-  // 2. Mensaje de texto recién despachado por el CRM/IA en los últimos 12s sin ID definitivo
+  const phoneCandidates = phone.includes("@g.us")
+    ? [phone]
+    : Array.from(new Set([phone, ...phoneVariants(phone)].filter(Boolean)));
+
+  // 2. Mensaje de texto recién despachado por el CRM/IA (o por otra conexión del mismo número, ej. Meta Oficial <-> QR)
   if (safeText) {
-    const raceCutoff = new Date(Date.now() - 12_000).toISOString();
-    const { data: pendingCrmMsg } = await supabaseAdmin
+    const raceCutoff = new Date(Date.now() - 25_000).toISOString();
+    const { data: recentOutMsgs } = await supabaseAdmin
       .from("mensagens")
-      .select("id")
+      .select("id, instance_id, autor, status_envio, whatsapp_message_id")
       .eq("company_id", companyId)
-      .eq("numero", phone)
+      .in("numero", phoneCandidates)
       .eq("direcao", "saida")
       .eq("texto", safeText)
       .gte("created_at", raceCutoff)
-      .or("status_envio.eq.pendente,whatsapp_message_id.is.null")
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (pendingCrmMsg?.id) return { matched: true, rowId: pendingCrmMsg.id };
+      .limit(5);
+
+    const matchedText = (recentOutMsgs ?? []).find(
+      (m: any) =>
+        m.status_envio === "pendente" ||
+        !m.whatsapp_message_id ||
+        m.autor === "ia" ||
+        m.autor === "automacao" ||
+        (instanceId && m.instance_id && m.instance_id !== instanceId),
+    );
+    if (matchedText?.id) return { matched: true, rowId: matchedText.id };
   }
 
-  // 3. Mensaje multimedia (foto/video/audio/documento) recién despachado por el CRM/IA en los últimos 15s sin ID definitivo
+  // 3. Mensaje multimedia (foto/video/audio/documento) recién despachado por el CRM/IA o instancia hermana
   if (mediaType && mediaType !== "text") {
-    const mediaCutoff = new Date(Date.now() - 15_000).toISOString();
-    const { data: pendingMediaMsg } = await supabaseAdmin
+    const mediaCutoff = new Date(Date.now() - 25_000).toISOString();
+    const { data: recentMediaMsgs } = await supabaseAdmin
       .from("mensagens")
-      .select("id")
+      .select("id, instance_id, autor, status_envio, whatsapp_message_id")
       .eq("company_id", companyId)
-      .eq("numero", phone)
+      .in("numero", phoneCandidates)
       .eq("direcao", "saida")
       .eq("midia_tipo", mediaType)
       .gte("created_at", mediaCutoff)
-      .or("status_envio.eq.pendente,whatsapp_message_id.is.null")
       .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (pendingMediaMsg?.id) return { matched: true, rowId: pendingMediaMsg.id };
+      .limit(5);
+
+    const matchedMedia = (recentMediaMsgs ?? []).find(
+      (m: any) =>
+        m.status_envio === "pendente" ||
+        !m.whatsapp_message_id ||
+        m.autor === "ia" ||
+        m.autor === "automacao" ||
+        (instanceId && m.instance_id && m.instance_id !== instanceId),
+    );
+    if (matchedMedia?.id) return { matched: true, rowId: matchedMedia.id };
   }
 
   return { matched: false, rowId: null };
@@ -161,12 +236,18 @@ function extractDapiText(data: any): string {
     data.location ||
     data.message?.locationMessage ||
     data.message?.liveLocationMessage ||
-    (data.type === "location" ? data : null);
-  const lat = loc?.latitude ?? loc?.degreesLatitude ?? data.latitude;
-  const lng = loc?.longitude ?? loc?.degreesLongitude ?? data.longitude;
-  if (typeof lat === "number" && typeof lng === "number") {
-    const label = loc?.name || loc?.address || data.caption || "";
-    return `📍 Localização: ${lat}, ${lng}${label ? ` (${label})` : ""}`;
+    (data.type === "location" ? (data.data && typeof data.data === "object" ? data.data : data) : null);
+  const rawLat = loc?.latitude ?? loc?.degreesLatitude ?? loc?.degrees_latitude ?? data.latitude ?? data.degrees_latitude;
+  const rawLng = loc?.longitude ?? loc?.degreesLongitude ?? loc?.degrees_longitude ?? data.longitude ?? data.degrees_longitude;
+  const lat = rawLat !== undefined && rawLat !== null && rawLat !== "" ? Number(rawLat) : NaN;
+  const lng = rawLng !== undefined && rawLng !== null && rawLng !== "" ? Number(rawLng) : NaN;
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    return formatLocationMessageText({
+      latitude: lat,
+      longitude: lng,
+      name: loc?.name || data.caption || null,
+      address: loc?.address || null,
+    });
   }
 
   // 2. Tarjeta de Contacto vCard (Activa <ChatVCard /> en conversas.tsx)
@@ -270,7 +351,15 @@ function extractMetaRawMessageText(m: any): { type: string; text: string } {
     return { type: mType, text: String(mediaObj?.caption || "").trim() };
   }
   if (mType === "location" && m?.location) {
-    return { type: "text", text: `📍 Localização: ${m.location.latitude}, ${m.location.longitude}` };
+    return {
+      type: "text",
+      text: formatLocationMessageText({
+        latitude: Number(m.location.latitude),
+        longitude: Number(m.location.longitude),
+        name: m.location.name ?? null,
+        address: m.location.address ?? null,
+      }),
+    };
   }
   if (mType === "contacts" && Array.isArray(m?.contacts) && m.contacts[0]) {
     const c = m.contacts[0];
@@ -548,6 +637,22 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                     if (!toDigits) continue;
                     const parsedMsg = extractMetaRawMessageText(m);
                     const msgId = String(m?.id || `coex_echo_${Date.now()}_${processedMetaCount}`);
+                    const echoCheck = await isAutomatedOrExistingEcho({
+                      companyId: inst.company_id,
+                      phone: toDigits,
+                      messageId: msgId,
+                      safeText: parsedMsg.text,
+                      mediaType: parsedMsg.type,
+                      instanceId: inst.id,
+                    });
+                    if (echoCheck.matched) continue;
+                    const resolvedMedia = await downloadMetaRawMediaIfPresent(
+                      sessionId || inst.instance_name,
+                      m,
+                      parsedMsg.type,
+                      msgId,
+                      inst.instance_token,
+                    );
                     await ingestMessagingEvent({
                       provider: "dapi",
                       externalConnectionId: sessionId || inst.instance_name,
@@ -565,6 +670,10 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                           type: parsedMsg.type,
                           text: parsedMsg.text,
                           message: parsedMsg.text,
+                          context: m?.context ?? undefined,
+                          media_url: resolvedMedia.mediaUrl,
+                          mimetype: resolvedMedia.mimeType,
+                          filename: resolvedMedia.fileName,
                           timestamp: m?.timestamp,
                         },
                       },
@@ -587,6 +696,13 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                     if (!fromDigits) continue;
                     const parsedMsg = extractMetaRawMessageText(m);
                     const msgId = String(m?.id || `meta_msg_${Date.now()}_${processedMetaCount}`);
+                    const resolvedMedia = await downloadMetaRawMediaIfPresent(
+                      sessionId || inst.instance_name,
+                      m,
+                      parsedMsg.type,
+                      msgId,
+                      inst.instance_token,
+                    );
                     await ingestMessagingEvent({
                       provider: "dapi",
                       externalConnectionId: sessionId || inst.instance_name,
@@ -604,6 +720,10 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                           type: parsedMsg.type,
                           text: parsedMsg.text,
                           message: parsedMsg.text,
+                          context: m?.context ?? undefined,
+                          media_url: resolvedMedia.mediaUrl,
+                          mimetype: resolvedMedia.mimeType,
+                          filename: resolvedMedia.fileName,
                           timestamp: m?.timestamp,
                         },
                       },
@@ -1101,6 +1221,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       messageId: groupMsgId,
                       safeText: groupText,
                       mediaType: groupDataType,
+                      instanceId: inst.id,
                     });
                     if (echoCheck.matched) {
                       if (echoCheck.rowId) {
@@ -1279,6 +1400,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                 messageId,
                 safeText: text,
                 mediaType: outDataType,
+                instanceId: inst.id,
               });
 
               if (echoCheck.matched) {
@@ -1320,6 +1442,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                 }
               }
 
+              const echoContextInfo = extractDapiContextInfo(data);
               const enrichedBody = {
                 ...body,
                 isHistorySync: isHistoricalMsg,
@@ -1330,6 +1453,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                   text,
                   message: typeof data.message === "object" && data.message !== null ? data.message : text,
                   raw_message: data.message,
+                  contextInfo: echoContextInfo,
                   media_url: mediaUrl,
                   mimetype: mimeType,
                   isHistorySync: isHistoricalMsg,
@@ -1365,6 +1489,28 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                 status: 200,
                 headers: { "Content-Type": "application/json" },
               });
+            }
+
+            // Prioridad Meta Oficial: si este número también tiene `dapi_official` conectado,
+            // evitar ingesta duplicada y doble respuesta IA en chats 1-a-1 (los grupos @g.us siguen por QR).
+            if (!isHistoricalMsg && (inst.provider || "dapi") === "dapi") {
+              const officialSibling = await findConnectedOfficialSibling(supabaseAdmin, inst.company_id, inst);
+              if (officialSibling) {
+                console.log(
+                  `[dapi-webhook] Skipping 1:1 inbound on QR (${inst.instance_name}) — handled by active Official Meta (${officialSibling.instance_name})`,
+                );
+                return new Response(
+                  JSON.stringify({
+                    ok: true,
+                    skippedDuplicateViaOfficial: true,
+                    officialInstance: officialSibling.instance_name,
+                  }),
+                  {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" },
+                  },
+                );
+              }
             }
 
             // Mensaje entrante del cliente (fromMe === false)
@@ -1435,13 +1581,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             }
 
             // Preservar y elevar metadatos de anuncio (CTWA / referral / contextInfo)
-            const contextInfo =
-              data.contextInfo ||
-              data.message?.extendedTextMessage?.contextInfo ||
-              data.message?.contextInfo ||
-              data.message?.imageMessage?.contextInfo ||
-              data.message?.videoMessage?.contextInfo ||
-              null;
+            const contextInfo = extractDapiContextInfo(data);
 
             const externalAdReply =
               data.externalAdReply ||

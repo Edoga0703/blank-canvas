@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { AudioLines, Download, FileText, ImageOff, Loader2, Maximize2, RefreshCw } from "lucide-react";
+import { AudioLines, Download, FileText, ImageOff, Loader2, Maximize2, RefreshCw, Video } from "lucide-react";
 import { resolveChatMediaUrl } from "@/lib/chat-media.functions";
 import { transcribeChatAudio } from "@/lib/transcribe.functions";
 import { useCapacidadeAtiva } from "@/hooks/use-capacidades";
@@ -254,6 +254,104 @@ function TranscribeButton({ messageId }: { messageId: string }) {
         {loading ? "Transcrevendo…" : "Transcrever"}
       </button>
       {erro && <p className="mt-1 text-[11px] text-red-500">{erro}</p>}
+    </div>
+  );
+}
+
+/**
+ * Miniatura compacta (40x40) para el bloque de mensaje citado en burbujas y compositor.
+ * Recupera automáticamente URLs firmadas desde R2/Storage si hace falta.
+ */
+export function QuotedMediaThumb({
+  messageId,
+  tipo,
+  url,
+}: {
+  messageId?: string | null;
+  tipo: string;
+  url?: string | null;
+}) {
+  const resolveFn = useServerFn(resolveChatMediaUrl);
+  const needsRecover = !url || url.includes("backblazeb2.com") || url.includes("d-api-media");
+  const [src, setSrc] = useState<string | null>(needsRecover ? null : url ?? null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setFailed(false);
+    const mustRecover = !url || url.includes("backblazeb2.com") || url.includes("d-api-media");
+    if (!mustRecover && url) {
+      setSrc(url);
+      return () => { alive = false; };
+    }
+    setSrc(null);
+    if (!messageId || (tipo !== "image" && tipo !== "sticker" && tipo !== "video")) {
+      return () => { alive = false; };
+    }
+    void resolveFn({ data: { messageId } })
+      .then((res: any) => {
+        if (alive && res?.url) setSrc(res.url);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => { alive = false; };
+  }, [messageId, tipo, url]);
+
+  if (tipo === "image" || tipo === "sticker") {
+    if (src && !failed) {
+      return (
+        <img
+          src={src}
+          alt={tipo === "sticker" ? "Sticker" : "Imagen citada"}
+          onError={() => setFailed(true)}
+          className="size-10 rounded-md object-cover shrink-0 bg-black/10"
+        />
+      );
+    }
+    return (
+      <div className="size-10 rounded-md shrink-0 bg-black/15 grid place-items-center">
+        <ImageOff className="size-4 opacity-70" />
+      </div>
+    );
+  }
+
+  if (tipo === "video") {
+    if (src && !failed) {
+      return (
+        <div className="relative size-10 rounded-md overflow-hidden shrink-0 bg-black/30">
+          <video
+            src={src}
+            muted
+            playsInline
+            preload="metadata"
+            onError={() => setFailed(true)}
+            className="size-full object-cover"
+          />
+          <span className="absolute inset-0 grid place-items-center bg-black/25 text-white">
+            <Video className="size-3.5" />
+          </span>
+        </div>
+      );
+    }
+    return (
+      <div className="size-10 rounded-md shrink-0 bg-black/15 grid place-items-center">
+        <Video className="size-4 opacity-80" />
+      </div>
+    );
+  }
+
+  if (tipo === "audio") {
+    return (
+      <div className="size-10 rounded-md shrink-0 bg-black/15 grid place-items-center">
+        <AudioLines className="size-4 opacity-80" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="size-10 rounded-md shrink-0 bg-black/15 grid place-items-center">
+      <FileText className="size-4 opacity-80" />
     </div>
   );
 }

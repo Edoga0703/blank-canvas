@@ -161,7 +161,9 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
     }
 
     const { getInstanceForContact, extractWhatsappMessageId } = await import("./whatsapp-helpers");
-    const { waSendText, waSendMedia, waSendAudio } = await import("./wa-dispatch.server");
+    const { waSendText, waSendMedia, waSendAudio, waSendLocation } = await import("./wa-dispatch.server");
+    const { parseLocationText } = await import("./location-format");
+    const parsedLoc = !midiaTipo ? parseLocationText(texto) : null;
     const mediaTypeEnvio = (midiaTipo === "image" || midiaTipo === "video" || midiaTipo === "document")
       ? midiaTipo : "document";
     const mimeEnvio = (msg as any).midia_mime ?? "application/octet-stream";
@@ -205,6 +207,13 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
               type: mediaTypeEnvio, url: midiaUrl!, mime: mimeEnvio,
               fileName: (msg as any).midia_nome ?? undefined,
               caption: texto || undefined,
+            });
+            waId = extractWhatsappMessageId(resp);
+          } else if (parsedLoc) {
+            const resp: any = await waSendLocation(waInst as any, destino, {
+              latitude: parsedLoc.lat,
+              longitude: parsedLoc.lng,
+              name: parsedLoc.label ?? undefined,
             });
             waId = extractWhatsappMessageId(resp);
           } else {

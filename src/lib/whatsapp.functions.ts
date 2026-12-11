@@ -687,6 +687,216 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
     return { ok: !sendError, queued: !!sendError && !permanentFailure, error: finalError };
   });
 
+export const sendWhatsappLocation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d: {
+      numero: string;
+      latitude: number;
+      longitude: number;
+      name?: string | null;
+      address?: string | null;
+      contatoNome?: string | null;
+      replyToMessageId?: string | null;
+      instanceId?: string | null;
+    }) => d,
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const lat = Number(data.latitude);
+    const lng = Number(data.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      throw new Error("Coordenadas inválidas. Verifica la latitud y longitud.");
+    }
+
+    const companyId = await resolveCompanyId(supabase, userId);
+    await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
+    const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
+    const isGroup = String(data.numero || "").includes("@g.us");
+    if (isGroup) {
+      const { data: company } = await sbAdmin
+        .from("company")
+        .select("grupos_ativos")
+        .eq("id", companyId)
+        .maybeSingle();
+      if (!(company as any)?.grupos_ativos) {
+        throw new Error("Grupos não estão habilitados nesta conta.");
+      }
+    }
+
+    let inst = await getInstanceForContact(
+      sbAdmin,
+      companyId,
+      data.numero,
+      "id,instance_name,display_name,status,paused,numero,provider,instance_token",
+      userId,
+      data.instanceId,
+    );
+    if (!isGroup) {
+      const { canonicalOutboundNumero } = await import("./phone-thread.server");
+      const canon = await canonicalOutboundNumero(sbAdmin, companyId, data.numero, inst as any);
+      if (canon && canon !== data.numero) {
+        data = { ...data, numero: canon };
+      }
+    }
+    if (!inst?.instance_name) throw new Error("Conexão não disponível para este contato");
+    const isInstActive = (inst.status === "connected" || inst.status === "open") && !(inst as any).paused;
+    if (!isInstActive) {
+      throw new Error(`A linha ${(inst as any).display_name || inst.instance_name} está desconectada. Reconecte em Conexões ou selecione outra linha de WhatsApp.`);
+    }
+    assertNotSendingToOwnConnectedNumber(data.numero, inst);
+
+    let replyExternalId: string | null = null;
+    let validReplyId: string | null = null;
+    if (data.replyToMessageId) {
+      const { data: orig } = await supabase
+        .from("mensagens")
+        .select("whatsapp_message_id,numero")
+        .eq("id", data.replyToMessageId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      const sameContact =
+        orig?.numero === data.numero ||
+        (orig?.numero && data.numero && !isGroup && normalizePhone(orig.numero) === normalizePhone(data.numero));
+      if (orig?.whatsapp_message_id && sameContact) {
+        validReplyId = data.replyToMessageId;
+        replyExternalId = orig.whatsapp_message_id;
+      }
+    }
+
+    if (!data.instanceId && !isGroup && inst.provider === "dapi_official") {
+      try {
+        const { getMetaResponseWindow } = await import("./meta-response-window.server");
+        const win = await getMetaResponseWindow(sbAdmin, {
+          companyId,
+          provider: "dapi_official",
+          contactId: data.numero,
+        });
+        if (!win.open) {
+          const { data: fallbackRows } = await sbAdmin
+            .from("whatsapp_instances")
+            .select("id,instance_name,display_name,status,paused,numero,provider,instance_token")
+            .eq("company_id", companyId)
+            .eq("provider", "dapi")
+            .eq("status", "connected")
+            .or("paused.is.null,paused.eq.false")
+            .limit(1);
+          if (fallbackRows && fallbackRows.length > 0) {
+            inst = fallbackRows[0];
+          }
+        }
+      } catch {
+        // noop
+      }
+    }
+
+    const { formatLocationMessageText } = await import("./location-format");
+    const locationTexto = formatLocationMessageText({
+      latitude: lat,
+      longitude: lng,
+      name: data.name ?? null,
+      address: data.address ?? null,
+    });
+
+    let waId: string | null = null;
+    let sendError: string | null = null;
+    try {
+      const { waSendLocation } = await import("./wa-dispatch.server");
+      const resp: any = await waSendLocation(
+        {
+          company_id: companyId,
+          instance_name: inst.instance_name,
+          instance_token: inst.instance_token,
+          provider: inst.provider as any,
+          status: inst.status,
+          paused: false,
+        },
+        data.numero,
+        {
+          latitude: lat,
+          longitude: lng,
+          name: data.name ?? null,
+          address: data.address ?? null,
+          replyToExternalMessageId: replyExternalId,
+          allowHumanAgentTag: true,
+        },
+      );
+      waId = extractWhatsappMessageId(resp);
+    } catch (e: any) {
+      sendError = e?.message ?? String(e);
+    }
+
+    const sessionDead = /not reconnectable|não reconect|whatsapp disconnected|desconectad/i.test(sendError ?? "");
+    if (sessionDead) {
+      try {
+        await (sbAdmin as any)
+          .from("whatsapp_instances")
+          .update({ status: "disconnected", last_state_at: new Date().toISOString() } as any)
+          .eq("company_id", companyId)
+          .eq("instance_name", inst.instance_name);
+      } catch { /* noop */ }
+    }
+    const permanentFailure = isPermanentMetaSendError(inst.provider, sendError) || sessionDead;
+    const senderName = await resolveSenderDisplayName(sbAdmin, userId);
+
+    const { data: inserted, error } = await supabase.from("mensagens").insert({
+      company_id: companyId,
+      user_id: userId,
+      remetente_nome: senderName,
+      numero: data.numero,
+      ...(isGroup ? { grupo_jid: data.numero } : {}),
+      instance_id: inst.id ?? null,
+      provider: inst.provider,
+      contato_nome: data.contatoNome ?? null,
+      direcao: "saida",
+      autor: "humano",
+      texto: locationTexto,
+      whatsapp_message_id: waId,
+      reply_to_id: validReplyId ?? null,
+      status_envio: permanentFailure ? "falha" : sendError ? "pendente" : waId ? "enviado" : "pendente",
+    } as any).select("id").single();
+
+    if (error && !((error as any).code === "23505" || error.message?.includes("whatsapp_message_id"))) {
+      throw new Error(error.message);
+    }
+
+    if (isGroup) {
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("whatsapp_grupo")
+            .update({ ultima_em: new Date().toISOString(), instance_id: inst.id })
+            .eq("company_id", companyId)
+            .eq("jid", data.numero);
+        } catch { /* best-effort */ }
+      })();
+    } else {
+      await supabase.from("contact_pause").upsert(
+        { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
+        { onConflict: "company_id,numero" },
+      );
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("crm_cards")
+            .update({ ultima_em: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq("company_id", companyId)
+            .eq("numero", data.numero);
+        } catch { /* best-effort */ }
+      })();
+    }
+
+    if (sendError) {
+      throw new Error(
+        sessionDead
+          ? "Seu WhatsApp foi desconectado. Vá em Conexões e leia o QR Code novamente para voltar a enviar mensagens."
+          : sendError,
+      );
+    }
+
+    return { ok: true, id: inserted?.id ?? null, waId };
+  });
+
 export const setContactIaActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; ativa: boolean }) => d)
