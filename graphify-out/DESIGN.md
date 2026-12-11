@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-10T15:03:47.284925+00:00
+Generated: 2026-12-11T14:56:34.883605+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -322,6 +322,7 @@ Generated: 2026-12-10T15:03:47.284925+00:00
 - src/components/chat/media-preview-dialog.tsx
 - src/components/chat/quick-replies-dialog.tsx
 - src/components/chat/send-contact-dialog.tsx
+- src/components/chat/send-location-dialog.tsx
 - src/components/chat/whatsapp-audio.tsx
 - src/components/comercial/comercial-widgets.tsx
 - src/components/comercial/meta-dialog.tsx
