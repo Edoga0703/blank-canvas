@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   CalendarClock, Check, CheckCheck, Clock, AlertCircle, Ban, UserX, Loader2, Send,
 } from "lucide-react";
+import { getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
 
 export type Item = {
   id: string;
@@ -63,23 +64,23 @@ export type TipoAgendamento = {
 
 export const STATUS_COMPROMISSO: Record<string, { label: string; cls: string; dot: string; icon: LucideIcon }> = {
   agendado: { label: "Agendado", cls: "bg-blue-500/10 text-blue-600 border-blue-500/25", dot: "bg-blue-500", icon: CalendarClock },
-  aguardando: { label: "Aguardando confirmação", cls: "bg-amber-500/10 text-amber-600 border-amber-500/25", dot: "bg-amber-500", icon: Clock },
+  aguardando: { label: "Esperando confirmación", cls: "bg-amber-500/10 text-amber-600 border-amber-500/25", dot: "bg-amber-500", icon: Clock },
   confirmado: { label: "Confirmado", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/25", dot: "bg-emerald-500", icon: Check },
-  em_atendimento: { label: "Em atendimento", cls: "bg-indigo-500/10 text-indigo-600 border-indigo-500/25", dot: "bg-indigo-500", icon: Loader2 },
-  concluido: { label: "Concluído", cls: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25", dot: "bg-emerald-600", icon: CheckCheck },
+  em_atendimento: { label: "En atención", cls: "bg-indigo-500/10 text-indigo-600 border-indigo-500/25", dot: "bg-indigo-500", icon: Loader2 },
+  concluido: { label: "Concluido", cls: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25", dot: "bg-emerald-600", icon: CheckCheck },
   reagendado: { label: "Reagendado", cls: "bg-sky-500/10 text-sky-600 border-sky-500/25", dot: "bg-sky-500", icon: CalendarClock },
   cancelado: { label: "Cancelado", cls: "bg-red-500/10 text-red-600 border-red-500/25", dot: "bg-red-500", icon: Ban },
-  falta: { label: "Falta", cls: "bg-red-500/10 text-red-600 border-red-500/25", dot: "bg-red-500", icon: UserX },
+  falta: { label: "Ausencia", cls: "bg-red-500/10 text-red-600 border-red-500/25", dot: "bg-red-500", icon: UserX },
 };
 
 export const STATUS_MENSAGEM: Record<string, { label: string; cls: string; dot: string; icon: LucideIcon }> = {
-  rascunho: { label: "Rascunho", cls: "bg-muted text-muted-foreground border-border", dot: "bg-muted-foreground", icon: Clock },
+  rascunho: { label: "Borrador", cls: "bg-muted text-muted-foreground border-border", dot: "bg-muted-foreground", icon: Clock },
   pendente: { label: "Programada", cls: "bg-violet-500/10 text-violet-600 border-violet-500/25", dot: "bg-violet-500", icon: Clock },
-  processando: { label: "Processando", cls: "bg-amber-500/10 text-amber-600 border-amber-500/25", dot: "bg-amber-500", icon: Loader2 },
+  processando: { label: "Procesando", cls: "bg-amber-500/10 text-amber-600 border-amber-500/25", dot: "bg-amber-500", icon: Loader2 },
   enviado: { label: "Enviada", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/25", dot: "bg-emerald-500", icon: Send },
-  entregue: { label: "Entregue", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/25", dot: "bg-emerald-500", icon: CheckCheck },
-  lida: { label: "Lida", cls: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25", dot: "bg-emerald-600", icon: CheckCheck },
-  erro: { label: "Falhou", cls: "bg-red-500/10 text-red-600 border-red-500/25", dot: "bg-red-500", icon: AlertCircle },
+  entregue: { label: "Entregada", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/25", dot: "bg-emerald-500", icon: CheckCheck },
+  lida: { label: "Leída", cls: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25", dot: "bg-emerald-600", icon: CheckCheck },
+  erro: { label: "Falló", cls: "bg-red-500/10 text-red-600 border-red-500/25", dot: "bg-red-500", icon: AlertCircle },
   cancelado: { label: "Cancelada", cls: "bg-muted text-muted-foreground border-border", dot: "bg-muted-foreground", icon: Ban },
 };
 
@@ -101,10 +102,10 @@ export function StatusBadge({ item, className = "" }: { item: { tipo: string; st
 
 export const MODALIDADES = [
   { value: "presencial", label: "Presencial" },
-  { value: "ligacao", label: "Ligação" },
-  { value: "video", label: "Videoconferência" },
+  { value: "ligacao", label: "Llamada" },
+  { value: "video", label: "Videollamada" },
   { value: "whatsapp", label: "WhatsApp" },
-  { value: "outro", label: "Outro" },
+  { value: "outro", label: "Otro" },
 ];
 
 export const STATUS_OPCOES = [
@@ -127,14 +128,14 @@ export function toLocalInput(d: Date) {
 }
 export function fmtHora(iso: string | Date) {
   const d = typeof iso === "string" ? new Date(iso) : iso;
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(getLocaleCode(getSavedLanguage()), { hour: "2-digit", minute: "2-digit" });
 }
 export function fmtData(iso: string | Date) {
   const d = typeof iso === "string" ? new Date(iso) : iso;
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return d.toLocaleDateString(getLocaleCode(getSavedLanguage()), { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 export function fmtDataLonga(d: Date) {
-  return d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+  return d.toLocaleDateString(getLocaleCode(getSavedLanguage()), { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
 }
 export function fmtDataHora(iso: string) {
   return `${fmtData(iso)} ${fmtHora(iso)}`;

@@ -13,6 +13,7 @@ import { dateOnly, fmtData, pad, type Item, type Profissional } from "./shared";
 import type { LeadOpt } from "./appointment-form";
 import { ContactPicker } from "./contact-picker";
 import { gerarMensagemIA } from "@/lib/agenda.functions";
+import { useLanguage } from "@/lib/i18n/context";
 
 export const VARIAVEIS = [
   "{{nome}}", "{{responsavel}}", "{{data}}", "{{horario}}", "{{servico}}",
@@ -76,6 +77,8 @@ export function MessageForm({
   salvando: boolean;
   onSalvar: () => void;
 }) {
+  const { language } = useLanguage();
+  const tx = (es: string, pt: string, en = es) => (language === "pt" ? pt : language === "en" ? en : es);
   const set = (p: Partial<MensagemForm>) => setForm({ ...form, ...p });
   const _gerar = useServerFn(gerarMensagemIA);
   const [objetivo, setObjetivo] = useState("");
@@ -102,9 +105,9 @@ export function MessageForm({
         },
       });
       if (r?.texto) set({ mensagem: r.texto });
-      else toast.error("A IA não conseguiu gerar a mensagem.");
+      else toast.error(tx("La IA no pudo generar el mensaje.", "A IA não conseguiu gerar a mensagem.", "AI could not generate the message."));
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível gerar a mensagem.");
+      toast.error(e?.message || tx("No se pudo generar el mensaje.", "Não foi possível gerar a mensagem.", "Could not generate message."));
     } finally {
       setGerando(false);
     }
@@ -114,13 +117,19 @@ export function MessageForm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-xl p-0 gap-0">
         <DialogHeader className="px-6 pt-6">
-          <DialogTitle>{form.id ? "Editar mensagem" : "Nova mensagem"}</DialogTitle>
-          <DialogDescription>Programe uma mensagem de WhatsApp para um contato.</DialogDescription>
+          <DialogTitle>
+            {form.id
+              ? tx("Editar mensaje", "Editar mensagem", "Edit message")
+              : tx("Nuevo mensaje", "Nova mensagem", "New message")}
+          </DialogTitle>
+          <DialogDescription>
+            {tx("Programa un mensaje de WhatsApp para un contacto.", "Programe uma mensagem de WhatsApp para um contato.", "Schedule a WhatsApp message for a contact.")}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 px-6 py-4 max-h-[70vh] overflow-y-auto">
           <div className="space-y-1.5">
-            <Label htmlFor="ms-busca">Destinatário</Label>
+            <Label htmlFor="ms-busca">{tx("Destinatario", "Destinatário", "Recipient")}</Label>
             <ContactPicker
               id="ms-busca"
               leads={leads}
@@ -130,22 +139,22 @@ export function MessageForm({
               onSelect={(l) => set({ card_id: l.id, numero: l.numero, nome_lead: l.nome || "" })}
             />
             <div className="grid grid-cols-2 gap-3 pt-1">
-              <Input aria-label="Nome" value={form.nome_lead} onChange={(e) => set({ nome_lead: e.target.value })} placeholder="Nome" />
-              <Input aria-label="Telefone" value={form.numero} onChange={(e) => set({ numero: e.target.value })} placeholder="Telefone" />
+              <Input aria-label={tx("Nombre", "Nome", "Name")} value={form.nome_lead} onChange={(e) => set({ nome_lead: e.target.value })} placeholder={tx("Nombre", "Nome", "Name")} />
+              <Input aria-label={tx("Teléfono", "Telefone", "Phone")} value={form.numero} onChange={(e) => set({ numero: e.target.value })} placeholder={tx("Teléfono", "Telefone", "Phone")} />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ms-titulo">Título</Label>
-              <Input id="ms-titulo" value={form.titulo} onChange={(e) => set({ titulo: e.target.value })} placeholder="Confirmação de consulta" />
+              <Label htmlFor="ms-titulo">{tx("Título", "Título", "Title")}</Label>
+              <Input id="ms-titulo" value={form.titulo} onChange={(e) => set({ titulo: e.target.value })} placeholder={tx("Confirmación de cita", "Confirmação de consulta", "Appointment confirmation")} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ms-resp">Responsável</Label>
+              <Label htmlFor="ms-resp">{tx("Responsable", "Responsável", "Assignee")}</Label>
               <Select value={form.profissional_id || "none"} onValueChange={(v) => set({ profissional_id: v === "none" ? "" : v })}>
-                <SelectTrigger id="ms-resp"><SelectValue placeholder="Sem responsável" /></SelectTrigger>
+                <SelectTrigger id="ms-resp"><SelectValue placeholder={tx("Sin responsable", "Sem responsável", "Unassigned")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Sem responsável</SelectItem>
+                  <SelectItem value="none">{tx("Sin responsable", "Sem responsável", "Unassigned")}</SelectItem>
                   {profissionais.map((p) => <SelectItem key={p.user_id} value={p.user_id}>{p.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -154,28 +163,28 @@ export function MessageForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ms-dia">Data</Label>
+              <Label htmlFor="ms-dia">{tx("Fecha", "Data", "Date")}</Label>
               <Input id="ms-dia" type="date" value={form.dia} onChange={(e) => set({ dia: e.target.value })} disabled={form.enviar_agora} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ms-hora">Horário</Label>
+              <Label htmlFor="ms-hora">{tx("Hora", "Horário", "Time")}</Label>
               <Input id="ms-hora" type="time" value={form.hora} onChange={(e) => set({ hora: e.target.value })} disabled={form.enviar_agora} />
             </div>
           </div>
 
           {compromissos.length > 0 && (
             <div className="space-y-1.5">
-              <Label htmlFor="ms-compromisso">Compromisso relacionado</Label>
+              <Label htmlFor="ms-compromisso">{tx("Cita relacionada", "Compromisso relacionado", "Related appointment")}</Label>
               <Select
                 value={form.appointment_id || "none"}
                 onValueChange={(v) => set({ appointment_id: v === "none" ? "" : v })}
               >
-                <SelectTrigger id="ms-compromisso"><SelectValue placeholder="Nenhum" /></SelectTrigger>
+                <SelectTrigger id="ms-compromisso"><SelectValue placeholder={tx("Ninguna", "Nenhum", "None")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Nenhum</SelectItem>
+                  <SelectItem value="none">{tx("Ninguna", "Nenhum", "None")}</SelectItem>
                   {compromissos.slice(0, 50).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      {fmtData(c.agendado_para)} · {c.titulo || c.nome_lead || "Compromisso"}
+                      {fmtData(c.agendado_para)} · {c.titulo || c.nome_lead || tx("Cita", "Compromisso", "Appointment")}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -184,25 +193,25 @@ export function MessageForm({
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="ms-texto">Mensagem</Label>
+            <Label htmlFor="ms-texto">{tx("Mensaje", "Mensagem", "Message")}</Label>
             <Textarea id="ms-texto" rows={4} value={form.mensagem} onChange={(e) => set({ mensagem: e.target.value })} />
 
             <div className="rounded-lg border bg-muted/30 p-2 space-y-2">
               <div className="flex items-center gap-2">
                 <Input
-                  aria-label="Objetivo da mensagem"
+                  aria-label={tx("Objetivo del mensaje", "Objetivo da mensagem", "Message goal")}
                   value={objetivo}
                   onChange={(e) => setObjetivo(e.target.value)}
-                  placeholder="Do que se trata? Ex.: lembrar do retorno"
+                  placeholder={tx("¿De qué se trata? Ej.: recordar seguimiento", "Do que se trata? Ex.: lembrar do retorno", "What is it about? e.g. follow-up")}
                   className="h-8 text-[13px]"
                 />
                 <Button type="button" size="sm" className="h-8 shrink-0" onClick={() => void gerarComIA()} disabled={gerando}>
                   {gerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  <span className="ml-1 hidden sm:inline">Gerar com IA</span>
+                  <span className="ml-1 hidden sm:inline">{tx("Generar con IA", "Gerar com IA", "Generate with AI")}</span>
                 </Button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                A IA usa o nome do contato e a data escolhida. Você pode editar o texto depois.
+                {tx("La IA usa el nombre del contacto y la fecha elegida. Puedes editar el texto después.", "A IA usa o nome do contato e a data escolhida. Você pode editar o texto depois.", "AI uses the contact name and selected date. You can edit the text afterwards.")}
               </p>
             </div>
 
@@ -215,7 +224,7 @@ export function MessageForm({
               ))}
             </div>
             {invalidas.length > 0 && (
-              <p className="text-xs text-red-600">Variáveis inválidas: {invalidas.join(", ")}</p>
+              <p className="text-xs text-red-600">{tx("Variables inválidas", "Variáveis inválidas", "Invalid variables")}: {invalidas.join(", ")}</p>
             )}
           </div>
 
@@ -229,16 +238,16 @@ export function MessageForm({
               onKeyDown={(e) => e.key === "Enter" && set({ enviar_agora: !form.enviar_agora })}
               className="cursor-pointer"
             >
-              Enviar imediatamente
+              {tx("Enviar inmediatamente", "Enviar imediatamente", "Send immediately")}
             </Badge>
           </div>
         </div>
 
         <div className="flex gap-2 border-t px-6 py-3">
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>{tx("Cancelar", "Cancelar", "Cancel")}</Button>
           <Button className="flex-1" onClick={onSalvar} disabled={salvando || invalidas.length > 0}>
             {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-            {form.enviar_agora ? "Enviar agora" : "Programar"}
+            {form.enviar_agora ? tx("Enviar ahora", "Enviar agora", "Send now") : tx("Programar", "Programar", "Schedule")}
           </Button>
         </div>
       </DialogContent>

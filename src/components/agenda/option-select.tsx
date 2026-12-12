@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 const NOVO = "__novo__";
 
@@ -33,6 +34,8 @@ export function OptionSelect({
   onChange: (v: string) => void;
   placeholder?: string;
 }) {
+  const { language } = useLanguage();
+  const tx = (es: string, pt: string, en = es) => (language === "pt" ? pt : language === "en" ? en : es);
   const [extras, setExtras] = useState<{ value: string; label: string }[]>([]);
   const [criando, setCriando] = useState(false);
   const [texto, setTexto] = useState("");
@@ -65,10 +68,10 @@ export function OptionSelect({
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); adicionar(); } }}
-          placeholder="Nome da nova opção"
+          placeholder={tx("Nombre de la nueva opción", "Nome da nova opção", "New option name")}
         />
-        <Button type="button" size="sm" onClick={adicionar}>Salvar</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => setCriando(false)}>Cancelar</Button>
+        <Button type="button" size="sm" onClick={adicionar}>{tx("Guardar", "Salvar", "Save")}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setCriando(false)}>{tx("Cancelar", "Cancelar", "Cancel")}</Button>
       </div>
     );
   }
@@ -82,7 +85,7 @@ export function OptionSelect({
       <SelectContent>
         {lista.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
         <SelectItem value={NOVO}>
-          <span className="flex items-center gap-1 text-primary"><Plus className="w-3.5 h-3.5" /> Adicionar opção</span>
+          <span className="flex items-center gap-1 text-primary"><Plus className="w-3.5 h-3.5" /> {tx("Agregar opción", "Adicionar opção", "Add option")}</span>
         </SelectItem>
       </SelectContent>
     </Select>

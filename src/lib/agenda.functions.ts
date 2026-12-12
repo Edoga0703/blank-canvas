@@ -508,13 +508,13 @@ export const saveCompromisso = createServerFn({ method: "POST" })
     // Lembrete automático
     if (row && (data.lembrete_min_antes || 0) > 0 && base.numero) {
       const lembreteEm = new Date(inicio.getTime() - (data.lembrete_min_antes as number) * 60_000);
-      const quando = inicio.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      const quando = inicio.toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
       const partes = [
-        `Olá${data.nome_lead ? " " + data.nome_lead : ""}! Passando para lembrar do seu compromisso em ${quando}.`,
+        `¡Hola${data.nome_lead ? " " + data.nome_lead : ""}! Te recordamos tu cita programada para el ${quando}.`,
       ];
-      if (data.titulo) partes.push(`Assunto: ${data.titulo}`);
-      if (data.local) partes.push(`Local: ${data.local}`);
-      if (data.link_reuniao) partes.push(`Link: ${data.link_reuniao}`);
+      if (data.titulo) partes.push(`Asunto: ${data.titulo}`);
+      if (data.local) partes.push(`Lugar: ${data.local}`);
+      if (data.link_reuniao) partes.push(`Enlace: ${data.link_reuniao}`);
       const textoLembrete = (data.lembrete_mensagem || "").trim() || partes.join("\n");
       await supabase.from("mensagem_agendada").insert({
         company_id: c.companyId,
@@ -525,7 +525,7 @@ export const saveCompromisso = createServerFn({ method: "POST" })
         canal: "whatsapp",
         numero: base.numero,
         nome_lead: data.nome_lead ?? null,
-        titulo: `Lembrete: ${data.titulo || quando}`,
+        titulo: `Recordatorio: ${data.titulo || quando}`,
         mensagem: textoLembrete,
         agendado_para: lembreteEm.toISOString(),
         status: "pendente",

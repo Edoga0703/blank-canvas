@@ -2586,21 +2586,21 @@ function ConversasPage() {
       try {
         const result: any = await sendCsatFn({ data: { numero, contatoNome: nome } });
         if (result?.ok === false) {
-          toast.warning(result.message || "Ticket finalizado, mas a pesquisa não foi enviada.");
+          toast.warning(result.message || t("chat.finishNoSurvey", "Ticket finalizado, pero no se pudo enviar la encuesta."));
         } else {
-          toast.success("Ticket finalizado. Pesquisa de satisfação enviada.");
+          toast.success(t("chat.finishWithSurvey", "Ticket finalizado. Encuesta de satisfacción enviada."));
         }
       } catch (e: any) {
-        toast.success("Ticket finalizado.");
+        toast.success(t("chat.finishSuccess", "Ticket finalizado."));
         console.warn("csat send failed:", e?.message);
       }
     } else {
-      toast.success("Ticket finalizado.");
+      toast.success(t("chat.finishSuccess", "Ticket finalizado."));
     }
   }
 
   async function finalizarComRelatorio(manterDono: boolean) {
-    if (!active || !relatorio.solicitacao.trim()) return toast.error("Informe a solicitação do cliente.");
+    if (!active || !relatorio.solicitacao.trim()) return toast.error(t("chat.reportMissingReq", "Indica la solicitud del cliente."));
     setRelatorioLoading(true);
     try {
       await salvarRelatorioFn({ data: {
@@ -2610,7 +2610,7 @@ function ConversasPage() {
       } });
       await finalizar(manterDono);
       setRelatorio({ solicitacao: "", resolucao: "", situacao: "pendente", pendenteCom: "", aiSugerido: false });
-    } catch (e: any) { toast.error(e?.message ?? "Não foi possível concluir o relatório."); }
+    } catch (e: any) { toast.error(e?.message ?? t("chat.reportSaveError", "No se pudo guardar el registro.")); }
     finally { setRelatorioLoading(false); }
   }
 
@@ -4191,10 +4191,10 @@ function ConversasPage() {
                       size="sm"
                       className="h-9 px-3 rounded-full text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 transition"
                       onClick={() => setFinalizarDialogOpen(true)}
-                      title="Finalizar atendimento"
+                      title={t("chat.finishTooltip", "Finalizar atención")}
                     >
                       <CheckCircle2 className="size-4" />
-                      <span className="hidden sm:inline">Finalizar</span>
+                      <span className="hidden sm:inline">{t("chat.finishBtn", "Finalizar")}</span>
                     </Button>
                   ) : (
                     <Button 
@@ -4202,10 +4202,10 @@ function ConversasPage() {
                       variant="outline" 
                       className="h-9 px-3 rounded-full text-xs font-semibold shadow-xs flex items-center gap-1.5 hover:bg-[color:var(--panel-2)] transition" 
                       onClick={() => void assumir()}
-                      title="Aceitar/Assumir atendimento"
+                      title={t("chat.takeTooltip", "Aceptar / Tomar atención")}
                     >
                       <Hand className="size-4 text-[color:var(--brand)]" />
-                      <span className="hidden sm:inline">Assumir</span>
+                      <span className="hidden sm:inline">{t("chat.takeBtn", "Tomar")}</span>
                     </Button>
                   )}
 
@@ -4783,29 +4783,33 @@ function ConversasPage() {
       <Dialog open={finalizarDialogOpen} onOpenChange={setFinalizarDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Finalizar Atendimento</DialogTitle>
+            <DialogTitle>{t("chat.finishModalTitle", "Finalizar Atención")}</DialogTitle>
           </DialogHeader>
           <div className="py-4 space-y-4">
-            <p className="text-sm text-muted-foreground">{operationalMode ? "Revise o registro deste atendimento antes de finalizar." : "Como você deseja finalizar este atendimento? Escolha se deseja continuar sendo o dono deste lead para futuros contatos."}</p>
+            <p className="text-sm text-muted-foreground">
+              {operationalMode
+                ? t("chat.finishOperationalDesc", "Revisa el registro de esta atención antes de finalizar.")
+                : t("chat.finishStandardDesc", "¿Cómo deseas finalizar esta atención? Elige si quieres seguir siendo el responsable de este lead para próximos contactos.")}
+            </p>
             {operationalMode && (
               <div className="space-y-3 rounded-lg border border-border p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">Registro diário</span>
+                  <span className="text-sm font-semibold">{t("chat.dailyReportTitle", "Registro diario")}</span>
                   <Button type="button" variant="outline" size="sm" disabled={relatorioLoading} onClick={async () => {
                     if (!active) return;
                     setRelatorioLoading(true);
                     try {
                       const s = await sugerirRelatorioFn({ data: { numero: active } });
                       setRelatorio((r) => ({ ...r, ...s, aiSugerido: true }));
-                    } catch (e: any) { toast.error(e?.message ?? "Não foi possível analisar."); }
+                    } catch (e: any) { toast.error(e?.message ?? t("chat.aiAnalyzeError", "No se pudo analizar.")); }
                     finally { setRelatorioLoading(false); }
-                  }}><Sparkles className="mr-1.5 size-3.5" />Sugerir com IA</Button>
+                  }}><Sparkles className="mr-1.5 size-3.5" />{t("chat.suggestWithAi", "Sugerir con IA")}</Button>
                 </div>
-                <div><label className="text-xs font-medium">Solicitação do cliente</label><textarea className="mt-1 min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm" value={relatorio.solicitacao} onChange={(e) => setRelatorio({ ...relatorio, solicitacao: e.target.value })} /></div>
-                <div><label className="text-xs font-medium">Solução ou andamento</label><textarea className="mt-1 min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm" value={relatorio.resolucao} onChange={(e) => setRelatorio({ ...relatorio, resolucao: e.target.value })} /></div>
+                <div><label className="text-xs font-medium">{t("chat.reportClientRequest", "Solicitud del cliente")}</label><textarea className="mt-1 min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm" value={relatorio.solicitacao} onChange={(e) => setRelatorio({ ...relatorio, solicitacao: e.target.value })} /></div>
+                <div><label className="text-xs font-medium">{t("chat.reportResolution", "Solución o seguimiento")}</label><textarea className="mt-1 min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm" value={relatorio.resolucao} onChange={(e) => setRelatorio({ ...relatorio, resolucao: e.target.value })} /></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={relatorio.situacao} onChange={(e) => setRelatorio({ ...relatorio, situacao: e.target.value as AtendimentoSituacao })}><option value="resolvido">Resolvido</option><option value="pendente">Pendente</option></select>
-                  {relatorio.situacao === "pendente" && <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={relatorio.pendenteCom} onChange={(e) => setRelatorio({ ...relatorio, pendenteCom: e.target.value })}><option value="">Responsável atual</option>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.nome || m.email || "Usuário"}</option>)}</select>}
+                  <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={relatorio.situacao} onChange={(e) => setRelatorio({ ...relatorio, situacao: e.target.value as AtendimentoSituacao })}><option value="resolvido">{t("chat.reportResolved", "Resuelto")}</option><option value="pendente">{t("chat.reportPending", "Pendiente")}</option></select>
+                  {relatorio.situacao === "pendente" && <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={relatorio.pendenteCom} onChange={(e) => setRelatorio({ ...relatorio, pendenteCom: e.target.value })}><option value="">{t("chat.reportCurrentOwner", "Responsable actual")}</option>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.nome || m.email || t("common.user", "Usuario")}</option>)}</select>}
                 </div>
               </div>
             )}
@@ -4817,8 +4821,8 @@ function ConversasPage() {
                 onClick={() => void (operationalMode ? finalizarComRelatorio(true) : finalizar(true))}
               >
                 <div className="text-left">
-                  <div className="font-semibold text-sm">Finalizar e Manter como Dono</div>
-                  <div className="text-[11px] opacity-80">O próximo contato deste lead virá direto para você.</div>
+                  <div className="font-semibold text-sm">{t("chat.finishKeepOwnerTitle", "Finalizar y mantener como responsable")}</div>
+                  <div className="text-[11px] opacity-80">{t("chat.finishKeepOwnerDesc", "El próximo contacto de este lead llegará directo a ti.")}</div>
                 </div>
               </Button>
               <Button 
@@ -4828,8 +4832,8 @@ function ConversasPage() {
                 onClick={() => void (operationalMode ? finalizarComRelatorio(false) : finalizar(false))}
               >
                 <div className="text-left">
-                  <div className="font-semibold text-sm">Finalizar e Remover Dono</div>
-                  <div className="text-[11px] opacity-80">O lead voltará para a triagem (IA ou Fila) no próximo contato.</div>
+                  <div className="font-semibold text-sm">{t("chat.finishReleaseOwnerTitle", "Finalizar y liberar responsable")}</div>
+                  <div className="text-[11px] opacity-80">{t("chat.finishReleaseOwnerDesc", "El lead volverá a triaje (IA o cola) en el próximo contacto.")}</div>
                 </div>
               </Button>
             </div>

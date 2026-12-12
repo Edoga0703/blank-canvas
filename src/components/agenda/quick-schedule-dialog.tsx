@@ -10,6 +10,7 @@ import { AppointmentForm, formVazio, type FormState, type LeadOpt } from "./appo
 import { dateOnly, fimItem, mesmoDia, pad, parseDateOnly, type Item, type Local, type Profissional, type Servico } from "./shared";
 import { buildSlots, type Ocupado } from "./slots";
 import type { BusinessHours } from "@/lib/business-hours";
+import { useLanguage } from "@/lib/i18n/context";
 
 export type QuickScheduleTarget = {
   numero: string;
@@ -30,6 +31,8 @@ export function QuickScheduleDialog({
   target: QuickScheduleTarget | null;
   onSaved?: () => void;
 }) {
+  const { language } = useLanguage();
+  const tx = (es: string, pt: string, en = es) => (language === "pt" ? pt : language === "en" ? en : es);
   const carregarAgenda = useServerFn(getAgendaData);
   const carregarLeads = useServerFn(listLeadsForPicker);
   const _save = useServerFn(saveCompromisso);
@@ -106,9 +109,9 @@ export function QuickScheduleDialog({
       await _saveLocal({ data: { nome, endereco } });
       const d: any = await carregarAgenda({ data: {} } as any);
       setDados(d);
-      toast.success("Local salvo.");
+      toast.success(tx("Lugar guardado.", "Local salvo.", "Location saved."));
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao salvar o local.");
+      toast.error(e?.message || tx("Error al guardar el lugar.", "Erro ao salvar o local.", "Error saving location."));
     }
   }
 
@@ -155,22 +158,22 @@ export function QuickScheduleDialog({
       });
       if (r?.ok === false) {
         setConflitos(r.conflitos ?? []);
-        toast.error("Conflito de horário encontrado.");
+        toast.error(tx("Conflicto de horario encontrado.", "Conflito de horário encontrado.", "Schedule conflict found."));
         return;
       }
-      toast.success("Compromisso criado.");
+      toast.success(tx("Cita creada.", "Compromisso criado.", "Appointment created."));
       onOpenChange(false);
       onSaved?.();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao salvar o compromisso.");
+      toast.error(e?.message || tx("Error al guardar la cita.", "Erro ao salvar o compromisso.", "Error saving appointment."));
     } finally {
       setSalvando(false);
     }
   }
 
   async function submitMensagem() {
-    if (!msgForm.numero) return toast.error("Contato sem número");
-    if (!msgForm.mensagem.trim()) return toast.error("Escreva a mensagem");
+    if (!msgForm.numero) return toast.error(tx("Contacto sin número", "Contato sem número", "Contact has no number"));
+    if (!msgForm.mensagem.trim()) return toast.error(tx("Escribe el mensaje", "Escreva a mensagem", "Write the message"));
     setSalvando(true);
     try {
       const [h, m] = msgForm.hora.split(":").map(Number);
@@ -188,11 +191,15 @@ export function QuickScheduleDialog({
           profissional_id: msgForm.profissional_id || null,
         },
       });
-      toast.success(msgForm.enviar_agora ? "Mensagem enviada." : "Mensagem programada.");
+      toast.success(
+        msgForm.enviar_agora
+          ? tx("Mensaje enviado.", "Mensagem enviada.", "Message sent.")
+          : tx("Mensaje programado.", "Mensagem programada.", "Message scheduled."),
+      );
       onOpenChange(false);
       onSaved?.();
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível programar a mensagem");
+      toast.error(e?.message || tx("No se pudo programar el mensaje", "Não foi possível programar a mensagem", "Could not schedule message"));
     } finally {
       setSalvando(false);
     }
@@ -238,23 +245,27 @@ export function QuickScheduleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Novo agendamento</DialogTitle>
+          <DialogTitle>{tx("Nuevo agendamiento", "Novo agendamento", "New schedule")}</DialogTitle>
           <DialogDescription>
-            {target?.nome || target?.numero} — aparece no módulo de Agendamentos.
+            {target?.nome || target?.numero} — {tx("aparece en el módulo de Agendamientos.", "aparece no módulo de Agendamentos.", "appears in the Schedules module.")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-2">
           <Button variant="outline" className="h-auto justify-start py-3" onClick={abrirCompromisso}>
             <span className="text-left">
-              <span className="block text-sm font-medium">Compromisso</span>
-              <span className="block text-xs text-muted-foreground">Reunião, consulta ou serviço na agenda</span>
+              <span className="block text-sm font-medium">{tx("Cita / Compromiso", "Compromisso", "Appointment")}</span>
+              <span className="block text-xs text-muted-foreground">
+                {tx("Reunión, consulta o servicio en la agenda", "Reunião, consulta ou serviço na agenda", "Meeting, consultation or service on the calendar")}
+              </span>
             </span>
           </Button>
           <Button variant="outline" className="h-auto justify-start py-3" onClick={abrirMensagem}>
             <span className="text-left">
-              <span className="block text-sm font-medium">Mensagem</span>
-              <span className="block text-xs text-muted-foreground">Envio de WhatsApp em data e hora marcadas</span>
+              <span className="block text-sm font-medium">{tx("Mensaje programado", "Mensagem", "Scheduled message")}</span>
+              <span className="block text-xs text-muted-foreground">
+                {tx("Envío de WhatsApp en fecha y hora programadas", "Envio de WhatsApp em data e hora marcadas", "Send a WhatsApp message at a scheduled date and time")}
+              </span>
             </span>
           </Button>
         </div>

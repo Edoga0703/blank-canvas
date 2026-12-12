@@ -19,6 +19,7 @@ import { AlertTriangle, ChevronDown, Loader2, Save, Video } from "lucide-react";
 import { toast } from "sonner";
 import { gerarLinkMeet } from "@/lib/google.functions";
 import { useCapacidadeAtiva } from "@/hooks/use-capacidades";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   MODALIDADES, STATUS_COMPROMISSO, STATUS_OPCOES, dateOnly, duracaoItem, fmtData, pad, parseDateOnly,
   type Item, type Local, type Profissional, type Servico, type TipoAgendamento,
@@ -144,23 +145,26 @@ type Props = {
   onSalvarLocal: (nome: string, endereco: string) => Promise<void> | void;
 };
 
-const DIAS = [
-  { v: 0, l: "D" }, { v: 1, l: "S" }, { v: 2, l: "T" }, { v: 3, l: "Q" },
-  { v: 4, l: "Q" }, { v: 5, l: "S" }, { v: 6, l: "S" },
-];
-
-const LEMBRETES = [
-  { v: 0, l: "Sem lembrete" },
-  { v: 30, l: "30 min antes" },
-  { v: 60, l: "1 h antes" },
-  { v: 180, l: "3 h antes" },
-  { v: 1440, l: "1 dia antes" },
-];
+const LEMBRETES_DEFAULT_MINS = [0, 30, 60, 180, 1440];
 
 export function AppointmentForm({
   open, onOpenChange, form, setForm, leads, servicos, tipos = [], profissionais, locais,
   slotsLivres, conflitos, podeForcar, salvando, onSalvar, onSalvarLocal,
 }: Props) {
+  const { language } = useLanguage();
+  const tx = (es: string, pt: string, en = es) => (language === "pt" ? pt : language === "en" ? en : es);
+  const diasSemana = language === "pt"
+    ? [{ v: 0, l: "D" }, { v: 1, l: "S" }, { v: 2, l: "T" }, { v: 3, l: "Q" }, { v: 4, l: "Q" }, { v: 5, l: "S" }, { v: 6, l: "S" }]
+    : language === "en"
+      ? [{ v: 0, l: "S" }, { v: 1, l: "M" }, { v: 2, l: "T" }, { v: 3, l: "W" }, { v: 4, l: "T" }, { v: 5, l: "F" }, { v: 6, l: "S" }]
+      : [{ v: 0, l: "D" }, { v: 1, l: "L" }, { v: 2, l: "M" }, { v: 3, l: "X" }, { v: 4, l: "J" }, { v: 5, l: "V" }, { v: 6, l: "S" }];
+  const lembretes = [
+    { v: 0, l: tx("Sin recordatorio", "Sem lembrete", "No reminder") },
+    { v: 30, l: tx("30 min antes", "30 min antes", "30 min before") },
+    { v: 60, l: tx("1 h antes", "1 h antes", "1 h before") },
+    { v: 180, l: tx("3 h antes", "3 h antes", "3 h before") },
+    { v: 1440, l: tx("1 día antes", "1 dia antes", "1 day before") },
+  ];
   const [customLembrete, setCustomLembrete] = useState(false);
   const [maisOpcoes, setMaisOpcoes] = useState(false);
   const [verSlots, setVerSlots] = useState(false);
@@ -171,7 +175,7 @@ export function AppointmentForm({
   useEffect(() => {
     if (!open) { setCustomLembrete(false); setVerSlots(false); return; }
     setMaisOpcoes(Boolean(form.recorrente));
-    setCustomLembrete(!LEMBRETES.some((l) => l.v === (form.lembrete_min_antes ?? 0)));
+    setCustomLembrete(!LEMBRETES_DEFAULT_MINS.includes(form.lembrete_min_antes ?? 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -188,21 +192,25 @@ export function AppointmentForm({
   /* Texto padrão do lembrete, montado com os dados já preenchidos. */
   const lembretePadrao = useMemo(() => {
     const servico = servicos.find((s) => s.id === form.servico_id)?.nome;
-    const assunto = form.titulo || servico || "compromisso";
+    const assunto = form.titulo || servico || tx("cita", "compromisso", "appointment");
     const data = fmtData(`${form.dia}T00:00:00`);
     const linhas = [
-      `Olá${form.nome_lead ? " " + form.nome_lead : ""}! Passando para lembrar do seu ${assunto} em ${data} às ${form.hora}.`,
+      language === "pt"
+        ? `Olá${form.nome_lead ? " " + form.nome_lead : ""}! Passando para lembrar do seu ${assunto} em ${data} às ${form.hora}.`
+        : language === "en"
+          ? `Hi${form.nome_lead ? " " + form.nome_lead : ""}! Reminder for your ${assunto} on ${data} at ${form.hora}.`
+          : `¡Hola${form.nome_lead ? " " + form.nome_lead : ""}! Te recordamos tu ${assunto} el ${data} a las ${form.hora}.`,
     ];
-    if (form.modalidade !== "video" && form.local) linhas.push(`Local: ${form.local}`);
-    if (form.link_reuniao) linhas.push(`Link: ${form.link_reuniao}`);
-    linhas.push("Qualquer dúvida, é só responder por aqui.");
+    if (form.modalidade !== "video" && form.local) linhas.push(`${tx("Lugar", "Local", "Location")}: ${form.local}`);
+    if (form.link_reuniao) linhas.push(`${tx("Enlace", "Link", "Link")}: ${form.link_reuniao}`);
+    linhas.push(tx("Cualquier duda, solo responde por aquí.", "Qualquer dúvida, é só responder por aqui.", "Feel free to reply here with any questions."));
     return linhas.join("\n");
-  }, [form.titulo, form.servico_id, form.dia, form.hora, form.nome_lead, form.local, form.link_reuniao, form.modalidade, servicos]);
+  }, [form.titulo, form.servico_id, form.dia, form.hora, form.nome_lead, form.local, form.link_reuniao, form.modalidade, servicos, language]);
 
   const textoLembrete = form.lembrete_editado ? form.lembrete_mensagem : lembretePadrao;
 
   const lembretePersonalizado =
-    customLembrete || !LEMBRETES.some((l) => l.v === form.lembrete_min_antes);
+    customLembrete || !LEMBRETES_DEFAULT_MINS.includes(form.lembrete_min_antes);
 
   async function gerarMeet() {
     setGerandoMeet(true);
@@ -222,9 +230,9 @@ export function AppointmentForm({
       });
       if (!r.ok) { toast.error(r.error); return; }
       set({ link_reuniao: r.link, google_event_id: r.eventId, google_calendar_id: r.calendarId });
-      toast.success("Sala do Google Meet criada.");
+      toast.success(tx("Sala de Google Meet creada.", "Sala do Google Meet criada.", "Google Meet room created."));
     } catch {
-      toast.error("Não foi possível gerar o link do Meet.");
+      toast.error(tx("No se pudo generar el enlace de Meet.", "Não foi possível gerar o link do Meet.", "Could not generate Meet link."));
     } finally {
       setGerandoMeet(false);
     }
@@ -246,9 +254,17 @@ export function AppointmentForm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-2xl p-0 gap-0">
         <DialogHeader className="px-6 pt-6">
-          <DialogTitle>{form.id ? "Editar compromisso" : "Novo compromisso"}</DialogTitle>
+          <DialogTitle>
+            {form.id
+              ? tx("Editar cita", "Editar compromisso", "Edit appointment")
+              : tx("Nueva cita", "Novo compromisso", "New appointment")}
+          </DialogTitle>
           <DialogDescription>
-            Preencha o essencial. Conflitos de horário são verificados antes de salvar.
+            {tx(
+              "Completa lo esencial. Los conflictos de horario se verifican antes de guardar.",
+              "Preencha o essencial. Conflitos de horário são verificados antes de salvar.",
+              "Fill in the essentials. Schedule conflicts are checked before saving.",
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -256,19 +272,23 @@ export function AppointmentForm({
           {conflitos.length > 0 && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Conflito de horário</AlertTitle>
+              <AlertTitle>{tx("Conflicto de horario", "Conflito de horário", "Schedule conflict")}</AlertTitle>
               <AlertDescription>
                 <ul className="list-disc pl-4 space-y-0.5">
                   {conflitos.map((c, i) => <li key={i}>{c.mensagem}</li>)}
                 </ul>
-                {!podeForcar && <p className="mt-1">Escolha outro horário ou peça a um administrador.</p>}
+                {!podeForcar && (
+                  <p className="mt-1">
+                    {tx("Elige otro horario o solicita ayuda a un administrador.", "Escolha outro horário ou peça a um administrador.", "Pick another time or ask an admin.")}
+                  </p>
+                )}
               </AlertDescription>
             </Alert>
           )}
 
           {/* Contato */}
           <div className="space-y-1.5">
-            <Label htmlFor="ag-lead">Contato</Label>
+            <Label htmlFor="ag-lead">{tx("Contacto", "Contato", "Contact")}</Label>
             <ContactPicker
               id="ag-lead"
               leads={leads}
@@ -279,37 +299,37 @@ export function AppointmentForm({
             />
             <div className="grid grid-cols-2 gap-3 pt-1">
               <Input
-                aria-label="Nome do contato"
+                aria-label={tx("Nombre del contacto", "Nome do contato", "Contact name")}
                 value={form.nome_lead}
                 onChange={(e) => set({ nome_lead: e.target.value, card_id: "" })}
-                placeholder="Nome"
+                placeholder={tx("Nombre", "Nome", "Name")}
               />
               <Input
-                aria-label="Telefone"
+                aria-label={tx("Teléfono", "Telefone", "Phone")}
                 value={form.numero}
                 onChange={(e) => set({ numero: e.target.value, card_id: "" })}
-                placeholder="Telefone"
+                placeholder={tx("Teléfono", "Telefone", "Phone")}
               />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Contatos novos são salvos automaticamente no CRM.
+              {tx("Los contactos nuevos se guardan automáticamente en el CRM.", "Contatos novos são salvos automaticamente no CRM.", "New contacts are saved automatically to CRM.")}
             </p>
           </div>
 
           {/* Título */}
           <div className="space-y-1.5">
-            <Label htmlFor="ag-titulo">Título</Label>
+            <Label htmlFor="ag-titulo">{tx("Título", "Título", "Title")}</Label>
             <Input
               id="ag-titulo"
               value={form.titulo}
               onChange={(e) => set({ titulo: e.target.value })}
-              placeholder="O que será feito. Ex.: Consulta de avaliação"
+              placeholder={tx("Qué se realizará. Ej.: Consulta de evaluación", "O que será feito. Ex.: Consulta de avaliação", "What this is for. e.g. Discovery call")}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ag-servico">Serviço</Label>
+              <Label htmlFor="ag-servico">{tx("Servicio", "Serviço", "Service")}</Label>
               <Select value={form.servico_id || "none"} onValueChange={(v) => {
                 const s = servicos.find((x) => x.id === v);
                 set({
@@ -318,9 +338,9 @@ export function AppointmentForm({
                   titulo: form.titulo || s?.nome || "",
                 });
               }}>
-                <SelectTrigger id="ag-servico"><SelectValue placeholder="Sem serviço" /></SelectTrigger>
+                <SelectTrigger id="ag-servico"><SelectValue placeholder={tx("Sin servicio", "Sem serviço", "No service")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Sem serviço</SelectItem>
+                  <SelectItem value="none">{tx("Sin servicio", "Sem serviço", "No service")}</SelectItem>
                   {servicos.filter((s) => s.ativo).map((s) => (
                     <SelectItem key={s.id} value={s.id}>{s.nome} · {s.duracao_min}min</SelectItem>
                   ))}
@@ -328,11 +348,11 @@ export function AppointmentForm({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ag-resp">Responsável</Label>
+              <Label htmlFor="ag-resp">{tx("Responsable", "Responsável", "Assignee")}</Label>
               <Select value={form.profissional_id || "none"} onValueChange={(v) => set({ profissional_id: v === "none" ? "" : v })}>
-                <SelectTrigger id="ag-resp"><SelectValue placeholder="Agenda da empresa" /></SelectTrigger>
+                <SelectTrigger id="ag-resp"><SelectValue placeholder={tx("Agenda de la empresa", "Agenda da empresa", "Company calendar")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Agenda da empresa</SelectItem>
+                  <SelectItem value="none">{tx("Agenda de la empresa", "Agenda da empresa", "Company calendar")}</SelectItem>
                   {profissionais.map((p) => (
                     <SelectItem key={p.user_id} value={p.user_id}>{p.nome}</SelectItem>
                   ))}
@@ -343,15 +363,15 @@ export function AppointmentForm({
 
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ag-dia">Data</Label>
+              <Label htmlFor="ag-dia">{tx("Fecha", "Data", "Date")}</Label>
               <Input id="ag-dia" type="date" value={form.dia} onChange={(e) => set({ dia: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ag-hora">Início</Label>
+              <Label htmlFor="ag-hora">{tx("Inicio", "Início", "Start")}</Label>
               <Input id="ag-hora" type="time" value={form.hora} onChange={(e) => set({ hora: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ag-dur">Duração (min)</Label>
+              <Label htmlFor="ag-dur">{tx("Duración (min)", "Duração (min)", "Duration (min)")}</Label>
               <Input
                 id="ag-dur"
                 type="number"
@@ -362,19 +382,21 @@ export function AppointmentForm({
               />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Término previsto: {horaFim}</p>
+          <p className="text-xs text-muted-foreground">{tx("Fin previsto", "Término previsto", "Expected end")}: {horaFim}</p>
 
           {/* Horários livres — opcional, recolhido */}
           <Collapsible open={verSlots} onOpenChange={setVerSlots}>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="sm" className="px-0 text-xs text-muted-foreground">
                 <ChevronDown className={`w-3.5 h-3.5 mr-1 transition-transform ${verSlots ? "rotate-180" : ""}`} />
-                Ver horários livres ({slotsLivres.length})
+                {tx("Ver horarios disponibles", "Ver horários livres", "See available slots")} ({slotsLivres.length})
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
               {slotsLivres.length === 0 ? (
-                <p className="text-xs text-muted-foreground pt-1">Nenhum horário livre nesse dia.</p>
+                <p className="text-xs text-muted-foreground pt-1">
+                  {tx("No hay horarios disponibles ese día.", "Nenhum horário livre nesse dia.", "No available slots on this day.")}
+                </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5 max-h-40 overflow-auto pt-1">
                   {slotsLivres.map((s) => {
@@ -399,7 +421,7 @@ export function AppointmentForm({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ag-mod">Modalidade</Label>
+              <Label htmlFor="ag-mod">{tx("Modalidad", "Modalidade", "Modality")}</Label>
               <OptionSelect
                 id="ag-mod"
                 storageKey="agenda:modalidades"
@@ -409,7 +431,7 @@ export function AppointmentForm({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ag-status">Status</Label>
+              <Label htmlFor="ag-status">{tx("Estado", "Status", "Status")}</Label>
               <OptionSelect
                 id="ag-status"
                 storageKey="agenda:status"
@@ -422,12 +444,12 @@ export function AppointmentForm({
 
           {/* Endereço (um campo só, com locais salvos no menu) */}
           <div className="space-y-1.5">
-            <Label htmlFor="ag-local">Endereço</Label>
+            <Label htmlFor="ag-local">{tx("Dirección", "Endereço", "Address")}</Label>
             <div className="flex gap-2">
               {locais.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="outline" size="icon" aria-label="Usar endereço salvo">
+                    <Button type="button" variant="outline" size="icon" aria-label={tx("Usar dirección guardada", "Usar endereço salvo", "Use saved address")}>
                       <ChevronDown className="w-4 h-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -440,22 +462,22 @@ export function AppointmentForm({
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <Input id="ag-local" value={form.local} onChange={(e) => set({ local: e.target.value })} placeholder="Rua, número, bairro" />
+              <Input id="ag-local" value={form.local} onChange={(e) => set({ local: e.target.value })} placeholder={tx("Calle, número, zona", "Rua, número, bairro", "Street, number")} />
               {form.local.trim() && !localJaSalvo && (
                 <Button type="button" variant="outline" size="sm" onClick={salvarLocalAtual} disabled={salvandoLocal}>
                   {salvandoLocal ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span className="ml-1 hidden sm:inline">Salvar local</span>
+                  <span className="ml-1 hidden sm:inline">{tx("Guardar lugar", "Salvar local", "Save place")}</span>
                 </Button>
               )}
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="ag-link">Link da reunião</Label>
+            <Label htmlFor="ag-link">{tx("Enlace de la reunión", "Link da reunião", "Meeting link")}</Label>
             <div className="flex gap-2">
               <Input id="ag-link" value={form.link_reuniao} onChange={(e) => set({ link_reuniao: e.target.value })} placeholder="https://" />
               {temMeet && (
-                <Button type="button" variant="outline" onClick={gerarMeet} disabled={gerandoMeet} title="Criar sala do Google Meet">
+                <Button type="button" variant="outline" onClick={gerarMeet} disabled={gerandoMeet} title={tx("Crear sala de Google Meet", "Criar sala do Google Meet", "Create Google Meet room")}>
                   {gerandoMeet ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4" />}
                   <span className="ml-1 hidden sm:inline">Meet</span>
                 </Button>
@@ -464,15 +486,15 @@ export function AppointmentForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="ag-desc">Observações</Label>
+            <Label htmlFor="ag-desc">{tx("Observaciones", "Observações", "Notes")}</Label>
             <Textarea id="ag-desc" rows={2} value={form.mensagem} onChange={(e) => set({ mensagem: e.target.value })} />
           </div>
 
           {/* Lembrete no WhatsApp */}
           <div className="rounded-lg border p-3 space-y-2">
-            <Label>Lembrete no WhatsApp</Label>
+            <Label>{tx("Recordatorio por WhatsApp", "Lembrete no WhatsApp", "WhatsApp reminder")}</Label>
             <div className="flex flex-wrap gap-1.5">
-              {LEMBRETES.map((l) => (
+              {lembretes.map((l) => (
                 <Button
                   key={l.v}
                   type="button"
@@ -493,26 +515,26 @@ export function AppointmentForm({
                 className="h-7 text-xs"
                 onClick={() => setCustomLembrete(true)}
               >
-                Personalizado
+                {tx("Personalizado", "Personalizado", "Custom")}
               </Button>
             </div>
             {lembretePersonalizado && (
               <div className="flex items-center gap-2">
                 <Input
-                  aria-label="Minutos antes do compromisso"
+                  aria-label={tx("Minutos antes de la cita", "Minutos antes do compromisso", "Minutes before appointment")}
                   type="number"
                   min={1}
                   className="h-8 w-24"
                   value={form.lembrete_min_antes || ""}
                   onChange={(e) => set({ lembrete_min_antes: Math.max(0, Number(e.target.value) || 0) })}
                 />
-                <span className="text-xs text-muted-foreground">minutos antes do compromisso</span>
+                <span className="text-xs text-muted-foreground">{tx("minutos antes de la cita", "minutos antes do compromisso", "minutes before")}</span>
               </div>
             )}
             {form.lembrete_min_antes > 0 && (
               <div className="space-y-1.5">
                 <Label htmlFor="ag-lembrete-msg" className="text-xs text-muted-foreground">
-                  Mensagem que o contato vai receber
+                  {tx("Mensaje que recibirá el contacto", "Mensagem que o contato vai receber", "Message the contact will receive")}
                 </Label>
                 <Textarea
                   id="ag-lembrete-msg"
@@ -528,7 +550,7 @@ export function AppointmentForm({
                     className="h-6 px-0 text-xs text-muted-foreground"
                     onClick={() => set({ lembrete_editado: false, lembrete_mensagem: "" })}
                   >
-                    Restaurar mensagem automática
+                    {tx("Restaurar mensaje automático", "Restaurar mensagem automática", "Restore automatic message")}
                   </Button>
                 )}
               </div>
@@ -539,18 +561,18 @@ export function AppointmentForm({
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="sm" className="px-0 text-xs text-muted-foreground">
                 <ChevronDown className={`w-3.5 h-3.5 mr-1 transition-transform ${maisOpcoes ? "rotate-180" : ""}`} />
-                Mais opções
+                {tx("Más opciones", "Mais opções", "More options")}
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 pt-3">
               <div className="grid grid-cols-2 gap-3">
                 {tipos.length > 0 && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="ag-tipo">Tipo</Label>
+                    <Label htmlFor="ag-tipo">{tx("Tipo", "Tipo", "Type")}</Label>
                     <Select value={form.tipo_id || "none"} onValueChange={(v) => set({ tipo_id: v === "none" ? "" : v })}>
-                      <SelectTrigger id="ag-tipo"><SelectValue placeholder="Sem tipo" /></SelectTrigger>
+                      <SelectTrigger id="ag-tipo"><SelectValue placeholder={tx("Sin tipo", "Sem tipo", "No type")} /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="none">Sem tipo</SelectItem>
+                        <SelectItem value="none">{tx("Sin tipo", "Sem tipo", "No type")}</SelectItem>
                         {tipos.filter((t) => t.ativo).map((t) => (
                           <SelectItem key={t.id} value={t.id}>{t.nome}</SelectItem>
                         ))}
@@ -559,65 +581,65 @@ export function AppointmentForm({
                   </div>
                 )}
                 <div className="space-y-1.5">
-                  <Label htmlFor="ag-empresa">Empresa</Label>
+                  <Label htmlFor="ag-empresa">{tx("Empresa", "Empresa", "Company")}</Label>
                   <Input
                     id="ag-empresa"
                     value={form.empresa_nome}
                     onChange={(e) => set({ empresa_nome: e.target.value })}
-                    placeholder="Nome da empresa"
+                    placeholder={tx("Nombre de la empresa", "Nome da empresa", "Company name")}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="ag-tags">Tags</Label>
+                <Label htmlFor="ag-tags">{tx("Etiquetas", "Tags", "Tags")}</Label>
                 <Input
                   id="ag-tags"
                   value={form.tags.join(", ")}
                   onChange={(e) => set({
                     tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean),
                   })}
-                  placeholder="Separe por vírgula"
+                  placeholder={tx("Separadas por coma", "Separe por vírgula", "Comma-separated")}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="ag-obs">Observações internas</Label>
+                <Label htmlFor="ag-obs">{tx("Observaciones internas", "Observações internas", "Internal notes")}</Label>
                 <Textarea
                   id="ag-obs"
                   rows={3}
                   value={form.observacoes_internas}
                   onChange={(e) => set({ observacoes_internas: e.target.value })}
-                  placeholder="Visível apenas para a equipe"
+                  placeholder={tx("Visible solo para el equipo", "Visível apenas para a equipe", "Visible only to team")}
                 />
               </div>
 
               {!form.id && (
                 <div className="rounded-lg border p-3 space-y-3">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="ag-rec">Repetir</Label>
+                    <Label htmlFor="ag-rec">{tx("Repetir", "Repetir", "Repeat")}</Label>
                     <Switch id="ag-rec" checked={form.recorrente} onCheckedChange={(v) => set({ recorrente: v })} />
                   </div>
                   {form.recorrente && (
                     <div className="space-y-3">
                       <div className="grid grid-cols-2 gap-3">
                         <Select value={form.rec_frequencia} onValueChange={(v: any) => set({ rec_frequencia: v })}>
-                          <SelectTrigger aria-label="Frequência"><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={tx("Frecuencia", "Frequência", "Frequency")}><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="diaria">Diariamente</SelectItem>
-                            <SelectItem value="semanal">Semanalmente</SelectItem>
-                            <SelectItem value="mensal">Mensalmente</SelectItem>
+                            <SelectItem value="diaria">{tx("Diariamente", "Diariamente", "Daily")}</SelectItem>
+                            <SelectItem value="semanal">{tx("Semanalmente", "Semanalmente", "Weekly")}</SelectItem>
+                            <SelectItem value="mensal">{tx("Mensualmente", "Mensalmente", "Monthly")}</SelectItem>
                           </SelectContent>
                         </Select>
                         <Input
                           type="number" min={1} value={form.rec_intervalo}
-                          aria-label="Intervalo"
+                          aria-label={tx("Intervalo", "Intervalo", "Interval")}
                           onChange={(e) => set({ rec_intervalo: Number(e.target.value) || 1 })}
                         />
                       </div>
                       {form.rec_frequencia === "semanal" && (
                         <div className="flex gap-1">
-                          {DIAS.map((d) => (
+                          {diasSemana.map((d) => (
                             <Button
                               key={d.v}
                               type="button"
@@ -638,12 +660,12 @@ export function AppointmentForm({
                       )}
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <Label htmlFor="rec-oc" className="text-xs">Ocorrências</Label>
+                          <Label htmlFor="rec-oc" className="text-xs">{tx("Ocurrencias", "Ocorrências", "Occurrences")}</Label>
                           <Input id="rec-oc" type="number" min={1} max={100} value={form.rec_ocorrencias}
                             onChange={(e) => set({ rec_ocorrencias: Number(e.target.value) || 1 })} />
                         </div>
                         <div className="space-y-1">
-                          <Label htmlFor="rec-ate" className="text-xs">Até a data</Label>
+                          <Label htmlFor="rec-ate" className="text-xs">{tx("Hasta la fecha", "Até a data", "Until date")}</Label>
                           <Input id="rec-ate" type="date" value={form.rec_ate} onChange={(e) => set({ rec_ate: e.target.value })} />
                         </div>
                       </div>
@@ -656,15 +678,15 @@ export function AppointmentForm({
         </div>
 
         <div className="flex gap-2 border-t px-6 py-3">
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>{tx("Cancelar", "Cancelar", "Cancel")}</Button>
           {conflitos.length > 0 && podeForcar && (
             <Button variant="destructive" onClick={() => onSalvar(true)} disabled={salvando}>
-              Salvar mesmo assim
+              {tx("Guardar de todos modos", "Salvar mesmo assim", "Save anyway")}
             </Button>
           )}
           <Button className="flex-1" onClick={() => onSalvar(false)} disabled={salvando}>
             {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-            Salvar
+            {tx("Guardar", "Salvar", "Save")}
           </Button>
         </div>
       </DialogContent>
