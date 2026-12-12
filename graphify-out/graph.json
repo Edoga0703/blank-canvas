@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T15:06:11.743246+00:00",
+  "generated_at": "2026-12-12T21:18:18.068066+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1335,7 +1335,7 @@
     },
     {
       "path": "src/lib/chat-media.functions.ts",
-      "bytes": 9946
+      "bytes": 10553
     },
     {
       "path": "src/lib/prospeccao.functions.ts",
@@ -2451,7 +2451,7 @@
     },
     {
       "path": "src/components/chat/chat-media.tsx",
-      "bytes": 11725
+      "bytes": 12232
     },
     {
       "path": "src/components/master/crm-admin/connection-header.tsx",
@@ -2587,7 +2587,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 34197
+      "bytes": 37688
     },
     {
       "path": "src/lib/messaging/lovable-whatsapp.generated.server.ts",
@@ -2679,7 +2679,7 @@
     },
     {
       "path": "src/lib/messaging/providers/dapi.server.ts",
-      "bytes": 15883
+      "bytes": 16322
     },
     {
       "path": "src/lib/content/providers/youtube.server.ts",
@@ -2887,7 +2887,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 360991
+      "bytes": 362497
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2947,7 +2947,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 21438
+      "bytes": 22066
     },
     {
       "path": "src/routes/api/public/google-marketing-callback.ts",
@@ -2967,7 +2967,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 81060
+      "bytes": 81951
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
