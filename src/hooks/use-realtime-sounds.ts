@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { playNewLeadSound, playNewMessageSound } from "@/lib/alert-sounds";
+import { isGroupPrefNote, setCachedGroupPreferences, shouldMuteGroupNotification } from "@/lib/group-prefs";
+import { getGroupPreferences } from "@/lib/grupos.functions";
 
 const MUTE_KEY = "app_sounds_muted";
 const EVT = "app-sounds-muted-changed";
@@ -36,10 +39,22 @@ export function useSoundsMuted() {
  */
 export function useRealtimeSounds(companyId?: string | null) {
   const lastPlay = useRef(0);
+  const fetchGroupPrefs = useServerFn(getGroupPreferences);
 
   useEffect(() => {
     if (!companyId) return;
     const cid = companyId;
+    let cancelled = false;
+
+    const refreshGroupPrefs = () => {
+      void fetchGroupPrefs()
+        .then((prefs) => {
+          if (!cancelled && prefs) setCachedGroupPreferences(cid, prefs);
+        })
+        .catch(() => {});
+    };
+
+    refreshGroupPrefs();
 
     // ignora eventos antigos vindos no primeiro carregamento
     const startedAt = Date.now();
@@ -65,13 +80,27 @@ export function useRealtimeSounds(companyId?: string | null) {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "mensagens", filter: `company_id=eq.${cid}` },
         (payload) => {
-          const row = payload.new as { direcao?: string };
+          const row = payload.new as { direcao?: string; numero?: string | null };
           if (row?.direcao !== "entrada") return;
+          if (shouldMuteGroupNotification(cid, row?.numero)) return;
           play("message");
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "chat_internal_notes", filter: `company_id=eq.${cid}` },
+        (payload) => {
+          const numero = (payload.new as any)?.numero ?? (payload.old as any)?.numero;
+          if (isGroupPrefNote(numero)) {
+            refreshGroupPrefs();
+          }
         },
       )
       .subscribe();
 
-    return () => { supabase.removeChannel(ch); };
-  }, [companyId]);
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(ch);
+    };
+  }, [companyId, fetchGroupPrefs]);
 }

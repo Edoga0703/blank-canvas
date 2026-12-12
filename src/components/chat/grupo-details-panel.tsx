@@ -17,6 +17,12 @@ import {
   Camera,
   SlidersHorizontal,
   UserCheck,
+  BellOff,
+  Bell,
+  EyeOff,
+  LogOut,
+  Clock,
+  BookUser,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -27,28 +33,52 @@ import { ConversationMediaTab } from "@/components/chat/conversation-media-panel
 import {
   atualizarConfigGrupo,
   atualizarFotoGrupo,
+  buscarContatosParaGrupo,
   detalhesGrupo,
   gerenciarParticipanteGrupo,
   gerenciarSolicitacoesGrupo,
   linkConviteGrupo,
+  sairDoGrupo,
+  saveGroupPreference,
+  silenciarGrupoWhatsapp,
   type GrupoDetalhe,
 } from "@/lib/grupos.functions";
+import { setCachedGroupPreferences, type CompanyGroupPreferences } from "@/lib/group-prefs";
 import { useLanguage } from "@/lib/i18n/context";
 
 function numeroParticipante(numero: string | null, jid: string) {
   return numero || (!jid.includes("@lid") ? jid.split("@")[0]?.replace(/\D/g, "") : "") || "";
 }
 
+function parseMultiplePhones(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[\n,;]+/)
+        .map((part) => part.replace(/\D/g, ""))
+        .filter((d) => d.length >= 7),
+    ),
+  );
+}
+
 export function GrupoDetailsPanel({
   jid,
+  companyId,
   nomeFallback,
   onOpenPrivate,
   onGroupUpdated,
+  onPrefsChanged,
+  onLeftGroup,
+  hideMediaTab = false,
 }: {
   jid: string;
+  companyId?: string;
   nomeFallback?: string | null;
-  onOpenPrivate: (numero: string, nome: string | null) => void;
+  onOpenPrivate?: (numero: string, nome: string | null) => void;
   onGroupUpdated?: () => void;
+  onPrefsChanged?: (prefs: CompanyGroupPreferences) => void;
+  onLeftGroup?: (jid: string) => void;
+  hideMediaTab?: boolean;
 }) {
   const { t } = useLanguage();
   const fetchDetalhes = useServerFn(detalhesGrupo);
@@ -57,6 +87,10 @@ export function GrupoDetailsPanel({
   const atualizarConfigFn = useServerFn(atualizarConfigGrupo);
   const atualizarFotoFn = useServerFn(atualizarFotoGrupo);
   const gerenciarSolicitacoesFn = useServerFn(gerenciarSolicitacoesGrupo);
+  const saveGroupPrefFn = useServerFn(saveGroupPreference);
+  const silenciarWhatsappFn = useServerFn(silenciarGrupoWhatsapp);
+  const sairGrupoFn = useServerFn(sairDoGrupo);
+  const buscarContatosFn = useServerFn(buscarContatosParaGrupo);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [info, setInfo] = useState<GrupoDetalhe | null>(null);
@@ -70,6 +104,11 @@ export function GrupoDetailsPanel({
   const [nameDraft, setNameDraft] = useState("");
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState("");
+  const [crmPickerOpen, setCrmPickerOpen] = useState(false);
+  const [crmSearch, setCrmSearch] = useState("");
+  const [crmContacts, setCrmContacts] = useState<Array<{ numero: string; nome: string | null }>>([]);
+  const [crmLoading, setCrmLoading] = useState(false);
+  const [selectedCrmPhones, setSelectedCrmPhones] = useState<string[]>([]);
 
   async function carregar() {
     setLoading(true);
@@ -90,9 +129,30 @@ export function GrupoDetailsPanel({
     setInviteLink(null);
     setEditingName(false);
     setEditingDesc(false);
+    setCrmPickerOpen(false);
+    setSelectedCrmPhones([]);
     void carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jid]);
+
+  useEffect(() => {
+    if (!crmPickerOpen) return;
+    let cancelled = false;
+    setCrmLoading(true);
+    void buscarContatosFn({ data: { search: crmSearch } })
+      .then((rows) => {
+        if (!cancelled) setCrmContacts(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!cancelled) setCrmContacts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setCrmLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [crmPickerOpen, crmSearch, buscarContatosFn]);
 
   const nome = info?.nome || nomeFallback || t("chat.whatsapp_group", undefined, "Grupo de WhatsApp");
   const canEditInfo = info?.selfIsAdmin !== false || info?.locked === false;
@@ -105,20 +165,85 @@ export function GrupoDetailsPanel({
     );
   });
 
-  async function handleAddParticipant() {
-    const clean = novoNumero.replace(/\D/g, "");
-    if (clean.length < 7) {
-      toast.error(t("chat.group_invalid_phone", undefined, "Ingresa un número válido con código de país."));
+  async function addParticipantsBatch(phones: string[], clearManual = false) {
+    if (phones.length === 0) {
+      toast.error(t("chat.group_invalid_phone", undefined, "Ingresa uno o más números válidos con código de país."));
       return;
     }
     setBusyAction("add");
     try {
-      await gerenciarParticipanteFn({ data: { jid, action: "add", participantes: [clean] } });
-      setNovoNumero("");
-      toast.success(t("chat.group_participant_added", undefined, "Participante agregado al grupo."));
+      await gerenciarParticipanteFn({ data: { jid, action: "add", participantes: phones } });
+      if (clearManual) setNovoNumero("");
+      setSelectedCrmPhones([]);
+      setCrmPickerOpen(false);
+      toast.success(
+        phones.length > 1
+          ? `${phones.length} participantes agregados al grupo.`
+          : t("chat.group_participant_added", undefined, "Participante agregado al grupo."),
+      );
       await carregar();
+      onGroupUpdated?.();
     } catch (e: any) {
       toast.error(e?.message || t("chat.group_action_error", undefined, "No se pudo completar la acción (¿eres admin del grupo?)."));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleAddParticipant() {
+    const phones = parseMultiplePhones(novoNumero);
+    await addParticipantsBatch(phones, true);
+  }
+
+  async function handleToggleCrmPref(patch: { muted?: boolean; hidden?: boolean; readOnly?: boolean }, busyKey: string) {
+    setBusyAction(busyKey);
+    try {
+      const nextPrefs = await saveGroupPrefFn({ data: { jid, ...patch } });
+      if (companyId) setCachedGroupPreferences(companyId, nextPrefs);
+      setInfo((prev) => (prev ? { ...prev, ...patch } : prev));
+      onPrefsChanged?.(nextPrefs);
+      onGroupUpdated?.();
+      toast.success(t("chat.group_updated", undefined, "Grupo actualizado."));
+    } catch (e: any) {
+      toast.error(e?.message || "No se pudo guardar la preferencia.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleWhatsappMute(mute: boolean, durationSeconds?: number) {
+    setBusyAction("wa_mute");
+    try {
+      const res = await silenciarWhatsappFn({ data: { jid, mute, durationSeconds } });
+      if (companyId && res?.prefs) setCachedGroupPreferences(companyId, res.prefs);
+      const until = !mute
+        ? null
+        : durationSeconds && durationSeconds > 0
+          ? new Date(Date.now() + durationSeconds * 1000).toISOString()
+          : "forever";
+      setInfo((prev) => (prev ? { ...prev, muted: mute, whatsappMutedUntil: until } : prev));
+      if (res?.prefs) onPrefsChanged?.(res.prefs);
+      onGroupUpdated?.();
+      toast.success(mute ? "Grupo silenciado en WhatsApp y CRM." : "Notificaciones reactivadas.");
+    } catch (e: any) {
+      toast.error(e?.message || "No se pudo actualizar el silencio en WhatsApp.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleLeaveGroup() {
+    if (!confirm(`¿Seguro que deseas salir del grupo "${nome}"?\n\nLa sesión de WhatsApp abandonará este grupo y desaparecerá del CRM.`)) {
+      return;
+    }
+    setBusyAction("leave");
+    try {
+      await sairGrupoFn({ data: { jid } });
+      toast.success(`Saliste del grupo "${nome}".`);
+      onLeftGroup?.(jid);
+      onGroupUpdated?.();
+    } catch (e: any) {
+      toast.error(e?.message || "No se pudo salir del grupo.");
     } finally {
       setBusyAction(null);
     }
@@ -379,7 +504,84 @@ export function GrupoDetailsPanel({
         </div>
       )}
 
-      {/* Gestión del grupo (Enlace + Solo admins) */}
+      {/* Notificaciones y control del CRM */}
+      <div className="space-y-2.5 rounded-xl border border-[var(--border)] p-3 bg-muted/20">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
+          {t("chat.group_crm_controls", undefined, "Notificaciones y control en CRM")}
+        </p>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {info?.muted ? <BellOff className="size-3.5 text-amber-600 shrink-0" /> : <Bell className="size-3.5 text-muted-foreground shrink-0" />}
+            <span className="text-xs font-medium truncate">
+              {t("chat.group_mute_crm", undefined, "Silenciar notificaciones del grupo")}
+            </span>
+          </div>
+          <Switch
+            checked={Boolean(info?.muted)}
+            disabled={Boolean(busyAction) || loading}
+            onCheckedChange={(checked) => void handleToggleCrmPref({ muted: checked }, "mute")}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <span className="text-[11px] text-muted-foreground">
+            {info?.whatsappMutedUntil
+              ? `Silenciado en WhatsApp (${info.whatsappMutedUntil === "forever" ? "siempre" : new Date(info.whatsappMutedUntil).toLocaleDateString()})`
+              : "Silenciar también en el teléfono:"}
+          </span>
+          <div className="flex items-center gap-1">
+            {info?.whatsappMutedUntil ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-[10.5px]"
+                disabled={Boolean(busyAction)}
+                onClick={() => void handleWhatsappMute(false)}
+              >
+                Reactivar WA
+              </Button>
+            ) : (
+              <>
+                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-[10.5px]" disabled={Boolean(busyAction)} onClick={() => void handleWhatsappMute(true, 28_800)}>8h</Button>
+                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-[10.5px]" disabled={Boolean(busyAction)} onClick={() => void handleWhatsappMute(true, 604_800)}>1 sem</Button>
+                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-[10.5px]" disabled={Boolean(busyAction)} onClick={() => void handleWhatsappMute(true, 0)}>Siempre</Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]/60">
+          <div className="flex items-center gap-2 min-w-0">
+            <EyeOff className="size-3.5 text-muted-foreground shrink-0" />
+            <span className="text-xs font-medium truncate">
+              {t("chat.group_hide_inbox", undefined, "Ocultar del Inbox de Conversaciones")}
+            </span>
+          </div>
+          <Switch
+            checked={Boolean(info?.hidden)}
+            disabled={Boolean(busyAction) || loading}
+            onCheckedChange={(checked) => void handleToggleCrmPref({ hidden: checked }, "hidden")}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Lock className="size-3.5 text-muted-foreground shrink-0" />
+            <span className="text-xs font-medium truncate">
+              {t("chat.group_readonly", undefined, "Solo lectura (bloquear envíos CRM)")}
+            </span>
+          </div>
+          <Switch
+            checked={Boolean(info?.readOnly)}
+            disabled={Boolean(busyAction) || loading}
+            onCheckedChange={(checked) => void handleToggleCrmPref({ readOnly: checked }, "readOnly")}
+          />
+        </div>
+      </div>
+
+      {/* Gestión del grupo (Enlace + Solo admins + Temporales) */}
       <div className="space-y-2.5 rounded-xl border border-[var(--border)] p-3 bg-muted/20">
         {info?.selfIsAdmin === false && (
           <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
@@ -434,6 +636,38 @@ export function GrupoDetailsPanel({
               }
             }}
           />
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Clock className="size-3.5 text-muted-foreground shrink-0" />
+            <span className="text-xs font-medium truncate">
+              {t("chat.group_ephemeral", undefined, "Mensajes temporales")}
+            </span>
+          </div>
+          <select
+            value={String(info?.ephemeral ?? 0)}
+            disabled={busyAction === "ephemeral" || loading || info?.selfIsAdmin === false}
+            onChange={async (e) => {
+              const ephemeral = Number(e.target.value) || 0;
+              setBusyAction("ephemeral");
+              try {
+                await atualizarConfigFn({ data: { jid, ephemeral } });
+                setInfo((prev) => (prev ? { ...prev, ephemeral } : prev));
+                toast.success(t("chat.group_updated", undefined, "Grupo actualizado."));
+              } catch (err: any) {
+                toast.error(err?.message || t("chat.group_action_error", undefined, "No se pudo cambiar los mensajes temporales."));
+              } finally {
+                setBusyAction(null);
+              }
+            }}
+            className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+          >
+            <option value="0">Desactivados</option>
+            <option value="86400">24 horas</option>
+            <option value="604800">7 días</option>
+            <option value="7776000">90 días</option>
+          </select>
         </div>
 
         <div className="flex items-center gap-2 pt-1">
@@ -559,11 +793,74 @@ export function GrupoDetailsPanel({
 
       {/* Agregar participante */}
       {info?.selfIsAdmin !== false && (
-      <div className="space-y-1.5">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("chat.group_add_participant", undefined, "Agregar participante")}</p>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("chat.group_add_participant", undefined, "Agregar miembros")}</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[11px] gap-1 text-primary"
+            onClick={() => setCrmPickerOpen((v) => !v)}
+          >
+            <BookUser className="size-3" />
+            {crmPickerOpen ? "Cerrar contactos" : "Desde contactos CRM"}
+          </Button>
+        </div>
+
+        {crmPickerOpen && (
+          <div className="space-y-2 rounded-xl border border-[var(--border)] bg-muted/20 p-2.5">
+            <Input
+              placeholder="Buscar contacto o teléfono del CRM..."
+              value={crmSearch}
+              onChange={(e) => setCrmSearch(e.target.value)}
+              className="h-7 text-xs bg-background"
+            />
+            <div className="max-h-40 overflow-y-auto divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-background">
+              {crmLoading ? (
+                <div className="p-2.5 text-[11px] text-muted-foreground text-center">Cargando contactos...</div>
+              ) : crmContacts.length === 0 ? (
+                <div className="p-2.5 text-[11px] text-muted-foreground text-center">Sin contactos coincidentes.</div>
+              ) : (
+                crmContacts.map((c) => {
+                  const checked = selectedCrmPhones.includes(c.numero);
+                  return (
+                    <label key={c.numero} className="flex items-center gap-2 px-2.5 py-1.5 text-xs cursor-pointer hover:bg-muted/50">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          setSelectedCrmPhones((prev) =>
+                            e.target.checked ? [...prev, c.numero] : prev.filter((x) => x !== c.numero),
+                          );
+                        }}
+                        className="rounded border-input"
+                      />
+                      <span className="truncate font-medium flex-1">{c.nome || c.numero}</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">+{c.numero}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+            {selectedCrmPhones.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                className="w-full h-7 text-xs gap-1.5"
+                disabled={busyAction === "add"}
+                onClick={() => void addParticipantsBatch(selectedCrmPhones)}
+              >
+                <UserPlus className="size-3.5" />
+                Agregar {selectedCrmPhones.length} seleccionado{selectedCrmPhones.length > 1 ? "s" : ""}
+              </Button>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-1.5">
           <Input
-            placeholder="573001234567"
+            placeholder="573001234567, 5511999999999..."
             value={novoNumero}
             onChange={(e) => setNovoNumero(e.target.value)}
             className="h-8 text-xs font-mono"
@@ -580,6 +877,7 @@ export function GrupoDetailsPanel({
             {t("common.add", undefined, "Agregar")}
           </Button>
         </div>
+        <p className="text-[10px] text-muted-foreground">Puedes pegar varios números separados por coma.</p>
       </div>
       )}
 
@@ -622,9 +920,11 @@ export function GrupoDetailsPanel({
                   )}
                   {numero && (
                     <>
-                      <Button variant="ghost" size="icon" className="size-7 shrink-0" title={t("chat.group_open_private", undefined, "Conversar en privado")} onClick={() => onOpenPrivate(numero, p.nome)}>
-                        <MessageCircle className="size-3.5" />
-                      </Button>
+                      {onOpenPrivate && (
+                        <Button variant="ghost" size="icon" className="size-7 shrink-0" title={t("chat.group_open_private", undefined, "Conversar en privado")} onClick={() => onOpenPrivate(numero, p.nome)}>
+                          <MessageCircle className="size-3.5" />
+                        </Button>
+                      )}
                       <Button variant="ghost" size="icon" className="size-7 shrink-0" title={t("chat.copy_number", undefined, "Copiar número")} onClick={() => { navigator.clipboard.writeText(numero); toast.success(t("common.copied", undefined, "Copiado")); }}>
                         <Copy className="size-3" />
                       </Button>
@@ -662,9 +962,26 @@ export function GrupoDetailsPanel({
       </div>
 
       {/* Medios del grupo */}
-      <div className="space-y-2">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("chat.group_media", undefined, "Archivos del grupo")}</p>
-        <ConversationMediaTab numero={jid} contatoNome={nome} />
+      {!hideMediaTab && (
+        <div className="space-y-2">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("chat.group_media", undefined, "Archivos del grupo")}</p>
+          <ConversationMediaTab numero={jid} contatoNome={nome} />
+        </div>
+      )}
+
+      {/* Salir del grupo */}
+      <div className="pt-2 border-t border-[var(--border)]">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive gap-1.5"
+          disabled={Boolean(busyAction)}
+          onClick={() => void handleLeaveGroup()}
+        >
+          <LogOut className="size-3.5" />
+          {t("chat.group_leave", undefined, "Salir de este grupo")}
+        </Button>
       </div>
     </div>
   );

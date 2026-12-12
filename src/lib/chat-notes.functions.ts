@@ -368,7 +368,7 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
       try {
         await (supabaseAdmin as any).rpc("push_notificacao", {
           _company_id: companyId,
-          _tipo: "chat_tomado",
+          _tipo: "geral",
           _titulo: `${actorName} assumiu seu chat com ${data.contatoNome || data.numero}`,
           _descricao: data.reason ? `Motivo: ${data.reason.slice(0, 140)}` : "A conversa foi assumida por outro membro da equipe.",
           _link: `/app/conversas?n=${encodeURIComponent(data.numero)}`,

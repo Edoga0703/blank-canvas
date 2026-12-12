@@ -14,7 +14,7 @@ import {
   Loader2, Power, QrCode, Trash2, Pause, Play,
   Activity, Smartphone,
   Plus, ChevronDown, ChevronRight, Search, WifiOff,
-  Plug, History, Users, RefreshCw,
+  Plug, History, Users, RefreshCw, Settings2, BellOff, Bell,
 } from "lucide-react";
 import { InstagramGlyph, MessengerGlyph, WhatsAppGlyph, TelegramGlyph } from "@/components/ui/channel-icons";
 import { brand } from "@/config/brand";
@@ -25,7 +25,9 @@ import {
   reconfigureWebhook, listWhatsappInstances, syncDapiCoexistenceHistory,
   setWhatsappPaused,
 } from "@/lib/whatsapp.functions";
-import { getGruposStatus, toggleGruposAtivos, sincronizarGrupos } from "@/lib/grupos.functions";
+import { getGruposStatus, toggleGruposAtivos, sincronizarGrupos, saveGlobalGroupPreferences } from "@/lib/grupos.functions";
+import { GroupManagerDialog } from "@/components/conexao/group-manager-dialog";
+import { EMPTY_GROUP_PREFERENCES, setCachedGroupPreferences, type CompanyGroupPreferences } from "@/lib/group-prefs";
 import { usePlanFeatures } from "@/hooks/use-plan-features";
 import { PlanUsageBadge } from "@/components/plan-usage-badge";
 import { NovaConexaoDialog } from "@/components/conexao/nova-conexao-dialog";
@@ -86,10 +88,15 @@ function ConexoesPage() {
   const fetchGruposStatus = useServerFn(getGruposStatus);
   const toggleGruposFn = useServerFn(toggleGruposAtivos);
   const syncGruposFn = useServerFn(sincronizarGrupos);
+  const saveGlobalGroupPrefsFn = useServerFn(saveGlobalGroupPreferences);
 
   const [gruposAtivos, setGruposAtivos] = useState(Boolean((company as any)?.grupos_ativos));
+  const [groupPrefs, setGroupPrefs] = useState<CompanyGroupPreferences>(EMPTY_GROUP_PREFERENCES);
   const [togglingGrupos, setTogglingGrupos] = useState(false);
   const [syncingGrupos, setSyncingGrupos] = useState(false);
+  const [savingGroupPrefs, setSavingGroupPrefs] = useState(false);
+  const [groupManagerOpen, setGroupManagerOpen] = useState(false);
+  const [groupManagerInstanceId, setGroupManagerInstanceId] = useState<string | null>(null);
 
   const plan = usePlanFeatures();
   const listPlugins = useServerFn(listStorePlugins);
@@ -118,7 +125,15 @@ function ConexoesPage() {
   useEffect(() => {
     void refresh();
     void loadPlugins();
-    void fetchGruposStatus().then((st) => setGruposAtivos(st.gruposAtivos)).catch(() => {});
+    void fetchGruposStatus()
+      .then((st) => {
+        setGruposAtivos(st.gruposAtivos);
+        if (st.prefs) {
+          setGroupPrefs(st.prefs);
+          if (company?.id) setCachedGroupPreferences(company.id, st.prefs);
+        }
+      })
+      .catch(() => {});
     if (routeSearch?.tab === "instagram") setMetaDialog("instagram");
     else if (routeSearch?.tab === "facebook" || routeSearch?.tab === "messenger") setMetaDialog("facebook");
     else if (routeSearch?.tab === "telegram") setTelegramOpen(true);
@@ -535,9 +550,22 @@ function ConexoesPage() {
                                   </IconAction>
                                 </>
                               ) : inst.provider === "dapi" ? (
-                                <IconAction tip={t("connection.reconnect_qr", undefined, "Reconectar / Gerar QR")} onClick={() => doReconnect(inst)} disabled={isBusy}>
-                                  <QrCode className="size-4" />
-                                </IconAction>
+                                <>
+                                  <IconAction tip={t("connection.reconnect_qr", undefined, "Reconectar / Gerar QR")} onClick={() => doReconnect(inst)} disabled={isBusy}>
+                                    <QrCode className="size-4" />
+                                  </IconAction>
+                                  {inst.id && (
+                                    <IconAction
+                                      tip={t("connection.manage_groups_line", undefined, "Configurar grupos de esta línea")}
+                                      onClick={() => {
+                                        setGroupManagerInstanceId(inst.id ?? null);
+                                        setGroupManagerOpen(true);
+                                      }}
+                                    >
+                                      <Users className="size-4 text-emerald-600" />
+                                    </IconAction>
+                                  )}
+                                </>
                               ) : null}
                               <IconAction tip={inst.paused ? t("connection.resume", undefined, "Retomar") : t("connection.pause", undefined, "Pausar")} onClick={() => doTogglePause(inst)} disabled={isBusy || inst.status !== "connected"}>
                                 {inst.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
@@ -556,11 +584,60 @@ function ConexoesPage() {
                             </div>
                           </div>
                           {isOpen && (
-                            <div className="grid grid-cols-2 gap-3 px-4 pb-4 text-sm border-t pt-3">
-                              <DetailRow label="Nome" value={inst.display_name || "—"} />
-                              <DetailRow label="Número" value={inst.numero || "—"} />
-                              <DetailRow label="Provedor" value={PROVIDER_LABEL[inst.provider || "dapi"] || "D-API"} />
-                              <DetailRow label="Última atualização" value={inst.updated_at ? new Date(inst.updated_at).toLocaleString() : "—"} />
+                            <div className="px-4 pb-4 text-sm border-t pt-3 space-y-3">
+                              <div className="grid grid-cols-2 gap-3">
+                                <DetailRow label="Nome" value={inst.display_name || "—"} />
+                                <DetailRow label="Número" value={inst.numero || "—"} />
+                                <DetailRow label="Provedor" value={PROVIDER_LABEL[inst.provider || "dapi"] || "D-API"} />
+                                <DetailRow label="Última atualização" value={inst.updated_at ? new Date(inst.updated_at).toLocaleString() : "—"} />
+                              </div>
+                              {inst.provider === "dapi" && inst.id && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-medium">Capturar grupos en esta línea</div>
+                                    <div className="text-[11px] text-muted-foreground">
+                                      {gruposAtivos
+                                        ? "Controla si esta conexión recibe grupos en el CRM."
+                                        : "Activa el módulo de Grupos abajo para recibirlos aquí."}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-7 text-xs gap-1"
+                                      onClick={() => {
+                                        setGroupManagerInstanceId(inst.id ?? null);
+                                        setGroupManagerOpen(true);
+                                      }}
+                                    >
+                                      <Settings2 className="size-3" />
+                                      Configurar
+                                    </Button>
+                                    <Switch
+                                      checked={!groupPrefs.disabledInstanceIds.includes(inst.id)}
+                                      disabled={savingGroupPrefs || !gruposAtivos}
+                                      onCheckedChange={async (checked) => {
+                                        if (!inst.id) return;
+                                        setSavingGroupPrefs(true);
+                                        try {
+                                          const next = await saveGlobalGroupPrefsFn({
+                                            data: { instanceId: inst.id, instanceGroupsEnabled: checked },
+                                          });
+                                          setGroupPrefs(next);
+                                          if (company?.id) setCachedGroupPreferences(company.id, next);
+                                          toast.success(checked ? "Grupos activados en esta línea." : "Grupos desactivados en esta línea.");
+                                        } catch (e: any) {
+                                          toast.error(e?.message || "No se pudo actualizar esta línea.");
+                                        } finally {
+                                          setSavingGroupPrefs(false);
+                                        }
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
@@ -597,31 +674,76 @@ function ConexoesPage() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-end sm:self-center">
                 {gruposAtivos && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 gap-1.5 text-xs"
-                    disabled={syncingGrupos || !hasConnectedDapi}
-                    onClick={async () => {
-                      setSyncingGrupos(true);
-                      try {
-                        const res = await syncGruposFn();
-                        toast.success(
-                          t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
-                        );
-                      } catch (e: any) {
-                        toast.error(e?.message || t("connection.groups_sync_error", undefined, "Error al sincronizar grupos"));
-                      } finally {
-                        setSyncingGrupos(false);
-                      }
-                    }}
-                  >
-                    <RefreshCw className={`size-3.5 ${syncingGrupos ? "animate-spin" : ""}`} />
-                    {t("connection.sync_groups", undefined, "Sincronizar grupos")}
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      variant={groupPrefs.silenceGroupNotifications ? "secondary" : "outline"}
+                      size="sm"
+                      className={`h-8 gap-1.5 text-xs ${groupPrefs.silenceGroupNotifications ? "text-amber-700 dark:text-amber-300 border-amber-400/60" : ""}`}
+                      disabled={savingGroupPrefs}
+                      title="Apagar sonidos y alertas de escritorio solo para grupos"
+                      onClick={async () => {
+                        setSavingGroupPrefs(true);
+                        try {
+                          const next = await saveGlobalGroupPrefsFn({
+                            data: { silenceGroupNotifications: !groupPrefs.silenceGroupNotifications },
+                          });
+                          setGroupPrefs(next);
+                          if (company?.id) setCachedGroupPreferences(company.id, next);
+                          toast.success(
+                            next.silenceGroupNotifications
+                              ? "Notificaciones de grupos silenciadas."
+                              : "Notificaciones de grupos activadas.",
+                          );
+                        } catch (e: any) {
+                          toast.error(e?.message || "No se pudo guardar.");
+                        } finally {
+                          setSavingGroupPrefs(false);
+                        }
+                      }}
+                    >
+                      {groupPrefs.silenceGroupNotifications ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+                      {groupPrefs.silenceGroupNotifications ? "Grupos silenciados" : "Silenciar grupos"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      onClick={() => {
+                        setGroupManagerInstanceId(null);
+                        setGroupManagerOpen(true);
+                      }}
+                    >
+                      <Settings2 className="size-3.5" />
+                      {t("connection.manage_groups", undefined, "Gestionar grupos")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      disabled={syncingGrupos || !hasConnectedDapi}
+                      onClick={async () => {
+                        setSyncingGrupos(true);
+                        try {
+                          const res = await syncGruposFn();
+                          toast.success(
+                            t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
+                          );
+                        } catch (e: any) {
+                          toast.error(e?.message || t("connection.groups_sync_error", undefined, "Error al sincronizar grupos"));
+                        } finally {
+                          setSyncingGrupos(false);
+                        }
+                      }}
+                    >
+                      <RefreshCw className={`size-3.5 ${syncingGrupos ? "animate-spin" : ""}`} />
+                      {t("connection.sync_groups", undefined, "Sincronizar grupos")}
+                    </Button>
+                  </>
                 )}
                 <Switch
                   checked={gruposAtivos}
@@ -675,6 +797,24 @@ function ConexoesPage() {
           open={!!metaDialog}
           mode={metaDialog ?? "facebook"}
           onOpenChange={(v) => { if (!v) setMetaDialog(null); }}
+        />
+
+        <GroupManagerDialog
+          open={groupManagerOpen}
+          onOpenChange={setGroupManagerOpen}
+          companyId={company?.id}
+          gruposAtivos={gruposAtivos}
+          dapiAccounts={instances
+            .filter((i): i is Instance & { id: string } => Boolean(i.id) && (i.provider ?? i.provider_type ?? "dapi") === "dapi")
+            .map((i) => ({
+              id: i.id,
+              instance_name: i.instance_name,
+              display_name: i.display_name,
+              numero: i.numero,
+              status: i.status,
+            }))}
+          initialInstanceId={groupManagerInstanceId}
+          onPrefsUpdated={(next) => setGroupPrefs(next)}
         />
 
         <TelegramConnectDialog

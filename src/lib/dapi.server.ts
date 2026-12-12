@@ -1544,6 +1544,7 @@ export async function dapiListChats(params: {
 export async function dapiSetIgnoreSettings(
   sessionId: string,
   opts: { ignoreGroups?: boolean; ignoreStatus?: boolean },
+  apiKey?: string | null,
 ): Promise<boolean> {
   const enc = encodeURIComponent(sessionId);
   const res = await dapiFetch<any>(`/sessions/${enc}/ignore-settings`, {
@@ -1552,7 +1553,7 @@ export async function dapiSetIgnoreSettings(
       ignoreGroups: Boolean(opts.ignoreGroups),
       ignoreStatus: opts.ignoreStatus ?? true,
     }),
-  });
+  }, 15_000, apiKey);
   return res?.success ?? true;
 }
 
@@ -1839,23 +1840,135 @@ export async function dapiRevokeGroupInvite(
   return code ? `https://chat.whatsapp.com/${code}` : null;
 }
 
-/** Actualiza configuraciones del grupo (ej. announce: solo admins envían mensajes). */
+/** Actualiza configuraciones del grupo (announce, locked, mensajes temporales). */
 export async function dapiUpdateGroupSettings(
   sessionId: string,
   groupId: string,
-  settings: { announce?: boolean; locked?: boolean; restrict?: boolean },
+  settings: { announce?: boolean; locked?: boolean; restrict?: boolean; ephemeral?: number },
   apiKey?: string | null,
 ): Promise<any> {
   const encGroup = encodeURIComponent(groupId.trim());
-  return dapiFetch<any>(
-    `/groups/${encGroup}/settings`,
-    {
-      method: "PUT",
-      body: JSON.stringify({ sessionId, ...settings }),
-    },
-    15_000,
-    apiKey,
-  );
+  const { ephemeral, ...rest } = settings;
+  const hasBase = Object.keys(rest).length > 0;
+  let result: any = null;
+  if (hasBase || ephemeral === undefined) {
+    result = await dapiFetch<any>(
+      `/groups/${encGroup}/settings`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          sessionId,
+          ...rest,
+          ...(ephemeral !== undefined ? { ephemeral } : {}),
+        }),
+      },
+      15_000,
+      apiKey,
+    );
+  } else {
+    try {
+      result = await dapiFetch<any>(
+        `/groups/${encGroup}/settings`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ sessionId, ephemeral }),
+        },
+        15_000,
+        apiKey,
+      );
+    } catch (err: any) {
+      if (err instanceof DapiHttpError && (err.status === 400 || err.status === 404 || err.status === 405)) {
+        result = await dapiFetch<any>(
+          `/groups/${encGroup}/ephemeral`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ sessionId, duration: ephemeral, ephemeral }),
+          },
+          15_000,
+          apiKey,
+        );
+      } else {
+        throw err;
+      }
+    }
+  }
+  return result;
+}
+
+/** Sai de um grupo de WhatsApp via D-API. */
+export async function dapiLeaveGroup(
+  sessionId: string,
+  groupId: string,
+  apiKey?: string | null,
+): Promise<any> {
+  const cleanGroup = groupId.trim();
+  const encGroup = encodeURIComponent(cleanGroup);
+  try {
+    return await dapiFetch<any>(
+      `/groups/${encGroup}/leave`,
+      {
+        method: "POST",
+        body: JSON.stringify({ sessionId }),
+      },
+      15_000,
+      apiKey,
+    );
+  } catch (err: any) {
+    if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+      return dapiFetch<any>(
+        `/groups/leave`,
+        {
+          method: "POST",
+          body: JSON.stringify({ sessionId, groupId: cleanGroup }),
+        },
+        15_000,
+        apiKey,
+      );
+    }
+    throw err;
+  }
+}
+
+/** Silencia ou reativa notificações de um chat/grupo no WhatsApp conectado (D-API). */
+export async function dapiMuteChat(
+  sessionId: string,
+  chatId: string,
+  opts: { mute: boolean; durationSeconds?: number },
+  apiKey?: string | null,
+): Promise<any> {
+  const cleanChat = chatId.trim();
+  const encChat = encodeURIComponent(cleanChat);
+  const payload = {
+    sessionId,
+    to: cleanChat,
+    chatId: cleanChat,
+    mute: opts.mute,
+    ...(opts.mute ? { durationSeconds: opts.durationSeconds ?? 0 } : {}),
+  };
+  try {
+    return await dapiFetch<any>(
+      "/chats/mute",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      15_000,
+      apiKey,
+    );
+  } catch (err: any) {
+    if (err instanceof DapiHttpError && (err.status === 404 || err.status === 405)) {
+      return dapiFetch<any>(
+        `/chats/${encChat}/mute`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        15_000,
+        apiKey,
+      );
+    }
+    throw err;
+  }
 }
 
 /** Actualiza el nombre o descripción de un grupo. */

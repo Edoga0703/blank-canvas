@@ -43,7 +43,7 @@ import {
   Smile, PanelRightClose, PanelRightOpen, Pencil, Reply, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, CheckCircle2,
   UserPlus, Users, Inbox, Wifi, WifiOff, Image as ImageIcon, Mic as MicIcon, Video as VideoIcon,
   Filter as FunnelIcon, Check, CheckCheck, Bell, BellOff, Contact as ContactIcon, Ban, RefreshCw,
-  CalendarPlus, Sparkles, Gauge, Download, UserRound, UserCheck, Smartphone, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock, MapPin,
+  CalendarPlus, Sparkles, Gauge, Download, UserRound, UserCheck, Smartphone, ExternalLink, Phone, Loader2, MoreVertical, AlertTriangle, RotateCcw, Lock, MapPin, Settings2,
 } from "lucide-react";
 import { SendContactDialog } from "@/components/chat/send-contact-dialog";
 import { SendLocationDialog } from "@/components/chat/send-location-dialog";
@@ -94,7 +94,8 @@ import { markConvRead, markConvUnread, getConvReadMap, CONV_FORCE_UNREAD } from 
 import { getInboxSectors, type SectorOption } from "@/lib/sectors.functions";
 import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { ForwardMessageDialog } from "@/components/chat/forward-message-dialog";
-import { listarGrupos, enviarMensagemGrupo, sincronizarGrupos, criarGrupoWhatsapp, getGruposStatus, detalhesGrupo } from "@/lib/grupos.functions";
+import { listarGrupos, enviarMensagemGrupo, sincronizarGrupos, criarGrupoWhatsapp, getGruposStatus, detalhesGrupo, saveGlobalGroupPreferences } from "@/lib/grupos.functions";
+import { setCachedGroupPreferences, shouldMuteGroupNotification, useGroupPreferences } from "@/lib/group-prefs";
 import { responderTransferencia } from "@/lib/sectors.functions";
 import { Forward } from "lucide-react";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
@@ -450,6 +451,9 @@ function ConversasPage() {
   const detalhesGrupoFn = useServerFn(detalhesGrupo);
   const syncGruposFn = useServerFn(sincronizarGrupos);
   const criarGrupoFn = useServerFn(criarGrupoWhatsapp);
+  const saveGlobalGroupPrefsFn = useServerFn(saveGlobalGroupPreferences);
+  const groupPrefs = useGroupPreferences(companyId);
+  const [togglingGroupSilence, setTogglingGroupSilence] = useState(false);
   const [syncingGrupos, setSyncingGrupos] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
@@ -956,7 +960,14 @@ function ConversasPage() {
           });
           if (m.direcao === "entrada" && m.numero !== activeRef.current) {
             try {
-              if (!notifMutedRef.current && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") {
+              if (
+                !notifMutedRef.current &&
+                !shouldMuteGroupNotification(companyId, m.numero) &&
+                typeof window !== "undefined" &&
+                "Notification" in window &&
+                Notification.permission === "granted" &&
+                document.visibilityState !== "visible"
+              ) {
                 new Notification(m.contato_nome ?? m.numero, { body: m.texto?.slice(0, 140) ?? "Nova mensagem", tag: m.numero });
               }
             } catch {}
@@ -1605,8 +1616,11 @@ function ConversasPage() {
     list = list.filter((c) => {
       const card = cards[c.numero];
 
-      // Grupos ficam numa aba própria e são liberados para toda a equipe.
-      if (isGrupo(c.numero)) return filter === "grupos";
+      // Grupos ficam numa aba própria e são liberados para toda a equipe (ocultos ficam restritos a Conexões).
+      if (isGrupo(c.numero)) {
+        if (filter !== "grupos") return false;
+        return !groupPrefs.groups[c.numero]?.hidden;
+      }
       if (filter === "grupos") return false;
 
       // Visibilidade baseada na permissão 'conversas.view_all':
@@ -3579,7 +3593,7 @@ function ConversasPage() {
           </div>
 
           {filter === "grupos" && gruposAtivos && (
-            <div className="px-3 py-2 border-b border-border/70 bg-muted/20 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-2 border-b border-border/70 bg-muted/20 flex items-center justify-between gap-1.5 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -3613,6 +3627,49 @@ function ConversasPage() {
                 <Plus className="size-3" />
                 {t("chat.groups_new_btn", undefined, "Nuevo grupo")}
               </Button>
+              {canManageConnection && (
+                <>
+                  <Button
+                    type="button"
+                    variant={groupPrefs.silenceGroupNotifications ? "secondary" : "outline"}
+                    size="icon"
+                    className={`size-7 shrink-0 ${groupPrefs.silenceGroupNotifications ? "text-amber-600 border-amber-400/60" : ""}`}
+                    disabled={togglingGroupSilence}
+                    title={
+                      groupPrefs.silenceGroupNotifications
+                        ? "Notificaciones de grupos silenciadas (clic para reactivar)"
+                        : "Silenciar sonidos y alertas de todos los grupos"
+                    }
+                    onClick={async () => {
+                      setTogglingGroupSilence(true);
+                      try {
+                        const next = await saveGlobalGroupPrefsFn({
+                          data: { silenceGroupNotifications: !groupPrefs.silenceGroupNotifications },
+                        });
+                        setCachedGroupPreferences(companyId, next);
+                        toast.success(
+                          next.silenceGroupNotifications
+                            ? "Notificaciones de grupos silenciadas."
+                            : "Notificaciones de grupos activadas.",
+                        );
+                      } catch (e: any) {
+                        toast.error(e?.message ?? "No se pudo guardar.");
+                      } finally {
+                        setTogglingGroupSilence(false);
+                      }
+                    }}
+                  >
+                    {groupPrefs.silenceGroupNotifications ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+                  </Button>
+                  <Link
+                    to="/app/conexao"
+                    className="size-7 shrink-0 inline-flex items-center justify-center rounded-md border border-input bg-background text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                    title="Configurar grupos y líneas en Conexiones"
+                  >
+                    <Settings2 className="size-3.5" />
+                  </Link>
+                </>
+              )}
             </div>
           )}
 
@@ -3767,6 +3824,16 @@ function ConversasPage() {
                             <span className="size-2 shrink-0 rounded-full ring-2 ring-background" style={{ backgroundColor: conversationSector.cor || "var(--brand)" }} title={conversationSector.nome} />
                           )}
                           {grupo?.nome || c.nome || (conversaEhGrupo ? "Grupo do WhatsApp" : c.numero)}
+                          {conversaEhGrupo && shouldMuteGroupNotification(companyId, c.numero) && (
+                            <span title="Notificaciones silenciadas" className="shrink-0">
+                              <BellOff className="size-3 text-amber-600" />
+                            </span>
+                          )}
+                          {conversaEhGrupo && groupPrefs.groups[c.numero]?.readOnly && (
+                            <span title="Solo lectura" className="shrink-0">
+                              <Lock className="size-3 text-muted-foreground" />
+                            </span>
+                          )}
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0 justify-end">
                           {u > 0 && (
@@ -4539,6 +4606,8 @@ function ConversasPage() {
                 onRefreshRecent={companyId ? () => void refreshRecent(companyId) : undefined}
                 companyId={companyId ?? ""}
                 iaAtiva={activeIsGrupo ? false : iaRespondeAqui}
+                groupReadOnly={activeIsGrupo && Boolean(groupPrefs.groups[active]?.readOnly)}
+                onOpenGroupSettings={activeIsGrupo ? () => setShowDetails(true) : undefined}
                 canTakeAssigned={canTakeAssigned}
                 onAssumir={() => void assumir()}
                 onEncaminhar={activeIsGrupo ? undefined : canTransfer ? () => setEncaminharOpen(true) : undefined}
@@ -4613,11 +4682,17 @@ function ConversasPage() {
             {active && activeIsGrupo ? (
               <GrupoDetailsPanel
                 jid={active}
+                companyId={companyId ?? undefined}
                 nomeFallback={activeGroup?.nome ?? activeConv?.nome ?? activeCard?.nome ?? null}
                 onGroupUpdated={() => {
                   void listarGruposFn()
                     .then((g: any) => setGrupos(Array.isArray(g) ? g : []))
                     .catch(() => {});
+                }}
+                onLeftGroup={(leftJid) => {
+                  setGrupos((prev) => prev.filter((x) => x.jid !== leftJid));
+                  if (active === leftJid) setActive(null);
+                  setShowDetails(false);
                 }}
                 onOpenPrivate={(numero, nome) => {
                   setActive(numero);
@@ -5508,7 +5583,7 @@ const InternalNoteBubble = memo(function InternalNoteBubble({
 });
 
 function Composer({
-  active, activeName, isGroup = false, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, onAssumir, onEncaminhar, replyTo, onCancelReply,
+  active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, onAssumir, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
   members = [], onSendInternalNote, onTypingChange, onRefreshRecent,
@@ -5516,6 +5591,8 @@ function Composer({
   active: string;
   activeName: string | null;
   isGroup?: boolean;
+  groupReadOnly?: boolean;
+  onOpenGroupSettings?: () => void;
   allowedGroupInstanceIds?: string[];
   channel?: CanalChat;
   templates: MessageTemplate[];
@@ -6390,6 +6467,31 @@ function Composer({
             </div>
           </form>
         )}
+      </div>
+    );
+  }
+
+  if (isGroup && groupReadOnly) {
+    return (
+      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4">
+        <div className="flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 dark:bg-amber-950/25 dark:border-amber-800/50">
+          <div className="size-9 shrink-0 rounded-full grid place-items-center bg-amber-500/15 text-amber-700 dark:text-amber-300">
+            <Lock className="size-4" />
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <div className="text-[13px] font-semibold text-foreground">
+              {tr("chat.group_readonly_title", "Grupo en modo solo lectura")}
+            </div>
+            <div className="text-[11.5px] text-muted-foreground">
+              {tr("chat.group_readonly_desc", "Las respuestas desde el CRM están desactivadas para este grupo.")}
+            </div>
+          </div>
+          {onOpenGroupSettings && (
+            <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={onOpenGroupSettings}>
+              <Settings2 className="size-3.5 mr-1" /> {tr("chat.group_configure_btn", "Configurar")}
+            </Button>
+          )}
+        </div>
       </div>
     );
   }

@@ -7,9 +7,11 @@ import {
   dapiGetGroupInfo,
   dapiGetGroupInvite,
   dapiHandleGroupJoinRequests,
+  dapiLeaveGroup,
   dapiListGroupJoinRequests,
   dapiListGroups,
   dapiManageGroupParticipants,
+  dapiMuteChat,
   dapiRevokeGroupInvite,
   dapiSendText,
   dapiSetIgnoreSettings,
@@ -17,6 +19,17 @@ import {
   dapiUpdateGroupPicture,
   dapiUpdateGroupSettings,
 } from "./dapi.server";
+import {
+  GRP_PREF_GLOBAL_KEY,
+  GRP_PREF_PREFIX,
+  normalizeGroupPrefEntry,
+  type CompanyGroupPreferences,
+} from "./group-prefs";
+import {
+  deleteGroupPrefRowServer,
+  loadGroupPreferencesServer,
+  saveGroupPrefRowServer,
+} from "./group-prefs.server";
 
 export type GrupoWhatsapp = {
   jid: string;
@@ -26,6 +39,10 @@ export type GrupoWhatsapp = {
   ultima_em: string | null;
   instance_id?: string | null;
   instance_ids?: string[];
+  muted?: boolean;
+  whatsappMutedUntil?: string | null;
+  hidden?: boolean;
+  readOnly?: boolean;
 };
 
 export type GrupoParticipante = {
@@ -48,6 +65,7 @@ export type GrupoDetalhe = GrupoWhatsapp & {
   descricao: string | null;
   announce?: boolean;
   locked?: boolean;
+  ephemeral?: number;
   selfIsAdmin?: boolean;
   instance_ids?: string[];
   joinRequests?: GrupoJoinRequest[];
@@ -140,10 +158,15 @@ function normalizeParticipant(p: any): GrupoParticipante {
 }
 
 async function sincronizarGruposInternal(admin: any, companyId: string): Promise<{ synced: number; groups: GrupoWhatsapp[] }> {
-  const instancias = await listarInstanciasDapi(admin, companyId);
-  const conectadas = instancias.filter((i) => (i.status === "connected" || i.status === "open") && !i.paused);
+  const [instancias, prefs] = await Promise.all([
+    listarInstanciasDapi(admin, companyId),
+    loadGroupPreferencesServer(admin, companyId),
+  ]);
+  const conectadas = instancias.filter(
+    (i) => (i.status === "connected" || i.status === "open") && !i.paused && !prefs.disabledInstanceIds.includes(i.id),
+  );
   if (conectadas.length === 0) {
-    throw new Error("Nenhuma conexão WhatsApp QR Code (D-API) conectada para sincronizar grupos.");
+    throw new Error("Nenhuma conexão WhatsApp QR Code (D-API) habilitada para grupos está conectada.");
   }
 
   const { data: existingRows } = await (admin as any)
@@ -222,9 +245,14 @@ async function sincronizarGruposInternal(admin: any, companyId: string): Promise
   const groups: GrupoWhatsapp[] = (finalRows ?? []).map((r: any) => {
     const set = instanceIdsByJid.get(r.jid) ?? new Set<string>();
     if (r.instance_id) set.add(r.instance_id);
+    const p = prefs.groups[r.jid];
     return {
       ...r,
       instance_ids: Array.from(set),
+      muted: Boolean(p?.muted),
+      whatsappMutedUntil: p?.whatsappMutedUntil ?? null,
+      hidden: Boolean(p?.hidden),
+      readOnly: Boolean(p?.readOnly),
     };
   });
 
@@ -239,15 +267,17 @@ export const getGruposStatus = createServerFn({ method: "GET" })
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const [{ data: company }, instancias] = await Promise.all([
+    const [{ data: company }, instancias, prefs] = await Promise.all([
       supabaseAdmin.from("company").select("grupos_ativos").eq("id", companyId).maybeSingle(),
       listarInstanciasDapi(supabaseAdmin, companyId),
+      loadGroupPreferencesServer(supabaseAdmin, companyId),
     ]);
 
     return {
       gruposAtivos: Boolean((company as any)?.grupos_ativos),
       hasDapiUnofficial: instancias.length > 0,
       connectedDapiInstances: instancias.filter((i) => i.status === "connected" || i.status === "open").length,
+      prefs,
     };
   });
 
@@ -274,13 +304,20 @@ export const toggleGruposAtivos = createServerFn({ method: "POST" })
       .eq("id", companyId);
     if (error) throw new Error(error.message);
 
-    const instancias = await listarInstanciasDapi(supabaseAdmin, companyId);
+    const [instancias, prefs] = await Promise.all([
+      listarInstanciasDapi(supabaseAdmin, companyId),
+      loadGroupPreferencesServer(supabaseAdmin, companyId),
+    ]);
     await Promise.allSettled(
       instancias.map((inst) =>
-        dapiSetIgnoreSettings(inst.instance_name, {
-          ignoreGroups: !data.ativo,
-          ignoreStatus: true,
-        }),
+        dapiSetIgnoreSettings(
+          inst.instance_name,
+          {
+            ignoreGroups: !data.ativo || prefs.disabledInstanceIds.includes(inst.id),
+            ignoreStatus: true,
+          },
+          inst.instance_token,
+        ),
       ),
     );
 
@@ -332,7 +369,7 @@ export const listarGrupos = createServerFn({ method: "GET" })
       .maybeSingle();
     if (!(company as any)?.grupos_ativos) return [];
 
-    const [{ data }, { data: msgInsts }] = await Promise.all([
+    const [{ data }, { data: msgInsts }, prefs] = await Promise.all([
       (supabaseAdmin as any)
         .from("whatsapp_grupo")
         .select("jid,nome,foto_url,participantes,ultima_em,instance_id")
@@ -347,6 +384,7 @@ export const listarGrupos = createServerFn({ method: "GET" })
         .not("instance_id", "is", null)
         .order("created_at", { ascending: false })
         .limit(500),
+      loadGroupPreferencesServer(supabaseAdmin, companyId),
     ]);
 
     const msgMap = new Map<string, Set<string>>();
@@ -359,9 +397,14 @@ export const listarGrupos = createServerFn({ method: "GET" })
     return ((data ?? []) as any[]).map((g) => {
       const set = new Set<string>(msgMap.get(g.jid) ?? []);
       if (g.instance_id) set.add(g.instance_id);
+      const p = prefs.groups[g.jid];
       return {
         ...g,
         instance_ids: Array.from(set),
+        muted: Boolean(p?.muted),
+        whatsappMutedUntil: p?.whatsappMutedUntil ?? null,
+        hidden: Boolean(p?.hidden),
+        readOnly: Boolean(p?.readOnly),
       } as GrupoWhatsapp;
     });
   });
@@ -390,15 +433,24 @@ export const enviarMensagemGrupo = createServerFn({ method: "POST" })
     if (!(company as any)?.grupos_ativos) throw new Error("Grupos não estão habilitados nesta conta.");
     if (!data.jid.includes("@g.us")) throw new Error("Destino inválido: não é um grupo.");
 
-    const { data: grpRow } = await (supabaseAdmin as any)
-      .from("whatsapp_grupo")
-      .select("instance_id")
-      .eq("company_id", companyId)
-      .eq("jid", data.jid)
-      .maybeSingle();
+    const [{ data: grpRow }, prefs] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("whatsapp_grupo")
+        .select("instance_id")
+        .eq("company_id", companyId)
+        .eq("jid", data.jid)
+        .maybeSingle(),
+      loadGroupPreferencesServer(supabaseAdmin, companyId),
+    ]);
+    if (prefs.groups[data.jid]?.readOnly) {
+      throw new Error("Este grupo está configurado como solo lectura en el CRM.");
+    }
 
     const inst = await instanciaDapi(supabaseAdmin, companyId, data.instanceId || grpRow?.instance_id);
     if (!inst) throw new Error("Nenhuma conexão de WhatsApp QR Code (D-API) disponível para enviar ao grupo.");
+    if (prefs.disabledInstanceIds.includes(inst.id)) {
+      throw new Error("Los grupos están desactivados en esta línea. Habilítalos en Conexiones.");
+    }
     if (inst.status !== "connected" && inst.status !== "open") {
       throw new Error("A conexão WhatsApp está desconectada. Reconecte em Conexões.");
     }
@@ -613,6 +665,17 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
       joinRequests = await dapiListGroupJoinRequests(activeInst.instance_name, data.jid, activeInst.instance_token);
     }
 
+    const prefs = await loadGroupPreferencesServer(supabaseAdmin, companyId);
+    const grpPref = prefs.groups[data.jid];
+    const ephemeral =
+      typeof remote?.ephemeralDuration === "number"
+        ? remote.ephemeralDuration
+        : typeof remote?.ephemeral === "number"
+          ? remote.ephemeral
+          : typeof remote?.ephemeralExpiration === "number"
+            ? remote.ephemeralExpiration
+            : undefined;
+
     return {
       jid: data.jid,
       nome,
@@ -624,6 +687,11 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
       descricao: remote?.description || remote?.desc || null,
       announce: typeof remote?.announce === "boolean" ? remote.announce : undefined,
       locked: typeof remote?.locked === "boolean" ? remote.locked : typeof remote?.restrict === "boolean" ? remote.restrict : undefined,
+      ephemeral,
+      muted: Boolean(grpPref?.muted),
+      whatsappMutedUntil: grpPref?.whatsappMutedUntil ?? null,
+      hidden: Boolean(grpPref?.hidden),
+      readOnly: Boolean(grpPref?.readOnly),
       selfIsAdmin,
       joinRequests,
       lista,
@@ -756,6 +824,7 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
       jid: z.string().min(5),
       announce: z.boolean().optional(),
       locked: z.boolean().optional(),
+      ephemeral: z.number().int().min(0).optional(),
       nome: z.string().min(1).max(100).optional(),
       descricao: z.string().max(512).optional(),
     }),
@@ -777,13 +846,14 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
-    if (data.announce !== undefined || data.locked !== undefined) {
+    if (data.announce !== undefined || data.locked !== undefined || data.ephemeral !== undefined) {
       await dapiUpdateGroupSettings(
         inst.instance_name,
         data.jid,
         {
           ...(data.announce !== undefined ? { announce: data.announce } : {}),
           ...(data.locked !== undefined ? { locked: data.locked } : {}),
+          ...(data.ephemeral !== undefined ? { ephemeral: data.ephemeral } : {}),
         },
         inst.instance_token,
       );
@@ -902,4 +972,265 @@ export const gerenciarSolicitacoesGrupo = createServerFn({ method: "POST" })
     );
 
     return { ok: true };
+  });
+
+/** Retorna preferências globais e por grupo da empresa. */
+export const getGroupPreferences = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<CompanyGroupPreferences> => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return loadGroupPreferencesServer(supabaseAdmin, companyId);
+  });
+
+/** Salva preferências globais de grupos (silenciar notificações de grupos e captura por conexão). */
+export const saveGlobalGroupPreferences = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      silenceGroupNotifications: z.boolean().optional(),
+      instanceId: z.string().optional(),
+      instanceGroupsEnabled: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ context, data }): Promise<CompanyGroupPreferences> => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "conexao.manage",
+      "Sem permissão para alterar configurações de grupos.",
+    );
+
+    const current = await loadGroupPreferencesServer(supabaseAdmin, companyId);
+    const nextDisabled = new Set(current.disabledInstanceIds);
+    if (data.instanceId && data.instanceGroupsEnabled !== undefined) {
+      if (data.instanceGroupsEnabled) nextDisabled.delete(data.instanceId);
+      else nextDisabled.add(data.instanceId);
+    }
+
+    const nextGlobal = {
+      silenceGroupNotifications:
+        data.silenceGroupNotifications !== undefined
+          ? data.silenceGroupNotifications
+          : current.silenceGroupNotifications,
+      disabledInstanceIds: Array.from(nextDisabled),
+    };
+
+    await saveGroupPrefRowServer(supabaseAdmin, companyId, userId, GRP_PREF_GLOBAL_KEY, nextGlobal);
+
+    if (data.instanceId && data.instanceGroupsEnabled !== undefined) {
+      const [{ data: company }, { data: inst }] = await Promise.all([
+        supabaseAdmin.from("company").select("grupos_ativos").eq("id", companyId).maybeSingle(),
+        (supabaseAdmin as any)
+          .from("whatsapp_instances")
+          .select("id,instance_name,instance_token,status,paused")
+          .eq("company_id", companyId)
+          .eq("id", data.instanceId)
+          .maybeSingle(),
+      ]);
+      const globalOn = Boolean((company as any)?.grupos_ativos);
+      if (inst?.instance_name) {
+        try {
+          await dapiSetIgnoreSettings(
+            inst.instance_name,
+            {
+              ignoreGroups: !globalOn || !data.instanceGroupsEnabled,
+              ignoreStatus: true,
+            },
+            inst.instance_token,
+          );
+        } catch {}
+        if (globalOn && data.instanceGroupsEnabled && (inst.status === "connected" || inst.status === "open") && !inst.paused) {
+          try {
+            await sincronizarGruposInternal(supabaseAdmin, companyId);
+          } catch {}
+        }
+      }
+    }
+
+    return {
+      ...current,
+      ...nextGlobal,
+    };
+  });
+
+/** Atualiza preferências no CRM para um grupo específico (silenciar, ocultar do inbox, solo lectura). */
+export const saveGroupPreference = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      jid: z.string().min(5),
+      muted: z.boolean().optional(),
+      hidden: z.boolean().optional(),
+      readOnly: z.boolean().optional(),
+      whatsappMutedUntil: z.string().nullable().optional(),
+    }),
+  )
+  .handler(async ({ context, data }): Promise<CompanyGroupPreferences> => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const current = await loadGroupPreferencesServer(supabaseAdmin, companyId);
+    const existing = current.groups[data.jid] ?? {};
+    const merged = normalizeGroupPrefEntry({
+      ...existing,
+      ...(data.muted !== undefined ? { muted: data.muted } : {}),
+      ...(data.hidden !== undefined ? { hidden: data.hidden } : {}),
+      ...(data.readOnly !== undefined ? { readOnly: data.readOnly } : {}),
+      ...(data.whatsappMutedUntil !== undefined ? { whatsappMutedUntil: data.whatsappMutedUntil } : {}),
+    });
+
+    const key = `${GRP_PREF_PREFIX}${data.jid}`;
+    if (!merged.muted && !merged.hidden && !merged.readOnly && !merged.whatsappMutedUntil) {
+      await deleteGroupPrefRowServer(supabaseAdmin, companyId, key);
+      const nextGroups = { ...current.groups };
+      delete nextGroups[data.jid];
+      return { ...current, groups: nextGroups };
+    }
+
+    await saveGroupPrefRowServer(supabaseAdmin, companyId, userId, key, merged);
+    return {
+      ...current,
+      groups: {
+        ...current.groups,
+        [data.jid]: merged,
+      },
+    };
+  });
+
+/** Silencia ou reativa o grupo diretamente no WhatsApp (D-API) e espelha nas preferências do CRM. */
+export const silenciarGrupoWhatsapp = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      jid: z.string().min(5),
+      mute: z.boolean(),
+      durationSeconds: z.number().int().min(0).max(31_622_400).optional(),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: grpRow } = await (supabaseAdmin as any)
+      .from("whatsapp_grupo")
+      .select("instance_id")
+      .eq("company_id", companyId)
+      .eq("jid", data.jid)
+      .maybeSingle();
+
+    const inst = await instanciaDapi(supabaseAdmin, companyId, grpRow?.instance_id);
+    if (!inst || (inst.status !== "connected" && inst.status !== "open")) {
+      throw new Error("Conexão WhatsApp desconectada.");
+    }
+
+    await dapiMuteChat(
+      inst.instance_name,
+      data.jid,
+      { mute: data.mute, durationSeconds: data.durationSeconds },
+      inst.instance_token,
+    );
+
+    const whatsappMutedUntil = !data.mute
+      ? null
+      : data.durationSeconds && data.durationSeconds > 0
+        ? new Date(Date.now() + data.durationSeconds * 1000).toISOString()
+        : "forever";
+
+    const current = await loadGroupPreferencesServer(supabaseAdmin, companyId);
+    const existing = current.groups[data.jid] ?? {};
+    const merged = normalizeGroupPrefEntry({
+      ...existing,
+      muted: data.mute,
+      whatsappMutedUntil,
+    });
+    await saveGroupPrefRowServer(supabaseAdmin, companyId, userId, `${GRP_PREF_PREFIX}${data.jid}`, merged);
+
+    return {
+      ok: true,
+      prefs: {
+        ...current,
+        groups: { ...current.groups, [data.jid]: merged },
+      },
+    };
+  });
+
+/** Sai do grupo no WhatsApp via D-API e remove o registro local do CRM. */
+export const sairDoGrupo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ jid: z.string().min(5) }))
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: grpRow } = await (supabaseAdmin as any)
+      .from("whatsapp_grupo")
+      .select("instance_id")
+      .eq("company_id", companyId)
+      .eq("jid", data.jid)
+      .maybeSingle();
+
+    const inst = await instanciaDapi(supabaseAdmin, companyId, grpRow?.instance_id);
+    if (!inst || (inst.status !== "connected" && inst.status !== "open")) {
+      throw new Error("Conexão WhatsApp desconectada.");
+    }
+
+    await dapiLeaveGroup(inst.instance_name, data.jid, inst.instance_token);
+    await Promise.allSettled([
+      (supabaseAdmin as any)
+        .from("whatsapp_grupo")
+        .delete()
+        .eq("company_id", companyId)
+        .eq("jid", data.jid),
+      deleteGroupPrefRowServer(supabaseAdmin, companyId, `${GRP_PREF_PREFIX}${data.jid}`),
+    ]);
+
+    return { ok: true };
+  });
+
+/** Lista contatos/leads do CRM com telefone válido para adicionar rapidamente a grupos. */
+export const buscarContatosParaGrupo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ search: z.string().max(100).optional() }))
+  .handler(async ({ context, data }): Promise<Array<{ numero: string; nome: string | null }>> => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const q = String(data?.search || "").trim();
+    let query = (supabaseAdmin as any)
+      .from("crm_cards")
+      .select("numero, nome")
+      .eq("company_id", companyId)
+      .not("numero", "is", null)
+      .order("ultima_em", { ascending: false, nullsFirst: false })
+      .limit(80);
+
+    if (q) {
+      const safe = q.replace(/[%_,()]/g, " ").trim();
+      if (safe) {
+        query = query.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
+      }
+    }
+
+    const { data: rows } = await query;
+    const seen = new Set<string>();
+    const out: Array<{ numero: string; nome: string | null }> = [];
+    for (const r of rows ?? []) {
+      const rawNum = String(r?.numero || "").trim();
+      if (!rawNum || rawNum.includes("@g.us")) continue;
+      const digits = rawNum.replace(/\D/g, "");
+      if (digits.length < 8 || seen.has(digits)) continue;
+      seen.add(digits);
+      out.push({ numero: digits, nome: r?.nome || null });
+    }
+    return out;
   });

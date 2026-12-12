@@ -11,6 +11,29 @@ import {
 
 export { resolveCompanyId };
 
+async function assertGroupOutboundAllowed(
+  sbAdmin: any,
+  companyId: string,
+  numero: string,
+  instanceId?: string | null,
+) {
+  if (!String(numero || "").includes("@g.us")) return;
+  const [{ data: company }, { loadGroupPreferencesServer }] = await Promise.all([
+    sbAdmin.from("company").select("grupos_ativos").eq("id", companyId).maybeSingle(),
+    import("./group-prefs.server"),
+  ]);
+  if (!(company as any)?.grupos_ativos) {
+    throw new Error("Grupos não estão habilitados nesta conta.");
+  }
+  const prefs = await loadGroupPreferencesServer(sbAdmin, companyId);
+  if (prefs.groups[numero]?.readOnly) {
+    throw new Error("Este grupo está configurado como solo lectura en el CRM.");
+  }
+  if (instanceId && prefs.disabledInstanceIds.includes(instanceId)) {
+    throw new Error("Los grupos están desactivados en esta línea. Habilítalos en Conexiones.");
+  }
+}
+
 async function resolveSenderDisplayName(sbAdmin: any, userId: string): Promise<string | null> {
   try {
     const { data: prof } = await (sbAdmin as any)
@@ -548,6 +571,7 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
     }
 
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
+    await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     {
       const { assinaturaPrefixo, comAssinatura } = await import("./user-scope");
@@ -756,16 +780,6 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
     await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
     const isGroup = String(data.numero || "").includes("@g.us");
-    if (isGroup) {
-      const { data: company } = await sbAdmin
-        .from("company")
-        .select("grupos_ativos")
-        .eq("id", companyId)
-        .maybeSingle();
-      if (!(company as any)?.grupos_ativos) {
-        throw new Error("Grupos não estão habilitados nesta conta.");
-      }
-    }
 
     let inst = await getInstanceForContact(
       sbAdmin,
@@ -788,6 +802,7 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
       throw new Error(`A linha ${(inst as any).display_name || inst.instance_name} está desconectada. Reconecte em Conexões ou selecione outra linha de WhatsApp.`);
     }
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
+    await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     const resolvedReply = await resolveReplyTargetForOutbound(
       sbAdmin,
@@ -999,6 +1014,7 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     }
 
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
+    await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     if (data.caption) {
       const { assinaturaPrefixo, comAssinatura } = await import("./user-scope");
@@ -1208,6 +1224,7 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
     }
 
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
+    await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     let waId: string | null = null;
     let sendError: string | null = null;

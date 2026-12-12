@@ -1000,12 +1000,8 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             const groupJid = String(data?.groupId || data?.jid || data?.id || data?.chat_id || "").trim();
             if (groupJid && groupJid.endsWith("@g.us")) {
               try {
-                const { data: co } = await supabaseAdmin
-                  .from("company")
-                  .select("grupos_ativos")
-                  .eq("id", inst.company_id)
-                  .maybeSingle();
-                if ((co as any)?.grupos_ativos) {
+                const { isGroupInstanceEnabledServer } = await import("@/lib/group-prefs.server");
+                if (await isGroupInstanceEnabledServer(supabaseAdmin, inst.company_id, inst.id)) {
                   const info = await dapiGetGroupInfo(sessionId, groupJid, inst.instance_token).catch(() => null);
                   if (info) {
                     const nome = String(info.subject || info.name || "").trim();
@@ -1060,16 +1056,17 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
 
             if (newStatus === "connected" && (inst.provider === "dapi" || inst.provider === "dapi_official")) {
               try {
-                const { data: compCfg } = await (supabaseAdmin as any)
-                  .from("company")
-                  .select("grupos_ativos")
-                  .eq("id", inst.company_id)
-                  .maybeSingle();
+                const { isGroupInstanceEnabledServer } = await import("@/lib/group-prefs.server");
                 const { dapiSetIgnoreSettings } = await import("@/lib/dapi.server");
-                await dapiSetIgnoreSettings(sessionId || inst.instance_name, {
-                  ignoreGroups: !Boolean(compCfg?.grupos_ativos),
-                  ignoreStatus: true,
-                });
+                const groupsEnabledHere = await isGroupInstanceEnabledServer(supabaseAdmin, inst.company_id, inst.id);
+                await dapiSetIgnoreSettings(
+                  sessionId || inst.instance_name,
+                  {
+                    ignoreGroups: !groupsEnabledHere,
+                    ignoreStatus: true,
+                  },
+                  inst.instance_token,
+                );
               } catch {
                 // best-effort
               }
@@ -1341,12 +1338,8 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             );
             const isGroup = Boolean(data.is_group || data.isGroup || resolvedGroupJid);
             if (isGroup) {
-              const { data: co } = await supabaseAdmin
-                .from("company")
-                .select("grupos_ativos")
-                .eq("id", inst.company_id)
-                .maybeSingle();
-              if ((co as any)?.grupos_ativos) {
+              const { isGroupInstanceEnabledServer } = await import("@/lib/group-prefs.server");
+              if (await isGroupInstanceEnabledServer(supabaseAdmin, inst.company_id, inst.id)) {
                 const groupJid = resolvedGroupJid;
                 if (groupJid) {
                   const groupMsgId = String(data.id || data.message_id || data.key?.id || `grp_${Date.now()}`);
