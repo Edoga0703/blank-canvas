@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T14:05:49.422730+00:00",
+  "generated_at": "2026-12-12T15:06:11.743246+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 77219
+      "bytes": 78058
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -907,7 +907,7 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 24038
+      "bytes": 25364
     },
     {
       "path": "src/lib/sectors.functions.ts",
@@ -1130,6 +1130,10 @@
       "bytes": 1946
     },
     {
+      "path": "src/lib/ai-language.server.ts",
+      "bytes": 1798
+    },
+    {
       "path": "src/lib/lovable-error-reporting.ts",
       "bytes": 830
     },
@@ -1167,7 +1171,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 43072
+      "bytes": 45709
     },
     {
       "path": "src/lib/ai-admin.server.ts",
@@ -1267,7 +1271,7 @@
     },
     {
       "path": "src/lib/kanban-engine.server.ts",
-      "bytes": 15391
+      "bytes": 16092
     },
     {
       "path": "src/lib/meta-content.functions.ts",
@@ -1335,7 +1339,7 @@
     },
     {
       "path": "src/lib/prospeccao.functions.ts",
-      "bytes": 23003
+      "bytes": 25693
     },
     {
       "path": "src/lib/departments.functions.ts",
@@ -1375,7 +1379,7 @@
     },
     {
       "path": "src/lib/sentimento.functions.ts",
-      "bytes": 3323
+      "bytes": 4499
     },
     {
       "path": "src/lib/forward.functions.ts",
@@ -1387,7 +1391,7 @@
     },
     {
       "path": "src/lib/chat-assist.functions.ts",
-      "bytes": 15497
+      "bytes": 17790
     },
     {
       "path": "src/lib/department-menu.server.ts",
@@ -1423,7 +1427,7 @@
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
-      "bytes": 13703
+      "bytes": 14789
     },
     {
       "path": "src/lib/public-security.server.ts",
@@ -1475,7 +1479,7 @@
     },
     {
       "path": "src/lib/automacao-ai.functions.ts",
-      "bytes": 2148
+      "bytes": 3764
     },
     {
       "path": "src/lib/meta.server.ts",
@@ -1559,11 +1563,11 @@
     },
     {
       "path": "src/lib/resumo.functions.ts",
-      "bytes": 2496
+      "bytes": 3561
     },
     {
       "path": "src/lib/agendamentos.functions.ts",
-      "bytes": 18155
+      "bytes": 20806
     },
     {
       "path": "src/lib/admin-crm.functions.ts",
@@ -2335,7 +2339,7 @@
     },
     {
       "path": "src/components/agenda/message-form.tsx",
-      "bytes": 12132
+      "bytes": 12241
     },
     {
       "path": "src/components/agenda/month-view.tsx",
@@ -2403,7 +2407,7 @@
     },
     {
       "path": "src/components/chat/ai-assist-button.tsx",
-      "bytes": 14899
+      "bytes": 14975
     },
     {
       "path": "src/components/chat/quick-replies-dialog.tsx",
@@ -2883,7 +2887,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 360951
+      "bytes": 360991
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2895,7 +2899,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 195754
+      "bytes": 196058
     },
     {
       "path": "src/routes/app/prospeccao.tsx",
@@ -2927,7 +2931,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 173179
+      "bytes": 173245
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
@@ -7317,6 +7321,10 @@
     },
     {
       "source": "src/lib/agenda.functions.ts",
+      "target": "@/lib/ai-language.server"
+    },
+    {
+      "source": "src/lib/agenda.functions.ts",
       "target": "@/lib/lovable-ai.server"
     },
     {
@@ -7849,6 +7857,10 @@
     },
     {
       "source": "src/lib/kanban-engine.server.ts",
+      "target": "./ai-language.server"
+    },
+    {
+      "source": "src/lib/kanban-engine.server.ts",
       "target": "@/lib/chat-media.functions"
     },
     {
@@ -8345,6 +8357,10 @@
     },
     {
       "source": "src/lib/prospeccao.functions.ts",
+      "target": "@/lib/ai-language.server"
+    },
+    {
+      "source": "src/lib/prospeccao.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -8538,6 +8554,10 @@
     {
       "source": "src/lib/sentimento.functions.ts",
       "target": "./lovable-ai.server"
+    },
+    {
+      "source": "src/lib/sentimento.functions.ts",
+      "target": "./ai-language.server"
     },
     {
       "source": "src/lib/forward.functions.ts",
@@ -8793,6 +8813,10 @@
     },
     {
       "source": "src/lib/atendimento-relatorios.functions.ts",
+      "target": "./ai-language.server"
+    },
+    {
+      "source": "src/lib/atendimento-relatorios.functions.ts",
       "target": "./atendimento-live-analysis.server"
     },
     {
@@ -9006,6 +9030,10 @@
     {
       "source": "src/lib/automacao-ai.functions.ts",
       "target": "./lovable-ai.server"
+    },
+    {
+      "source": "src/lib/automacao-ai.functions.ts",
+      "target": "./ai-language.server"
     },
     {
       "source": "src/lib/meta.server.ts",
@@ -9540,6 +9568,10 @@
       "target": "./lovable-ai.server"
     },
     {
+      "source": "src/lib/resumo.functions.ts",
+      "target": "./ai-language.server"
+    },
+    {
       "source": "src/lib/agendamentos.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -9582,6 +9614,10 @@
     {
       "source": "src/lib/agendamentos.functions.ts",
       "target": "./lovable-ai.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
+      "target": "./ai-language.server"
     },
     {
       "source": "src/lib/agendamentos.functions.ts",
