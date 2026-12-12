@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T20:23:57.872052+00:00",
+  "generated_at": "2026-12-12T01:37:57.627941+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1707,7 +1707,7 @@
     },
     {
       "path": "src/components/brand-mark.tsx",
-      "bytes": 401
+      "bytes": 315
     },
     {
       "path": "src/components/auth-shell.tsx",
@@ -10530,10 +10530,6 @@
     {
       "source": "src/components/app-shell.tsx",
       "target": "@/lib/permissions"
-    },
-    {
-      "source": "src/components/brand-mark.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
     },
     {
       "source": "src/components/brand-mark.tsx",
