@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T01:37:57.627941+00:00",
+  "generated_at": "2026-12-12T02:31:50.100550+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -863,7 +863,7 @@
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
-      "bytes": 5543
+      "bytes": 14665
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
@@ -907,7 +907,7 @@
     },
     {
       "path": "src/lib/sectors.functions.ts",
-      "bytes": 13532
+      "bytes": 14428
     },
     {
       "path": "src/lib/provider-monitor.server.ts",
@@ -1619,7 +1619,7 @@
     },
     {
       "path": "src/lib/permissions.ts",
-      "bytes": 13489
+      "bytes": 13910
     },
     {
       "path": "src/lib/ai-router.server.ts",
@@ -2571,7 +2571,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 34176
+      "bytes": 34197
     },
     {
       "path": "src/lib/messaging/lovable-whatsapp.generated.server.ts",
@@ -2871,7 +2871,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 343064
+      "bytes": 354718
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2951,7 +2951,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 81094
+      "bytes": 81108
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
@@ -5336,6 +5336,18 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./br-phone"
     },
@@ -5929,7 +5941,15 @@
     },
     {
       "source": "src/lib/sectors.functions.ts",
+      "target": "./chat-notes.functions"
+    },
+    {
+      "source": "src/lib/sectors.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/sectors.functions.ts",
+      "target": "./chat-notes.functions"
     },
     {
       "source": "src/lib/provider-monitor.server.ts",
