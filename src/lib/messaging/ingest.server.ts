@@ -184,6 +184,81 @@ async function persistMessage(
     }
   }
 
+  // Protección contra sobreescritura por webhooks duplicados/paralelos (ej. Meta CTWA/Passthrough + stub vacío con mismo wamid)
+  let mergedText = event.text;
+  let mergedMidiaUrl = safeMidiaUrl;
+  let mergedMidiaTipo = firstAtt?.kind ?? null;
+  let mergedMidiaMime = firstAtt?.mimeType ?? null;
+  let mergedMidiaNome = firstAtt?.fileName ?? null;
+  let mergedReplyToId = replyToUuid;
+  let mergedContactName = event.contactName ?? null;
+  let mergedOccurredAt = event.occurredAt || new Date().toISOString();
+  let mergedRawPayload = sanitizedRaw;
+
+  if (event.direction === "incoming" && event.externalMessageId) {
+    const resolvedProvider = connection.provider || event.provider;
+    const { data: existingIn } = await (supabaseAdmin as any)
+      .from("mensagens")
+      .select(
+        "id, texto, midia_url, midia_tipo, midia_mime, midia_nome, reply_to_id, contato_nome, created_at, provider_timestamp, raw_payload",
+      )
+      .eq("company_id", connection.company_id)
+      .eq("provider", resolvedProvider)
+      .eq("whatsapp_message_id", event.externalMessageId)
+      .maybeSingle();
+
+    if (existingIn?.id) {
+      const existingTextClean = String(existingIn.texto || "").trim();
+      const incomingTextClean = String(event.text || "").trim();
+      const existingData = (existingIn.raw_payload as any)?.data || {};
+      const incomingData = (sanitizedRaw as any)?.data || {};
+
+      mergedText = incomingTextClean ? event.text : (existingIn.texto ?? event.text);
+      mergedMidiaUrl = safeMidiaUrl || existingIn.midia_url || null;
+      mergedMidiaTipo = firstAtt?.kind || existingIn.midia_tipo || null;
+      mergedMidiaMime = firstAtt?.mimeType || existingIn.midia_mime || null;
+      mergedMidiaNome = firstAtt?.fileName || existingIn.midia_nome || null;
+      mergedReplyToId = replyToUuid || existingIn.reply_to_id || null;
+      mergedContactName = event.contactName ?? existingIn.contato_nome ?? null;
+      mergedOccurredAt = existingTextClean && !incomingTextClean
+        ? (existingIn.provider_timestamp || existingIn.created_at || mergedOccurredAt)
+        : mergedOccurredAt;
+
+      const mergedData: Record<string, any> = {
+        ...existingData,
+        ...incomingData,
+        text: incomingTextClean || existingData.text || "",
+        message: incomingTextClean || existingData.message || "",
+        referral: incomingData.referral ?? existingData.referral,
+        context: incomingData.context ?? existingData.context,
+        media_url: incomingData.media_url || existingData.media_url || null,
+        mimetype: incomingData.mimetype || existingData.mimetype || null,
+        filename: incomingData.filename || existingData.filename || null,
+        type:
+          incomingData.type && incomingData.type !== "text"
+            ? incomingData.type
+            : (existingData.type && existingData.type !== "text" ? existingData.type : (incomingData.type || existingData.type || "text")),
+      };
+      if (sanitizedRaw && typeof sanitizedRaw === "object") {
+        mergedRawPayload = {
+          ...(existingIn.raw_payload && typeof existingIn.raw_payload === "object" ? existingIn.raw_payload : {}),
+          ...(sanitizedRaw as any),
+          data: mergedData,
+        };
+      }
+
+      const addsNoNewInfo =
+        Boolean(existingTextClean) &&
+        !incomingTextClean &&
+        !safeMidiaUrl &&
+        !(incomingData.referral && !existingData.referral) &&
+        !(replyToUuid && !existingIn.reply_to_id);
+      if (addsNoNewInfo) {
+        return existingIn;
+      }
+    }
+  }
+
   // Deduplicación cruzada entre instancias del mismo canal (ej. Meta Oficial vs QR del mismo número)
   const occurredMsEarly = event.occurredAt ? new Date(event.occurredAt).getTime() : NaN;
   const isHistoricalEarly =
@@ -231,7 +306,7 @@ async function persistMessage(
         remetente_nome: isPhoneEcho ? "WhatsApp externo" : null,
         instance_id: connection.id,
         numero: event.phone,
-        contato_nome: event.contactName ?? null,
+        contato_nome: mergedContactName,
         direcao: event.direction === "incoming" ? "entrada" : "saida",
         autor:
           event.author === "contact"
@@ -241,18 +316,18 @@ async function persistMessage(
               : event.author === "system"
                 ? "automacao"
                 : "humano",
-        texto: event.text,
+        texto: mergedText,
         provider: connection.provider || event.provider,
         whatsapp_message_id: event.externalMessageId,
-        reply_to_id: replyToUuid,
-        provider_timestamp: event.occurredAt,
-        created_at: event.occurredAt || new Date().toISOString(),
-        midia_url: safeMidiaUrl,
-        midia_tipo: firstAtt?.kind ?? null,
-        midia_mime: firstAtt?.mimeType ?? null,
-        midia_nome: firstAtt?.fileName ?? null,
+        reply_to_id: mergedReplyToId,
+        provider_timestamp: mergedOccurredAt,
+        created_at: mergedOccurredAt,
+        midia_url: mergedMidiaUrl,
+        midia_tipo: mergedMidiaTipo,
+        midia_mime: mergedMidiaMime,
+        midia_nome: mergedMidiaNome,
         status_envio: event.direction === "incoming" ? "recebido" : "enviado",
-        raw_payload: sanitizedRaw,
+        raw_payload: mergedRawPayload,
       },
       { onConflict: "company_id,provider,whatsapp_message_id" },
     )

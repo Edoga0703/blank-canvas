@@ -252,7 +252,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
         // 2) Chequear tabla mensagens
         let msgQuery = supabaseAdmin
           .from("mensagens")
-          .select("id,company_id,numero,provider,texto,midia_url,midia_tipo,midia_mime,midia_nome,whatsapp_message_id,raw_payload")
+          .select("id,company_id,instance_id,numero,provider,texto,midia_url,midia_tipo,midia_mime,midia_nome,whatsapp_message_id,raw_payload")
           .eq("id", messageId);
         if (authorizedCompanyId) {
           msgQuery = msgQuery.eq("company_id", authorizedCompanyId);
@@ -365,18 +365,31 @@ export const Route = createFileRoute("/api/public/chat-media")({
           }
         }
 
-        // 3) Intentar descarga directa desde D-API si aún no está guardada (mensajes entrantes)
+        // 3) Intentar descarga directa desde D-API si aún no está guardada (priorizando instance_id exacto)
         const isDapiMsg = !msg?.provider || msg.provider === "dapi" || msg.provider === "dapi_official";
         if (isDapiMsg && msg?.whatsapp_message_id && msg?.company_id) {
           try {
-            const { data: inst } = await supabaseAdmin
-              .from("whatsapp_instances")
-              .select("instance_name")
-              .eq("company_id", msg.company_id)
-              .in("provider", ["dapi", "dapi_official"])
-              .order("updated_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
+            let inst: { instance_name: string } | null = null;
+            if ((msg as any).instance_id) {
+              const { data: exactInst } = await supabaseAdmin
+                .from("whatsapp_instances")
+                .select("instance_name")
+                .eq("id", (msg as any).instance_id)
+                .in("provider", ["dapi", "dapi_official"])
+                .maybeSingle();
+              if (exactInst?.instance_name) inst = exactInst;
+            }
+            if (!inst) {
+              const { data: fallbackInst } = await supabaseAdmin
+                .from("whatsapp_instances")
+                .select("instance_name")
+                .eq("company_id", msg.company_id)
+                .in("provider", ["dapi", "dapi_official"])
+                .order("updated_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              if (fallbackInst?.instance_name) inst = fallbackInst;
+            }
 
             if (inst?.instance_name) {
               const { dapiDownloadMedia } = await import("@/lib/dapi.server");

@@ -419,7 +419,10 @@ function extractMetaRawMessageText(m: any): { type: string; text: string } {
   if (mType === "button" && m?.button?.text) return { type: "text", text: String(m.button.text).trim() };
   if (mType === "interactive") {
     const ir = m?.interactive?.button_reply || m?.interactive?.list_reply;
-    return { type: "text", text: String(ir?.title || ir?.id || "[Interativo]").trim() };
+    if (ir) return { type: "text", text: String(ir?.title || ir?.id || "[Interativo]").trim() };
+    const nfm = m?.interactive?.nfm_reply;
+    if (nfm) return { type: "text", text: String(nfm?.body || "[Formulário]").trim() };
+    return { type: "text", text: "[Interativo]" };
   }
   if (mType === "media_placeholder") {
     return { type: "text", text: "[Mídia do histórico]" };
@@ -445,7 +448,19 @@ function extractMetaRawMessageText(m: any): { type: string; text: string } {
     const cPhone = c?.phones?.[0]?.phone || c?.phones?.[0]?.wa_id || "";
     return { type: "text", text: cPhone ? `👤 *${cName}*\n📞 ${cPhone}` : cName };
   }
-  return { type: "text", text: String(m?.text?.body || m?.caption || "").trim() };
+  if (mType === "order" && m?.order) {
+    const itemCount = Array.isArray(m.order.product_items) ? m.order.product_items.length : 0;
+    const orderText = String(m.order.text || "").trim();
+    return {
+      type: "order",
+      text: orderText || (itemCount > 0 ? `🛒 Pedido (${itemCount})` : "🛒 Pedido"),
+    };
+  }
+  if (mType === "unsupported") {
+    return { type: "unsupported", text: "" };
+  }
+  const fallbackText = String(m?.text?.body || m?.caption || "").trim();
+  return { type: mType || "text", text: fallbackText };
 }
 
 function verifyDapiHmacSignature(rawBody: string, headerSig: string, secret: string): boolean {
@@ -860,6 +875,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                           message: finalText,
                           context: m?.context ?? undefined,
                           referral: m?.referral ?? undefined,
+                          errors: Array.isArray(m?.errors) && m.errors.length ? m.errors : undefined,
                           media_url: resolvedMedia.mediaUrl,
                           mimetype: resolvedMedia.mimeType,
                           filename: resolvedMedia.fileName,
@@ -1735,7 +1751,8 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
               data: {
                 ...data,
                 id: messageId,
-                type: dataType,
+                type: dataType === "text" && String(data?.type || "").toLowerCase() === "unsupported" ? "unsupported" : dataType,
+                raw_type: data?.type ?? null,
                 text,
                 message: typeof data.message === "object" && data.message !== null ? data.message : text,
                 raw_message: data.message,

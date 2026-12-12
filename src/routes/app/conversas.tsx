@@ -5292,9 +5292,41 @@ const Bubble = memo(function Bubble({
           {!media && !m.midia_tipo && (m.texto === "Sticker" || (m as any).raw_payload?.data?.type === "sticker") && (
             <ChatMedia messageId={m.id} tipo="sticker" url={(m as any).raw_payload?.data?.media_url || null} nome="Sticker" outbound={isOut} onOpen={openMediaLightbox} />
           )}
-          {!media && !m.midia_tipo && !m.texto && m.whatsapp_message_id && (
-            <ChatMedia messageId={m.id} tipo="unknown" url={null} nome={null} outbound={isOut} onOpen={openMediaLightbox} />
-          )}
+          {!media && !m.midia_tipo && !m.texto && (() => {
+            const rawData = (m as any).raw_payload?.data || {};
+            const rawType = String(rawData?.type || rawData?.raw_type || "").toLowerCase();
+            const rawReferral = rawData?.referral;
+            const hasMediaHints = Boolean(
+              rawData?.media_url ||
+              rawData?.media_data ||
+              rawData?.mimetype ||
+              rawData?.filename,
+            );
+            if (rawReferral) {
+              const refText = rawReferral?.welcome_message?.text || rawReferral?.body || rawReferral?.headline || "Anuncio Meta Ads";
+              return (
+                <div className="mb-1 rounded-md bg-black/5 px-2.5 py-1.5 text-[12.5px]">
+                  {rawReferral?.headline && (
+                    <div className="text-[11px] font-semibold opacity-75 mb-0.5">{rawReferral.headline}</div>
+                  )}
+                  <div className="opacity-90">{refText}</div>
+                </div>
+              );
+            }
+            if (rawType === "unsupported" || ((rawType === "text" || !m.whatsapp_message_id) && !hasMediaHints)) {
+              return (
+                <div className="mb-1 flex items-center gap-1.5 rounded-md bg-black/5 px-2.5 py-1.5 text-[12px] italic opacity-75">
+                  <span>{t("chat.unsupported_message", undefined, "Mensaje no soportado")}</span>
+                </div>
+              );
+            }
+            if (m.whatsapp_message_id) {
+              return (
+                <ChatMedia messageId={m.id} tipo="unknown" url={null} nome={null} outbound={isOut} onOpen={openMediaLightbox} />
+              );
+            }
+            return null;
+          })()}
           {isDeleted ? (
             <div className="italic opacity-60 flex items-center gap-1.5 text-[12.5px] py-0.5">
               <span className="text-[12px] opacity-70">🚫</span>

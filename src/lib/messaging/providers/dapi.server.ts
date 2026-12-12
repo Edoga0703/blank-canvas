@@ -151,7 +151,15 @@ function extractText(data: any): string {
     data.interactive?.type === "button_reply"
   ) {
     const reply = data.interactive?.button_reply || data.button || data.data || {};
-    return String(reply.title || reply.text || reply.id || reply.selected_button_id || "").trim();
+    const btnText = String(reply.title || reply.text || reply.id || reply.selected_button_id || "").trim();
+    if (btnText) return btnText;
+    if (data.interactive?.nfm_reply?.body) return String(data.interactive.nfm_reply.body).trim();
+  }
+
+  if (data.type === "order" && data.order) {
+    const itemCount = Array.isArray(data.order.product_items) ? data.order.product_items.length : 0;
+    const orderText = String(data.order.text || "").trim();
+    return orderText || (itemCount > 0 ? `🛒 Pedido (${itemCount})` : "🛒 Pedido");
   }
 
   // 4. Texto estándar y subtítulos multimedia

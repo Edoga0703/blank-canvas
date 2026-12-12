@@ -28,6 +28,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   const [resolvedTipo, setResolvedTipo] = useState(tipo);
   const [loading, setLoading] = useState(!url);
   const [failed, setFailed] = useState(false);
+  const [serverChecked, setServerChecked] = useState(Boolean(url));
 
   const attempts = useRef(0);
   const MAX_AUTO = 2;
@@ -49,22 +50,26 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
         if (res.tipo) setResolvedTipo(res.tipo);
         setLoading(false);
         setFailed(false);
+        setServerChecked(true);
         return;
       }
     } catch (err) {
       console.error("[ChatMedia] recover error:", err);
     }
+    setServerChecked(true);
     setLoading(false);
     setFailed(true);
   }
 
   useEffect(() => {
     attempts.current = 0;
+    setServerChecked(false);
     // Se a URL direta for do Backblaze B2 ou D-API sem CORS, recupera a rota proxied com suporte a Range
     if (url && !url.includes("backblazeb2.com") && !url.includes("d-api-media")) {
       setSrc(url);
       setLoading(false);
       setFailed(false);
+      setServerChecked(true);
     } else {
       void recover(true);
     }
@@ -79,7 +84,14 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   }
 
   if (failed || !src) {
-    const exhausted = (tipo === "unknown" || tipo === "sticker") && attempts.current >= MAX_AUTO;
+    const exhausted = (tipo === "unknown" || tipo === "sticker") && (serverChecked || attempts.current >= MAX_AUTO);
+    if (exhausted && tipo === "unknown") {
+      return (
+        <div className="mb-1 flex items-center gap-1.5 rounded-md bg-black/5 px-2.5 py-1.5 text-[12px] italic opacity-75">
+          <span>{t("chat.unsupported_message", undefined, "Mensaje no soportado")}</span>
+        </div>
+      );
+    }
     return (
       <button
         type="button"

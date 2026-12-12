@@ -66,7 +66,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
     // 2) Mensagem na tabela mensagens validando company_id
     const { data: msg } = await supabaseAdmin
       .from("mensagens")
-      .select("id,company_id,numero,provider,texto,midia_url,midia_tipo,midia_mime,midia_nome,whatsapp_message_id,raw_payload")
+      .select("id,company_id,instance_id,numero,provider,texto,midia_url,midia_tipo,midia_mime,midia_nome,whatsapp_message_id,raw_payload")
       .eq("id", data.messageId)
       .eq("company_id", companyId)
       .maybeSingle();
@@ -113,16 +113,29 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
       }
     }
 
-    // 3) Sem mídia salva: tenta baixar via D-API
+    // 3) Sem mídia salva: tenta baixar via D-API priorizando instance_id exato da mensagem
     if (msg.whatsapp_message_id && msg.company_id) {
-      const { data: inst } = await supabaseAdmin
-        .from("whatsapp_instances")
-        .select("instance_name,provider")
-        .eq("company_id", msg.company_id)
-        .in("provider", ["dapi", "dapi_official"])
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      let inst: { instance_name: string; provider: string } | null = null;
+      if ((msg as any).instance_id) {
+        const { data: exactInst } = await supabaseAdmin
+          .from("whatsapp_instances")
+          .select("instance_name,provider")
+          .eq("id", (msg as any).instance_id)
+          .in("provider", ["dapi", "dapi_official"])
+          .maybeSingle();
+        if (exactInst?.instance_name) inst = exactInst;
+      }
+      if (!inst) {
+        const { data: fallbackInst } = await supabaseAdmin
+          .from("whatsapp_instances")
+          .select("instance_name,provider")
+          .eq("company_id", msg.company_id)
+          .in("provider", ["dapi", "dapi_official"])
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (fallbackInst?.instance_name) inst = fallbackInst;
+      }
 
       if (inst?.instance_name) {
         const { dapiDownloadMedia } = await import("./dapi.server");
