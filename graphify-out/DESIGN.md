@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-12T02:31:50.100550+00:00
+Generated: 2026-12-12T03:11:10.252427+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -328,6 +328,7 @@ Generated: 2026-12-12T02:31:50.100550+00:00
 - src/components/comercial/meta-dialog.tsx
 - src/components/comercial/period-filter.tsx
 - src/components/comercial/venda-dialog.tsx
+- src/components/conexao/group-manager-dialog.tsx
 - src/components/conexao/meta-connect-dialog.tsx
 - src/components/conexao/meta-oauth-handler.tsx
 - src/components/conexao/nova-conexao-dialog.tsx
