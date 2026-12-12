@@ -291,6 +291,23 @@ export const encaminharCard = createServerFn({ method: "POST" })
       descricao: `Encaminhado para ${partes}`,
     });
 
+    try {
+      const { insertChatSystemEventServer } = await import("./chat-notes.functions");
+      await insertChatSystemEventServer(supabaseAdmin, {
+        companyId,
+        numero: data.numero,
+        actorId: userId,
+        payload: {
+          kind: "transferred",
+          actor: "",
+          targetName: donoNome ?? (data.assignment_mode === "automatic" ? "Fila automática" : null),
+          setorNome,
+          etapaNome,
+          reason: convite ? "invite" : null,
+        },
+      });
+    } catch {}
+
     return { ok: true, setor: setorNome, etapa: etapaNome, owner_id: finalOwnerId ?? null, pendente: convite };
   });
 
@@ -332,6 +349,19 @@ export const responderTransferencia = createServerFn({ method: "POST" })
       tipo: "transferencia_setor",
       descricao: data.aceitar ? "Atendimento aceito pelo atendente" : "Atendimento recusado pelo atendente",
     });
+
+    try {
+      const { insertChatSystemEventServer } = await import("./chat-notes.functions");
+      await insertChatSystemEventServer(supabaseAdmin, {
+        companyId,
+        numero: data.numero,
+        actorId: userId,
+        payload: {
+          kind: data.aceitar ? "invite_accepted" : "invite_declined",
+          actor: "",
+        },
+      });
+    } catch {}
 
     return { ok: true, aceito: data.aceitar };
   });

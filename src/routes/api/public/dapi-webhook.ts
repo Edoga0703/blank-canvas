@@ -1482,12 +1482,12 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                   await (supabaseAdmin as any).from("mensagens").upsert(
                     {
                       company_id: inst.company_id,
-                      user_id: inst.user_id,
+                      user_id: fromMe ? null : inst.user_id,
                       instance_id: inst.id,
                       numero: groupJid,
                       grupo_jid: groupJid,
                       contato_nome: fromMe ? null : participantSenderName,
-                      remetente_nome: fromMe ? "WhatsApp (celular)" : null,
+                      remetente_nome: fromMe ? "WhatsApp externo" : null,
                       direcao: fromMe ? "saida" : "entrada",
                       autor: fromMe ? "humano" : "contato",
                       texto: groupText || fallbackMediaText,

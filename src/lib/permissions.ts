@@ -6,6 +6,7 @@ export const ALL_PERMISSION_KEYS = [
   "conversas.view",
   "conversas.view_all",
   "conversas.transfer",
+  "conversas.take_assigned",
   "conversas.delete",
   "crm.view",
   "crm.edit_stages",
@@ -56,6 +57,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
       { key: "conversas.view", label: "Acessar bandeja de conversas", description: "Visualizar e responder mensagens." },
       { key: "conversas.view_all", label: "Ver chats de toda a equipe", description: "Se desativado, vê apenas os chats atribuídos a si." },
       { key: "conversas.transfer", label: "Transferir atendimentos", description: "Passar conversas para outros atendentes ou setores." },
+      { key: "conversas.take_assigned", label: "Assumir chats de outro atendente", description: "Permite tomar atendimentos já atribuídos a outro colega (com confirmação e registro)." },
       { key: "conversas.delete", label: "Excluir mensagens ou conversas", description: "Apagar registros no histórico do chat." },
     ],
   },
@@ -142,6 +144,7 @@ export const PERMISSION_PRESETS: Record<
     permissions: buildPermMap({
       "conversas.view": true,
       "conversas.transfer": true,
+      "conversas.take_assigned": true,
       "crm.view": true,
     }),
   },
@@ -154,6 +157,7 @@ export const PERMISSION_PRESETS: Record<
       "conversas.view": true,
       "conversas.view_all": true,
       "conversas.transfer": true,
+      "conversas.take_assigned": true,
       "crm.view": true,
       "crm.view_all": true,
       "crm.edit_stages": true,
@@ -204,6 +208,7 @@ function mergeLegacyOrFlatPermissions(
     if (typeof raw.conversas.view === "boolean") target["conversas.view"] = raw.conversas.view;
     if (typeof raw.conversas.view_all === "boolean") target["conversas.view_all"] = raw.conversas.view_all;
     if (typeof raw.conversas.transfer === "boolean") target["conversas.transfer"] = raw.conversas.transfer;
+    if (typeof raw.conversas.take_assigned === "boolean") target["conversas.take_assigned"] = raw.conversas.take_assigned;
     if (typeof raw.conversas.delete === "boolean") target["conversas.delete"] = raw.conversas.delete;
   }
   if (raw.crm && typeof raw.crm === "object") {

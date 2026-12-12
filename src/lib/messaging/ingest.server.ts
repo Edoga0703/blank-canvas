@@ -220,16 +220,15 @@ async function persistMessage(
     }
   }
 
+  const isPhoneEcho = event.direction === "outgoing" && event.author === "phone";
+
   const { data: message, error } = await (supabaseAdmin as any)
     .from("mensagens")
     .upsert(
       {
         company_id: connection.company_id,
-        user_id: connection.user_id,
-        remetente_nome:
-          event.direction === "outgoing" && event.author === "phone"
-            ? "WhatsApp (celular)"
-            : null,
+        user_id: isPhoneEcho ? null : connection.user_id,
+        remetente_nome: isPhoneEcho ? "WhatsApp externo" : null,
         instance_id: connection.id,
         numero: event.phone,
         contato_nome: event.contactName ?? null,

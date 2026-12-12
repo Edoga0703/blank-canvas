@@ -50,7 +50,10 @@ import { SendLocationDialog } from "@/components/chat/send-location-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
 import { FormattedMessageText } from "@/components/chat/formatted-message-text";
 import { searchMessagesGlobal, fetchMessagesForContact, searchContactsGlobal, type MessageSearchResult, type ContactSearchResult } from "@/lib/message-search.functions";
-import { listChatInternalNotes, createChatInternalNote, deleteChatInternalNote, type ChatInternalNote } from "@/lib/chat-notes.functions";
+import { listChatInternalNotes, createChatInternalNote, deleteChatInternalNote, parseChatSystemEvent, takeChatWithAudit, recordCloseChatAudit, type ChatInternalNote, type ChatSystemEventPayload } from "@/lib/chat-notes.functions";
+
+const isExternalEchoName = (name?: string | null) =>
+  name === "WhatsApp externo" || name === "WhatsApp (celular)" || name === "Telegram (app)";
 
 
 import { 
@@ -81,7 +84,7 @@ import { listTemplates, type MessageTemplate } from "@/lib/templates.functions";
 import { listQuickReplies, toggleQuickReplyFavorito, deleteQuickReply, type QuickReply } from "@/lib/quick-replies.functions";
 import { QuickRepliesDialog } from "@/components/chat/quick-replies-dialog";
 import { listProdutos, type Produto } from "@/lib/produtos.functions";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { WhatsappAudio } from "@/components/chat/whatsapp-audio";
 import { ChatMedia, QuotedMediaThumb } from "@/components/chat/chat-media";
 import { ChatLocation, parseLocationText } from "@/components/chat/chat-location";
@@ -425,6 +428,7 @@ function ConversasPage() {
   const companyId = ctx.company?.id;
   const userId = ctx.user.id;
   const canTransfer = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.transfer");
+  const canTakeAssigned = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.take_assigned");
   const canViewAllChats = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.view_all");
   const canDeleteChats = ctx.isSuperAdmin || hasPermission(ctx.permissions, "conversas.delete");
   const canManageConnection = hasPermission(ctx.permissions, "conexao.manage");
@@ -453,6 +457,11 @@ function ConversasPage() {
   const [newGroupDesc, setNewGroupDesc] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
   const responderTransferenciaFn = useServerFn(responderTransferencia);
+  const takeChatWithAuditFn = useServerFn(takeChatWithAudit);
+  const recordCloseChatAuditFn = useServerFn(recordCloseChatAudit);
+  const [takeConfirmOpen, setTakeConfirmOpen] = useState(false);
+  const [takeConfirmReason, setTakeConfirmReason] = useState("");
+  const [takingChat, setTakingChat] = useState(false);
   const sendCsatFn = useServerFn(sendCsat);
   const moveDestinoFn = useServerFn(moveLeadToCsatDestino);
   const getCsatCfgFn = useServerFn(getCsatConfig);
@@ -2416,20 +2425,34 @@ function ConversasPage() {
     }
   }
 
-  async function assumir() {
+  async function assumir(opts?: { reason?: string; skipConfirm?: boolean }) {
     if (!active) return;
     const numero = active;
-    const comp = numeroComparable(numero);
     const currentCard = activeCard;
     const cardKey = currentCard?.numero ?? numero;
     const prevCard = cards[cardKey];
+    const prevOwnerId = currentCard?.owner_id ?? null;
+    const isFromColleague = Boolean(prevOwnerId && prevOwnerId !== userId);
+    const prevOwnerName = isFromColleague
+      ? (members.find((m) => m.user_id === prevOwnerId)?.nome ?? null)
+      : null;
+
+    if (isFromColleague && !opts?.skipConfirm) {
+      if (!canTakeAssigned) {
+        toast.error(t("chat.noTakeAssignedPermission", "No tienes permiso para tomar chats asignados a otro compañero."));
+        return;
+      }
+      setTakeConfirmReason("");
+      setTakeConfirmOpen(true);
+      return;
+    }
 
     // 1. UI Otimista Imediata (0 ms): libera o campo de texto e o botão Finalizar na hora
     if (userId) {
       setCards((c) => {
         const existing = c[cardKey] ?? currentCard;
         const nextCard: LeadCard = existing
-          ? ({ ...existing, owner_id: userId } as LeadCard)
+          ? ({ ...existing, owner_id: userId, transfer_status: null, transfer_para_user_id: null, transfer_de_user_id: null } as LeadCard)
           : ({
               id: "",
               company_id: companyId ?? "",
@@ -2442,70 +2465,30 @@ function ConversasPage() {
       });
     }
 
-    // 2. Execução paralela (pausa IA + atualização no CRM sem bloquear a UI)
+    // 2. Execução paralela (pausa IA + atualização no CRM, evento interno e notificação)
     const iaPromise = toggleIa(false, numero);
 
-    const cardUpdatePromise = (async (): Promise<{ ok: boolean; error?: string; row?: LeadCard | null }> => {
-      if (!companyId || !userId) return { ok: true, row: null };
-      if (currentCard?.id) {
-        const { data: updated, error } = await supabase
-          .from("crm_cards")
-          .update({ owner_id: userId } as any)
-          .eq("id", currentCard.id)
-          .eq("company_id", companyId)
-          .select(CARD_COLS)
-          .maybeSingle();
-        return { ok: !error, error: error?.message, row: (updated as unknown as LeadCard | null) ?? null };
-      }
-
-      const candidates = Array.from(new Set([numero, comp, comp ? `+${comp}` : ""].filter(Boolean)));
-      let { data: updated, error } = await supabase
-        .from("crm_cards")
-        .update({ owner_id: userId } as any)
-        .eq("company_id", companyId)
-        .in("numero", candidates)
-        .select(CARD_COLS)
-        .maybeSingle();
-
-      if (!error && !updated && comp && comp.length >= 8) {
-        const { data: foundRows } = await supabase
-          .from("crm_cards")
-          .select("id,numero")
-          .eq("company_id", companyId)
-          .ilike("numero", `%${comp.slice(-8)}`)
-          .limit(10);
-        const match = (foundRows ?? []).find((r: any) => numeroComparable(r.numero) === comp);
-        if (match?.id) {
-          const retry = await supabase
-            .from("crm_cards")
-            .update({ owner_id: userId } as any)
-            .eq("id", match.id)
-            .eq("company_id", companyId)
-            .select(CARD_COLS)
-            .maybeSingle();
-          updated = retry.data;
-          error = retry.error;
-        }
-      }
-
-      if (!error && !updated) {
-        const inserted = await supabase
-          .from("crm_cards")
-          .insert({
-            company_id: companyId,
+    const cardUpdatePromise = (async (): Promise<{ ok: boolean; error?: string; row?: LeadCard | null; note?: ChatInternalNote | null }> => {
+      if (!companyId || !userId) return { ok: true, row: null, note: null };
+      try {
+        const res: any = await takeChatWithAuditFn({
+          data: {
             numero,
-            nome: activeConv?.nome ?? numero,
-            owner_id: userId,
-            ultima_em: activeConv?.last?.created_at ?? new Date().toISOString(),
-            status: "novo",
-          } as any)
-          .select(CARD_COLS)
-          .maybeSingle();
-        updated = inserted.data;
-        error = inserted.error;
+            cardId: currentCard?.id ?? null,
+            contatoNome: activeConv?.nome ?? currentCard?.nome ?? null,
+            prevOwnerId,
+            prevOwnerName,
+            reason: opts?.reason ?? null,
+          },
+        });
+        return {
+          ok: true,
+          row: (res?.card as LeadCard | null) ?? null,
+          note: (res?.note as ChatInternalNote | null) ?? null,
+        };
+      } catch (e: any) {
+        return { ok: false, error: e?.message ?? "No se pudo tomar este chat.", row: null, note: null };
       }
-
-      return { ok: !error, error: error?.message, row: (updated as unknown as LeadCard | null) ?? null };
     })();
 
     const [iaOk, cardRes] = await Promise.all([iaPromise, cardUpdatePromise]);
@@ -2520,6 +2503,11 @@ function ConversasPage() {
         next[updatedRow.numero] = { ...(next[updatedRow.numero] ?? {}), ...updatedRow };
         return next;
       });
+    }
+
+    if (cardRes.note) {
+      const createdNote = cardRes.note;
+      setInternalNotes((prev) => (prev.some((n) => n.id === createdNote.id) ? prev : [...prev, createdNote]));
     }
 
     if (!iaOk || !cardRes.ok) {
@@ -2537,7 +2525,11 @@ function ConversasPage() {
       return;
     }
 
-    toast.success("Ticket aberto. Você assumiu este atendimento.");
+    toast.success(
+      isFromColleague
+        ? t("chat.tookFromColleagueSuccess", "Tomaste este chat y se notificó al responsable anterior.")
+        : t("chat.ticketTakenSuccess", "Ticket abierto. Asumiste esta atención."),
+    );
   }
 
 
@@ -2567,6 +2559,14 @@ function ConversasPage() {
 
     // Move o lead conforme a configuração (independe da pesquisa estar ativa)
     try { await moveDestinoFn({ data: { numero } }); } catch (e: any) { console.warn("move destino failed:", e?.message); }
+
+    void recordCloseChatAuditFn({ data: { numero, keepOwner: manterDono } })
+      .then((res: any) => {
+        if (res?.note) {
+          setInternalNotes((prev) => (prev.some((n) => n.id === res.note.id) ? prev : [...prev, res.note]));
+        }
+      })
+      .catch(() => {});
 
     if (csatAtivo && (operationalMode ? csatAoFinalizar : (csatFormato !== "chat" || csatAoFinalizar))) {
       try {
@@ -4085,10 +4085,10 @@ function ConversasPage() {
                     <div className="text-[11.5px] text-muted-foreground truncate">
                       {activeIsGrupo ? (activeGroup?.participantes != null ? `${activeGroup.participantes} participantes` : "Grupo do WhatsApp") : iaRespondeAqui ? "⚡ Atendimento automatizado" : 
                         activeCard?.owner_id === userId
-                          ? "Ticket em aberto por você"
+                          ? t("chat.ticketYours", "En atención contigo")
                           : activeCard?.owner_id
-                            ? `Atribuído a ${members.find((m) => m.user_id === activeCard.owner_id)?.nome ?? "outro atendente"}`
-                            : "Sem ticket aberto"}
+                            ? `${t("chat.chatBelongsTo", "Este chat es de")} ${members.find((m) => m.user_id === activeCard.owner_id)?.nome ?? t("chat.anotherAgent", "otro atendente")}`
+                            : t("chat.noTicketOpen", "Sin responsable asignado")}
                     </div>
                   </div>
                   {/* Painel toggle — visível ao lado do nome no mobile/tablet */}
@@ -4418,6 +4418,16 @@ function ConversasPage() {
                 )}
                 {timelineItems.map((item) => {
                   if (item.kind === "note") {
+                    const sysEvt = parseChatSystemEvent(item.note.body);
+                    if (sysEvt) {
+                      return (
+                        <SystemEventPill
+                          key={`note-${item.note.id}`}
+                          event={sysEvt}
+                          createdAt={item.note.created_at}
+                        />
+                      );
+                    }
                     return (
                       <InternalNoteBubble
                         key={`note-${item.note.id}`}
@@ -4489,8 +4499,7 @@ function ConversasPage() {
                         }
                         isMine={
                           Boolean(m.user_id && m.user_id === userId) &&
-                          m.remetente_nome !== "WhatsApp (celular)" &&
-                          m.remetente_nome !== "Telegram (app)"
+                          !isExternalEchoName(m.remetente_nome)
                         }
                         quotedSnippet={quotedSnippet}
                         companyId={companyId ?? ""}
@@ -4530,6 +4539,7 @@ function ConversasPage() {
                 onRefreshRecent={companyId ? () => void refreshRecent(companyId) : undefined}
                 companyId={companyId ?? ""}
                 iaAtiva={activeIsGrupo ? false : iaRespondeAqui}
+                canTakeAssigned={canTakeAssigned}
                 onAssumir={() => void assumir()}
                 onEncaminhar={activeIsGrupo ? undefined : canTransfer ? () => setEncaminharOpen(true) : undefined}
                 ownerId={activeIsGrupo ? (userId ?? null) : activeCard?.owner_id ?? null}
@@ -4808,6 +4818,54 @@ function ConversasPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={takeConfirmOpen} onOpenChange={(o) => { if (!takingChat) setTakeConfirmOpen(o); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Hand className="size-4 text-[color:var(--brand)]" />
+              {t("chat.takeConfirmTitle", "Tomar chat asignado")}
+            </DialogTitle>
+            <DialogDescription>
+              {`${t("chat.chatBelongsTo", "Este chat es de")} ${members.find((m) => m.user_id === activeCard?.owner_id)?.nome || t("chat.anotherAgent", "otro atendente")}. ${t("chat.takeConfirmDesc", "Si lo tomas, pasará a tu bandeja, se registrará en el chat y se notificará al responsable anterior.")}`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <label className="text-xs font-medium text-foreground">
+              {t("chat.takeReasonLabel", "Motivo (opcional)")}
+            </label>
+            <Input
+              value={takeConfirmReason}
+              onChange={(e) => setTakeConfirmReason(e.target.value)}
+              placeholder={t("chat.takeReasonPlaceholder", "Ej.: Cliente pidió seguimiento urgente / compañero en pausa")}
+              maxLength={400}
+              disabled={takingChat}
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" disabled={takingChat} onClick={() => setTakeConfirmOpen(false)}>
+              {t("common.cancel", "Cancelar")}
+            </Button>
+            <Button
+              type="button"
+              disabled={takingChat}
+              className="bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]"
+              onClick={async () => {
+                setTakingChat(true);
+                try {
+                  setTakeConfirmOpen(false);
+                  await assumir({ reason: takeConfirmReason.trim() || undefined, skipConfirm: true });
+                } finally {
+                  setTakingChat(false);
+                }
+              }}
+            >
+              {takingChat ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : <Hand className="size-3.5 mr-1.5" />}
+              {t("chat.takeConfirmAction", "Sí, tomar chat")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </div>
 
   );
@@ -5068,9 +5126,13 @@ const Bubble = memo(function Bubble({
             </div>
           )}
           {isOut && (() => {
-            const isPhoneEcho = senderName === "WhatsApp (celular)" || senderName === "Telegram (app)";
+            const isPhoneEcho = isExternalEchoName(senderName);
+            const displayEchoLabel =
+              senderName === "WhatsApp (celular)" || senderName === "WhatsApp externo"
+                ? t("chat.externalWhatsapp", "WhatsApp externo")
+                : senderName;
             const humanAuthorLabel = isPhoneEcho
-              ? senderName
+              ? displayEchoLabel
               : isMine
                 ? (senderName ? `${senderName} (${t("chat.you_badge", undefined, "Tú")})` : t("chat.you_badge", undefined, "Tú"))
                 : (senderName || t("chat.attendant", undefined, "Atendente"));
@@ -5114,7 +5176,11 @@ const Bubble = memo(function Bubble({
                           ? "bg-white/20 text-white border-white/30"
                           : "bg-amber-400/25 text-amber-100 border-amber-300/45",
                     )}
-                    title={humanAuthorLabel ?? undefined}
+                    title={
+                      isPhoneEcho
+                        ? t("chat.externalWhatsappTooltip", "Enviado desde el teléfono o WhatsApp Web externo")
+                        : (humanAuthorLabel ?? undefined)
+                    }
                   >
                     {isPhoneEcho ? (
                       <Smartphone className="size-2.5 shrink-0" />
@@ -5324,6 +5390,82 @@ const Bubble = memo(function Bubble({
 
 
 /* =============== Composer estilo WhatsApp =============== */
+function SystemEventPill({ event, createdAt }: { event: ChatSystemEventPayload; createdAt: string }) {
+  const { t } = useLanguage();
+  const timeStr = new Date(createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const targetChain = [event.setorNome, event.etapaNome, event.targetName].filter(Boolean).join(" / ");
+  let summary = "";
+  if (event.kind === "taken") {
+    summary = event.prevOwnerName
+      ? `${event.actor} ${t("chat.sysTakenFrom", "tomó este chat")} (${t("chat.sysPrevOwner", "antes de")} ${event.prevOwnerName})`
+      : `${event.actor} ${t("chat.sysTaken", "tomó este chat")}`;
+  } else if (event.kind === "transferred") {
+    summary = `${event.actor} ${
+      event.reason === "invite"
+        ? t("chat.sysInvited", "envió invitación a")
+        : t("chat.sysTransferred", "transfirió a")
+    } ${targetChain || t("chat.anotherAgent", "otro responsable")}`;
+  } else if (event.kind === "invite_accepted") {
+    summary = `${event.actor} ${t("chat.sysInviteAccepted", "aceptó la transferencia")}`;
+  } else if (event.kind === "invite_declined") {
+    summary = `${event.actor} ${t("chat.sysInviteDeclined", "rechazó la transferencia")}`;
+  } else if (event.kind === "closed") {
+    summary = `${event.actor} ${t("chat.sysClosed", "finalizó la atención")}${event.keepOwner === false ? ` · ${t("chat.sysReleased", "liberó responsable")}` : ""}`;
+  }
+
+  return (
+    <div className="flex justify-center my-1.5">
+      <div className="inline-flex flex-wrap items-center justify-center gap-1.5 max-w-[90%] rounded-full border border-[color:var(--hairline)] bg-[color:var(--panel)]/90 px-3 py-1 text-[11px] text-muted-foreground shadow-2xs">
+        {event.kind === "transferred" || event.kind === "invite_accepted" || event.kind === "invite_declined" ? (
+          <Forward className="size-3 shrink-0 text-[color:var(--brand)]" />
+        ) : event.kind === "closed" ? (
+          <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
+        ) : (
+          <UserCheck className="size-3 shrink-0 text-[color:var(--brand)]" />
+        )}
+        <span className="font-medium text-foreground/85">{summary}</span>
+        {event.kind === "taken" && event.reason && (
+          <span className="text-[10.5px] opacity-85">· “{event.reason}”</span>
+        )}
+        <span className="text-[10px] opacity-65 tabular-nums">· {timeStr}</span>
+      </div>
+    </div>
+  );
+}
+
+function MentionSuggestionList({
+  members,
+  currentUserId,
+  mentionQuery,
+  onPick,
+}: {
+  members: Member[];
+  currentUserId: string | null;
+  mentionQuery: string | null;
+  onPick: (mb: Member) => void;
+}) {
+  if (mentionQuery === null) return null;
+  const q = mentionQuery.toLowerCase();
+  const filtered = (members || [])
+    .filter((mb) => mb.user_id && mb.user_id !== currentUserId && (mb.nome || "").toLowerCase().includes(q))
+    .slice(0, 6);
+  if (filtered.length === 0) return null;
+  return (
+    <div className="absolute bottom-full left-3 mb-1 w-64 rounded-lg border border-border bg-popover shadow-lg z-30 py-1 max-h-48 overflow-auto">
+      {filtered.map((mb) => (
+        <button
+          key={mb.user_id}
+          type="button"
+          onClick={() => onPick(mb)}
+          className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted flex items-center justify-between gap-2"
+        >
+          <span className="font-medium truncate">{mb.nome || mb.email}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 const InternalNoteBubble = memo(function InternalNoteBubble({
   note,
   canDelete,
@@ -5366,7 +5508,7 @@ const InternalNoteBubble = memo(function InternalNoteBubble({
 });
 
 function Composer({
-  active, activeName, isGroup = false, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, onAssumir, onEncaminhar, replyTo, onCancelReply,
+  active, activeName, isGroup = false, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, onAssumir, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
   members = [], onSendInternalNote, onTypingChange, onRefreshRecent,
@@ -5383,6 +5525,7 @@ function Composer({
   onSendText: (t: string) => void;
   companyId: string;
   iaAtiva: boolean;
+  canTakeAssigned?: boolean;
   onAssumir: () => void;
   onEncaminhar?: () => void;
   replyTo?: Msg | null;
@@ -5431,9 +5574,11 @@ function Composer({
   const [mentionedIds, setMentionedIds] = useState<string[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [sendingNote, setSendingNote] = useState(false);
+  const [lockedNoteOpen, setLockedNoteOpen] = useState(false);
 
   useEffect(() => {
     setComposerMode("reply");
+    setLockedNoteOpen(false);
     setMentionedIds([]);
     setMentionQuery(null);
   }, [active]);
@@ -6117,31 +6262,134 @@ function Composer({
 
   if (ownerId !== currentUserId) {
     const deOutro = !!ownerId;
+    const pickLockedMention = (mb: Member) => {
+      setText((prev) => prev.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `));
+      setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
+      setMentionQuery(null);
+    };
+    const submitLockedNote = async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      const body = text.trim();
+      if (!body || !onSendInternalNote || sendingNote) return;
+      setSendingNote(true);
+      try {
+        await onSendInternalNote(body, mentionedIds);
+        setText("");
+        setMentionedIds([]);
+        setMentionQuery(null);
+        setLockedNoteOpen(false);
+      } catch (err: any) {
+        toast.error(err?.message ?? tr("chat.noteSaveError", "No se pudo guardar la nota interna"));
+      } finally {
+        setSendingNote(false);
+      }
+    };
+
     return (
-      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4">
-        <div className="flex items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] shadow-xs">
+      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4 space-y-2.5">
+        <div className="flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] shadow-xs">
           <div className="size-9 shrink-0 rounded-full grid place-items-center bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]">
             <Hand className="size-4" />
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-[200px]">
             <div className="text-[13px] font-semibold text-foreground">
-              {deOutro ? `En atención por ${ownerNome || "otro operador"}` : "Conversación sin responsable"}
+              {deOutro
+                ? `${tr("chat.chatBelongsTo", "Este chat es de")} ${ownerNome || tr("chat.anotherAgent", "otro atendente")}`
+                : tr("chat.noResponsibleTitle", "Conversación sin responsable")}
             </div>
             <div className="text-[11.5px] text-muted-foreground">
-              {deOutro ? "Asume el ticket para responder directamente a este contacto." : "Acepta esta conversación para empezar a responder."}
+              {deOutro
+                ? canTakeAssigned
+                  ? tr("chat.belongsCanTakeHint", "Puedes dejar una nota interna para el equipo o tomar el chat con confirmación.")
+                  : tr("chat.belongsReadOnlyHint", "Solo lectura: puedes dejar una nota interna con @mención o pedir transferencia al responsable.")
+                : tr("chat.unassignedHint", "Toma esta conversación para empezar a responder directamente al cliente.")}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button size="sm" className="h-8 rounded-full bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]" onClick={onAssumir}>
-              <Hand className="size-3.5 mr-1" /> {deOutro ? "Asumir" : "Aceptar"}
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {(!deOutro || canTakeAssigned) ? (
+              <Button size="sm" className="h-8 rounded-full bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]" onClick={onAssumir}>
+                <Hand className="size-3.5 mr-1" /> {deOutro ? tr("chat.takeChatBtn", "Tomar chat") : tr("chat.acceptChatBtn", "Aceptar")}
+              </Button>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                <Lock className="size-3" /> {tr("chat.ownerOnlyBadge", "Solo el responsable")}
+              </span>
+            )}
             {onEncaminhar && (
               <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={onEncaminhar}>
-                <Forward className="size-3.5 mr-1" /> Transferir
+                <Forward className="size-3.5 mr-1" /> {tr("chat.transferBtn", "Transferir")}
+              </Button>
+            )}
+            {!isGroup && onSendInternalNote && (
+              <Button
+                size="sm"
+                variant={lockedNoteOpen ? "secondary" : "outline"}
+                className="h-8 rounded-full border-amber-300/80 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                onClick={() => setLockedNoteOpen((v) => !v)}
+              >
+                <Lock className="size-3.5 mr-1" /> {tr("chat.internalNoteMode", "Nota interna")}
               </Button>
             )}
           </div>
         </div>
+
+        {lockedNoteOpen && !isGroup && onSendInternalNote && (
+          <form
+            onSubmit={(e) => void submitLockedNote(e)}
+            className="relative flex flex-col gap-2 rounded-xl border border-amber-300/80 bg-amber-50/75 dark:bg-amber-950/25 dark:border-amber-800/60 p-2.5"
+          >
+            <MentionSuggestionList
+              members={members}
+              currentUserId={currentUserId}
+              mentionQuery={mentionQuery}
+              onPick={pickLockedMention}
+            />
+            <div className="flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-300 px-1">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Lock className="size-3" />
+                {tr("chat.internalNoteHint", "Solo visible para tu equipo · usa @ para mencionar")}
+              </span>
+              <button
+                type="button"
+                onClick={() => { setLockedNoteOpen(false); setMentionQuery(null); }}
+                className="hover:text-foreground"
+                aria-label="Cerrar nota interna"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="flex items-end gap-2">
+              <textarea
+                autoFocus
+                rows={2}
+                value={text}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setText(val);
+                  const m = val.match(/@([^\s@]*)$/);
+                  setMentionQuery(m ? m[1] : null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void submitLockedNote();
+                  }
+                }}
+                placeholder={tr("chat.lockedNotePlaceholder", "Escribe una nota interna para el equipo (usa @ para mencionar)...")}
+                className="flex-1 resize-none rounded-lg border border-amber-300/70 dark:border-amber-800 bg-background px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                disabled={sendingNote || !text.trim()}
+                className="h-8 rounded-full bg-amber-600 text-white hover:bg-amber-700 shrink-0"
+              >
+                {sendingNote ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5 mr-1" />}
+                {tr("chat.saveNoteBtn", "Enviar nota")}
+              </Button>
+            </div>
+          </form>
+        )}
       </div>
     );
   }
@@ -6512,33 +6760,20 @@ function Composer({
               </span>
             )}
           </div>
-          {composerMode === "note" && mentionQuery !== null && (() => {
-            const q = mentionQuery.toLowerCase();
-            const filtered = (members || [])
-              .filter((mb) => mb.user_id && mb.user_id !== currentUserId && (mb.nome || "").toLowerCase().includes(q))
-              .slice(0, 6);
-            if (filtered.length === 0) return null;
-            return (
-              <div className="absolute bottom-full left-3 mb-1 w-64 rounded-lg border border-border bg-popover shadow-lg z-30 py-1 max-h-48 overflow-auto">
-                {filtered.map((mb) => (
-                  <button
-                    key={mb.user_id}
-                    type="button"
-                    onClick={() => {
-                      const nextText = text.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `);
-                      setText(nextText);
-                      setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
-                      setMentionQuery(null);
-                      inputRef.current?.focus();
-                    }}
-                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-muted flex items-center justify-between gap-2"
-                  >
-                    <span className="font-medium truncate">{mb.nome || mb.email}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          })()}
+          {composerMode === "note" && (
+            <MentionSuggestionList
+              members={members}
+              currentUserId={currentUserId}
+              mentionQuery={mentionQuery}
+              onPick={(mb) => {
+                const nextText = text.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `);
+                setText(nextText);
+                setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
+                setMentionQuery(null);
+                inputRef.current?.focus();
+              }}
+            />
+          )}
           {/* Dock de anexos e mídias / produto do catálogo em espera (estilo WhatsApp / Telegram) */}
           {(stagedFiles.length > 0 || stagedProduto) && (
             <div className="flex items-center gap-2 overflow-x-auto py-1 px-0.5 mb-1 max-w-full no-scrollbar animate-in fade-in duration-150">

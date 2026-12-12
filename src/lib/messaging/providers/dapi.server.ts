@@ -368,7 +368,7 @@ export const dapiProvider: MessagingProvider = {
           phone,
           contactName,
           direction: fromMe ? "outgoing" : "incoming",
-          author: fromMe ? "human" : "contact",
+          author: fromMe ? "phone" : "contact",
           kind,
           text,
           occurredAt: safeOccurredAt,

@@ -14,7 +14,89 @@ export type ChatInternalNote = {
   created_at: string;
 };
 
+export const CHAT_SYSTEM_EVENT_PREFIX = "__SYS_EVENT__:";
+
+export type ChatSystemEventKind =
+  | "taken"
+  | "transferred"
+  | "invite_accepted"
+  | "invite_declined"
+  | "closed";
+
+export type ChatSystemEventPayload = {
+  kind: ChatSystemEventKind;
+  actor: string;
+  prevOwnerId?: string | null;
+  prevOwnerName?: string | null;
+  targetName?: string | null;
+  setorNome?: string | null;
+  etapaNome?: string | null;
+  reason?: string | null;
+  keepOwner?: boolean;
+};
+
+/** Parses structured timeline events stored inside chat_internal_notes. */
+export function parseChatSystemEvent(body?: string | null): ChatSystemEventPayload | null {
+  if (typeof body !== "string" || !body.startsWith(CHAT_SYSTEM_EVENT_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(body.slice(CHAT_SYSTEM_EVENT_PREFIX.length));
+    if (parsed && typeof parsed === "object" && typeof parsed.kind === "string") {
+      return parsed as ChatSystemEventPayload;
+    }
+  } catch {}
+  return null;
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function buildPhoneCandidates(numero: string): string[] {
+  if (numero.includes("@g.us")) return [numero];
+  const digits = numero.replace(/\D/g, "");
+  return Array.from(new Set([numero, digits, digits ? `+${digits}` : "", ...phoneVariants(numero)])).filter(Boolean);
+}
+
+async function resolveUserDisplayName(supabaseAdmin: any, uid: string): Promise<string | null> {
+  try {
+    const { data: prof } = await supabaseAdmin
+      .from("profiles")
+      .select("nome, email")
+      .eq("user_id", uid)
+      .maybeSingle();
+    const nome = String(prof?.nome ?? "").trim();
+    if (nome) return nome;
+    if (prof?.email) return String(prof.email).split("@")[0];
+  } catch {}
+  return null;
+}
+
+/** Inserts a non-customer internal system event into chat_internal_notes. */
+export async function insertChatSystemEventServer(
+  supabaseAdmin: any,
+  params: {
+    companyId: string;
+    numero: string;
+    actorId: string;
+    actorName?: string | null;
+    payload: ChatSystemEventPayload;
+  },
+): Promise<ChatInternalNote | null> {
+  const actorName = params.actorName || (await resolveUserDisplayName(supabaseAdmin, params.actorId)) || "Agente";
+  const body = `${CHAT_SYSTEM_EVENT_PREFIX}${JSON.stringify({ ...params.payload, actor: actorName })}`;
+  const { data: inserted, error } = await supabaseAdmin
+    .from("chat_internal_notes")
+    .insert({
+      company_id: params.companyId,
+      numero: params.numero,
+      author_id: params.actorId,
+      author_name: actorName,
+      body,
+      mentioned_user_ids: [],
+    })
+    .select("id, company_id, numero, author_id, author_name, body, mentioned_user_ids, created_at")
+    .maybeSingle();
+  if (error) return null;
+  return (inserted as ChatInternalNote) ?? null;
+}
 
 export const listChatInternalNotes = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -64,17 +146,7 @@ export const createChatInternalNote = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    let authorName: string | null = null;
-    try {
-      const { data: prof } = await (supabaseAdmin as any)
-        .from("profiles")
-        .select("nome, email")
-        .eq("user_id", userId)
-        .maybeSingle();
-      const nome = String(prof?.nome ?? "").trim();
-      if (nome) authorName = nome;
-      else if (prof?.email) authorName = String(prof.email).split("@")[0];
-    } catch {}
+    const actorName = await resolveUserDisplayName(supabaseAdmin, userId);
 
     const rawMentionIds = Array.from(
       new Set(
@@ -103,7 +175,7 @@ export const createChatInternalNote = createServerFn({ method: "POST" })
         company_id: companyId,
         numero: data.numero,
         author_id: userId,
-        author_name: authorName,
+        author_name: actorName,
         body: trimmed,
         mentioned_user_ids: validMentionIds,
       })
@@ -117,7 +189,7 @@ export const createChatInternalNote = createServerFn({ method: "POST" })
         await (supabaseAdmin as any).rpc("push_notificacao", {
           _company_id: companyId,
           _tipo: "mencao_nota",
-          _titulo: `${authorName || "Colega"} mencionou você em ${data.contatoNome || data.numero}`,
+          _titulo: `${actorName || "Colega"} mencionou você em ${data.contatoNome || data.numero}`,
           _descricao: trimmed.slice(0, 160),
           _link: `/app/conversas?n=${encodeURIComponent(data.numero)}`,
           _ref_id: inserted.id,
@@ -139,6 +211,16 @@ export const deleteChatInternalNote = createServerFn({ method: "POST" })
     if (!UUID_RE.test(data.noteId)) throw new Error("Nota inválida.");
     const companyId = await resolveCompanyIdCached(supabase, userId);
 
+    const { data: noteRow } = await (supabase as any)
+      .from("chat_internal_notes")
+      .select("id, body")
+      .eq("company_id", companyId)
+      .eq("id", data.noteId)
+      .maybeSingle();
+    if (parseChatSystemEvent((noteRow as any)?.body)) {
+      throw new Error("Eventos do sistema não podem ser excluídos.");
+    }
+
     const { error } = await (supabase as any)
       .from("chat_internal_notes")
       .delete()
@@ -147,4 +229,181 @@ export const deleteChatInternalNote = createServerFn({ method: "POST" })
 
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+/** Assina/toma um chat com validação de permissão, evento no histórico e notificação ao dono anterior. */
+export const takeChatWithAudit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d: {
+      numero: string;
+      cardId?: string | null;
+      contatoNome?: string | null;
+      prevOwnerId?: string | null;
+      prevOwnerName?: string | null;
+      reason?: string | null;
+    }) => ({
+      numero: String(d?.numero ?? "").trim(),
+      cardId: d?.cardId ? String(d.cardId).trim() : null,
+      contatoNome: d?.contatoNome ? String(d.contatoNome).trim() : null,
+      prevOwnerId: d?.prevOwnerId ? String(d.prevOwnerId).trim() : null,
+      prevOwnerName: d?.prevOwnerName ? String(d.prevOwnerName).trim() : null,
+      reason: d?.reason ? String(d.reason).trim().slice(0, 400) : null,
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    if (!data.numero) throw new Error("Número ausente.");
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const candidates = buildPhoneCandidates(data.numero);
+
+    let existingCard: { id: string; numero: string; owner_id: string | null } | null = null;
+    if (data.cardId && UUID_RE.test(data.cardId)) {
+      const { data: row } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, numero, owner_id")
+        .eq("company_id", companyId)
+        .eq("id", data.cardId)
+        .maybeSingle();
+      existingCard = row ?? null;
+    }
+    if (!existingCard && candidates.length > 0) {
+      const { data: row } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, numero, owner_id")
+        .eq("company_id", companyId)
+        .in("numero", candidates)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      existingCard = row ?? null;
+    }
+    if (!existingCard) {
+      const digits = data.numero.replace(/\D/g, "");
+      if (digits.length >= 8) {
+        const { data: rows } = await (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("id, numero, owner_id")
+          .eq("company_id", companyId)
+          .ilike("numero", `%${digits.slice(-8)}`)
+          .limit(10);
+        const match = (rows ?? []).find((r: any) => String(r.numero || "").replace(/\D/g, "") === digits);
+        if (match) existingCard = match;
+      }
+    }
+
+    const actualPrevOwnerId = existingCard?.owner_id ?? data.prevOwnerId ?? null;
+    if (actualPrevOwnerId && actualPrevOwnerId !== userId) {
+      await assertPermission(
+        supabase,
+        companyId,
+        userId,
+        "conversas.take_assigned",
+        "Você não tem permissão para assumir conversas que já estão em atendimento por outro colega.",
+      );
+    }
+
+    const ownerPatch = {
+      owner_id: userId,
+      transfer_para_user_id: null,
+      transfer_de_user_id: null,
+      transfer_status: null,
+      transfer_em: null,
+    };
+
+    let updatedCard: any = null;
+    if (existingCard?.id) {
+      const { data: upd, error } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .update(ownerPatch)
+        .eq("company_id", companyId)
+        .eq("id", existingCard.id)
+        .select("*")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      updatedCard = upd;
+    } else {
+      const { data: ins, error } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .insert({
+          company_id: companyId,
+          numero: data.numero,
+          nome: data.contatoNome ?? data.numero,
+          owner_id: userId,
+          ultima_em: new Date().toISOString(),
+          status: "novo",
+        })
+        .select("*")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      updatedCard = ins;
+    }
+
+    const actorName = (await resolveUserDisplayName(supabaseAdmin, userId)) || "Agente";
+    const resolvedPrevOwnerName =
+      actualPrevOwnerId && actualPrevOwnerId !== userId
+        ? (await resolveUserDisplayName(supabaseAdmin, actualPrevOwnerId)) || data.prevOwnerName || "otro operador"
+        : null;
+
+    const note = await insertChatSystemEventServer(supabaseAdmin, {
+      companyId,
+      numero: data.numero,
+      actorId: userId,
+      actorName,
+      payload: {
+        kind: "taken",
+        actor: actorName,
+        prevOwnerId: actualPrevOwnerId !== userId ? actualPrevOwnerId : null,
+        prevOwnerName: resolvedPrevOwnerName,
+        reason: data.reason || null,
+      },
+    });
+
+    if (actualPrevOwnerId && actualPrevOwnerId !== userId) {
+      try {
+        await (supabaseAdmin as any).rpc("push_notificacao", {
+          _company_id: companyId,
+          _tipo: "chat_tomado",
+          _titulo: `${actorName} assumiu seu chat com ${data.contatoNome || data.numero}`,
+          _descricao: data.reason ? `Motivo: ${data.reason.slice(0, 140)}` : "A conversa foi assumida por outro membro da equipe.",
+          _link: `/app/conversas?n=${encodeURIComponent(data.numero)}`,
+          _ref_id: note?.id ?? updatedCard?.id ?? null,
+          _user_id: actualPrevOwnerId,
+        });
+      } catch {
+        // best-effort
+      }
+    }
+
+    return { ok: true, card: updatedCard, note };
+  });
+
+/** Registra evento interno quando um atendimento é encerrado no CRM. */
+export const recordCloseChatAudit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { numero: string; keepOwner: boolean }) => ({
+    numero: String(d?.numero ?? "").trim(),
+    keepOwner: Boolean(d?.keepOwner),
+  }))
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    if (!data.numero) return { ok: false };
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const note = await insertChatSystemEventServer(supabaseAdmin, {
+      companyId,
+      numero: data.numero,
+      actorId: userId,
+      payload: {
+        kind: "closed",
+        actor: "",
+        keepOwner: data.keepOwner,
+      },
+    });
+    return { ok: true, note };
   });
