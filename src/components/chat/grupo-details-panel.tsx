@@ -21,7 +21,6 @@ import {
   Bell,
   EyeOff,
   LogOut,
-  Clock,
   BookUser,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -581,7 +580,7 @@ export function GrupoDetailsPanel({
         </div>
       </div>
 
-      {/* Gestión del grupo (Enlace + Solo admins + Temporales) */}
+      {/* Gestión del grupo (Enlace + Solo admins) */}
       <div className="space-y-2.5 rounded-xl border border-[var(--border)] p-3 bg-muted/20">
         {info?.selfIsAdmin === false && (
           <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
@@ -636,38 +635,6 @@ export function GrupoDetailsPanel({
               }
             }}
           />
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Clock className="size-3.5 text-muted-foreground shrink-0" />
-            <span className="text-xs font-medium truncate">
-              {t("chat.group_ephemeral", undefined, "Mensajes temporales")}
-            </span>
-          </div>
-          <select
-            value={String(info?.ephemeral ?? 0)}
-            disabled={busyAction === "ephemeral" || loading || info?.selfIsAdmin === false}
-            onChange={async (e) => {
-              const ephemeral = Number(e.target.value) || 0;
-              setBusyAction("ephemeral");
-              try {
-                await atualizarConfigFn({ data: { jid, ephemeral } });
-                setInfo((prev) => (prev ? { ...prev, ephemeral } : prev));
-                toast.success(t("chat.group_updated", undefined, "Grupo actualizado."));
-              } catch (err: any) {
-                toast.error(err?.message || t("chat.group_action_error", undefined, "No se pudo cambiar los mensajes temporales."));
-              } finally {
-                setBusyAction(null);
-              }
-            }}
-            className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
-          >
-            <option value="0">Desactivados</option>
-            <option value="86400">24 horas</option>
-            <option value="604800">7 días</option>
-            <option value="7776000">90 días</option>
-          </select>
         </div>
 
         <div className="flex items-center gap-2 pt-1">

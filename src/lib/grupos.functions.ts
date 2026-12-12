@@ -65,7 +65,6 @@ export type GrupoDetalhe = GrupoWhatsapp & {
   descricao: string | null;
   announce?: boolean;
   locked?: boolean;
-  ephemeral?: number;
   selfIsAdmin?: boolean;
   instance_ids?: string[];
   joinRequests?: GrupoJoinRequest[];
@@ -667,14 +666,6 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
 
     const prefs = await loadGroupPreferencesServer(supabaseAdmin, companyId);
     const grpPref = prefs.groups[data.jid];
-    const ephemeral =
-      typeof remote?.ephemeralDuration === "number"
-        ? remote.ephemeralDuration
-        : typeof remote?.ephemeral === "number"
-          ? remote.ephemeral
-          : typeof remote?.ephemeralExpiration === "number"
-            ? remote.ephemeralExpiration
-            : undefined;
 
     return {
       jid: data.jid,
@@ -687,7 +678,6 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
       descricao: remote?.description || remote?.desc || null,
       announce: typeof remote?.announce === "boolean" ? remote.announce : undefined,
       locked: typeof remote?.locked === "boolean" ? remote.locked : typeof remote?.restrict === "boolean" ? remote.restrict : undefined,
-      ephemeral,
       muted: Boolean(grpPref?.muted),
       whatsappMutedUntil: grpPref?.whatsappMutedUntil ?? null,
       hidden: Boolean(grpPref?.hidden),
@@ -824,7 +814,6 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
       jid: z.string().min(5),
       announce: z.boolean().optional(),
       locked: z.boolean().optional(),
-      ephemeral: z.number().int().min(0).optional(),
       nome: z.string().min(1).max(100).optional(),
       descricao: z.string().max(512).optional(),
     }),
@@ -846,14 +835,13 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
-    if (data.announce !== undefined || data.locked !== undefined || data.ephemeral !== undefined) {
+    if (data.announce !== undefined || data.locked !== undefined) {
       await dapiUpdateGroupSettings(
         inst.instance_name,
         data.jid,
         {
           ...(data.announce !== undefined ? { announce: data.announce } : {}),
           ...(data.locked !== undefined ? { locked: data.locked } : {}),
-          ...(data.ephemeral !== undefined ? { ephemeral: data.ephemeral } : {}),
         },
         inst.instance_token,
       );

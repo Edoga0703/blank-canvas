@@ -1840,59 +1840,23 @@ export async function dapiRevokeGroupInvite(
   return code ? `https://chat.whatsapp.com/${code}` : null;
 }
 
-/** Actualiza configuraciones del grupo (announce, locked, mensajes temporales). */
+/** Actualiza configuraciones del grupo confirmadas por D-API (announce / locked). */
 export async function dapiUpdateGroupSettings(
   sessionId: string,
   groupId: string,
-  settings: { announce?: boolean; locked?: boolean; restrict?: boolean; ephemeral?: number },
+  settings: { announce?: boolean; locked?: boolean; restrict?: boolean },
   apiKey?: string | null,
 ): Promise<any> {
   const encGroup = encodeURIComponent(groupId.trim());
-  const { ephemeral, ...rest } = settings;
-  const hasBase = Object.keys(rest).length > 0;
-  let result: any = null;
-  if (hasBase || ephemeral === undefined) {
-    result = await dapiFetch<any>(
-      `/groups/${encGroup}/settings`,
-      {
-        method: "PUT",
-        body: JSON.stringify({
-          sessionId,
-          ...rest,
-          ...(ephemeral !== undefined ? { ephemeral } : {}),
-        }),
-      },
-      15_000,
-      apiKey,
-    );
-  } else {
-    try {
-      result = await dapiFetch<any>(
-        `/groups/${encGroup}/settings`,
-        {
-          method: "PUT",
-          body: JSON.stringify({ sessionId, ephemeral }),
-        },
-        15_000,
-        apiKey,
-      );
-    } catch (err: any) {
-      if (err instanceof DapiHttpError && (err.status === 400 || err.status === 404 || err.status === 405)) {
-        result = await dapiFetch<any>(
-          `/groups/${encGroup}/ephemeral`,
-          {
-            method: "PUT",
-            body: JSON.stringify({ sessionId, duration: ephemeral, ephemeral }),
-          },
-          15_000,
-          apiKey,
-        );
-      } else {
-        throw err;
-      }
-    }
-  }
-  return result;
+  return dapiFetch<any>(
+    `/groups/${encGroup}/settings`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ sessionId, ...settings }),
+    },
+    15_000,
+    apiKey,
+  );
 }
 
 /** Sai de um grupo de WhatsApp via D-API. */
