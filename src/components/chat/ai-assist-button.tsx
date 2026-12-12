@@ -26,7 +26,7 @@ export function AiAssistButton({
   onTexto: (texto: string) => void;
   disabled?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const checar = useServerFn(assistenteChatDisponivel);
   const sugerir = useServerFn(sugerirProximaMensagem);
   const estruturar = useServerFn(estruturarMensagem);
@@ -93,8 +93,9 @@ export function AiAssistButton({
     try {
       const custom = (overrideInstruction ?? instrucao).trim() || null;
       const r = tipo === "sugerir"
-        ? await sugerir({ data: { numero, instrucao: custom } })
-        : await estruturar({ data: { rascunho, numero, instrucao: custom } });
+        ? await sugerir({ data: { numero, instrucao: custom, language } })
+        : await estruturar({ data: { rascunho, numero, instrucao: custom, language } });
+      if (r?.error) throw new Error(r.error);
       const texto = (r?.texto || "").trim();
       if (!texto) throw new Error(t("chat.assist_empty", "La IA no devolvió texto."));
       if (previousDraft.trim().length > 0) setPrevDraft(previousDraft);

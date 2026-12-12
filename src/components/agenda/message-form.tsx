@@ -102,10 +102,16 @@ export function MessageForm({
           objetivo: objetivo.trim() || form.titulo || null,
           data: fmtData(`${form.dia}T00:00:00`),
           hora: form.hora,
+          language,
         },
       });
-      if (r?.texto) set({ mensagem: r.texto });
-      else toast.error(tx("La IA no pudo generar el mensaje.", "A IA não conseguiu gerar a mensagem.", "AI could not generate the message."));
+      if (r?.error) {
+        toast.error(r.error);
+      } else if (r?.texto) {
+        set({ mensagem: r.texto });
+      } else {
+        toast.error(tx("La IA no pudo generar el mensaje.", "A IA não conseguiu gerar a mensagem.", "AI could not generate the message."));
+      }
     } catch (e: any) {
       toast.error(e?.message || tx("No se pudo generar el mensaje.", "Não foi possível gerar a mensagem.", "Could not generate message."));
     } finally {

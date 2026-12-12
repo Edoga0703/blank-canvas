@@ -21,10 +21,10 @@ async function operationalContext(supabase: any, userId: string) {
 
 export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string }) => d)
+  .inputValidator((d: { numero: string; language?: string | null }) => d)
   .handler(async ({ context, data }): Promise<AtendimentoSugestao> => {
     const numero = String(data.numero ?? "").trim();
-    if (!numero) throw new Error("Conversa inválida.");
+    if (!numero) throw new Error("Conversación inválida.");
     const { companyId } = await operationalContext(context.supabase, context.userId);
     const { data: mensagens } = await context.supabase
       .from("mensagens")
@@ -35,13 +35,35 @@ export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
       .limit(120);
     if (!mensagens?.length) return { solicitacao: "", resolucao: "", situacao: "pendente" };
     const historico = mensagens.slice().reverse().map((m: any) =>
-      `${m.direcao === "entrada" ? "Cliente" : m.autor === "ia" ? "IA" : "Atendente"}: ${String(m.texto ?? "[mídia]").trim()}`,
+      `${m.direcao === "entrada" ? "Cliente" : m.autor === "ia" ? "IA" : "Agente"}: ${String(m.texto ?? "[media]").trim()}`,
     ).join("\n").slice(-14000);
-    const { lovableAiChat } = await import("./lovable-ai.server");
-    const resposta = await lovableAiChat([
-      { role: "system", content: "Analise o atendimento sem inventar fatos. Retorne somente JSON válido com solicitacao, resolucao e situacao ('resolvido' ou 'pendente'). Se algo não estiver claro, deixe o texto vazio ou marque pendente." },
-      { role: "user", content: historico },
-    ], "gpt-4o-mini");
+    const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
+      import("./lovable-ai.server"),
+      import("./ai-language.server"),
+    ]);
+    const lang = await resolveCompanyAiLanguage(context.supabase, companyId, data.language);
+    const system = pickByAiLang(lang, {
+      es: "Analiza la atención sin inventar hechos. Devuelve únicamente JSON válido con `solicitacao` (en Español), `resolucao` (en Español) y `situacao` ('resolvido' o 'pendente'). Si algo no está claro, deja el texto vacío o marca pendente.",
+      pt: "Analise o atendimento sem inventar fatos. Retorne somente JSON válido com solicitacao (em Português), resolucao (em Português) e situacao ('resolvido' ou 'pendente'). Se algo não estiver claro, deixe o texto vazio ou marque pendente.",
+      en: "Analyze the support conversation without inventing facts. Return only valid JSON with `solicitacao` (in English), `resolucao` (in English), and `situacao` ('resolvido' or 'pendente'). If unclear, leave text empty or mark pendente.",
+    });
+    const resposta = await lovableAiChat(
+      [
+        { role: "system", content: system },
+        { role: "user", content: historico },
+      ],
+      {
+        provider: "openai",
+        model: "gpt-4o-mini",
+        timeoutMs: 18_000,
+        telemetry: {
+          companyId,
+          userId: context.userId,
+          feature: "atendimento_relatorio",
+          priority: 1,
+        },
+      },
+    );
     try {
       const clean = resposta.replace(/^```json\s*|\s*```$/g, "").trim();
       const parsed = JSON.parse(clean);

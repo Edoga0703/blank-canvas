@@ -2594,7 +2594,7 @@ function AutomacaoDialog({ companyId, stage, stages, allStages, pipelines, agent
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const generateAi = useServerFn(generateAutomacaoMessage);
   // Rota de retorno agora é padrão em etapas de Perda.
   const [form, setForm] = useState<any>(null);
@@ -2684,7 +2684,8 @@ function AutomacaoDialog({ companyId, stage, stages, allStages, pipelines, agent
     setGenerating(true);
     try {
       const contexto = `Etapa do CRM: "${currentStage.nome}". Disparo após ${form.delay_valor || 0} ${form.delay_unidade}.`;
-      const r: any = await generateAi({ data: { prompt, contexto } });
+      const r: any = await generateAi({ data: { prompt, contexto, language } });
+      if (r?.error) throw new Error(r.error);
       const texto = String(r?.texto || "").trim();
       if (!texto) throw new Error("A IA não retornou uma mensagem.");
       setForm((f: any) => ({ ...f, mensagem_tipo: "template", mensagem_texto: texto }));

@@ -7,7 +7,7 @@ export type Humor = "positivo" | "neutro" | "negativo";
 /** Analisa o sentimento do cliente na conversa (plugin "Análise de Sentimento"). */
 export const analisarSentimento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string }) => d)
+  .inputValidator((d: { numero: string; language?: string | null }) => d)
   .handler(async ({ context, data }) => {
     const numero = String(data.numero ?? "").trim();
     if (!numero) throw new Error("Número inválido.");
@@ -26,39 +26,56 @@ export const analisarSentimento = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(80);
     if (error) throw error;
-    if (!msgs?.length) return { ok: false as const, erro: "Esta conversa ainda não tem mensagens." };
+    if (!msgs?.length) return { ok: false as const, erro: "Esta conversa aún no tiene mensajes." };
 
     const linhas = msgs
       .slice()
       .reverse()
       .map((m: any) => {
-        const quem = m.direcao === "saida" ? (m.autor === "ia" ? "IA" : "Atendente") : "Cliente";
-        const texto = String(m.texto ?? "").trim() || "[mídia/arquivo]";
+        const quem = m.direcao === "saida" ? (m.autor === "ia" ? "IA" : "Agente") : "Cliente";
+        const texto = String(m.texto ?? "").trim() || "[archivo/media]";
         return `${quem}: ${texto}`;
       })
       .join("\n")
       .slice(-10000);
 
-    const { lovableAiChat } = await import("./lovable-ai.server");
+    const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
+      import("./lovable-ai.server"),
+      import("./ai-language.server"),
+    ]);
+    const lang = await resolveCompanyAiLanguage(context.supabase, cid, data.language);
+    const system = pickByAiLang(lang, {
+      es:
+        "Evalúas el sentimiento del CLIENTE en conversaciones de atención. " +
+        "Responde ÚNICAMENTE un JSON válido, sin texto adicional, en el formato: " +
+        '{"humor":"positivo|neutro|negativo","nota":0-10,"risco":true|false,"motivo":"1 frase en Español","sinais":["hasta 3 fragmentos cortos en Español"]}. ' +
+        '"risco" = true cuando haya señal de insatisfacción seria, amenaza de cancelación o reclamo grave.',
+      pt:
+        "Você avalia o sentimento do CLIENTE em conversas de atendimento. " +
+        "Responda SOMENTE um JSON válido, sem texto extra, no formato: " +
+        '{"humor":"positivo|neutro|negativo","nota":0-10,"risco":true|false,"motivo":"1 frase em pt-BR","sinais":["até 3 trechos curtos"]}. ' +
+        '"risco" = true quando há sinal de insatisfação séria, ameaça de cancelamento ou reclamação grave.',
+      en:
+        "You evaluate CUSTOMER sentiment in support conversations. " +
+        "Reply ONLY with valid JSON, no extra text, in the format: " +
+        '{"humor":"positivo|neutro|negativo","nota":0-10,"risco":true|false,"motivo":"1 sentence in English","sinais":["up to 3 short excerpts in English"]}. ' +
+        '"risco" = true when there are signs of serious dissatisfaction, cancellation threat, or severe complaint.',
+    });
+
     const bruto = await lovableAiChat(
       [
-        {
-          role: "system",
-          content:
-            "Você avalia o sentimento do CLIENTE em conversas de atendimento. " +
-            "Responda SOMENTE um JSON válido, sem texto extra, no formato: " +
-            '{"humor":"positivo|neutro|negativo","nota":0-10,"risco":true|false,"motivo":"1 frase em pt-BR","sinais":["até 3 trechos curtos"]}. ' +
-            '"risco" = true quando há sinal de insatisfação séria, ameaça de cancelamento ou reclamação grave.',
-        },
+        { role: "system", content: system },
         { role: "user", content: linhas },
       ],
       {
         provider: "openai",
         model: "gpt-4o-mini",
+        timeoutMs: 18_000,
         telemetry: {
           companyId: cid,
           userId: context.userId,
           feature: "chat_sentiment",
+          priority: 1,
         },
       },
     );

@@ -402,7 +402,7 @@ const numeroComparable = (numero: string) => {
 
 
 function ConversasPage() {
-  const { t, formatDate, formatTime } = useLanguage();
+  const { t, language, formatDate, formatTime } = useLanguage();
   const getFilterLabel = (f: Filter) => {
     switch (f) {
       case "todas": return t("chat.filter_all", undefined, "Todas las Conversaciones");
@@ -4260,7 +4260,7 @@ function ConversasPage() {
                               setResumoLoading(true);
                               setResumoTexto("");
                               try {
-                                const r: any = await resumirFn({ data: { numero: active } });
+                                const r: any = await resumirFn({ data: { numero: active, language } });
                                 if (r?.ok) setResumoTexto(r.resumo);
                                 else toast.warning(r?.erro ?? "Não foi possível resumir.");
                                 if (r?.ok === false) setResumoOpen(false);
@@ -4286,7 +4286,7 @@ function ConversasPage() {
                               setSentLoading(true);
                               setSentRes(null);
                               try {
-                                const r: any = await sentimentoFn({ data: { numero: active } });
+                                const r: any = await sentimentoFn({ data: { numero: active, language } });
                                 if (r?.ok) setSentRes(r);
                                 else {
                                   toast.warning(r?.erro ?? "Não foi possível analisar.");
@@ -4799,7 +4799,7 @@ function ConversasPage() {
                     if (!active) return;
                     setRelatorioLoading(true);
                     try {
-                      const s = await sugerirRelatorioFn({ data: { numero: active } });
+                      const s = await sugerirRelatorioFn({ data: { numero: active, language } });
                       setRelatorio((r) => ({ ...r, ...s, aiSugerido: true }));
                     } catch (e: any) { toast.error(e?.message ?? t("chat.aiAnalyzeError", "No se pudo analizar.")); }
                     finally { setRelatorioLoading(false); }

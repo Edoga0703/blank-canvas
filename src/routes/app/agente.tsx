@@ -892,7 +892,13 @@ function AgentePage() {
         olist_catalogo: olistCatalogo,
       };
       const r = await test({ data: { message: msg, tipo, agentId: activeAgentId, draftCfg: liveDraft, history } });
-      setChat((c) => [...c, { role: "assistant", content: r.parts.join("\n\n"), parts: r.parts, xray: (r as any)?.xray }]);
+      if ((r as any)?.ok === false || (r as any)?.error) {
+        throw new Error((r as any)?.error || "No se pudo obtener respuesta de la IA.");
+      }
+      const parts = Array.isArray((r as any)?.parts) && (r as any).parts.length
+        ? (r as any).parts
+        : [(r as any)?.reply || ""].filter(Boolean);
+      setChat((c) => [...c, { role: "assistant", content: parts.join("\n\n"), parts, xray: (r as any)?.xray }]);
       if ((r as any)?.sugestao) {
         toast.info("💡 La IA detectó una oportunidad de mejora y generó una sugerencia de entrenamiento.");
         loadSuggestions(activeAgentId);

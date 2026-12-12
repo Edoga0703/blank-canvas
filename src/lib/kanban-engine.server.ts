@@ -165,14 +165,32 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
 
   let texto = "";
   if (stage.mensagem_tipo === "ia_leve" && cleanStagePrompt) {
-    const { lovableAiChat } = await import("./lovable-ai.server");
+    const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
+      import("./lovable-ai.server"),
+      import("./ai-language.server"),
+    ]);
+    const lang = await resolveCompanyAiLanguage(admin, card.company_id);
+    const system = pickByAiLang(lang, {
+      es: "Redactas mensajes cortos de WhatsApp estrictamente en Español natural, tono humano y cercano, sin hashtags ni markdown, máximo 3 líneas.",
+      pt: "Você redige mensagens curtas de WhatsApp estritamente em Português (pt-BR), tom natural, sem hashtags nem markdown, máximo 3 linhas.",
+      en: "You write short WhatsApp messages strictly in natural English, warm and human tone, no hashtags or markdown, max 3 lines.",
+    });
     const prompt = renderTemplate(cleanStagePrompt, vars);
     texto = (await lovableAiChat(
       [
-        { role: "system", content: "Você redige mensagens curtas de WhatsApp no idioma de atendimento configurado da empresa (es, en ou pt-BR), tom natural, sem hashtags nem markdown, máximo 3 linhas." },
+        { role: "system", content: system },
         { role: "user", content: prompt },
       ],
-      "google/gemini-2.5-flash-lite",
+      {
+        temperature: 0.35,
+        maxTokens: 320,
+        reasoningEffort: "low",
+        telemetry: {
+          companyId: card.company_id,
+          feature: "kanban_regua_ai",
+          priority: 2,
+        },
+      },
     )).trim();
   } else if (stage.mensagem_texto) {
     texto = renderTemplate(stage.mensagem_texto, vars);

@@ -32,6 +32,7 @@ export interface AiProviderConfig {
   maxTokens?: number;
   jsonMode?: boolean;
   reasoningEffort?: "low" | "medium" | "high";
+  timeoutMs?: number;
   telemetry?: AiTelemetryContext;
 }
 
@@ -95,6 +96,8 @@ export function sanitizeGatewayGeminiModel(model?: string): string {
     m === "gemini-2.0-flash" ||
     m === "gemini-2.0-flash-exp" ||
     m === "gemini-2.5-flash" ||
+    m === "gemini-2.5-flash-lite" ||
+    m.startsWith("gemini-2.5-flash") ||
     m === "gemini-exp-1206"
   ) {
     return "gemini-3.5-flash-lite";
@@ -221,13 +224,20 @@ export async function lovableAiChat(
         ? requestedModel
         : "drael-v1";
 
+    const isInteractive = effectivePriority === 1;
+    const perAttemptTimeoutMs = cfg.timeoutMs ?? (isInteractive ? 16_000 : 30_000);
+    const maxOpenAiAttempts = isInteractive ? 1 : 2;
+    const hasFallbackProvider = Boolean(
+      globalGeminiKey || (globalOpenAiKey && !globalOpenAiKey.startsWith("dk-")),
+    );
+
     const excludeKeyIds: string[] = [];
     let lastError: Error | null = null;
     let triedAnyKey = false;
 
     for (let keyAttempt = 1; keyAttempt <= 3; keyAttempt++) {
       const slot = await acquirePoolSlotWithWait("drael", {
-        maxWaitMs: 8000,
+        maxWaitMs: isInteractive ? 5000 : 8000,
         excludeKeyIds,
         leaseSeconds: 60,
       });
@@ -253,6 +263,8 @@ export async function lovableAiChat(
               {
                 disable429InternalRetries: true,
                 reasoningEffort: cfg.reasoningEffort,
+                timeoutMs: perAttemptTimeoutMs,
+                maxAttempts: maxOpenAiAttempts,
               },
             ),
           effectivePriority,
@@ -278,7 +290,7 @@ export async function lovableAiChat(
 
           if (!slot?.keyId) {
             if (isInFlight && keyAttempt < 2) {
-              retryWaitMs = 2000 + Math.floor(Math.random() * 1000);
+              retryWaitMs = 1500 + Math.floor(Math.random() * 800);
             } else {
               excludeKeyIds.push("legacy-master");
               break;
@@ -286,7 +298,7 @@ export async function lovableAiChat(
           } else {
             await cooldownPoolKey(slot.keyId, cooldownSeconds, rawErr);
             if (isInFlight) {
-              retryWaitMs = 1500 + Math.floor(Math.random() * 1000);
+              retryWaitMs = 1200 + Math.floor(Math.random() * 800);
             } else {
               excludeKeyIds.push(slot.keyId);
             }
@@ -299,6 +311,10 @@ export async function lovableAiChat(
           keyAlias: slot?.alias ?? null,
           status: "error",
         });
+        if (hasFallbackProvider) {
+          if (slot?.keyId) excludeKeyIds.push(slot.keyId);
+          break;
+        }
         throw err;
       } finally {
         await releasePoolSlot(slot?.leaseId);
@@ -308,10 +324,30 @@ export async function lovableAiChat(
       }
     }
 
-    // Failover transparente para Gemini Direto se todas as contas Drael estiverem em cooldown/ocupadas
+    // Failover transparente para Gemini Direto se Drael falhou/indisponível/em cooldown
     if (globalGeminiKey) {
-      console.warn("[ai-pool] Todas as contas Drael indisponíveis ou em cooldown. Acionando failover transparente para Gemini.");
+      console.warn("[ai-pool] Drael indisponível ou falhou. Acionando failover transparente para Gemini.");
       return runGeminiDirect(globalGeminiKey, "gemini-3.5-flash-lite", cfg.temperature ?? 0.2);
+    }
+
+    if (globalOpenAiKey && !globalOpenAiKey.startsWith("dk-")) {
+      const t0 = Date.now();
+      try {
+        const res = await openAiChat(
+          globalOpenAiKey,
+          "gpt-4o-mini",
+          msgs,
+          cfg.temperature ?? 0.1,
+          "https://api.openai.com/v1",
+          cfg.maxTokens ?? 8192,
+          cfg.jsonMode ?? false,
+        );
+        await recordOk("openai", "gpt-4o-mini", res, t0);
+        return res.text;
+      } catch (err: any) {
+        await recordFail("openai", "gpt-4o-mini", err, t0);
+        throw err;
+      }
     }
 
     if (lastError) throw lastError;
@@ -512,7 +548,12 @@ async function openAiChat(
   baseUrl = "https://api.openai.com/v1",
   maxTokens = 8192,
   jsonMode = false,
-  opts?: { disable429InternalRetries?: boolean; reasoningEffort?: "low" | "medium" | "high" },
+  opts?: {
+    disable429InternalRetries?: boolean;
+    reasoningEffort?: "low" | "medium" | "high";
+    timeoutMs?: number;
+    maxAttempts?: number;
+  },
 ): Promise<ChatCompletionResult> {
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
   const isDrael = baseUrl.includes("drael.sh") || key.startsWith("dk-");
@@ -534,7 +575,8 @@ async function openAiChat(
     }
   }
 
-  const MAX_RETRIES = 3;
+  const MAX_RETRIES = opts?.maxAttempts ?? 3;
+  const reqTimeoutMs = opts?.timeoutMs ?? (isDrael ? 30_000 : 25_000);
   let lastError: Error | null = null;
   const providerName = isDrael ? "Drael" : "OpenAI";
 
@@ -547,7 +589,7 @@ async function openAiChat(
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         },
-        isDrael ? 45_000 : 25_000,
+        reqTimeoutMs,
       );
 
       if (res.status === 429) {

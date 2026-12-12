@@ -440,10 +440,11 @@ export const listarLotes = createServerFn({ method: "POST" })
 /** Analisa a empresa (site, redes, Google) e escreve uma abordagem individual. */
 export const gerarAbordagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; foco?: string; observacao?: string }) => ({
+  .inputValidator((d: { id: string; foco?: string; observacao?: string; language?: string | null }) => ({
     id: String(d?.id ?? ""),
     foco: String(d?.foco ?? "geral"),
     observacao: String(d?.observacao ?? "").slice(0, 4000),
+    language: d?.language ? String(d.language).trim().slice(0, 12) : null,
   }))
   .handler(async ({ data, context }) => {
     const companyId = await acesso(context);
@@ -451,6 +452,8 @@ export const gerarAbordagem = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { coletarPerfilOnline } = await import("@/lib/prospeccao.server");
     const { lovableAiChat } = await import("@/lib/lovable-ai.server");
+    const { resolveCompanyAiLanguage, pickByAiLang } = await import("@/lib/ai-language.server");
+    const lang = await resolveCompanyAiLanguage(supabaseAdmin, companyId, data.language);
 
     const { data: r } = await (supabaseAdmin as any)
       .from("prospeccao_lead")
@@ -488,24 +491,52 @@ export const gerarAbordagem = createServerFn({ method: "POST" })
       texto_site: perfil.trecho.slice(0, 1800),
     };
 
-    const sistema = `Você é um especialista sênior em prospecção comercial B2B no Brasil (SDR/closer), com domínio de vendas consultivas, SPIN Selling, gatilhos de curiosidade e copywriting para WhatsApp.
-Sua missão: gerar a primeira mensagem de prospecção fria que MAIS provavelmente receba resposta.
+    const sistema = pickByAiLang(lang, {
+      es: `Eres un especialista sénior en prospección comercial B2B (SDR/closer), con dominio de ventas consultivas, SPIN Selling, gatillos de curiosidad y copywriting para WhatsApp.
+Tu misión: generar el primer mensaje de prospección en frío con MAYOR probabilidad de recibir respuesta, redactado estrictamente en Español.
+
+Jerarquía de prioridad (obligatoria):
+1. INSTRUCCIONES DEL VENDEDOR — son órdenes. Si pide tono, oferta, gancho, tamaño, estilo o cualquier detalle, síguelo al pie de la letra.
+2. ENFOQUE DE ABORDAJE elegido.
+3. Datos reales recopilados de la empresa (Google, sitio web, redes).
+
+Estilo del mensaje: humano, directo, personalizado con el nombre de la empresa, parece escrito a mano por una persona (no robótico). Máximo 6 líneas cortas, máximo 1 emoji, sin enlaces, sin listas.
+Nunca inventes precios, plazos, promociones, números ni hechos que no estén en los datos o en las instrucciones del vendedor.`,
+      pt: `Você é um especialista sênior em prospecção comercial B2B (SDR/closer), com domínio de vendas consultivas, SPIN Selling, gatilhos de curiosidade e copywriting para WhatsApp.
+Sua missão: gerar a primeira mensagem de prospecção fria que MAIS provavelmente receba resposta, estritamente em Português (pt-BR).
 
 Hierarquia de prioridade (obrigatória):
 1. INSTRUÇÕES DO VENDEDOR — são ordens. Se ele pedir tom, oferta, gancho, menção, tamanho, estilo ou qualquer detalhe, siga à risca, mesmo que contrarie o resto. Use todas as informações que ele passou.
 2. FOCO DA ABORDAGEM escolhido.
 3. Dados reais coletados da empresa (Google, site, redes).
 
-Como pensar antes de escrever:
-- Identifique a dor mais provável e cara para esse segmento (perda de clientes, pouca visibilidade, atendimento lento, concorrência etc.).
-- Escolha 1 ou 2 evidências concretas dos dados (ex.: nota/avaliações no Google, site ausente/lento/desatualizado, sem Instagram, última postagem antiga) para mostrar que você realmente olhou o negócio.
-- Transforme a evidência em impacto de negócio (dinheiro/clientes perdidos), sem soar acusatório.
-- Termine com CTA leve e de baixo atrito (pergunta de sim/não ou convite curto), nunca pedindo reunião longa logo de cara.
-
 Estilo da mensagem: humana, direta, personalizada com o nome da empresa, parece escrita à mão por uma pessoa (não robótica, sem "Prezado"). Máximo 6 linhas curtas, no máximo 1 emoji, sem links, sem listas.
-Nunca invente preços, prazos, promoções, números ou fatos que não estejam nos dados ou nas instruções do vendedor.`;
+Nunca invente preços, prazos, promoções, números ou fatos que não estejam nos dados ou nas instruções do vendedor.`,
+      en: `You are a senior B2B sales prospecting specialist (SDR/closer), expert in consultative sales, SPIN Selling, and WhatsApp copywriting.
+Your mission: generate the first cold outreach message most likely to receive a reply, written strictly in natural English.
 
-    const prompt = `EMPRESA QUE ESTÁ PROSPECTANDO (nós): ${emp?.nome ?? "nossa agência"}
+Priority hierarchy (mandatory):
+1. SELLER INSTRUCTIONS — treat as orders. Follow tone, offer, hook, length, and style exactly.
+2. Selected OUTREACH FOCUS.
+3. Real collected company data (Google, website, social media).
+
+Message style: human, direct, personalized with the company name, natural. Max 6 short lines, at most 1 emoji, no links, no lists.
+Never invent prices, deadlines, offers, numbers, or facts not present in the data or seller instructions.`,
+    });
+
+    const prompt = pickByAiLang(lang, {
+      es: `EMPRESA QUE ESTÁ PROSPECTANDO (nosotros): ${emp?.nome ?? "nuestra agencia"}
+ENFOQUE DE ABORDAJE: ${foco}
+
+INSTRUCCIONES DEL VENDEDOR (prioridad máxima):
+${data.observacao ? data.observacao : "(ninguna — usa tu criterio con base en los datos)"}
+
+DATOS REALES DEL PROSPECTO:
+${JSON.stringify(contexto, null, 1)}
+
+Responde ÚNICAMENTE un JSON válido:
+{"analise":"hasta 700 caracteres en Español: principales cuellos de botella, oportunidades y el ángulo comercial elegido","mensagem":"el mensaje de WhatsApp listo para enviar en Español"}`,
+      pt: `EMPRESA QUE ESTÁ PROSPECTANDO (nós): ${emp?.nome ?? "nossa agência"}
 FOCO DA ABORDAGEM: ${foco}
 
 INSTRUÇÕES DO VENDEDOR (prioridade máxima):
@@ -515,14 +546,36 @@ DADOS REAIS DO PROSPECTO:
 ${JSON.stringify(contexto, null, 1)}
 
 Responda SOMENTE um JSON válido:
-{"analise":"até 700 caracteres em PT-BR: principais gargalos, oportunidades e o ângulo comercial escolhido (e como aplicou as instruções do vendedor, se houver)","mensagem":"a mensagem de WhatsApp pronta para enviar"}`;
+{"analise":"até 700 caracteres em PT-BR: principais gargalos, oportunidades e o ângulo comercial escolhido (e como aplicou as instruções do vendedor, se houver)","mensagem":"a mensagem de WhatsApp pronta para enviar"}`,
+      en: `PROSPECTING COMPANY (us): ${emp?.nome ?? "our agency"}
+OUTREACH FOCUS: ${foco}
+
+SELLER INSTRUCTIONS (highest priority):
+${data.observacao ? data.observacao : "(none — use your expertise based on the data)"}
+
+REAL PROSPECT DATA:
+${JSON.stringify(contexto, null, 1)}
+
+Reply ONLY with valid JSON:
+{"analise":"up to 700 characters in English: key bottlenecks, opportunities, and chosen commercial angle","mensagem":"the ready-to-send WhatsApp message in English"}`,
+    });
 
     const resp = await lovableAiChat(
       [
         { role: "system", content: sistema },
         { role: "user", content: prompt },
       ],
-      { provider: "gemini", model: "google/gemini-2.5-flash" },
+      {
+        provider: "gemini",
+        model: "gemini-3.5-flash-lite",
+        timeoutMs: 18_000,
+        telemetry: {
+          companyId,
+          userId: context.userId,
+          feature: "prospeccao_ai",
+          priority: 1,
+        },
+      },
     );
     const json = JSON.parse(resp.replace(/```json|```/g, "").match(/\{[\s\S]*\}/)?.[0] ?? "{}");
     const analise = String(json.analise ?? "").slice(0, 1200);

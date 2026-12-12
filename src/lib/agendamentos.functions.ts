@@ -270,36 +270,79 @@ export const gerarTextoAgendamento = createServerFn({ method: "POST" })
     nome_lead?: string | null;
     link_reuniao?: string | null;
     quando?: string | null;
+    language?: string | null;
   }) => d)
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const companyId = await resolveCompanyId(supabase, userId);
-    const { lovableAiChat } = await import("./lovable-ai.server");
-    const { data: comp } = await supabase.from("company").select("nome").eq("id", companyId).maybeSingle();
-    const empresa = comp?.nome || "nossa empresa";
-    const nome = data.nome_lead || "cliente";
-    const partes: string[] = [];
-    partes.push(`Empresa: ${empresa}`);
-    partes.push(`Destinatário: ${nome}`);
-    if (data.quando) partes.push(`Quando: ${data.quando}`);
-    if (data.link_reuniao) partes.push(`Haverá um link de reunião (o sistema anexa automaticamente ao final — NÃO inclua nenhum link, URL ou placeholder na mensagem).`);
-    partes.push(`Contexto do envio: ${data.contexto}`);
-    const prompt = `Gere UMA mensagem de WhatsApp curta, cordial e natural em português brasileiro para o cliente. Use no máximo 4 linhas. Não use hashtags, markdown, URLs, links ou placeholders como [link] ou {link}. Personalize com o nome do destinatário.\n\n${partes.join("\n")}`;
-    const raw = await lovableAiChat(
-      [
-        { role: "system", content: "Você redige mensagens de WhatsApp objetivas e humanas. Nunca inclua URLs, links ou placeholders — o sistema anexa links automaticamente." },
-        { role: "user", content: prompt },
-      ],
-      "google/gemini-2.5-flash-lite",
-    );
-    const texto = raw
-      .replace(/https?:\/\/\S+/gi, "")
-      .replace(/\[(link|url)[^\]]*\]/gi, "")
-      .replace(/\{\{?\s*(link|url)[^}]*\}?\}/gi, "")
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-    return { texto };
+    try {
+      const { supabase, userId } = context;
+      const companyId = await resolveCompanyId(supabase, userId);
+      const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }, { data: comp }] = await Promise.all([
+        import("./lovable-ai.server"),
+        import("./ai-language.server"),
+        supabase.from("company").select("nome").eq("id", companyId).maybeSingle(),
+      ]);
+      const lang = await resolveCompanyAiLanguage(supabase, companyId, data.language);
+      const empresa = comp?.nome || pickByAiLang(lang, { es: "nuestra empresa", pt: "nossa empresa", en: "our company" });
+      const nome = data.nome_lead || pickByAiLang(lang, { es: "cliente", pt: "cliente", en: "customer" });
+      const partes: string[] = [];
+      partes.push(pickByAiLang(lang, { es: `Empresa: ${empresa}`, pt: `Empresa: ${empresa}`, en: `Company: ${empresa}` }));
+      partes.push(pickByAiLang(lang, { es: `Destinatario: ${nome}`, pt: `Destinatário: ${nome}`, en: `Recipient: ${nome}` }));
+      if (data.quando) partes.push(pickByAiLang(lang, { es: `Cuándo: ${data.quando}`, pt: `Quando: ${data.quando}`, en: `When: ${data.quando}` }));
+      if (data.link_reuniao) {
+        partes.push(pickByAiLang(lang, {
+          es: "Habrá un enlace de reunión (el sistema lo adjunta automáticamente al final — NO incluyas ningún enlace, URL ni marcador en el mensaje).",
+          pt: "Haverá um link de reunião (o sistema anexa automaticamente ao final — NÃO inclua nenhum link, URL ou placeholder na mensagem).",
+          en: "A meeting link will be attached automatically by the system at the end — DO NOT include any URL or placeholder in the message.",
+        }));
+      }
+      partes.push(pickByAiLang(lang, {
+        es: `Contexto del envío: ${data.contexto}`,
+        pt: `Contexto do envio: ${data.contexto}`,
+        en: `Context: ${data.contexto}`,
+      }));
+      const prompt = pickByAiLang(lang, {
+        es: `Genera UN mensaje de WhatsApp corto, cordial y natural en Español para el cliente. Usa máximo 4 líneas. No uses hashtags, markdown, URLs, enlaces ni marcadores como [link] o {link}. Personaliza con el nombre del destinatario.\n\n${partes.join("\n")}`,
+        pt: `Gere UMA mensagem de WhatsApp curta, cordial e natural em português brasileiro para o cliente. Use no máximo 4 linhas. Não use hashtags, markdown, URLs, links ou placeholders como [link] ou {link}. Personalize com o nome do destinatário.\n\n${partes.join("\n")}`,
+        en: `Generate ONE short, cordial, natural WhatsApp message in English for the customer. Max 4 lines. No hashtags, markdown, URLs, links, or placeholders like [link] or {link}. Personalize with the recipient's name.\n\n${partes.join("\n")}`,
+      });
+      const system = pickByAiLang(lang, {
+        es: "Redactas mensajes de WhatsApp objetivos y humanos en Español. Nunca incluyas URLs, enlaces ni marcadores — el sistema adjunta los enlaces automáticamente.",
+        pt: "Você redige mensagens de WhatsApp objetivas e humanas em Português. Nunca inclua URLs, links ou placeholders — o sistema anexa links automaticamente.",
+        en: "You write clear, human WhatsApp messages in English. Never include URLs, links, or placeholders — the system appends links automatically.",
+      });
+      const raw = await lovableAiChat(
+        [
+          { role: "system", content: system },
+          { role: "user", content: prompt },
+        ],
+        {
+          temperature: 0.35,
+          maxTokens: 320,
+          reasoningEffort: "low",
+          timeoutMs: 16_000,
+          telemetry: {
+            companyId,
+            userId,
+            feature: "agendamentos_ai",
+            priority: 1,
+          },
+        },
+      );
+      const texto = raw
+        .replace(/https?:\/\/\S+/gi, "")
+        .replace(/\[(link|url)[^\]]*\]/gi, "")
+        .replace(/\{\{?\s*(link|url)[^}]*\}?\}/gi, "")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+      return { texto };
+    } catch (err: any) {
+      console.error("[agendamentos] gerarTextoAgendamento error:", err?.message || err);
+      return {
+        texto: "",
+        error: String(err?.message || "No se pudo generar el texto con IA.").slice(0, 260),
+      };
+    }
   });
 
 export const listLeadsForPicker = createServerFn({ method: "GET" })

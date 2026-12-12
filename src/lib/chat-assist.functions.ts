@@ -2,21 +2,41 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
 
-export type AssistResult = { texto: string };
+export type AssistResult = { texto: string; error?: string };
 
 const ASSIST_CONFIG_CATEGORY = "__chat_assist_config__";
 const ASSIST_CONFIG_SHORTCUT = "__ai_assist_rule__";
 
 /** Verifica se a empresa está no plano Cortesia (recurso em teste). */
-async function assertCortesia(companyId: string) {
+async function assertCortesia(companyId: string, userId?: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await (supabaseAdmin as any)
-    .from("subscription")
-    .select("cortesia, status, plan:plan(slug)")
-    .eq("company_id", companyId)
-    .maybeSingle();
-  const ok = !!data && (data.cortesia === true || (data.plan as any)?.slug === "cortesia");
-  if (!ok) throw new Error("Recurso disponível apenas para contas no plano Cortesia.");
+  const [{ data: sub }, { data: comp }, suRes] = await Promise.all([
+    (supabaseAdmin as any)
+      .from("subscription")
+      .select("cortesia, status, plan:plan(slug)")
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    (supabaseAdmin as any)
+      .from("company")
+      .select("status_cobranca")
+      .eq("id", companyId)
+      .maybeSingle(),
+    userId
+      ? (supabaseAdmin as any)
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", userId)
+          .eq("role", "super_admin")
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const ok =
+    !!suRes?.data ||
+    (comp as any)?.status_cobranca === "cortesia" ||
+    (!!sub && (sub.cortesia === true || (sub.plan as any)?.slug === "cortesia"));
+  if (!ok) throw new Error("Recurso disponible solo para cuentas en el plan Cortesía.");
 }
 
 function idiomaLabel(code: string | null | undefined): string {
@@ -197,7 +217,7 @@ export const assistenteChatDisponivel = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<boolean> => {
     try {
       const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-      await assertCortesia(companyId);
+      await assertCortesia(companyId, context.userId);
       return true;
     } catch {
       return false;
@@ -208,7 +228,7 @@ export const obterConfigAssistenteChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ defaultInstruction: string }> => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertCortesia(companyId);
+    await assertCortesia(companyId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data } = await (supabaseAdmin as any)
       .from("quick_reply")
@@ -228,7 +248,7 @@ export const salvarConfigAssistenteChat = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }): Promise<{ ok: boolean; defaultInstruction: string }> => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertCortesia(companyId);
+    await assertCortesia(companyId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -260,124 +280,166 @@ export const salvarConfigAssistenteChat = createServerFn({ method: "POST" })
 /** Lê a conversa e sugere a próxima mensagem do atendente com contexto completo do negócio. */
 export const sugerirProximaMensagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; instrucao?: string | null }) => {
+  .inputValidator((d: { numero: string; instrucao?: string | null; language?: string | null }) => {
     const numero = String(d?.numero || "").trim();
     if (!numero) throw new Error("Conversa inválida.");
     return {
       numero,
       instrucao: d?.instrucao ? String(d.instrucao).trim().slice(0, 500) : null,
+      language: d?.language ? String(d.language).trim().slice(0, 12) : null,
     };
   })
   .handler(async ({ context, data }): Promise<AssistResult> => {
-    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertCortesia(companyId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    try {
+      const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+      await assertCortesia(companyId, context.userId);
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: msgs } = await (supabaseAdmin as any)
-      .from("mensagens")
-      .select("direcao,texto,midia_tipo,created_at,contato_nome")
-      .eq("company_id", companyId)
-      .eq("numero", data.numero)
-      .order("created_at", { ascending: false })
-      .limit(25);
+      const { data: msgs } = await (supabaseAdmin as any)
+        .from("mensagens")
+        .select("direcao,texto,midia_tipo,created_at,contato_nome")
+        .eq("company_id", companyId)
+        .eq("numero", data.numero)
+        .order("created_at", { ascending: false })
+        .limit(25);
 
-    const lista = ((msgs ?? []) as any[]).reverse();
-    if (!lista.length) throw new Error("Sin historial en esta conversación para analizar.");
+      const lista = ((msgs ?? []) as any[]).reverse();
+      if (!lista.length) return { texto: "", error: "Sin historial en esta conversación para analizar." };
 
-    const contato = lista.find((m) => m.contato_nome)?.contato_nome || "Cliente";
-    const lastClientMsg =
-      [...lista].reverse().find((m) => m.direcao === "entrada" && m.texto)?.texto || "";
+      const contato = lista.find((m) => m.contato_nome)?.contato_nome || "Cliente";
+      const lastClientMsg =
+        [...lista].reverse().find((m) => m.direcao === "entrada" && m.texto)?.texto || "";
 
-    const { fallbackLanguage, businessContext, savedRule } = await loadBusinessAssistContext(
-      supabaseAdmin,
-      companyId,
-      data.numero,
-      `${lastClientMsg} ${data.instrucao || ""}`,
-    );
+      const { fallbackLanguage, businessContext, savedRule } = await loadBusinessAssistContext(
+        supabaseAdmin,
+        companyId,
+        data.numero,
+        `${lastClientMsg} ${data.instrucao || ""}`,
+      );
 
-    const transcricao = lista
-      .map((m) => {
-        const quem = m.direcao === "entrada" ? contato : "Agente";
-        const txt = String(m.texto || "").trim() || (m.midia_tipo ? `[${m.midia_tipo}]` : "");
-        return txt ? `${quem}: ${txt}` : "";
-      })
-      .filter(Boolean)
-      .join("\n");
+      const preferredFallback = data.language ? idiomaLabel(data.language) : fallbackLanguage;
+      const transcricao = lista
+        .map((m) => {
+          const quem = m.direcao === "entrada" ? contato : "Agente";
+          const txt = String(m.texto || "").trim() || (m.midia_tipo ? `[${m.midia_tipo}]` : "");
+          return txt ? `${quem}: ${txt}` : "";
+        })
+        .filter(Boolean)
+        .join("\n");
 
-    const systemPrompt = buildSystemPrompt(fallbackLanguage, businessContext, savedRule, data.instrucao);
+      const systemPrompt = buildSystemPrompt(preferredFallback, businessContext, savedRule, data.instrucao);
 
-    const { lovableAiChat } = await import("./lovable-ai.server");
-    const texto = await lovableAiChat(
-      [
-        { role: "system", content: systemPrompt },
+      const { lovableAiChat } = await import("./lovable-ai.server");
+      const texto = await lovableAiChat(
+        [
+          { role: "system", content: systemPrompt },
+          {
+            role: "user",
+            content:
+              "Transcripción reciente del chat:\n" +
+              transcricao +
+              "\n\nRedacta la próxima respuesta concisa del agente siguiendo el mismo idioma del cliente y el contexto real del negocio.",
+          },
+        ],
         {
-          role: "user",
-          content:
-            "Transcripción reciente del chat:\n" +
-            transcricao +
-            "\n\nRedacta la próxima respuesta concisa del agente siguiendo el mismo idioma del cliente y el contexto real del negocio.",
+          temperature: 0.35,
+          maxTokens: 320,
+          reasoningEffort: "low",
+          timeoutMs: 16_000,
+          telemetry: {
+            companyId,
+            userId: context.userId,
+            feature: "chat_assist",
+            priority: 1,
+          },
         },
-      ],
-      { temperature: 0.35, maxTokens: 320 },
-    );
-    return { texto: String(texto || "").trim() };
+      );
+      return { texto: String(texto || "").trim() };
+    } catch (err: any) {
+      console.error("[chat-assist] sugerirProximaMensagem error:", err?.message || err);
+      return {
+        texto: "",
+        error: String(err?.message || "No se pudo generar la sugerencia con IA.").slice(0, 260),
+      };
+    }
   });
 
 /** Recebe um rascunho simples e devolve a mensagem melhor estruturada com contexto real do negócio. */
 export const estruturarMensagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { rascunho: string; numero?: string | null; instrucao?: string | null }) => {
+  .inputValidator((d: { rascunho: string; numero?: string | null; instrucao?: string | null; language?: string | null }) => {
     const rascunho = String(d?.rascunho || "").trim();
     if (rascunho.length < 2) throw new Error("Escribe una idea para que la IA la mejore.");
     return {
       rascunho,
       numero: d?.numero ?? null,
       instrucao: d?.instrucao ? String(d.instrucao).trim().slice(0, 500) : null,
+      language: d?.language ? String(d.language).trim().slice(0, 12) : null,
     };
   })
   .handler(async ({ context, data }): Promise<AssistResult> => {
-    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertCortesia(companyId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    try {
+      const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+      await assertCortesia(companyId, context.userId);
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    let contexto = "";
-    if (data.numero) {
-      const { data: msgs } = await (supabaseAdmin as any)
-        .from("mensagens")
-        .select("direcao,texto,created_at")
-        .eq("company_id", companyId)
-        .eq("numero", data.numero)
-        .order("created_at", { ascending: false })
-        .limit(8);
-      const lista = ((msgs ?? []) as any[]).reverse();
-      contexto = lista
-        .map((m) => `${m.direcao === "entrada" ? "Cliente" : "Agente"}: ${String(m.texto || "").trim()}`)
-        .filter((l) => l.length > 10)
-        .join("\n");
-    }
+      let contexto = "";
+      if (data.numero) {
+        const { data: msgs } = await (supabaseAdmin as any)
+          .from("mensagens")
+          .select("direcao,texto,created_at")
+          .eq("company_id", companyId)
+          .eq("numero", data.numero)
+          .order("created_at", { ascending: false })
+          .limit(8);
+        const lista = ((msgs ?? []) as any[]).reverse();
+        contexto = lista
+          .map((m) => `${m.direcao === "entrada" ? "Cliente" : "Agente"}: ${String(m.texto || "").trim()}`)
+          .filter((l) => l.length > 10)
+          .join("\n");
+      }
 
-    const { fallbackLanguage, businessContext, savedRule } = await loadBusinessAssistContext(
-      supabaseAdmin,
-      companyId,
-      data.numero,
-      `${data.rascunho} ${data.instrucao || ""}`,
-    );
+      const { fallbackLanguage, businessContext, savedRule } = await loadBusinessAssistContext(
+        supabaseAdmin,
+        companyId,
+        data.numero,
+        `${data.rascunho} ${data.instrucao || ""}`,
+      );
 
-    const systemPrompt = buildSystemPrompt(fallbackLanguage, businessContext, savedRule, data.instrucao);
+      const preferredFallback = data.language ? idiomaLabel(data.language) : fallbackLanguage;
+      const systemPrompt = buildSystemPrompt(preferredFallback, businessContext, savedRule, data.instrucao);
 
-    const { lovableAiChat } = await import("./lovable-ai.server");
-    const texto = await lovableAiChat(
-      [
-        { role: "system", content: systemPrompt },
+      const { lovableAiChat } = await import("./lovable-ai.server");
+      const texto = await lovableAiChat(
+        [
+          { role: "system", content: systemPrompt },
+          {
+            role: "user",
+            content:
+              (contexto ? `Contexto reciente del chat:\n${contexto}\n\n` : "") +
+              "Reescribe la idea del agente de forma concisa, cordial y profesional para enviar por chat, manteniendo el mismo idioma e intención sin inventar datos.\n\nIdea del agente: " +
+              data.rascunho,
+          },
+        ],
         {
-          role: "user",
-          content:
-            (contexto ? `Contexto reciente del chat:\n${contexto}\n\n` : "") +
-            "Reescribe la idea del agente de forma concisa, cordial y profesional para enviar por chat, manteniendo el mismo idioma e intención sin inventar datos.\n\nIdea del agente: " +
-            data.rascunho,
+          temperature: 0.35,
+          maxTokens: 320,
+          reasoningEffort: "low",
+          timeoutMs: 16_000,
+          telemetry: {
+            companyId,
+            userId: context.userId,
+            feature: "chat_assist",
+            priority: 1,
+          },
         },
-      ],
-      { temperature: 0.35, maxTokens: 320 },
-    );
-    return { texto: String(texto || "").trim() };
+      );
+      return { texto: String(texto || "").trim() };
+    } catch (err: any) {
+      console.error("[chat-assist] estruturarMensagem error:", err?.message || err);
+      return {
+        texto: "",
+        error: String(err?.message || "No se pudo mejorar el mensaje con IA.").slice(0, 260),
+      };
+    }
   });

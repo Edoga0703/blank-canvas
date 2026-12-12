@@ -1472,158 +1472,177 @@ export const testAiReply = createServerFn({ method: "POST" })
     history?: { role: "user" | "assistant"; content: string }[];
   }) => d)
   .handler(async ({ context, data }) => {
-    const { supabase, userId } = context;
-    const companyId = await resolveCompanyId(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { lovableAiChat } = await import("./lovable-ai.server");
-    const { buildSystemPrompt, parseAiOutput } = await import("./ai-prompt");
-    const { planTurnContext } = await import("./ai-router.server");
-    const { retrieveKnowledgeChunks } = await import("./knowledge-rag.server");
-    const { listVerifiedToolsForAgent } = await import("./agent-tools.server");
-    const startedAt = Date.now();
-    const tipo = data.tipo || "qualificacao";
+    try {
+      const { supabase, userId } = context;
+      const companyId = await resolveCompanyId(supabase, userId);
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { lovableAiChat } = await import("./lovable-ai.server");
+      const { buildSystemPrompt, parseAiOutput } = await import("./ai-prompt");
+      const { planTurnContext } = await import("./ai-router.server");
+      const { retrieveKnowledgeChunks } = await import("./knowledge-rag.server");
+      const { listVerifiedToolsForAgent } = await import("./agent-tools.server");
+      const startedAt = Date.now();
+      const tipo = data.tipo || "qualificacao";
 
-    let agentQuery = supabase.from("agent_config").select("*");
-    if (data.agentId) agentQuery = agentQuery.eq("id", data.agentId);
-    else agentQuery = agentQuery.eq("company_id", companyId).eq("tipo", tipo);
+      let agentQuery = supabase.from("agent_config").select("*");
+      if (data.agentId) agentQuery = agentQuery.eq("id", data.agentId);
+      else agentQuery = agentQuery.eq("company_id", companyId).eq("tipo", tipo);
 
-    const [{ data: dbCfg }, { data: stagesRows }, { data: prodRows }, { data: fbRows }] = await Promise.all([
-      agentQuery.maybeSingle(),
-      supabase.from("crm_stage").select("nome, tipo, ordem").eq("company_id", companyId).order("ordem", { ascending: true }),
-      supabase.from("produto").select("nome, preco, descricao, sku, tipo, duracao_min, agendavel, ordem").eq("company_id", companyId).eq("ativo", true).order("ordem", { ascending: true }),
-      supabase.from("agent_feedback").select("rating, mensagem_texto, nota").eq("company_id", companyId).order("created_at", { ascending: false }).limit(8),
-    ]);
+      const [{ data: dbCfg }, { data: stagesRows }, { data: prodRows }, { data: fbRows }] = await Promise.all([
+        agentQuery.maybeSingle(),
+        supabase.from("crm_stage").select("nome, tipo, ordem").eq("company_id", companyId).order("ordem", { ascending: true }),
+        supabase.from("produto").select("nome, preco, descricao, sku, tipo, duracao_min, agendavel, ordem").eq("company_id", companyId).eq("ativo", true).order("ordem", { ascending: true }),
+        supabase.from("agent_feedback").select("rating, mensagem_texto, nota").eq("company_id", companyId).order("created_at", { ascending: false }).limit(8),
+      ]);
 
-    const cfg = data.draftCfg ? { ...(dbCfg || {}), ...data.draftCfg } : dbCfg;
-    const resolvedAgentId = data.agentId || (cfg as any)?.id || null;
-    const stages = (stagesRows ?? []).map((s: any) => ({ nome: s.nome, tipo: s.tipo }));
-    const produtos = (prodRows ?? []).map((p: any) => ({ nome: p.nome, preco: p.preco, descricao: p.descricao, sku: p.sku, tipo: p.tipo, duracao_min: p.duracao_min, agendavel: p.agendavel }));
-    const feedback = (fbRows ?? []).map((f: any) => ({ rating: f.rating, texto: f.mensagem_texto || "", nota: f.nota })).filter((f: any) => f.texto);
+      const cfg = data.draftCfg ? { ...(dbCfg || {}), ...data.draftCfg } : dbCfg;
+      const resolvedAgentId = data.agentId || (cfg as any)?.id || null;
+      const stages = (stagesRows ?? []).map((s: any) => ({ nome: s.nome, tipo: s.tipo }));
+      const produtos = (prodRows ?? []).map((p: any) => ({ nome: p.nome, preco: p.preco, descricao: p.descricao, sku: p.sku, tipo: p.tipo, duracao_min: p.duracao_min, agendavel: p.agendavel }));
+      const feedback = (fbRows ?? []).map((f: any) => ({ rating: f.rating, texto: f.mensagem_texto || "", nota: f.nota })).filter((f: any) => f.texto);
 
-    const turnPlan = planTurnContext({
-      text: data.message,
-      activeTask: null,
-      catalogCount: produtos.length,
-    });
+      const turnPlan = planTurnContext({
+        text: data.message,
+        activeTask: null,
+        catalogCount: produtos.length,
+      });
 
-    const [ragChunks, verifiedTools, chunksCountRes] = await Promise.all([
-      turnPlan.loadRag && resolvedAgentId
-        ? retrieveKnowledgeChunks(supabaseAdmin, {
-            companyId,
-            agentId: resolvedAgentId,
-            query: data.message,
-            limit: 5,
-          })
-        : Promise.resolve([]),
-      resolvedAgentId
-        ? listVerifiedToolsForAgent(supabaseAdmin, companyId, resolvedAgentId)
-        : Promise.resolve([]),
-      resolvedAgentId
-        ? (supabaseAdmin as any)
-            .from("agent_knowledge_chunks")
-            .select("id", { count: "exact", head: true })
-            .eq("company_id", companyId)
-            .eq("agent_id", resolvedAgentId)
-            .eq("active", true)
-        : Promise.resolve({ count: 0 }),
-    ]);
+      const [ragChunks, verifiedTools, chunksCountRes] = await Promise.all([
+        turnPlan.loadRag && resolvedAgentId
+          ? retrieveKnowledgeChunks(supabaseAdmin, {
+              companyId,
+              agentId: resolvedAgentId,
+              query: data.message,
+              limit: 5,
+            })
+          : Promise.resolve([]),
+        resolvedAgentId
+          ? listVerifiedToolsForAgent(supabaseAdmin, companyId, resolvedAgentId)
+          : Promise.resolve([]),
+        resolvedAgentId
+          ? (supabaseAdmin as any)
+              .from("agent_knowledge_chunks")
+              .select("id", { count: "exact", head: true })
+              .eq("company_id", companyId)
+              .eq("agent_id", resolvedAgentId)
+              .eq("active", true)
+          : Promise.resolve({ count: 0 }),
+      ]);
 
-    const hasIndexedRagChunks = Number((chunksCountRes as any)?.count || 0) > 0;
-    const ragChunksUsed = (ragChunks || []).map((c) => ({ id: c.id, source_name: c.source_name }));
-    const verifiedToolsAvailable = (verifiedTools || []).map((t) => t.name);
+      const hasIndexedRagChunks = Number((chunksCountRes as any)?.count || 0) > 0;
+      const ragChunksUsed = (ragChunks || []).map((c) => ({ id: c.id, source_name: c.source_name }));
+      const verifiedToolsAvailable = (verifiedTools || []).map((t) => t.name);
 
-    const system = buildSystemPrompt(cfg ?? {}, {
-      responderEmPartes: cfg?.responder_em_partes ?? true,
-      stages,
-      produtos,
-      feedbackHints: feedback,
-      ragChunks,
-      hasIndexedRagChunks,
-      receiptDetected: turnPlan.receiptDetected,
-      verifiedTools: verifiedTools.map((t) => ({
-        name: t.name,
-        display_name: t.display_name,
-        description: t.description,
-        kind: t.kind,
-        permission_level: t.permission_level,
-        input_schema: t.input_schema,
-      })),
-    });
-
-    const { getCompanyPlan } = await import("./plan-limits.server");
-    const { allowsProvider, PLAN_LABEL } = await import("./plan-features");
-    const plan = await getCompanyPlan(companyId, userId);
-    const provider = ((cfg as any)?.ai_provider || "gemini") as string;
-    const model = ((cfg as any)?.ai_model || "gemini-3.5-flash-lite") as string;
-    if (!allowsProvider(plan.slug, provider)) {
-      throw new Error(
-        `O provedor ${provider.toUpperCase()} não está incluso no plano ${PLAN_LABEL[plan.slug] || plan.slug}. Faça upgrade para Pro para usar GPT/Claude.`,
-      );
-    }
-
-    const history = Array.isArray(data.history)
-      ? data.history
-          .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-          .slice(-20)
-          .map((m) => ({ role: m.role, content: m.content }))
-      : [];
-
-    const raw = await lovableAiChat(
-      [
-        { role: "system", content: system },
-        ...history,
-        { role: "user", content: data.message },
-      ],
-      {
-        provider,
-        model,
-        jsonMode: true,
-      },
-    );
-    const parsed = parseAiOutput(raw, stages);
-    const latencyMs = Math.max(0, Date.now() - startedAt);
-
-    if (parsed.sugestao) {
-      try {
-        await (supabase as any).from("audit_log").insert({
-          company_id: companyId,
-          acao: "ai_prompt_suggestion",
-          detalhes: {
-            numero: "Playground Test",
-            inbound_text: data.message.slice(0, 500),
-            previous_reply: parsed.parts.join("\n\n").slice(0, 500),
-            history: history.slice(-6),
-            intent: parsed.intent || "NEUTRA",
-            duda: parsed.sugestao.duda,
-            regra_sugerida: parsed.sugestao.regra,
-            status: "pending",
-            created_at: new Date().toISOString(),
-          },
-        });
-      } catch (e: any) {
-        console.warn("[testAiReply] error saving suggestion:", e?.message);
-      }
-    }
-
-    return {
-      reply: parsed.parts.join("\n\n"),
-      parts: parsed.parts,
-      stage: parsed.stage,
-      sugestao: parsed.sugestao,
-      system,
-      xray: {
-        route: turnPlan.route,
-        latencyMs,
-        provider,
-        model,
-        ragChunksUsed,
-        verifiedToolsAvailable,
+      const system = buildSystemPrompt(cfg ?? {}, {
+        responderEmPartes: cfg?.responder_em_partes ?? true,
+        stages,
+        produtos,
+        feedbackHints: feedback,
+        ragChunks,
+        hasIndexedRagChunks,
         receiptDetected: turnPlan.receiptDetected,
-        proposedToolCall: parsed.toolCall ?? null,
-        proposedMemoryUpdate: parsed.clientMemoryUpdate ?? null,
-        proposedActiveTask: parsed.activeTaskUpdate ?? null,
-      },
-    };
+        verifiedTools: verifiedTools.map((t) => ({
+          name: t.name,
+          display_name: t.display_name,
+          description: t.description,
+          kind: t.kind,
+          permission_level: t.permission_level,
+          input_schema: t.input_schema,
+        })),
+      });
+
+      const { getCompanyPlan } = await import("./plan-limits.server");
+      const { allowsProvider, PLAN_LABEL } = await import("./plan-features");
+      const plan = await getCompanyPlan(companyId, userId);
+      const provider = ((cfg as any)?.ai_provider || "drael") as string;
+      const model = ((cfg as any)?.ai_model || (provider === "drael" ? "drael-v1" : "gemini-3.5-flash-lite")) as string;
+      if (!allowsProvider(plan.slug, provider)) {
+        return {
+          ok: false as const,
+          error: `El proveedor ${provider.toUpperCase()} no está incluido en el plan ${PLAN_LABEL[plan.slug] || plan.slug}.`,
+        };
+      }
+
+      const history = Array.isArray(data.history)
+        ? data.history
+            .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+            .slice(-20)
+            .map((m) => ({ role: m.role, content: m.content }))
+        : [];
+
+      const raw = await lovableAiChat(
+        [
+          { role: "system", content: system },
+          ...history,
+          { role: "user", content: data.message },
+        ],
+        {
+          provider,
+          model,
+          jsonMode: true,
+          reasoningEffort: "low",
+          timeoutMs: 18_000,
+          telemetry: {
+            companyId,
+            userId,
+            agentId: resolvedAgentId,
+            feature: "agent_playground",
+            priority: 1,
+          },
+        },
+      );
+      const parsed = parseAiOutput(raw, stages);
+      const latencyMs = Math.max(0, Date.now() - startedAt);
+
+      if (parsed.sugestao) {
+        try {
+          await (supabase as any).from("audit_log").insert({
+            company_id: companyId,
+            acao: "ai_prompt_suggestion",
+            detalhes: {
+              numero: "Playground Test",
+              inbound_text: data.message.slice(0, 500),
+              previous_reply: parsed.parts.join("\n\n").slice(0, 500),
+              history: history.slice(-6),
+              intent: parsed.intent || "NEUTRA",
+              duda: parsed.sugestao.duda,
+              regra_sugerida: parsed.sugestao.regra,
+              status: "pending",
+              created_at: new Date().toISOString(),
+            },
+          });
+        } catch (e: any) {
+          console.warn("[testAiReply] error saving suggestion:", e?.message);
+        }
+      }
+
+      return {
+        ok: true as const,
+        reply: parsed.parts.join("\n\n"),
+        parts: parsed.parts,
+        stage: parsed.stage,
+        sugestao: parsed.sugestao,
+        system,
+        xray: {
+          route: turnPlan.route,
+          latencyMs,
+          provider,
+          model,
+          ragChunksUsed,
+          verifiedToolsAvailable,
+          receiptDetected: turnPlan.receiptDetected,
+          proposedToolCall: parsed.toolCall ?? null,
+          proposedMemoryUpdate: parsed.clientMemoryUpdate ?? null,
+          proposedActiveTask: parsed.activeTaskUpdate ?? null,
+        },
+      };
+    } catch (err: any) {
+      console.error("[testAiReply] error:", err?.message || err);
+      return {
+        ok: false as const,
+        error: String(err?.message || "No se pudo obtener respuesta del agente de IA.").slice(0, 260),
+      };
+    }
   });
 
 export const handleChatAction = createServerFn({ method: "POST" })

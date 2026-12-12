@@ -1146,40 +1146,99 @@ export const gerarMensagemIA = createServerFn({ method: "POST" })
     objetivo?: string | null;
     data?: string | null;
     hora?: string | null;
+    language?: string | null;
   }) => d)
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    try {
+      const { supabase, userId } = context;
+      const c = await ctx(supabase, userId);
 
-    const { data: empresa } = await supabase
-      .from("company")
-      .select("nome")
-      .eq("id", c.companyId)
-      .maybeSingle();
+      const [{ data: empresa }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
+        supabase.from("company").select("nome").eq("id", c.companyId).maybeSingle(),
+        import("@/lib/ai-language.server"),
+      ]);
+      const lang = await resolveCompanyAiLanguage(supabase, c.companyId, data.language);
 
-    const partes = [
-      `Empresa: ${empresa?.nome || "nossa empresa"}.`,
-      data.nome ? `Nome do contato: ${data.nome}.` : "O nome do contato é desconhecido.",
-      data.data ? `Data programada do envio: ${data.data}${data.hora ? ` às ${data.hora}` : ""}.` : "",
-      data.objetivo ? `Objetivo da mensagem: ${data.objetivo}.` : "Objetivo: mensagem cordial de contato.",
-    ].filter(Boolean).join("\n");
+      const partes = [
+        pickByAiLang(lang, {
+          es: `Empresa: ${empresa?.nome || "nuestra empresa"}.`,
+          pt: `Empresa: ${empresa?.nome || "nossa empresa"}.`,
+          en: `Company: ${empresa?.nome || "our company"}.`,
+        }),
+        data.nome
+          ? pickByAiLang(lang, {
+              es: `Nombre del contacto: ${data.nome}.`,
+              pt: `Nome do contato: ${data.nome}.`,
+              en: `Contact name: ${data.nome}.`,
+            })
+          : pickByAiLang(lang, {
+              es: "El nombre del contacto es desconocido.",
+              pt: "O nome do contato é desconhecido.",
+              en: "Contact name is unknown.",
+            }),
+        data.data
+          ? pickByAiLang(lang, {
+              es: `Fecha programada del envío: ${data.data}${data.hora ? ` a las ${data.hora}` : ""}.`,
+              pt: `Data programada do envio: ${data.data}${data.hora ? ` às ${data.hora}` : ""}.`,
+              en: `Scheduled send date: ${data.data}${data.hora ? ` at ${data.hora}` : ""}.`,
+            })
+          : "",
+        data.objetivo
+          ? pickByAiLang(lang, {
+              es: `Objetivo del mensaje: ${data.objetivo}.`,
+              pt: `Objetivo da mensagem: ${data.objetivo}.`,
+              en: `Message objective: ${data.objetivo}.`,
+            })
+          : pickByAiLang(lang, {
+              es: "Objetivo: mensaje cordial de contacto.",
+              pt: "Objetivo: mensagem cordial de contato.",
+              en: "Objective: cordial outreach message.",
+            }),
+      ].filter(Boolean).join("\n");
 
-    const { lovableAiChat } = await import("@/lib/lovable-ai.server");
-    const texto = await lovableAiChat([
-      {
-        role: "system",
-        content:
-          "Você escreve mensagens curtas de WhatsApp para empresas. " +
+      const system = pickByAiLang(lang, {
+        es:
+          "Escribes mensajes cortos de WhatsApp para empresas estrictamente en Español natural. " +
+          "Tono cordial y profesional, máximo 3 líneas, sin emojis en exceso (máximo 1), " +
+          "sin firma y sin corchetes ni campos para rellenar. Responde únicamente con el texto del mensaje.",
+        pt:
+          "Você escreve mensagens curtas de WhatsApp para empresas estritamente em Português (pt-BR). " +
           "Tom cordial e profissional, no máximo 3 linhas, sem emojis em excesso (no máximo 1), " +
           "sem assinatura e sem colchetes ou campos para preencher. Responda apenas com o texto da mensagem.",
-      },
-      {
-        role: "user",
-        content: partes,
-      },
-    ]);
+        en:
+          "You write short WhatsApp messages for businesses strictly in natural English. " +
+          "Cordial and professional tone, maximum 3 lines, at most 1 emoji, " +
+          "no signature and no brackets or placeholders to fill in. Reply only with the message text.",
+      });
 
-    return { texto: (texto || "").trim() };
+      const { lovableAiChat } = await import("@/lib/lovable-ai.server");
+      const texto = await lovableAiChat(
+        [
+          { role: "system", content: system },
+          { role: "user", content: partes },
+        ],
+        {
+          temperature: 0.35,
+          maxTokens: 320,
+          reasoningEffort: "low",
+          timeoutMs: 16_000,
+          telemetry: {
+            companyId: c.companyId,
+            userId,
+            feature: "agenda_ai",
+            priority: 1,
+          },
+        },
+      );
+
+      return { texto: (texto || "").trim() };
+    } catch (err: any) {
+      console.error("[agenda] gerarMensagemIA error:", err?.message || err);
+      return {
+        texto: "",
+        error: String(err?.message || "No se pudo generar el mensaje con IA.").slice(0, 260),
+      };
+    }
   });
 
 /** Dados mínimos para o popup de nova mensagem usado nos atalhos (chat/CRM). */
