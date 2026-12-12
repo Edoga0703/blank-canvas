@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T04:26:07.230594+00:00",
+  "generated_at": "2026-12-12T14:05:49.422730+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1167,7 +1167,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 43068
+      "bytes": 43072
     },
     {
       "path": "src/lib/ai-admin.server.ts",
@@ -2327,7 +2327,7 @@
     },
     {
       "path": "src/components/agenda/contact-picker.tsx",
-      "bytes": 2836
+      "bytes": 3448
     },
     {
       "path": "src/components/agenda/slots.ts",
@@ -2335,7 +2335,7 @@
     },
     {
       "path": "src/components/agenda/message-form.tsx",
-      "bytes": 10423
+      "bytes": 12132
     },
     {
       "path": "src/components/agenda/month-view.tsx",
@@ -2347,7 +2347,7 @@
     },
     {
       "path": "src/components/agenda/appointment-form.tsx",
-      "bytes": 27838
+      "bytes": 32289
     },
     {
       "path": "src/components/agenda/time-grid.tsx",
@@ -2359,7 +2359,7 @@
     },
     {
       "path": "src/components/agenda/shared.tsx",
-      "bytes": 8273
+      "bytes": 8414
     },
     {
       "path": "src/components/agenda/settings-area.tsx",
@@ -2379,7 +2379,7 @@
     },
     {
       "path": "src/components/agenda/quick-schedule-dialog.tsx",
-      "bytes": 9665
+      "bytes": 10943
     },
     {
       "path": "src/components/agenda/list-view.tsx",
@@ -2387,7 +2387,7 @@
     },
     {
       "path": "src/components/agenda/option-select.tsx",
-      "bytes": 2982
+      "bytes": 3329
     },
     {
       "path": "src/components/chat/drive-panel.tsx",
@@ -2883,7 +2883,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 360131
+      "bytes": 360951
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -15156,6 +15156,10 @@
       "target": "./appointment-form"
     },
     {
+      "source": "src/components/agenda/contact-picker.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/agenda/slots.ts",
       "target": "@/lib/business-hours"
     },
@@ -15218,6 +15222,10 @@
     {
       "source": "src/components/agenda/message-form.tsx",
       "target": "@/lib/agenda.functions"
+    },
+    {
+      "source": "src/components/agenda/message-form.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/agenda/month-view.tsx",
@@ -15345,6 +15353,10 @@
     },
     {
       "source": "src/components/agenda/appointment-form.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/agenda/appointment-form.tsx",
       "target": "./shared"
     },
     {
@@ -15418,6 +15430,10 @@
     {
       "source": "src/components/agenda/shared.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/components/agenda/shared.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/agenda/settings-area.tsx",
@@ -15608,6 +15624,10 @@
       "target": "@/lib/business-hours"
     },
     {
+      "source": "src/components/agenda/quick-schedule-dialog.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/agenda/list-view.tsx",
       "target": "react"
     },
@@ -15678,6 +15698,10 @@
     {
       "source": "src/components/agenda/option-select.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/components/agenda/option-select.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/chat/drive-panel.tsx",
