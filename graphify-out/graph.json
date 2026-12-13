@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T21:18:18.068066+00:00",
+  "generated_at": "2026-12-13T01:18:29.864715+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -863,7 +863,7 @@
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
-      "bytes": 14659
+      "bytes": 15916
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
@@ -2887,7 +2887,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 362497
+      "bytes": 364402
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
