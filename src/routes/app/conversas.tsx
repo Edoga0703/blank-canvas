@@ -813,6 +813,7 @@ function ConversasPage() {
   useEffect(() => { setOverrideInstanceId(null); }, [active]);
   const [drawerCard, setDrawerCard] = useState<LeadCard | null>(null);
   const [sending, setSending] = useState(false);
+  const [loadingActiveCard, setLoadingActiveCard] = useState(false);
   const [finalizarDialogOpen, setFinalizarDialogOpen] = useState(false);
   const [relatorio, setRelatorio] = useState({ solicitacao: "", resolucao: "", situacao: "pendente" as AtendimentoSituacao, pendenteCom: "", aiSugerido: false });
   const [relatorioLoading, setRelatorioLoading] = useState(false);
@@ -1050,41 +1051,55 @@ function ConversasPage() {
 
   // Busca sob demanda do card CRM caso o chat ativo ainda não esteja no cache em memória
   useEffect(() => {
-    if (!active || !companyId || isGrupo(active)) return;
+    if (!active || !companyId || isGrupo(active)) {
+      setLoadingActiveCard(false);
+      return;
+    }
     const comp = numeroComparable(active);
     const hasLoadedCard = Boolean(
       cards[active]?.id ||
       (comp && Object.values(cards).some((c) => c.id && numeroComparable(c.numero) === comp)),
     );
-    if (hasLoadedCard) return;
+    if (hasLoadedCard) {
+      setLoadingActiveCard(false);
+      return;
+    }
 
     const checkKey = `${companyId}:${comp || active}`;
-    if (checkedMissingCardsRef.current.has(checkKey)) return;
+    if (checkedMissingCardsRef.current.has(checkKey)) {
+      setLoadingActiveCard(false);
+      return;
+    }
     checkedMissingCardsRef.current.add(checkKey);
 
     let cancelled = false;
+    setLoadingActiveCard(true);
     void (async () => {
-      const candidates = Array.from(new Set([active, comp, comp ? `+${comp}` : ""].filter(Boolean)));
-      let { data } = await supabase
-        .from("crm_cards")
-        .select(CARD_COLS)
-        .eq("company_id", companyId)
-        .in("numero", candidates)
-        .limit(1);
-
-      if ((!data || data.length === 0) && comp && comp.length >= 8) {
-        const res = await supabase
+      try {
+        const candidates = Array.from(new Set([active, comp, comp ? `+${comp}` : ""].filter(Boolean)));
+        let { data } = await supabase
           .from("crm_cards")
           .select(CARD_COLS)
           .eq("company_id", companyId)
-          .ilike("numero", `%${comp.slice(-8)}`)
-          .limit(10);
-        data = (res.data ?? []).filter((r: any) => numeroComparable(r.numero) === comp).slice(0, 1);
-      }
+          .in("numero", candidates)
+          .limit(1);
 
-      if (!cancelled && data?.[0]) {
-        const row = data[0] as unknown as LeadCard;
-        setCards((prev) => ({ ...prev, [row.numero]: { ...(prev[row.numero] ?? {}), ...row } }));
+        if ((!data || data.length === 0) && comp && comp.length >= 8) {
+          const res = await supabase
+            .from("crm_cards")
+            .select(CARD_COLS)
+            .eq("company_id", companyId)
+            .ilike("numero", `%${comp.slice(-8)}`)
+            .limit(10);
+          data = (res.data ?? []).filter((r: any) => numeroComparable(r.numero) === comp).slice(0, 1);
+        }
+
+        if (!cancelled && data?.[0]) {
+          const row = data[0] as unknown as LeadCard;
+          setCards((prev) => ({ ...prev, [row.numero]: { ...(prev[row.numero] ?? {}), ...row } }));
+        }
+      } finally {
+        if (!cancelled) setLoadingActiveCard(false);
       }
     })();
     return () => { cancelled = true; };
@@ -4529,6 +4544,9 @@ function ConversasPage() {
                         />
                       );
                     }
+                    if (typeof item.note.body === "string" && item.note.body.trimStart().startsWith("__SYS_EVENT__:")) {
+                      return null;
+                    }
                     return (
                       <InternalNoteBubble
                         key={`note-${item.note.id}`}
@@ -4644,6 +4662,7 @@ function ConversasPage() {
                 onOpenGroupSettings={activeIsGrupo ? () => setShowDetails(true) : undefined}
                 canTakeAssigned={canTakeAssigned}
                 takingChat={takingChat}
+                loadingCard={loadingActiveCard}
                 onAssumir={() => void assumir()}
                 onPauseIa={() => void toggleIa(false)}
                 onEncaminhar={activeIsGrupo ? undefined : canTransfer ? () => setEncaminharOpen(true) : undefined}
@@ -5655,7 +5674,7 @@ const InternalNoteBubble = memo(function InternalNoteBubble({
 });
 
 function Composer({
-  active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
+  active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, loadingCard = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
   members = [], onSendInternalNote, onTypingChange, onRefreshRecent,
@@ -5676,6 +5695,7 @@ function Composer({
   iaAtiva: boolean;
   canTakeAssigned?: boolean;
   takingChat?: boolean;
+  loadingCard?: boolean;
   onAssumir: () => void;
   onPauseIa?: () => void;
   onEncaminhar?: () => void;
@@ -6410,6 +6430,17 @@ function Composer({
     activeSendInstance?.display_name ||
     (activeSendInstance?.numero ? `+${activeSendInstance.numero}` : activeSendInstance?.instance_name) ||
     "WhatsApp";
+
+  if (loadingCard && !ownerId) {
+    return (
+      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-4">
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] text-[12.5px] text-muted-foreground">
+          <Loader2 className="size-4 animate-spin text-[color:var(--brand)]" />
+          <span>{tr("chat.loadingOwnership", "Verificando responsable del chat…")}</span>
+        </div>
+      </div>
+    );
+  }
 
   if (ownerId !== currentUserId) {
     const deOutro = !!ownerId;

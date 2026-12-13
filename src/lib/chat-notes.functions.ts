@@ -37,9 +37,11 @@ export type ChatSystemEventPayload = {
 
 /** Parses structured timeline events stored inside chat_internal_notes. */
 export function parseChatSystemEvent(body?: string | null): ChatSystemEventPayload | null {
-  if (typeof body !== "string" || !body.startsWith(CHAT_SYSTEM_EVENT_PREFIX)) return null;
+  if (typeof body !== "string") return null;
+  const trimmed = body.trimStart();
+  if (!trimmed.startsWith(CHAT_SYSTEM_EVENT_PREFIX)) return null;
   try {
-    const parsed = JSON.parse(body.slice(CHAT_SYSTEM_EVENT_PREFIX.length));
+    const parsed = JSON.parse(trimmed.slice(CHAT_SYSTEM_EVENT_PREFIX.length));
     if (parsed && typeof parsed === "object" && typeof parsed.kind === "string") {
       return parsed as ChatSystemEventPayload;
     }
