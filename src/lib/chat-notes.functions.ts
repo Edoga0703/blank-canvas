@@ -262,11 +262,11 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const candidates = buildPhoneCandidates(data.numero);
 
-    let existingCard: { id: string; numero: string; owner_id: string | null } | null = null;
+    let existingCard: { id: string; numero: string; owner_id: string | null; transfer_status?: string | null } | null = null;
     if (data.cardId && UUID_RE.test(data.cardId)) {
       const { data: row } = await (supabaseAdmin as any)
         .from("crm_cards")
-        .select("id, numero, owner_id")
+        .select("id, numero, owner_id, transfer_status")
         .eq("company_id", companyId)
         .eq("id", data.cardId)
         .maybeSingle();
@@ -275,7 +275,7 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
     if (!existingCard && candidates.length > 0) {
       const { data: row } = await (supabaseAdmin as any)
         .from("crm_cards")
-        .select("id, numero, owner_id")
+        .select("id, numero, owner_id, transfer_status")
         .eq("company_id", companyId)
         .in("numero", candidates)
         .order("updated_at", { ascending: false })
@@ -288,13 +288,19 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
       if (digits.length >= 8) {
         const { data: rows } = await (supabaseAdmin as any)
           .from("crm_cards")
-          .select("id, numero, owner_id")
+          .select("id, numero, owner_id, transfer_status")
           .eq("company_id", companyId)
           .ilike("numero", `%${digits.slice(-8)}`)
           .limit(10);
         const match = (rows ?? []).find((r: any) => String(r.numero || "").replace(/\D/g, "") === digits);
         if (match) existingCard = match;
       }
+    }
+
+    // Idempotencia: si este agente ya es el responsable y no hay invitación pendiente,
+    // no re-tomar ni generar otra píldora duplicada "tomó este chat".
+    if (existingCard?.id && existingCard.owner_id === userId && existingCard.transfer_status !== "pendente") {
+      return { ok: true, alreadyOwner: true, card: existingCard, note: null };
     }
 
     const actualPrevOwnerId = existingCard?.owner_id ?? data.prevOwnerId ?? null;
@@ -350,7 +356,22 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
         ? (await resolveUserDisplayName(supabaseAdmin, actualPrevOwnerId)) || data.prevOwnerName || "otro operador"
         : null;
 
-    const note = await insertChatSystemEventServer(supabaseAdmin, {
+    // Anti-duplicación ante clics paralelos: si en los últimos 30s ya existe un evento "taken" del mismo actor
+    // para este contacto, evitar insertar una segunda píldora idéntica.
+    const recentCutoffIso = new Date(Date.now() - 30_000).toISOString();
+    const { data: recentTaken } = await (supabaseAdmin as any)
+      .from("chat_internal_notes")
+      .select("id, company_id, numero, author_id, author_name, body, mentioned_user_ids, created_at")
+      .eq("company_id", companyId)
+      .in("numero", candidates.length > 0 ? candidates : [data.numero])
+      .eq("author_id", userId)
+      .gte("created_at", recentCutoffIso)
+      .like("body", `${CHAT_SYSTEM_EVENT_PREFIX}%"kind":"taken"%`)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const note = recentTaken ?? (await insertChatSystemEventServer(supabaseAdmin, {
       companyId,
       numero: data.numero,
       actorId: userId,
@@ -362,7 +383,7 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
         prevOwnerName: resolvedPrevOwnerName,
         reason: data.reason || null,
       },
-    });
+    }));
 
     if (actualPrevOwnerId && actualPrevOwnerId !== userId) {
       try {

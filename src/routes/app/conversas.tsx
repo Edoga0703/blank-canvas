@@ -466,6 +466,7 @@ function ConversasPage() {
   const [takeConfirmOpen, setTakeConfirmOpen] = useState(false);
   const [takeConfirmReason, setTakeConfirmReason] = useState("");
   const [takingChat, setTakingChat] = useState(false);
+  const takingChatRef = useRef<Set<string>>(new Set());
   const sendCsatFn = useServerFn(sendCsat);
   const moveDestinoFn = useServerFn(moveLeadToCsatDestino);
   const getCsatCfgFn = useServerFn(getCsatConfig);
@@ -1839,7 +1840,22 @@ function ConversasPage() {
       });
     }
     items.sort((a, b) => a.ts - b.ts);
-    return items;
+    // Colapsar eventos consecutivos idénticos de "taken" del mismo actor sin mensajes entre medio
+    const deduped: typeof items = [];
+    for (const item of items) {
+      if (item.kind === "note") {
+        const curSys = parseChatSystemEvent(item.note.body);
+        const prevItem = deduped[deduped.length - 1];
+        if (curSys?.kind === "taken" && prevItem?.kind === "note") {
+          const prevSys = parseChatSystemEvent(prevItem.note.body);
+          if (prevSys?.kind === "taken" && prevSys.actor === curSys.actor && !curSys.reason) {
+            continue;
+          }
+        }
+      }
+      deduped.push(item);
+    }
+    return deduped;
   }, [thread, internalNotes]);
 
   const [quotedCache, setQuotedCache] = useState<Record<string, Msg>>({});
@@ -2442,10 +2458,19 @@ function ConversasPage() {
   async function assumir(opts?: { reason?: string; skipConfirm?: boolean }) {
     if (!active) return;
     const numero = active;
+    if (takingChatRef.current.has(numero)) return;
     const currentCard = activeCard;
     const cardKey = currentCard?.numero ?? numero;
     const prevCard = cards[cardKey];
     const prevOwnerId = currentCard?.owner_id ?? null;
+    const hasPendingTransfer = (currentCard as any)?.transfer_status === "pendente";
+
+    // Si ya es dueño y no hay transferencia pendiente, solo asegurar pausa de IA sin generar otro evento "tomó este chat"
+    if (userId && prevOwnerId === userId && !hasPendingTransfer) {
+      await toggleIa(false, numero);
+      return;
+    }
+
     const isFromColleague = Boolean(prevOwnerId && prevOwnerId !== userId);
     const prevOwnerName = isFromColleague
       ? (members.find((m) => m.user_id === prevOwnerId)?.nome ?? null)
@@ -2461,89 +2486,97 @@ function ConversasPage() {
       return;
     }
 
-    // 1. UI Otimista Imediata (0 ms): libera o campo de texto e o botão Finalizar na hora
-    if (userId) {
-      setCards((c) => {
-        const existing = c[cardKey] ?? currentCard;
-        const nextCard: LeadCard = existing
-          ? ({ ...existing, owner_id: userId, transfer_status: null, transfer_para_user_id: null, transfer_de_user_id: null } as LeadCard)
-          : ({
-              id: "",
-              company_id: companyId ?? "",
-              numero,
-              nome: activeConv?.nome ?? numero,
-              owner_id: userId,
-              ultima_em: activeConv?.last?.created_at ?? new Date().toISOString(),
-            } as unknown as LeadCard);
-        return { ...c, [cardKey]: nextCard };
-      });
-    }
+    takingChatRef.current.add(numero);
+    setTakingChat(true);
 
-    // 2. Execução paralela (pausa IA + atualização no CRM, evento interno e notificação)
-    const iaPromise = toggleIa(false, numero);
-
-    const cardUpdatePromise = (async (): Promise<{ ok: boolean; error?: string; row?: LeadCard | null; note?: ChatInternalNote | null }> => {
-      if (!companyId || !userId) return { ok: true, row: null, note: null };
-      try {
-        const res: any = await takeChatWithAuditFn({
-          data: {
-            numero,
-            cardId: currentCard?.id ?? null,
-            contatoNome: activeConv?.nome ?? currentCard?.nome ?? null,
-            prevOwnerId,
-            prevOwnerName,
-            reason: opts?.reason ?? null,
-          },
+    try {
+      // 1. UI Otimista Imediata (0 ms): libera o campo de texto e o botão Finalizar na hora
+      if (userId) {
+        setCards((c) => {
+          const existing = c[cardKey] ?? currentCard;
+          const nextCard: LeadCard = existing
+            ? ({ ...existing, owner_id: userId, transfer_status: null, transfer_para_user_id: null, transfer_de_user_id: null } as LeadCard)
+            : ({
+                id: "",
+                company_id: companyId ?? "",
+                numero,
+                nome: activeConv?.nome ?? numero,
+                owner_id: userId,
+                ultima_em: activeConv?.last?.created_at ?? new Date().toISOString(),
+              } as unknown as LeadCard);
+          return { ...c, [cardKey]: nextCard };
         });
-        return {
-          ok: true,
-          row: (res?.card as LeadCard | null) ?? null,
-          note: (res?.note as ChatInternalNote | null) ?? null,
-        };
-      } catch (e: any) {
-        return { ok: false, error: e?.message ?? "No se pudo tomar este chat.", row: null, note: null };
       }
-    })();
 
-    const [iaOk, cardRes] = await Promise.all([iaPromise, cardUpdatePromise]);
+      // 2. Execução paralela (pausa IA + atualização no CRM, evento interno e notificação)
+      const iaPromise = toggleIa(false, numero);
 
-    if (cardRes.row) {
-      const updatedRow = cardRes.row;
-      setCards((c) => {
-        const next = { ...c };
-        if (cardKey !== updatedRow.numero && !next[cardKey]?.id) {
-          delete next[cardKey];
+      const cardUpdatePromise = (async (): Promise<{ ok: boolean; error?: string; row?: LeadCard | null; note?: ChatInternalNote | null }> => {
+        if (!companyId || !userId) return { ok: true, row: null, note: null };
+        try {
+          const res: any = await takeChatWithAuditFn({
+            data: {
+              numero,
+              cardId: currentCard?.id ?? null,
+              contatoNome: activeConv?.nome ?? currentCard?.nome ?? null,
+              prevOwnerId,
+              prevOwnerName,
+              reason: opts?.reason ?? null,
+            },
+          });
+          return {
+            ok: true,
+            row: (res?.card as LeadCard | null) ?? null,
+            note: (res?.note as ChatInternalNote | null) ?? null,
+          };
+        } catch (e: any) {
+          return { ok: false, error: e?.message ?? "No se pudo tomar este chat.", row: null, note: null };
         }
-        next[updatedRow.numero] = { ...(next[updatedRow.numero] ?? {}), ...updatedRow };
-        return next;
-      });
-    }
+      })();
 
-    if (cardRes.note) {
-      const createdNote = cardRes.note;
-      setInternalNotes((prev) => (prev.some((n) => n.id === createdNote.id) ? prev : [...prev, createdNote]));
-    }
+      const [iaOk, cardRes] = await Promise.all([iaPromise, cardUpdatePromise]);
 
-    if (!iaOk || !cardRes.ok) {
-      if (!cardRes.ok && cardRes.error) {
-        console.warn("assumir owner update:", cardRes.error);
-        toast.error(cardRes.error);
+      if (cardRes.row) {
+        const updatedRow = cardRes.row;
+        setCards((c) => {
+          const next = { ...c };
+          if (cardKey !== updatedRow.numero && !next[cardKey]?.id) {
+            delete next[cardKey];
+          }
+          next[updatedRow.numero] = { ...(next[updatedRow.numero] ?? {}), ...updatedRow };
+          return next;
+        });
       }
-      // Reverte dono otimista se falhou
-      setCards((c) => {
-        const next = { ...c };
-        if (prevCard) next[cardKey] = prevCard;
-        else delete next[cardKey];
-        return next;
-      });
-      return;
-    }
 
-    toast.success(
-      isFromColleague
-        ? t("chat.tookFromColleagueSuccess", "Tomaste este chat y se notificó al responsable anterior.")
-        : t("chat.ticketTakenSuccess", "Ticket abierto. Asumiste esta atención."),
-    );
+      if (cardRes.note) {
+        const createdNote = cardRes.note;
+        setInternalNotes((prev) => (prev.some((n) => n.id === createdNote.id) ? prev : [...prev, createdNote]));
+      }
+
+      if (!iaOk || !cardRes.ok) {
+        if (!cardRes.ok && cardRes.error) {
+          console.warn("assumir owner update:", cardRes.error);
+          toast.error(cardRes.error);
+        }
+        // Reverte dono otimista se falhou
+        setCards((c) => {
+          const next = { ...c };
+          if (prevCard) next[cardKey] = prevCard;
+          else delete next[cardKey];
+          return next;
+        });
+        return;
+      }
+
+      toast.success(
+        isFromColleague
+          ? t("chat.tookFromColleagueSuccess", "Tomaste este chat y se notificó al responsable anterior.")
+          : t("chat.ticketTakenSuccess", "Ticket abierto. Asumiste esta atención."),
+      );
+    } finally {
+      takingChatRef.current.delete(numero);
+      setTakingChat(false);
+    }
   }
 
 
@@ -4201,6 +4234,7 @@ function ConversasPage() {
                       size="sm" 
                       variant="outline" 
                       className="h-9 px-3 rounded-full text-xs font-semibold shadow-xs flex items-center gap-1.5 hover:bg-[color:var(--panel-2)] transition" 
+                      disabled={takingChat}
                       onClick={() => void assumir()}
                       title={t("chat.takeTooltip", "Aceptar / Tomar atención")}
                     >
@@ -4609,7 +4643,9 @@ function ConversasPage() {
                 groupReadOnly={activeIsGrupo && Boolean(groupPrefs.groups[active]?.readOnly)}
                 onOpenGroupSettings={activeIsGrupo ? () => setShowDetails(true) : undefined}
                 canTakeAssigned={canTakeAssigned}
+                takingChat={takingChat}
                 onAssumir={() => void assumir()}
+                onPauseIa={() => void toggleIa(false)}
                 onEncaminhar={activeIsGrupo ? undefined : canTransfer ? () => setEncaminharOpen(true) : undefined}
                 ownerId={activeIsGrupo ? (userId ?? null) : activeCard?.owner_id ?? null}
                 currentUserId={userId ?? null}
@@ -5619,7 +5655,7 @@ const InternalNoteBubble = memo(function InternalNoteBubble({
 });
 
 function Composer({
-  active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, onAssumir, onEncaminhar, replyTo, onCancelReply,
+  active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
   members = [], onSendInternalNote, onTypingChange, onRefreshRecent,
@@ -5639,7 +5675,9 @@ function Composer({
   companyId: string;
   iaAtiva: boolean;
   canTakeAssigned?: boolean;
+  takingChat?: boolean;
   onAssumir: () => void;
+  onPauseIa?: () => void;
   onEncaminhar?: () => void;
   replyTo?: Msg | null;
   onCancelReply?: () => void;
@@ -6420,7 +6458,7 @@ function Composer({
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {(!deOutro || canTakeAssigned) ? (
-              <Button size="sm" className="h-8 rounded-full bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]" onClick={onAssumir}>
+              <Button size="sm" disabled={takingChat} className="h-8 rounded-full bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]" onClick={onAssumir}>
                 <Hand className="size-3.5 mr-1" /> {deOutro ? tr("chat.takeChatBtn", "Tomar chat") : tr("chat.acceptChatBtn", "Aceptar")}
               </Button>
             ) : (
@@ -6551,7 +6589,19 @@ function Composer({
               {ownerId ? `El agente está respondiendo automáticamente. Pausa la IA para responder.` : "La IA está atendiendo a este cliente. Pausa la IA para responder manualmente."}
             </div>
           </div>
-          <Button size="sm" variant="outline" className="h-8 rounded-full shrink-0 border-[color:var(--hairline-strong)] hover:bg-[color:var(--panel)] font-medium" onClick={onAssumir}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={takingChat}
+            className="h-8 rounded-full shrink-0 border-[color:var(--hairline-strong)] hover:bg-[color:var(--panel)] font-medium"
+            onClick={() => {
+              if (ownerId === currentUserId && onPauseIa) {
+                onPauseIa();
+              } else {
+                onAssumir();
+              }
+            }}
+          >
             <Hand className="size-3.5 mr-1 text-[color:var(--brand)]" /> Pausar IA
           </Button>
         </div>
