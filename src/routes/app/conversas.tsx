@@ -1480,7 +1480,10 @@ function ConversasPage() {
         }
         if (!changed) return prev;
         const map: Record<string, LeadCard> = { ...prev };
-        (cds as any[]).forEach((r: any) => { map[r.numero] = r; });
+        (cds as any[]).forEach((r: any) => {
+          if (takingChatRef.current.has(r.numero)) return;
+          map[r.numero] = r;
+        });
         return map;
       });
     }
@@ -2505,10 +2508,13 @@ function ConversasPage() {
     setTakingChat(true);
 
     try {
-      // 1. UI Otimista Imediata (0 ms): libera o campo de texto e o botão Finalizar na hora
+      const targetComp = numeroComparable(numero);
+      // 1. UI Otimista Imediata (0 ms): libera o campo de texto, pausa IA local e o botão Finalizar na hora
       if (userId) {
+        setPauses((p) => ({ ...p, [numero]: true, ...(targetComp ? { [targetComp]: true } : {}) }));
         setCards((c) => {
-          const existing = c[cardKey] ?? currentCard;
+          const next = { ...c };
+          const existing = next[cardKey] ?? currentCard;
           const nextCard: LeadCard = existing
             ? ({ ...existing, owner_id: userId, transfer_status: null, transfer_para_user_id: null, transfer_de_user_id: null } as LeadCard)
             : ({
@@ -2519,15 +2525,26 @@ function ConversasPage() {
                 owner_id: userId,
                 ultima_em: activeConv?.last?.created_at ?? new Date().toISOString(),
               } as unknown as LeadCard);
-          return { ...c, [cardKey]: nextCard };
+          next[cardKey] = nextCard;
+          if (numero !== cardKey) next[numero] = nextCard;
+          if (targetComp) {
+            for (const [k, v] of Object.entries(next)) {
+              if (k !== cardKey && k !== numero && (numeroComparable(k) === targetComp || (nextCard.id && v.id === nextCard.id))) {
+                next[k] = nextCard;
+              }
+            }
+          }
+          return next;
         });
       }
 
-      // 2. Execução paralela (pausa IA + atualização no CRM, evento interno e notificação)
-      const iaPromise = toggleIa(false, numero);
-
-      const cardUpdatePromise = (async (): Promise<{ ok: boolean; error?: string; row?: LeadCard | null; note?: ChatInternalNote | null }> => {
-        if (!companyId || !userId) return { ok: true, row: null, note: null };
+      // 2. Atualização autoritativa no servidor (takeChatWithAudit já grava owner_id + pausa IA no banco)
+      let cardRes: { ok: boolean; error?: string; row?: LeadCard | null; note?: ChatInternalNote | null } = {
+        ok: true,
+        row: null,
+        note: null,
+      };
+      if (companyId && userId) {
         try {
           const res: any = await takeChatWithAuditFn({
             data: {
@@ -2539,41 +2556,22 @@ function ConversasPage() {
               reason: opts?.reason ?? null,
             },
           });
-          return {
+          cardRes = {
             ok: true,
             row: (res?.card as LeadCard | null) ?? null,
             note: (res?.note as ChatInternalNote | null) ?? null,
           };
         } catch (e: any) {
-          return { ok: false, error: e?.message ?? "No se pudo tomar este chat.", row: null, note: null };
+          cardRes = { ok: false, error: e?.message ?? "No se pudo tomar este chat.", row: null, note: null };
         }
-      })();
-
-      const [iaOk, cardRes] = await Promise.all([iaPromise, cardUpdatePromise]);
-
-      if (cardRes.row) {
-        const updatedRow = cardRes.row;
-        setCards((c) => {
-          const next = { ...c };
-          if (cardKey !== updatedRow.numero && !next[cardKey]?.id) {
-            delete next[cardKey];
-          }
-          next[updatedRow.numero] = { ...(next[updatedRow.numero] ?? {}), ...updatedRow };
-          return next;
-        });
       }
 
-      if (cardRes.note) {
-        const createdNote = cardRes.note;
-        setInternalNotes((prev) => (prev.some((n) => n.id === createdNote.id) ? prev : [...prev, createdNote]));
-      }
-
-      if (!iaOk || !cardRes.ok) {
-        if (!cardRes.ok && cardRes.error) {
+      if (!cardRes.ok) {
+        if (cardRes.error) {
           console.warn("assumir owner update:", cardRes.error);
           toast.error(cardRes.error);
         }
-        // Reverte dono otimista se falhou
+        // Reverte dono otimista SOMENTE se takeChatWithAudit realmente falhou no servidor
         setCards((c) => {
           const next = { ...c };
           if (prevCard) next[cardKey] = prevCard;
@@ -2581,6 +2579,35 @@ function ConversasPage() {
           return next;
         });
         return;
+      }
+
+      if (cardRes.row) {
+        const updatedRow = cardRes.row;
+        const rowComp = numeroComparable(updatedRow.numero);
+        setCards((c) => {
+          const next = { ...c };
+          if (cardKey !== updatedRow.numero && !next[cardKey]?.id) {
+            delete next[cardKey];
+          }
+          const merged = { ...(next[updatedRow.numero] ?? {}), ...updatedRow, owner_id: updatedRow.owner_id ?? userId };
+          next[updatedRow.numero] = merged;
+          if (numero && numero !== updatedRow.numero && next[numero]) {
+            next[numero] = merged;
+          }
+          if (rowComp) {
+            for (const [k, v] of Object.entries(next)) {
+              if (k !== updatedRow.numero && (numeroComparable(k) === rowComp || v.id === updatedRow.id)) {
+                next[k] = merged;
+              }
+            }
+          }
+          return next;
+        });
+      }
+
+      if (cardRes.note) {
+        const createdNote = cardRes.note;
+        setInternalNotes((prev) => (prev.some((n) => n.id === createdNote.id) ? prev : [...prev, createdNote]));
       }
 
       toast.success(

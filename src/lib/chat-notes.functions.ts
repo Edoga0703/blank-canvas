@@ -352,6 +352,26 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
       updatedCard = ins;
     }
 
+    // Pausar IA en el servidor de forma atómica al tomar el chat (evita fallo parcial / reversión en cliente)
+    try {
+      const pauseNumero = updatedCard?.numero || existingCard?.numero || data.numero;
+      await (supabaseAdmin as any)
+        .from("contact_pause")
+        .upsert(
+          {
+            company_id: companyId,
+            user_id: userId,
+            numero: pauseNumero,
+            pausado: true,
+            pausado_por: "humano",
+            pausado_em: new Date().toISOString(),
+          },
+          { onConflict: "company_id,numero" },
+        );
+    } catch {
+      // best-effort: no revertir la toma de propiedad del chat
+    }
+
     const actorName = (await resolveUserDisplayName(supabaseAdmin, userId)) || "Agente";
     const resolvedPrevOwnerName =
       actualPrevOwnerId && actualPrevOwnerId !== userId
