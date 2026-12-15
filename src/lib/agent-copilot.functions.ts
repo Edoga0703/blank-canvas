@@ -593,30 +593,25 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
     // 5. Modelo desacoplado del bot (prioridad global_ai_config.copilot_* -> global_* -> agente -> default)
     const { provider, model } = await resolveCopilotModelConfig(supabaseAdmin, agentCtx.agent);
 
-    // 6. Executa chat com a IA nativa do sistema protegida por semáforo de concorrência
+    // 6. Executa chat com a IA nativa do sistema (lovableAiChat já gerencia o pool/limiter internamente)
     const { lovableAiChat } = await import("./lovable-ai.server");
-    const { globalAiLimiter } = await import("./ai-limiter.server");
-    const rawOutput = await globalAiLimiter.schedule(
-      () =>
-        lovableAiChat(
-          [
-            { role: "system", content: systemPrompt },
-            ...historyMsgs,
-          ],
-          {
-            provider,
-            model,
-            maxTokens: 8192,
-            temperature: 0.2,
-            telemetry: {
-              companyId,
-              userId,
-              agentId: resolvedAgentId || null,
-              feature: "agent_copilot",
-            },
-          },
-        ),
-      1,
+    const rawOutput = await lovableAiChat(
+      [
+        { role: "system", content: systemPrompt },
+        ...historyMsgs,
+      ],
+      {
+        provider,
+        model,
+        maxTokens: 8192,
+        temperature: 0.2,
+        telemetry: {
+          companyId,
+          userId,
+          agentId: resolvedAgentId || null,
+          feature: "agent_copilot",
+        },
+      },
     );
 
     // 7. Parsea saída e ações estruturadas

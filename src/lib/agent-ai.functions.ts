@@ -11,11 +11,18 @@ export const addAgentExample = createServerFn({ method: "POST" })
     cliente: string;
     agente: string;
     agentId?: string;
+    saveMode?: "draft" | "publish";
   }) => {
     const cliente = String(d?.cliente || "").trim();
     const agente = String(d?.agente || "").trim();
     if (!cliente || !agente) throw new Error("Preencha a mensagem do cliente e a resposta ideal.");
-    return { tipo: d?.tipo || "qualificacao", cliente: cliente.slice(0, 800), agente: agente.slice(0, 1200), agentId: d?.agentId };
+    return {
+      tipo: d?.tipo || "qualificacao",
+      cliente: cliente.slice(0, 800),
+      agente: agente.slice(0, 1200),
+      agentId: d?.agentId,
+      saveMode: d?.saveMode === "draft" ? "draft" : "publish",
+    };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -23,7 +30,7 @@ export const addAgentExample = createServerFn({ method: "POST" })
 
     const query = supabase
       .from("agent_config")
-      .select("id, exemplos_few_shot")
+      .select("*")
       .eq("company_id", companyId);
 
     if (data.agentId) {
@@ -34,6 +41,26 @@ export const addAgentExample = createServerFn({ method: "POST" })
 
     const { data: cfg } = await query.maybeSingle();
     if (!cfg) throw new Error("Configure o agente antes de salvar exemplos.");
+
+    if (data.saveMode === "draft") {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { mergeAgentDraftOverlay, resolveEffectiveAgentRow } = await import("./agent-versions.server");
+      const effective = resolveEffectiveAgentRow(cfg);
+      const arr = Array.isArray(effective?.exemplos_few_shot) ? (effective.exemplos_few_shot as any[]) : [];
+      const next = [...arr, { cliente: data.cliente, agente: data.agente }].slice(-12);
+      const nextDraft = mergeAgentDraftOverlay(cfg, { exemplos_few_shot: next });
+      const { error } = await (supabaseAdmin as any)
+        .from("agent_config")
+        .update({
+          draft_config: nextDraft,
+          draft_updated_at: new Date().toISOString(),
+          draft_updated_by: userId,
+        })
+        .eq("id", cfg.id);
+      if (error) throw new Error(error.message);
+      return { ok: true, total: next.length, savedToDraft: true };
+    }
+
     const arr = Array.isArray(cfg.exemplos_few_shot) ? (cfg.exemplos_few_shot as any[]) : [];
     const next = [...arr, { cliente: data.cliente, agente: data.agente }].slice(-12);
     const { error } = await supabase
@@ -41,7 +68,7 @@ export const addAgentExample = createServerFn({ method: "POST" })
       .update({ exemplos_few_shot: next as any })
       .eq("id", cfg.id);
     if (error) throw new Error(error.message);
-    return { ok: true, total: next.length };
+    return { ok: true, total: next.length, savedToDraft: false };
   });
 
 
