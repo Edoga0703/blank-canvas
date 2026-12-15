@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-15T18:41:17.032498+00:00
+Generated: 2026-12-15T19:44:42.103583+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -296,6 +296,7 @@ Generated: 2026-12-15T18:41:17.032498+00:00
 - src/components/agenda/time-grid.tsx
 - src/components/agente/agent-analytics-panel.tsx
 - src/components/agente/agent-avatar.tsx
+- src/components/agente/agent-chat-trainer-dialog.tsx
 - src/components/agente/agent-copilot-sheet.tsx
 - src/components/agente/agent-secretary-panel.tsx
 - src/components/agente/agent-simple-mode.tsx

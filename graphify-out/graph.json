@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T18:41:17.032498+00:00",
+  "generated_at": "2026-12-15T19:44:42.103583+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -316,6 +316,10 @@
     {
       "path": "supabase/migrations/20261115000000_telegram_audit_remediation.sql",
       "bytes": 2723
+    },
+    {
+      "path": "supabase/migrations/20261215030000_agent_draft_config.sql",
+      "bytes": 344
     },
     {
       "path": "supabase/migrations/20261009040000_complementary_modules.sql",
@@ -791,7 +795,7 @@
     },
     {
       "path": "src/lib/agent-versions.server.ts",
-      "bytes": 4725
+      "bytes": 6795
     },
     {
       "path": "src/lib/comercial.functions.ts",
@@ -808,6 +812,10 @@
     {
       "path": "src/lib/crm-copilot.server.ts",
       "bytes": 29569
+    },
+    {
+      "path": "src/lib/agent-chat-trainer.server.ts",
+      "bytes": 15106
     },
     {
       "path": "src/lib/invoices.functions.ts",
@@ -872,6 +880,10 @@
     {
       "path": "src/lib/crm-kanban.functions.ts",
       "bytes": 13405
+    },
+    {
+      "path": "src/lib/agent-chat-trainer.functions.ts",
+      "bytes": 4391
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
@@ -1215,7 +1227,7 @@
     },
     {
       "path": "src/lib/agent-copilot.server.ts",
-      "bytes": 27149
+      "bytes": 27247
     },
     {
       "path": "src/lib/message-actions.functions.ts",
@@ -1515,7 +1527,7 @@
     },
     {
       "path": "src/lib/agent-copilot.functions.ts",
-      "bytes": 58560
+      "bytes": 59228
     },
     {
       "path": "src/lib/csat-config.functions.ts",
@@ -1599,7 +1611,7 @@
     },
     {
       "path": "src/lib/agent-ai.functions.ts",
-      "bytes": 64113
+      "bytes": 69344
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -2252,6 +2264,10 @@
     {
       "path": "src/components/agente/agent-analytics-panel.tsx",
       "bytes": 12766
+    },
+    {
+      "path": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "bytes": 19959
     },
     {
       "path": "src/components/agente/agent-copilot-sheet.tsx",
@@ -2911,7 +2927,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 196058
+      "bytes": 203153
     },
     {
       "path": "src/routes/app/prospeccao.tsx",
@@ -5088,6 +5104,18 @@
       "target": "./crm-lead-context.server"
     },
     {
+      "source": "src/lib/agent-chat-trainer.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.server.ts",
+      "target": "@/lib/lovable-ai.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
       "source": "src/lib/invoices.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -5374,6 +5402,42 @@
     {
       "source": "src/lib/crm-kanban.functions.ts",
       "target": "./permissions"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "@/lib/company-cache"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "./agent-chat-trainer.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "./agent-chat-trainer.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "./agent-chat-trainer.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "./agent-chat-trainer.server"
+    },
+    {
+      "source": "src/lib/agent-chat-trainer.functions.ts",
+      "target": "./agent-chat-trainer.server"
     },
     {
       "source": "src/lib/chat-notes.functions.ts",
@@ -7448,6 +7512,10 @@
       "target": "@/lib/agent-tools.server"
     },
     {
+      "source": "src/lib/agent-copilot.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
       "source": "src/lib/message-actions.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -9205,14 +9273,6 @@
     },
     {
       "source": "src/lib/agent-copilot.functions.ts",
-      "target": "./agent-versions.server"
-    },
-    {
-      "source": "src/lib/agent-copilot.functions.ts",
-      "target": "./agent-versions.server"
-    },
-    {
-      "source": "src/lib/agent-copilot.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -9841,6 +9901,14 @@
     },
     {
       "source": "src/lib/agent-ai.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
+      "target": "./agent-versions.server"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
       "target": "./agent-versions.server"
     },
     {
@@ -9870,6 +9938,18 @@
     {
       "source": "src/lib/agent-ai.functions.ts",
       "target": "./agent-versions.server"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
+      "target": "./agent-versions.server"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/agent-ai.functions.ts",
@@ -14205,6 +14285,54 @@
     },
     {
       "source": "src/components/agente/agent-analytics-panel.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/lib/agent-chat-trainer.functions"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/lib/agent-chat-trainer.server"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
       "target": "@/lib/utils"
     },
     {
@@ -20118,6 +20246,10 @@
     {
       "source": "src/routes/app/agente.tsx",
       "target": "@/components/agente/agent-versions-dialog"
+    },
+    {
+      "source": "src/routes/app/agente.tsx",
+      "target": "@/components/agente/agent-chat-trainer-dialog"
     },
     {
       "source": "src/routes/app/agente.tsx",
