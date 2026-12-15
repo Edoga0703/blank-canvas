@@ -1,6 +1,7 @@
 import { lovableAiChat, type ChatMsg } from "@/lib/lovable-ai.server";
 import { buildSystemPrompt, parseAiOutput, type AgentConfig } from "@/lib/ai-prompt";
 import { redactToolHeaders } from "@/lib/agent-tools.server";
+import { resolveEffectiveAgentRow } from "@/lib/agent-versions.server";
 
 export interface CopilotActionProposal {
   type:
@@ -292,7 +293,7 @@ export async function getAgentCopilotContext(
   ]);
 
   return {
-    agent: agentCfg as AgentConfig | null,
+    agent: resolveEffectiveAgentRow(agentCfg) as AgentConfig | null,
     produtos: produtos ?? [],
     stages: stages ?? [],
     pendingSuggestions,

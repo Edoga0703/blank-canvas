@@ -10,7 +10,52 @@ const NON_SNAPSHOT_FIELDS = new Set([
   "created_at",
   "updated_at",
   "active_version",
+  "draft_config",
+  "draft_updated_at",
+  "draft_updated_by",
 ]);
+
+export const DRAFT_ALLOWED_FIELDS = new Set<string>([
+  "nome", "nome_agente", "nome_empresa", "tipo", "idioma", "papel_objetivo",
+  "estilo_comunicacao", "sobre_empresa", "descricao_negocio", "diferenciais",
+  "publico_alvo", "regiao_horario", "produtos_servicos", "ofertas", "cupom",
+  "como_vender", "objecoes", "formas_pagamento", "ticket_medio", "faq",
+  "politicas", "posvenda_msg", "pedir_avaliacao", "reativar_cliente",
+  "pode_fazer", "nao_pode_fazer", "regras_rigidas", "exemplos_few_shot",
+  "telefone_transferencia", "palavra_pausar", "palavra_despausar",
+  "segundos_buffer", "responder_em_partes", "tamanho_resposta",
+  "ai_provider", "ai_model", "temperatura", "agendamento_ativo",
+  "servicos_agendaveis", "duracao_padrao", "horarios_disponiveis",
+  "antecedencia_min", "menu_setores_ativo", "menu_setores_texto",
+  "menu_setores_opcoes", "olist_catalogo", "knowledge_files",
+  "apresentacao", "segmento", "personalidade", "emoji_intensidade",
+  "usar_emojis", "foco_atendimento", "is_default",
+]);
+
+/** Returns the effective agent row by overlaying any pending `draft_config` onto the live row. */
+export function resolveEffectiveAgentRow<T extends Record<string, any> | null | undefined>(row: T): T {
+  if (!row || typeof row !== "object") return row;
+  const draft = (row as any).draft_config;
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) return row;
+  return { ...row, ...draft } as T;
+}
+
+/** Merges sanitized draft updates onto any existing `draft_config` overlay. */
+export function mergeAgentDraftOverlay(
+  liveRow: Record<string, any> | null | undefined,
+  updates: Record<string, any>,
+): Record<string, any> {
+  const baseDraft =
+    liveRow?.draft_config && typeof liveRow.draft_config === "object" && !Array.isArray(liveRow.draft_config)
+      ? { ...liveRow.draft_config }
+      : {};
+  for (const [k, v] of Object.entries(updates || {})) {
+    if (DRAFT_ALLOWED_FIELDS.has(k) && v !== undefined) {
+      baseDraft[k] = v;
+    }
+  }
+  return baseDraft;
+}
 
 export const EDITABLE_RESTORE_FIELDS = [
   "nome", "nome_agente", "nome_empresa", "tipo", "idioma", "papel_objetivo",

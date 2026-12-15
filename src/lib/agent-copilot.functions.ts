@@ -758,12 +758,14 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
     action: CopilotActionProposal;
     agentId?: string | null;
     tipo?: string;
+    targetMode?: "draft" | "live";
   }) => {
     if (!d?.action?.type) throw new Error("Ação inválida.");
     return {
       action: d.action,
       agentId: d.agentId || null,
       tipo: d.tipo || "qualificacao",
+      targetMode: d.targetMode === "live" ? "live" : "draft",
     };
   })
   .handler(async ({ context, data }) => {
@@ -773,7 +775,41 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { resolveTargetAgent } = await import("./agent-copilot.server");
-    const cfg = await resolveTargetAgent(supabaseAdmin, companyId, data.agentId, data.tipo);
+    const { mergeAgentDraftOverlay, resolveEffectiveAgentRow } = await import("./agent-versions.server");
+    const rawCfg = await resolveTargetAgent(supabaseAdmin, companyId, data.agentId, data.tipo);
+    const cfg = resolveEffectiveAgentRow(rawCfg);
+    const saveAsDraft = data.targetMode === "draft";
+
+    async function persistAgentUpdates(updates: Record<string, any>, versionLabel: string) {
+      const nowIso = new Date().toISOString();
+      if (saveAsDraft) {
+        const nextDraft = mergeAgentDraftOverlay(rawCfg, updates);
+        const { error: draftErr } = await (supabaseAdmin as any)
+          .from("agent_config")
+          .update({
+            draft_config: nextDraft,
+            draft_updated_at: nowIso,
+            draft_updated_by: userId,
+          })
+          .eq("id", cfg.id);
+        if (draftErr) throw new Error(draftErr.message);
+        return;
+      }
+      const { error: upErr } = await (supabaseAdmin as any)
+        .from("agent_config")
+        .update({ ...updates, updated_at: nowIso })
+        .eq("id", cfg.id);
+      if (upErr) throw new Error(upErr.message);
+      try {
+        const { recordAgentConfigVersion } = await import("./agent-versions.server");
+        await recordAgentConfigVersion(supabaseAdmin, {
+          companyId,
+          agentId: cfg.id,
+          userId,
+          label: versionLabel,
+        });
+      } catch {}
+    }
 
     if (action.type === "rule") {
       const ruleText = String(action.payload?.ruleText || "").trim();
@@ -794,22 +830,11 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
       const formatted = ruleText.startsWith("-") || /^\d+\./.test(ruleText) ? ruleText : `- ${ruleText}`;
       const updated = current ? `${current}\n${formatted}` : formatted;
 
-      const { error: upErr } = await (supabaseAdmin as any)
-        .from("agent_config")
-        .update({ regras_rigidas: updated, updated_at: new Date().toISOString() })
-        .eq("id", cfg.id);
-
-      if (upErr) throw new Error(`Falha ao salvar regra: ${upErr.message}`);
-
       try {
-        const { recordAgentConfigVersion } = await import("./agent-versions.server");
-        await recordAgentConfigVersion(supabaseAdmin, {
-          companyId,
-          agentId: cfg.id,
-          userId,
-          label: "Copilot: Regla añadida",
-        });
-      } catch {}
+        await persistAgentUpdates({ regras_rigidas: updated }, "Copilot: Regla añadida");
+      } catch (upErr: any) {
+        throw new Error(`Falha ao salvar regra: ${upErr?.message || upErr}`);
+      }
 
       // Registrar auditoria
       try {
@@ -820,12 +845,19 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
           detalhes: {
             ruleText,
             agent_id: cfg.id,
+            target_mode: data.targetMode,
             applied_at: new Date().toISOString(),
           },
         });
       } catch {}
 
-      return { ok: true, message: "Regra aplicada com sucesso às Regras Rígidas!" };
+      return {
+        ok: true,
+        savedToDraft: saveAsDraft,
+        message: saveAsDraft
+          ? "Regla guardada en el Borrador. Pruébala y pulsa Publicar cuando esté lista."
+          : "Regra aplicada com sucesso às Regras Rígidas!",
+      };
     }
 
     if (action.type === "replace_rules") {
@@ -837,25 +869,13 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
       }
 
       const reason = String(action.payload?.reason || "").trim();
-
-      // Guardar snapshot previo antes de reemplazar para permitir rollback en 1 clic
-      try {
-        const { recordAgentConfigVersion } = await import("./agent-versions.server");
-        await recordAgentConfigVersion(supabaseAdmin, {
-          companyId,
-          agentId: cfg.id,
-          userId,
-          label: "Respaldo antes de Copilot (replace_rules)",
-        });
-      } catch {}
-
       const nowIso = new Date().toISOString();
-      const { error: upErr } = await (supabaseAdmin as any)
-        .from("agent_config")
-        .update({ regras_rigidas: rulesText, updated_at: nowIso })
-        .eq("id", cfg.id);
 
-      if (upErr) throw new Error(`Falha ao substituir regras rígidas: ${upErr.message}`);
+      try {
+        await persistAgentUpdates({ regras_rigidas: rulesText }, "Respaldo antes de Copilot (replace_rules)");
+      } catch (upErr: any) {
+        throw new Error(`Falha ao substituir regras rígidas: ${upErr?.message || upErr}`);
+      }
 
       try {
         await supabaseAdmin.from("audit_log").insert({
@@ -865,6 +885,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
           detalhes: {
             agent_id: cfg.id,
             reason: reason || null,
+            target_mode: data.targetMode,
             prev_chars: String(cfg.regras_rigidas || "").length,
             new_chars: rulesText.length,
             applied_at: nowIso,
@@ -874,7 +895,10 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
 
       return {
         ok: true,
-        message: "Reglas Rígidas consolidadas y reemplazadas con respaldo automático de versión.",
+        savedToDraft: saveAsDraft,
+        message: saveAsDraft
+          ? "Reglas consolidadas en el Borrador. Pruébalas y pulsa Publicar para activarlas."
+          : "Reglas Rígidas consolidadas y reemplazadas con respaldo automático de versión.",
       };
     }
 
@@ -1446,41 +1470,31 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
           const current = (cfg.regras_rigidas || "").trim();
           const formatted = ruleCandidate.startsWith("-") || /^\d+\./.test(ruleCandidate) ? ruleCandidate : `- ${ruleCandidate}`;
           const updated = current ? `${current}\n${formatted}` : formatted;
-          await supabaseAdmin.from("agent_config").update({ regras_rigidas: updated, updated_at: new Date().toISOString() }).eq("id", cfg.id);
-          try {
-            const { recordAgentConfigVersion } = await import("./agent-versions.server");
-            await recordAgentConfigVersion(supabaseAdmin, {
-              companyId,
-              agentId: cfg.id,
-              userId,
-              label: "Copilot: Directiva aplicada",
-            });
-          } catch {}
-          return { ok: true, message: "Directiva aplicada con éxito a las Reglas Rígidas!" };
+          await persistAgentUpdates({ regras_rigidas: updated }, "Copilot: Directiva aplicada");
+          return {
+            ok: true,
+            savedToDraft: saveAsDraft,
+            message: saveAsDraft
+              ? "Directiva guardada en el Borrador. Pruébala y pulsa Publicar para activar en WhatsApp."
+              : "Directiva aplicada con éxito a las Reglas Rígidas!",
+          };
         }
         return { ok: true, message: `Configuración "${action.title}" validada y guardada.` };
       }
 
-      const { error: confErr } = await supabaseAdmin
-        .from("agent_config")
-        .update({
-          ...safeUpdates,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", cfg.id);
-      if (confErr) throw new Error(`Falha ao atualizar configurações: ${confErr.message}`);
-
       try {
-        const { recordAgentConfigVersion } = await import("./agent-versions.server");
-        await recordAgentConfigVersion(supabaseAdmin, {
-          companyId,
-          agentId: cfg.id,
-          userId,
-          label: "Copilot: Ajuste de configuración",
-        });
-      } catch {}
+        await persistAgentUpdates(safeUpdates, "Copilot: Ajuste de configuración");
+      } catch (confErr: any) {
+        throw new Error(`Falha ao atualizar configurações: ${confErr?.message || confErr}`);
+      }
 
-      return { ok: true, message: "Configurações do agente atualizadas com sucesso!" };
+      return {
+        ok: true,
+        savedToDraft: saveAsDraft,
+        message: saveAsDraft
+          ? "Ajustes guardados en el Borrador. Pruébalos y pulsa Publicar para activar en WhatsApp."
+          : "Configurações do agente atualizadas com sucesso!",
+      };
     }
 
     throw new Error(`Tipo de ação desconhecido: ${action.type}`);

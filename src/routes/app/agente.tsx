@@ -18,7 +18,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Bot, Loader2, Save, Send, Sparkles, Wand2, ChevronDown, Settings2, RefreshCcw, HelpCircle, ArrowLeft, CheckCircle2, Plus, Trash2, LayoutGrid, Search, UserCircle2, Eye, History, FileText, ShoppingBag, Zap, Share2, BarChart3, Database, Camera, Image as ImageIcon, Globe, Wrench, Phone, RotateCcw, Cpu as CpuIcon } from "lucide-react";
+import { Bot, Loader2, Save, Send, Sparkles, Wand2, ChevronDown, Settings2, RefreshCcw, HelpCircle, ArrowLeft, CheckCircle2, Plus, Trash2, LayoutGrid, Search, UserCircle2, Eye, History, FileText, ShoppingBag, Zap, Share2, BarChart3, Database, Camera, Image as ImageIcon, Globe, Wrench, Phone, RotateCcw, Cpu as CpuIcon, Rocket, X, MessageSquareText } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { brand } from "@/config/brand";
@@ -27,7 +27,7 @@ import { testAiReply } from "@/lib/whatsapp.functions";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 
-import { generateAgentConfig, analyzeBusinessBrief, addAgentExample, listAgents, deleteAgent, generateAgentAvatar, updateAgentKnowledgeFiles, saveAgentConfig, updateAgentChannels, createAgent, indexAgentKnowledge, listAgentSuggestions, applyAgentSuggestion, dismissAgentSuggestion, simulateSuggestionFix, runAutoRegressionTests, setAgentStudioMode, getAgentPlanCapabilities, type BriefQuestion, type AgentPromptSuggestionItem } from "@/lib/agent-ai.functions";
+import { generateAgentConfig, analyzeBusinessBrief, addAgentExample, listAgents, deleteAgent, generateAgentAvatar, updateAgentKnowledgeFiles, saveAgentConfig, updateAgentChannels, createAgent, indexAgentKnowledge, listAgentSuggestions, applyAgentSuggestion, dismissAgentSuggestion, simulateSuggestionFix, runAutoRegressionTests, setAgentStudioMode, getAgentPlanCapabilities, publishAgentDraft, discardAgentDraft, type BriefQuestion, type AgentPromptSuggestionItem } from "@/lib/agent-ai.functions";
 import { saveSecretaryConfig } from "@/lib/agent-secretary.functions";
 import { ensureSession, mensagemErroSessao } from "@/lib/ensure-session";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
@@ -44,6 +44,7 @@ import { AgentToolsPanel } from "@/components/agente/agent-tools-panel";
 import { AgentSecretaryPanel } from "@/components/agente/agent-secretary-panel";
 import { AgentAnalyticsPanel } from "@/components/agente/agent-analytics-panel";
 import { AgentVersionsDialog } from "@/components/agente/agent-versions-dialog";
+import { AgentChatTrainerDialog } from "@/components/agente/agent-chat-trainer-dialog";
 import { useLanguage } from "@/lib/i18n/context";
 
 import { cn } from "@/lib/utils";
@@ -131,6 +132,8 @@ function AgentePage() {
   const updateStudioMode = useServerFn(setAgentStudioMode);
   const fetchPlanCaps = useServerFn(getAgentPlanCapabilities);
   const persistQuickSecretary = useServerFn(saveSecretaryConfig);
+  const publishDraftFn = useServerFn(publishAgentDraft);
+  const discardDraftFn = useServerFn(discardAgentDraft);
 
   const [studioMode, setStudioMode] = useState<"simple" | "advanced">("simple");
   const [confirmSimpleOpen, setConfirmSimpleOpen] = useState(false);
@@ -158,6 +161,16 @@ function AgentePage() {
   const [loading, setLoading] = useState(true);
   const [hasConfig, setHasConfig] = useState(false);
   const [cfg, setCfg] = useState<any>(null);
+  const [liveCfg, setLiveCfg] = useState<any>(null);
+  const [testTarget, setTestTarget] = useState<"draft" | "live">("draft");
+  const [publishingDraft, setPublishingDraft] = useState(false);
+  const [discardingDraft, setDiscardingDraft] = useState(false);
+  const [chatTrainerOpen, setChatTrainerOpen] = useState(false);
+  const hasDraft = Boolean(
+    liveCfg?.draft_config &&
+    typeof liveCfg.draft_config === "object" &&
+    Object.keys(liveCfg.draft_config).length > 0,
+  );
   const [descricao, setDescricao] = useState("");
   const [generating, setGenerating] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -355,7 +368,12 @@ function AgentePage() {
     }
   }, []);
 
-  function applyAgentData(data: any) {
+  function applyAgentData(rawRow: any) {
+    setLiveCfg(rawRow || null);
+    const data =
+      rawRow?.draft_config && typeof rawRow.draft_config === "object" && !Array.isArray(rawRow.draft_config)
+        ? { ...rawRow, ...rawRow.draft_config }
+        : rawRow;
     if (data && data.nome_agente && data.nome_agente.trim() && (data.sobre_empresa || data.descricao_negocio)) {
       setHasConfig(true);
       setStep("pronto");
@@ -740,8 +758,17 @@ function AgentePage() {
     try {
       await ensureSession();
       const wasNew = !activeAgentId;
-      const res = await persistAgent({ data: { id: activeAgentId, payload: savePayload } });
-      const targetAgentId = activeAgentId || (res as any)?.id;
+      const res: any = await persistAgent({
+        data: {
+          id: activeAgentId,
+          payload: savePayload,
+          saveMode: wasNew ? "publish" : "draft",
+        },
+      });
+      const targetAgentId = activeAgentId || res?.id;
+      if (res?.config) {
+        applyAgentData(res.config);
+      }
       if (wasNew && targetAgentId) {
         setActiveAgentId(targetAgentId);
         await loadAgents(targetAgentId);
@@ -764,8 +791,46 @@ function AgentePage() {
       return toast.error(mensagemErroSessao(e, t("ai.save_config_failed", undefined, "Error al guardar la configuración")));
     }
     setSaving(false);
-    toast.success(t("ai.config_saved", undefined, "Configuración guardada"));
+    toast.success(
+      activeAgentId
+        ? "Borrador guardado. Pruébalo en 'Probar agente' y pulsa 'Publicar actualización' para activarlo en WhatsApp."
+        : t("ai.config_saved", undefined, "Configuración guardada"),
+    );
     setPromptPreview(buildSystemPrompt(payload as any, { responderEmPartes, produtos: [] }));
+  }
+
+  async function handlePublishDraft() {
+    if (!activeAgentId || publishingDraft) return;
+    setPublishingDraft(true);
+    try {
+      const res: any = await publishDraftFn({ data: { agentId: activeAgentId } });
+      if (res?.config) applyAgentData(res.config);
+      setTestTarget("draft");
+      toast.success(
+        res?.versionNumber
+          ? `¡Actualización publicada en WhatsApp (v${res.versionNumber})!`
+          : "¡Actualización publicada en WhatsApp!",
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Error al publicar la actualización.");
+    } finally {
+      setPublishingDraft(false);
+    }
+  }
+
+  async function handleDiscardDraft() {
+    if (!activeAgentId || discardingDraft) return;
+    setDiscardingDraft(true);
+    try {
+      const res: any = await discardDraftFn({ data: { agentId: activeAgentId } });
+      if (res?.config) applyAgentData(res.config);
+      setTestTarget("draft");
+      toast.success("Borrador descartado. Se restauró la versión en vivo.");
+    } catch (e: any) {
+      toast.error(e?.message || "Error al descartar el borrador.");
+    } finally {
+      setDiscardingDraft(false);
+    }
   }
 
   async function handleApplySuggestion(sug: AgentPromptSuggestionItem) {
@@ -891,7 +956,8 @@ function AgentePage() {
         menu_setores_ativo: menuSetoresAtivo,
         olist_catalogo: olistCatalogo,
       };
-      const r = await test({ data: { message: msg, tipo, agentId: activeAgentId, draftCfg: liveDraft, history } });
+      const activeSimCfg = testTarget === "live" && liveCfg ? liveCfg : liveDraft;
+      const r = await test({ data: { message: msg, tipo, agentId: activeAgentId, draftCfg: activeSimCfg, history } });
       if ((r as any)?.ok === false || (r as any)?.error) {
         throw new Error((r as any)?.error || "No se pudo obtener respuesta de la IA.");
       }
@@ -1532,7 +1598,35 @@ function AgentePage() {
                   : `${cfg?.nome_agente || t("ai.agent", undefined, "Agente")} ${t("ai.is_active", undefined, "está activo")}`}
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {hasDraft && (
+              <div className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--panel-2)] p-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setTestTarget("draft")}
+                  className={cn(
+                    "px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer",
+                    testTarget === "draft"
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Borrador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTestTarget("live")}
+                  className={cn(
+                    "px-2 py-1 rounded-md font-semibold transition-colors cursor-pointer",
+                    testTarget === "live"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  En Vivo (v{liveCfg?.active_version || 1})
+                </button>
+              </div>
+            )}
             <Button
               type="button"
               variant={showXray ? "secondary" : "ghost"}
@@ -1879,15 +1973,61 @@ function AgentePage() {
               >
                 <Eye className="size-3.5" /> {t("ai.preview", undefined, "Vista previa")}
               </Button>
+              <Button onClick={() => setChatTrainerOpen(true)} variant="outline" size="sm" className="gap-1.5 text-xs cursor-pointer border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10">
+                <MessageSquareText className="size-3.5" /> Entrenar con chats
+              </Button>
               <Button onClick={() => { setCopilotInitialPrompt(null); setCopilotOpen(true); }} size="sm" className="gap-2 text-xs bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-xs">
                 <Sparkles className="size-3.5" /> {t("ai.train_copilot", undefined, "Entrenar con Copilot IA")}
               </Button>
-              <Button onClick={save} disabled={saving} size="sm" className="gap-2 text-xs bg-[var(--brand)] hover:bg-[var(--brand)]/90">
-                {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} 
-                {t("ai.save_changes", undefined, "Guardar cambios")}
+              <Button onClick={save} disabled={saving} variant={hasDraft ? "outline" : "default"} size="sm" className={cn("gap-2 text-xs", !hasDraft && "bg-[var(--brand)] hover:bg-[var(--brand)]/90")}>
+                {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+                {activeAgentId ? "Guardar borrador" : t("ai.save_changes", undefined, "Guardar cambios")}
               </Button>
+              {hasDraft && (
+                <Button onClick={() => void handlePublishDraft()} disabled={publishingDraft} size="sm" className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs">
+                  {publishingDraft ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
+                  Publicar actualización
+                </Button>
+              )}
             </div>
           </div>
+
+          {hasDraft && (
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                  <Sparkles className="size-3.5" />
+                  Borrador sin publicar (WhatsApp sigue en vivo con v{liveCfg?.active_version || 1})
+                </p>
+                <p className="text-[11px] text-amber-700/80 dark:text-amber-200/80">
+                  Prueba tus cambios en &ldquo;Probar agente&rdquo; (modo Borrador vs En Vivo) y pulsa &ldquo;Publicar actualización&rdquo; cuando estés listo.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={discardingDraft || publishingDraft}
+                  onClick={() => void handleDiscardDraft()}
+                  className="h-7 text-[11px] text-amber-800 dark:text-amber-200 hover:bg-amber-500/15"
+                >
+                  {discardingDraft ? <Loader2 className="size-3 animate-spin mr-1" /> : <X className="size-3 mr-1" />}
+                  Descartar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={publishingDraft || discardingDraft}
+                  onClick={() => void handlePublishDraft()}
+                  className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                >
+                  {publishingDraft ? <Loader2 className="size-3 animate-spin" /> : <Rocket className="size-3" />}
+                  Publicar actualización
+                </Button>
+              </div>
+            </div>
+          )}
 
           {justGeneratedFromWizard && (
             <div className="rounded-xl border border-violet-500/30 bg-gradient-to-r from-violet-600/10 via-indigo-600/5 to-transparent px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -3464,9 +3604,22 @@ function AgentePage() {
         open={versionsOpen}
         onOpenChange={setVersionsOpen}
         agentId={activeAgentId}
-        activeVersion={cfg?.active_version}
+        activeVersion={liveCfg?.active_version || cfg?.active_version}
         onRestored={(restoredCfg) => {
           applyAgentData(restoredCfg);
+          setTestTarget("draft");
+        }}
+      />
+
+      <AgentChatTrainerDialog
+        open={chatTrainerOpen}
+        onOpenChange={setChatTrainerOpen}
+        agentId={activeAgentId || cfg?.id || null}
+        agentName={cfg?.nome_agente || "Agente"}
+        stages={stages}
+        onAppliedToDraft={(updatedCfg) => {
+          applyAgentData(updatedCfg);
+          setTestTarget("draft");
         }}
       />
 

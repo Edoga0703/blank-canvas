@@ -693,16 +693,68 @@ async function requireAdminCompany(supabase: any, userId: string) {
 
 export const saveAgentConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id?: string | null; payload: Record<string, any> }) => {
+  .inputValidator((d: { id?: string | null; payload: Record<string, any>; saveMode?: "draft" | "publish" }) => {
     if (!d?.payload || typeof d.payload !== "object") throw new Error("Dados inválidos.");
-    return d;
+    return {
+      id: d.id || null,
+      payload: d.payload,
+      saveMode: d.saveMode === "draft" ? "draft" : "publish",
+    };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
 
-    const { id: _i, company_id: _c, user_id: _u, updated_at: _ua, created_at: _ca, ...rest } = data.payload as any;
-    const row: any = { ...rest, company_id: companyId, user_id: userId };
+    const {
+      id: _i,
+      company_id: _c,
+      user_id: _u,
+      updated_at: _ua,
+      created_at: _ca,
+      draft_config: _dc,
+      draft_updated_at: _dua,
+      draft_updated_by: _dub,
+      ...rest
+    } = data.payload as any;
+
+    if (data.saveMode === "draft" && data.id) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { mergeAgentDraftOverlay } = await import("./agent-versions.server");
+      const { data: liveRow, error: fetchErr } = await (supabaseAdmin as any)
+        .from("agent_config")
+        .select("*")
+        .eq("id", data.id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+
+      if (fetchErr || !liveRow) {
+        throw new Error(fetchErr?.message || "Agente no encontrado para guardar borrador.");
+      }
+
+      const nextDraft = mergeAgentDraftOverlay(liveRow, rest);
+      const nowIso = new Date().toISOString();
+      const { data: updatedRow, error: draftErr } = await (supabaseAdmin as any)
+        .from("agent_config")
+        .update({
+          draft_config: nextDraft,
+          draft_updated_at: nowIso,
+          draft_updated_by: userId,
+        })
+        .eq("id", data.id)
+        .eq("company_id", companyId)
+        .select("*")
+        .single();
+
+      if (draftErr) throw new Error(draftErr.message);
+      return { id: data.id, savedToDraft: true, config: updatedRow };
+    }
+
+    const row: any = {
+      ...rest,
+      company_id: companyId,
+      user_id: userId,
+      ...(data.saveMode === "publish" ? { draft_config: null, draft_updated_at: null, draft_updated_by: null } : {}),
+    };
 
     async function executeSafeMutation(isUpdate: boolean, targetId?: string) {
       const payloadToSave = { ...row };
@@ -1356,6 +1408,9 @@ export const rollbackAgentVersion = createServerFn({ method: "POST" })
     const snap = (ver.snapshot && typeof ver.snapshot === "object" ? ver.snapshot : {}) as Record<string, any>;
     const restorePatch: Record<string, any> = {
       updated_at: new Date().toISOString(),
+      draft_config: null,
+      draft_updated_at: null,
+      draft_updated_by: null,
     };
     for (const field of EDITABLE_RESTORE_FIELDS) {
       if (snap[field] !== undefined) {
@@ -1386,6 +1441,112 @@ export const rollbackAgentVersion = createServerFn({ method: "POST" })
       .maybeSingle();
 
     return { ok: true, config: refreshed, restoredFromVersion: ver.version_number };
+  });
+
+export const publishAgentDraft = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { agentId: string }) => {
+    if (!d?.agentId) throw new Error("ID del agente es obligatorio.");
+    return { agentId: String(d.agentId).trim() };
+  })
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await requireAdminCompany(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { DRAFT_ALLOWED_FIELDS, recordAgentConfigVersion } = await import("./agent-versions.server");
+
+    const { data: liveRow, error: fetchErr } = await (supabaseAdmin as any)
+      .from("agent_config")
+      .select("*")
+      .eq("company_id", companyId)
+      .eq("id", data.agentId)
+      .maybeSingle();
+
+    if (fetchErr || !liveRow) {
+      throw new Error(fetchErr?.message || "Agente no encontrado.");
+    }
+
+    const draft = liveRow.draft_config;
+    if (!draft || typeof draft !== "object" || Object.keys(draft).length === 0) {
+      return { ok: true, alreadyPublished: true, config: liveRow };
+    }
+
+    const publishPatch: Record<string, any> = {
+      updated_at: new Date().toISOString(),
+      draft_config: null,
+      draft_updated_at: null,
+      draft_updated_by: null,
+    };
+    for (const [k, v] of Object.entries(draft)) {
+      if (DRAFT_ALLOWED_FIELDS.has(k) && v !== undefined) {
+        publishPatch[k] = v;
+      }
+    }
+
+    const { error: updErr } = await (supabaseAdmin as any)
+      .from("agent_config")
+      .update(publishPatch)
+      .eq("company_id", companyId)
+      .eq("id", data.agentId);
+
+    if (updErr) throw new Error(`Error al publicar actualización: ${updErr.message}`);
+
+    const newVersion = await recordAgentConfigVersion(supabaseAdmin, {
+      companyId,
+      agentId: data.agentId,
+      userId,
+      label: "Publicado desde borrador",
+    });
+
+    try {
+      await (supabaseAdmin as any).from("audit_log").insert({
+        company_id: companyId,
+        user_id: userId,
+        acao: "agent_draft_published",
+        detalhes: {
+          agent_id: data.agentId,
+          version_number: newVersion,
+          published_fields: Object.keys(draft),
+          published_at: new Date().toISOString(),
+        },
+      });
+    } catch {}
+
+    const { data: refreshed } = await (supabaseAdmin as any)
+      .from("agent_config")
+      .select("*")
+      .eq("company_id", companyId)
+      .eq("id", data.agentId)
+      .maybeSingle();
+
+    return { ok: true, config: refreshed, versionNumber: newVersion };
+  });
+
+export const discardAgentDraft = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { agentId: string }) => {
+    if (!d?.agentId) throw new Error("ID del agente es obligatorio.");
+    return { agentId: String(d.agentId).trim() };
+  })
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await requireAdminCompany(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: refreshed, error } = await (supabaseAdmin as any)
+      .from("agent_config")
+      .update({
+        draft_config: null,
+        draft_updated_at: null,
+        draft_updated_by: null,
+      })
+      .eq("company_id", companyId)
+      .eq("id", data.agentId)
+      .select("*")
+      .maybeSingle();
+
+    if (error) throw new Error(`Error al descartar borrador: ${error.message}`);
+    return { ok: true, config: refreshed };
   });
 
 export const setAgentStudioMode = createServerFn({ method: "POST" })
