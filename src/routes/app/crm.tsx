@@ -1398,12 +1398,12 @@ function KanbanPage() {
                 <SelectContent>
                   <SelectItem value="all">{t("crm.all_channels", undefined, "Todos los canales")}</SelectItem>
                   <SelectItem value="_none">{t("crm.no_origin", undefined, "Sin origen")}</SelectItem>
-                  <SelectItem value="whatsapp_direto">WhatsApp direto</SelectItem>
-                  <SelectItem value="wa_link_utm">Link com UTM</SelectItem>
-                  <SelectItem value="ads_meta">Anúncio Meta</SelectItem>
-                  <SelectItem value="ads_google">Anúncio Google</SelectItem>
-                  <SelectItem value="formulario">Formulário</SelectItem>
-                  <SelectItem value="organico">Orgânico</SelectItem>
+                  <SelectItem value="whatsapp_direto">WhatsApp directo</SelectItem>
+                  <SelectItem value="wa_link_utm">Enlace con UTM</SelectItem>
+                  <SelectItem value="ads_meta">Anuncio Meta</SelectItem>
+                  <SelectItem value="ads_google">Anuncio Google</SelectItem>
+                  <SelectItem value="formulario">Formulario</SelectItem>
+                  <SelectItem value="organico">Orgánico</SelectItem>
                 </SelectContent>
               </Select>
             </div>

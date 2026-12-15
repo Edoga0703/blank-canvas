@@ -139,14 +139,24 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
         .filter(Boolean);
 
       const ids = ((mem ?? []) as any[]).map((m) => m.user_id).filter(Boolean);
-      let perfis: any[] = [];
+      let teamPerfis: any[] = [];
+      let userPerfis: any[] = [];
       if (ids.length) {
-        const { data: pf } = await (supabaseAdmin as any).from("team_profiles").select("user_id,nome").in("user_id", ids);
-        perfis = pf ?? [];
+        const [{ data: tp }, { data: pf }] = await Promise.all([
+          (supabaseAdmin as any).from("team_profiles").select("user_id,nome").in("user_id", ids),
+          (supabaseAdmin as any).from("profiles").select("user_id,nome,nome_completo,email").in("user_id", ids),
+        ]);
+        teamPerfis = tp ?? [];
+        userPerfis = pf ?? [];
       }
       members = ids.map((uid: string) => {
-        const p = perfis.find((x) => x.user_id === uid);
-        return { user_id: uid, email: null, nome: p?.nome ?? null };
+        const tp = teamPerfis.find((x) => x.user_id === uid);
+        const p = userPerfis.find((x) => x.user_id === uid);
+        return {
+          user_id: uid,
+          email: p?.email ?? null,
+          nome: tp?.nome || p?.nome || p?.nome_completo || p?.email || null,
+        };
       });
 
       if (!resolvedPipelineId || !pipelines.some((p) => p.id === resolvedPipelineId)) {

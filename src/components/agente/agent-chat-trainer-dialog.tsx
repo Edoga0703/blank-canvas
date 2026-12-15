@@ -48,6 +48,7 @@ import type {
   ChatTrainingSynthesis,
 } from "@/lib/agent-chat-trainer.server";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface AgentChatTrainerDialogProps {
   open: boolean;
@@ -120,6 +121,7 @@ export function AgentChatTrainerDialog({
   stages = [],
   onAppliedToDraft,
 }: AgentChatTrainerDialogProps) {
+  const { translateDefaultStageName } = useLanguage();
   const fetchSample = useServerFn(getChatTrainingSampleFn);
   const analyzeBatch = useServerFn(analyzeChatTrainingBatchFn);
   const synthesizeTraining = useServerFn(synthesizeChatTrainingFn);
@@ -175,10 +177,11 @@ export function AgentChatTrainerDialog({
         return;
       }
 
-      const CHUNK_SIZE = 4;
+      const CHUNK_SIZE = 2;
       const batches: ChatTrainingBatchOutput[] = [];
       let analyzedTotal = 0;
       let patternsTotal = 0;
+      let failedBatches = 0;
 
       setProgress({ done: 0, total: contacts.length, analyzed: 0, patterns: 0 });
 
@@ -187,12 +190,17 @@ export function AgentChatTrainerDialog({
         const chunk = contacts.slice(i, i + CHUNK_SIZE);
         setStatusLabel(`Analizando lote ${Math.floor(i / CHUNK_SIZE) + 1} de ${Math.ceil(contacts.length / CHUNK_SIZE)}...`);
 
-        const batchRes: ChatTrainingBatchOutput = await analyzeBatch({
-          data: { agentId, contacts: chunk },
-        });
-        batches.push(batchRes);
-        analyzedTotal += batchRes.analyzedCount || 0;
-        patternsTotal += (batchRes.patterns?.length || 0) + (batchRes.fewShotCandidates?.length || 0);
+        try {
+          const batchRes: ChatTrainingBatchOutput = await analyzeBatch({
+            data: { agentId, contacts: chunk },
+          });
+          batches.push(batchRes);
+          analyzedTotal += batchRes.analyzedCount || 0;
+          patternsTotal += (batchRes.patterns?.length || 0) + (batchRes.fewShotCandidates?.length || 0);
+        } catch (batchErr: any) {
+          failedBatches += 1;
+          console.warn("[chat-trainer] lote omitido por timeout/error:", batchErr?.message);
+        }
 
         setProgress({
           done: Math.min(i + CHUNK_SIZE, contacts.length),
@@ -203,7 +211,11 @@ export function AgentChatTrainerDialog({
       }
 
       if (analyzedTotal === 0) {
-        toast.info("Los chats encontrados no tenían suficiente intercambio de mensajes útiles.");
+        toast.info(
+          failedBatches > 0
+            ? "La IA tardó demasiado en responder los lotes. Prueba con una muestra de 16 chats."
+            : "Los chats encontrados no tenían suficiente intercambio de mensajes útiles.",
+        );
         setStep("config");
         return;
       }
@@ -319,7 +331,7 @@ export function AgentChatTrainerDialog({
                     <SelectItem value="auto">Automático según el modo</SelectItem>
                     {stages.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
-                        {s.nome}
+                        {translateDefaultStageName(s.nome)}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -115,7 +115,7 @@ function formatMessageForTrainer(m: any): string | null {
     : m?.autor === "ia"
       ? "Bot"
       : "Asesor";
-  return `${speaker}: ${body.slice(0, 380)}`;
+  return `${speaker}: ${body.slice(0, 220)}`;
 }
 
 export async function analyzeChatTrainingBatch(params: {
@@ -136,7 +136,7 @@ export async function analyzeChatTrainingBatch(params: {
         .eq("numero", c.numero)
         .is("deletado_em", null)
         .order("created_at", { ascending: false })
-        .limit(24);
+        .limit(14);
 
       const ordered = ((msgs ?? []) as any[]).reverse();
       const lines = ordered.map(formatMessageForTrainer).filter(Boolean) as string[];
@@ -193,8 +193,10 @@ Reglas:
     {
       provider: "default",
       model: "default",
+      reasoningEffort: "low",
+      maxTokens: 1200,
       temperature: 0.2,
-      timeoutMs: 25_000,
+      timeoutMs: 18_000,
       telemetry: {
         companyId: params.companyId,
         userId: params.userId || null,
@@ -283,8 +285,10 @@ Reglas:
     {
       provider: "default",
       model: "default",
+      reasoningEffort: "low",
+      maxTokens: 2000,
       temperature: 0.25,
-      timeoutMs: 28_000,
+      timeoutMs: 22_000,
       telemetry: {
         companyId: params.companyId,
         userId: params.userId || null,
