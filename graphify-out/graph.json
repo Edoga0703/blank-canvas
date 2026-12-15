@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T01:16:31.348223+00:00",
+  "generated_at": "2026-12-15T17:53:40.089438+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -300,6 +300,10 @@
     {
       "path": "supabase/migrations/20261009043000_meta_channels_core.sql",
       "bytes": 1302
+    },
+    {
+      "path": "supabase/migrations/20261215010000_crm_kanban_performance.sql",
+      "bytes": 7023
     },
     {
       "path": "supabase/migrations/20261127020000_ai_engine_p0_hardening_and_debounce.sql",
@@ -860,6 +864,10 @@
     {
       "path": "src/lib/agent-secretary.functions.ts",
       "bytes": 5554
+    },
+    {
+      "path": "src/lib/crm-kanban.functions.ts",
+      "bytes": 11618
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
@@ -2931,7 +2939,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 173245
+      "bytes": 180226
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
@@ -5342,6 +5350,30 @@
     {
       "source": "src/lib/agent-secretary.functions.ts",
       "target": "@/lib/ai-secretary.server"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "./permissions"
     },
     {
       "source": "src/lib/chat-notes.functions.ts",
@@ -20685,6 +20717,10 @@
     },
     {
       "source": "src/routes/app/crm.tsx",
+      "target": "@/lib/crm-kanban.functions"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
       "target": "@/components/crm/crm-copilot-sheet"
     },
     {
@@ -20698,10 +20734,6 @@
     {
       "source": "src/routes/app/crm.tsx",
       "target": "@/lib/permissions"
-    },
-    {
-      "source": "src/routes/app/crm.tsx",
-      "target": "@/lib/contact-pause-client"
     },
     {
       "source": "src/routes/app/crm.tsx",
