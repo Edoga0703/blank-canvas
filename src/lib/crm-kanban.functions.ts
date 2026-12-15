@@ -6,7 +6,23 @@ import { assertPermission } from "./permissions.server";
 import { hasPermission } from "./permissions";
 
 const KANBAN_CARD_COLS =
-  "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,department_id,canal_entrada,canal_custom,tipo_contato,tags,valor,proxima_acao,ultima_mensagem,ultima_direcao,ultima_em,entrou_stage_em,perdido_em,updated_at,ultimo_analise_ia_em,status";
+  "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,department_id,canal_entrada,canal_custom,tipo_contato,tags,valor,proxima_acao,ultima_mensagem,ultima_direcao,ultima_em,entrou_stage_em,primeiro_contato_em,perdido_em,updated_at,ultimo_analise_ia_em,status";
+
+export type KanbanDateField = "ultima_em" | "entrou_stage_em" | "primeiro_contato_em";
+
+function sanitizeDateField(val: unknown): KanbanDateField {
+  if (val === "entrou_stage_em" || val === "primeiro_contato_em") return val;
+  return "ultima_em";
+}
+
+function sanitizeIsoTimestamp(val: unknown): string | null {
+  if (typeof val !== "string") return null;
+  const s = val.trim();
+  if (!s) return null;
+  const ms = Date.parse(s);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms).toISOString();
+}
 
 export type StageStatRow = {
   stage_id: string;
@@ -59,6 +75,9 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
       canalFilter?: string;
       showArchived?: boolean;
       search?: string;
+      dateField?: KanbanDateField | string;
+      dateFrom?: string | null;
+      dateTo?: string | null;
       includeMeta?: boolean;
       stageLimits?: Record<string, number>;
       defaultLimit?: number;
@@ -68,6 +87,9 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
       canalFilter: String(d?.canalFilter || "all"),
       showArchived: Boolean(d?.showArchived),
       search: String(d?.search || "").trim(),
+      dateField: sanitizeDateField(d?.dateField),
+      dateFrom: sanitizeIsoTimestamp(d?.dateFrom),
+      dateTo: sanitizeIsoTimestamp(d?.dateTo),
       includeMeta: d?.includeMeta !== false,
       stageLimits: d?.stageLimits && typeof d.stageLimits === "object" ? d.stageLimits : {},
       defaultLimit: Math.max(10, Math.min(200, Number(d?.defaultLimit) || 40)),
@@ -147,6 +169,9 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
       _search: data.search,
       _stage_limits: data.stageLimits,
       _default_limit: data.defaultLimit,
+      _date_field: data.dateField,
+      _date_from: data.dateFrom,
+      _date_to: data.dateTo,
     });
 
     if (rpcErr) {
@@ -209,6 +234,9 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
       canalFilter?: string;
       showArchived?: boolean;
       search?: string;
+      dateField?: KanbanDateField | string;
+      dateFrom?: string | null;
+      dateTo?: string | null;
     }) => {
       if (!d?.stageId) throw new Error("stageId requerido");
       return {
@@ -220,6 +248,9 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
         canalFilter: String(d?.canalFilter || "all"),
         showArchived: Boolean(d?.showArchived),
         search: String(d?.search || "").trim(),
+        dateField: sanitizeDateField(d?.dateField),
+        dateFrom: sanitizeIsoTimestamp(d?.dateFrom),
+        dateTo: sanitizeIsoTimestamp(d?.dateTo),
       };
     },
   )
@@ -281,6 +312,24 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
       const safe = data.search.replace(/[%_,()]/g, "");
       if (safe) {
         q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
+      }
+    }
+
+    if (data.dateFrom || data.dateTo) {
+      if (data.dateField === "primeiro_contato_em") {
+        if (data.dateFrom) {
+          q = q.or(
+            `primeiro_contato_em.gte.${data.dateFrom},and(primeiro_contato_em.is.null,entrou_stage_em.gte.${data.dateFrom})`,
+          );
+        }
+        if (data.dateTo) {
+          q = q.or(
+            `primeiro_contato_em.lte.${data.dateTo},and(primeiro_contato_em.is.null,entrou_stage_em.lte.${data.dateTo})`,
+          );
+        }
+      } else {
+        if (data.dateFrom) q = q.gte(data.dateField, data.dateFrom);
+        if (data.dateTo) q = q.lte(data.dateField, data.dateTo);
       }
     }
 

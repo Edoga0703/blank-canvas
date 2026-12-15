@@ -50,7 +50,7 @@ import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
 import { resolveStageAiMeta, packStageAiMeta, DEFAULT_CRM_MASTER_PROMPT } from "@/lib/crm-stage-meta";
 import { applyStageMovement, syncPendingLeadsAnalysis, getBackgroundReanalysisStatusFn, pauseBackgroundReanalysisFn } from "@/lib/crm-lead-analyzer.functions";
-import { fetchKanbanBoard, fetchKanbanStageMore, type StageStatRow } from "@/lib/crm-kanban.functions";
+import { fetchKanbanBoard, fetchKanbanStageMore, type StageStatRow, type KanbanDateField } from "@/lib/crm-kanban.functions";
 import { CrmCopilotSheet } from "@/components/crm/crm-copilot-sheet";
 import { CrmBulkAnalyzerDialog } from "@/components/crm/crm-bulk-analyzer-dialog";
 import { useLanguage, translateDefaultStageName, translateDefaultPipelineName } from "@/lib/i18n/context";
@@ -69,6 +69,64 @@ type KanbanStage = Stage & { pipeline_id: string | null; ordem?: number | null; 
 type KanbanCard = LeadCard & { pipeline_id?: string | null; avatar_traits?: any | null };
 type AgentOpt = { id: string; nome: string; tipo: string | null; nome_agente: string | null; avatar_traits?: any | null };
 type DistQueue = { id: string; nome: string; ativo: boolean };
+type DatePreset = "all" | "today" | "yesterday" | "7d" | "30d" | "month" | "custom";
+
+function parseLocalDayInput(value: string, endOfDay: boolean): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(y, mo - 1, d, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+/** Converts a Kanban date preset or custom YYYY-MM-DD pair into local-day ISO bounds. */
+function resolveKanbanDateBounds(preset: DatePreset, customFrom: string, customTo: string): { dateFromIso: string | null; dateToIso: string | null } {
+  if (preset === "all") return { dateFromIso: null, dateToIso: null };
+  const now = new Date();
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+
+  if (preset === "today") {
+    return { dateFromIso: startOfDay(now).toISOString(), dateToIso: endOfDay(now).toISOString() };
+  }
+  if (preset === "yesterday") {
+    const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    return { dateFromIso: startOfDay(y).toISOString(), dateToIso: endOfDay(y).toISOString() };
+  }
+  if (preset === "7d") {
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+    return { dateFromIso: startOfDay(from).toISOString(), dateToIso: endOfDay(now).toISOString() };
+  }
+  if (preset === "30d") {
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+    return { dateFromIso: startOfDay(from).toISOString(), dateToIso: endOfDay(now).toISOString() };
+  }
+  if (preset === "month") {
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { dateFromIso: startOfDay(first).toISOString(), dateToIso: endOfDay(now).toISOString() };
+  }
+  const fromDt = parseLocalDayInput(customFrom, false);
+  const toDt = parseLocalDayInput(customTo, true);
+  if (fromDt && toDt && fromDt.getTime() > toDt.getTime()) {
+    return {
+      dateFromIso: startOfDay(toDt).toISOString(),
+      dateToIso: endOfDay(fromDt).toISOString(),
+    };
+  }
+  return {
+    dateFromIso: fromDt ? fromDt.toISOString() : null,
+    dateToIso: toDt ? toDt.toISOString() : null,
+  };
+}
+
+function getCardDateRaw(card: KanbanCard, field: KanbanDateField): string | null {
+  const c = card as any;
+  if (field === "entrou_stage_em") return c.entrou_stage_em ?? null;
+  if (field === "primeiro_contato_em") return c.primeiro_contato_em ?? c.entrou_stage_em ?? null;
+  return c.ultima_em ?? null;
+}
 
 
 // Cache em memória entre navegações: evita tela vazia ao voltar ao CRM.
@@ -112,6 +170,14 @@ function KanbanPage() {
   const [ownerFilter, setOwnerFilter] = useState<string>("all");
   const [canalFilter, setCanalFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState(false);
+  const [datePreset, setDatePreset] = useState<DatePreset>("all");
+  const [dateField, setDateField] = useState<KanbanDateField>("ultima_em");
+  const [customDateFrom, setCustomDateFrom] = useState<string>("");
+  const [customDateTo, setCustomDateTo] = useState<string>("");
+  const { dateFromIso, dateToIso } = useMemo(
+    () => resolveKanbanDateBounds(datePreset, customDateFrom, customDateTo),
+    [datePreset, customDateFrom, customDateTo],
+  );
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
@@ -196,6 +262,9 @@ function KanbanPage() {
           canalFilter,
           showArchived,
           search: debouncedSearch,
+          dateField,
+          dateFrom: dateFromIso,
+          dateTo: dateToIso,
           includeMeta,
           stageLimits: visibleByStage,
           defaultLimit: VISIBLE_PER_COL,
@@ -242,7 +311,7 @@ function KanbanPage() {
         queues: includeMeta && res.queues ? res.queues : (crmCache?.cid === cid ? crmCache.queues : queues),
       };
 
-      filterKeyRef.current = `${cid}|${resolvedPid ?? ""}|${ownerFilter}|${canalFilter}|${showArchived ? "1" : "0"}|${debouncedSearch}`;
+      filterKeyRef.current = `${cid}|${resolvedPid ?? ""}|${ownerFilter}|${canalFilter}|${showArchived ? "1" : "0"}|${debouncedSearch}|${dateField}|${dateFromIso ?? ""}|${dateToIso ?? ""}`;
       initialMountLoadedRef.current = true;
 
       if (!skipAutoAudit && autoAuditedCidRef.current !== cid) {
@@ -401,7 +470,7 @@ function KanbanPage() {
   const filterKeyRef = useRef<string>("");
   useEffect(() => {
     if (!companyId || !initialMountLoadedRef.current) return;
-    const key = `${companyId}|${activePipelineId ?? ""}|${ownerFilter}|${canalFilter}|${showArchived ? "1" : "0"}|${debouncedSearch}`;
+    const key = `${companyId}|${activePipelineId ?? ""}|${ownerFilter}|${canalFilter}|${showArchived ? "1" : "0"}|${debouncedSearch}|${dateField}|${dateFromIso ?? ""}|${dateToIso ?? ""}`;
     if (!filterKeyRef.current) {
       filterKeyRef.current = key;
       return;
@@ -410,7 +479,7 @@ function KanbanPage() {
     filterKeyRef.current = key;
     setVisibleByStage({});
     void loadAll(companyId, { skipAutoAudit: true, includeMeta: false, pipelineId: activePipelineId });
-  }, [companyId, activePipelineId, ownerFilter, canalFilter, showArchived, debouncedSearch]);
+  }, [companyId, activePipelineId, ownerFilter, canalFilter, showArchived, debouncedSearch, dateField, dateFromIso, dateToIso]);
 
 
   const activePipeline = useMemo(
@@ -511,6 +580,20 @@ function KanbanPage() {
       }
     }
 
+    if (dateFromIso || dateToIso) {
+      const fromMs = dateFromIso ? Date.parse(dateFromIso) : null;
+      const toMs = dateToIso ? Date.parse(dateToIso) : null;
+      list = list.filter((c) => {
+        const raw = getCardDateRaw(c, dateField);
+        if (!raw) return false;
+        const ms = Date.parse(raw);
+        if (Number.isNaN(ms)) return false;
+        if (fromMs !== null && ms < fromMs) return false;
+        if (toMs !== null && ms > toMs) return false;
+        return true;
+      });
+    }
+
     const q = search.trim().toLowerCase();
     if (q) {
       list = list.filter((c) => {
@@ -522,7 +605,7 @@ function KanbanPage() {
       });
     }
     return list;
-  }, [allCards, activePipelineId, stages, allStages, showArchived, ownerFilter, canalFilter, search, role, userId, ctx, myPipelineIds, myDeptIds, myDeptNames]);
+  }, [allCards, activePipelineId, stages, allStages, showArchived, ownerFilter, canalFilter, dateField, dateFromIso, dateToIso, search, role, userId, ctx, myPipelineIds, myDeptIds, myDeptNames]);
 
 
   const byStage = useMemo(() => {
@@ -1008,6 +1091,9 @@ function KanbanPage() {
           canalFilter,
           showArchived,
           search: debouncedSearch,
+          dateField,
+          dateFrom: dateFromIso,
+          dateTo: dateToIso,
         },
       });
       const moreCards = (res?.cards ?? []) as KanbanCard[];
@@ -1046,7 +1132,52 @@ function KanbanPage() {
     el?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
   }
 
-  const hasActiveFilters = ownerFilter !== "all" || canalFilter !== "all";
+  const hasDateFilter = Boolean(dateFromIso || dateToIso);
+  const hasActiveFilters = ownerFilter !== "all" || canalFilter !== "all" || showArchived || hasDateFilter;
+
+  function clearDateFilter() {
+    setDatePreset("all");
+    setCustomDateFrom("");
+    setCustomDateTo("");
+  }
+
+  function clearAllFilters() {
+    setOwnerFilter("all");
+    setCanalFilter("all");
+    setShowArchived(false);
+    setDateField("ultima_em");
+    clearDateFilter();
+  }
+
+  const activeDateSummary = useMemo(() => {
+    if (!hasDateFilter) return "";
+    const presetLabels: Record<Exclude<DatePreset, "all" | "custom">, string> = {
+      today: t("crm.date_today", undefined, "Hoy"),
+      yesterday: t("crm.date_yesterday", undefined, "Ayer"),
+      "7d": t("crm.date_7d", undefined, "7 días"),
+      "30d": t("crm.date_30d", undefined, "30 días"),
+      month: t("crm.date_month", undefined, "Este mes"),
+    };
+    let periodLabel = "";
+    if (datePreset === "custom") {
+      const fmtDay = (v: string) => {
+        const dt = parseLocalDayInput(v, false);
+        return dt ? formatDate(dt, { day: "2-digit", month: "short" }) : "";
+      };
+      const f = customDateFrom ? fmtDay(customDateFrom) : "";
+      const to = customDateTo ? fmtDay(customDateTo) : "";
+      periodLabel = f && to ? `${f} – ${to}` : f ? `${t("crm.date_from", undefined, "Desde")} ${f}` : `${t("crm.date_to", undefined, "Hasta")} ${to}`;
+    } else if (datePreset !== "all") {
+      periodLabel = presetLabels[datePreset];
+    }
+    const fieldLabel =
+      dateField === "entrou_stage_em"
+        ? t("crm.date_field_stage", undefined, "Entrada a la etapa")
+        : dateField === "primeiro_contato_em"
+          ? t("crm.date_field_first", undefined, "Primer contacto")
+          : t("crm.date_field_ultima", undefined, "Última actividad");
+    return `${periodLabel} · ${fieldLabel}`;
+  }, [hasDateFilter, datePreset, customDateFrom, customDateTo, dateField, t, formatDate]);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
@@ -1242,15 +1373,15 @@ function KanbanPage() {
             </Button>
 
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-72 p-3 space-y-3">
+          <PopoverContent align="end" className="w-80 p-3.5 space-y-3">
             {canFilterByOwner && (
               <div className="space-y-1.5">
                 <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">{t("crm.responsible", undefined, "Responsável")}</Label>
                 <Select value={ownerFilter} onValueChange={setOwnerFilter}>
                   <SelectTrigger className="h-9 rounded-lg text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">{t("crm.all_attendants", undefined, "Todos atendentes")}</SelectItem>
-                    <SelectItem value="_none">{t("crm.unassigned", undefined, "Sem responsável")}</SelectItem>
+                    <SelectItem value="all">{t("crm.all_attendants", undefined, "Todos los agentes")}</SelectItem>
+                    <SelectItem value="_none">{t("crm.unassigned", undefined, "Sin responsable")}</SelectItem>
                     {members.map((m) => (
                       <SelectItem key={m.user_id} value={m.user_id}>
                         {m.nome || m.email || m.user_id.slice(0, 8)}
@@ -1265,8 +1396,8 @@ function KanbanPage() {
               <Select value={canalFilter} onValueChange={setCanalFilter}>
                 <SelectTrigger className="h-9 rounded-lg text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">{t("crm.all_channels", undefined, "Todos os canais")}</SelectItem>
-                  <SelectItem value="_none">Sem origem</SelectItem>
+                  <SelectItem value="all">{t("crm.all_channels", undefined, "Todos los canales")}</SelectItem>
+                  <SelectItem value="_none">{t("crm.no_origin", undefined, "Sin origen")}</SelectItem>
                   <SelectItem value="whatsapp_direto">WhatsApp direto</SelectItem>
                   <SelectItem value="wa_link_utm">Link com UTM</SelectItem>
                   <SelectItem value="ads_meta">Anúncio Meta</SelectItem>
@@ -1276,20 +1407,104 @@ function KanbanPage() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="space-y-2 rounded-lg border border-[var(--border)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                  <Calendar className="size-3.5" />
+                  {t("crm.date_period", undefined, "Período")}
+                </Label>
+                {hasDateFilter && (
+                  <button
+                    type="button"
+                    onClick={clearDateFilter}
+                    className="text-[11px] font-semibold text-[var(--brand-text)] hover:underline"
+                  >
+                    {t("crm.date_all", undefined, "Todo")}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    { id: "all", label: t("crm.date_all", undefined, "Todo") },
+                    { id: "today", label: t("crm.date_today", undefined, "Hoy") },
+                    { id: "yesterday", label: t("crm.date_yesterday", undefined, "Ayer") },
+                    { id: "7d", label: t("crm.date_7d", undefined, "7 días") },
+                    { id: "30d", label: t("crm.date_30d", undefined, "30 días") },
+                    { id: "month", label: t("crm.date_month", undefined, "Este mes") },
+                    { id: "custom", label: t("crm.date_custom", undefined, "Rango") },
+                  ] as const
+                ).map((opt) => {
+                  const active = datePreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDatePreset(opt.id)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        active
+                          ? "border-[var(--brand)] bg-[var(--brand)]/12 text-[var(--brand-text)] font-semibold"
+                          : "border-[var(--border)] bg-background text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {datePreset === "custom" && (
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  <div className="space-y-1">
+                    <Label className="text-[10px] text-muted-foreground">{t("crm.date_from", undefined, "Desde")}</Label>
+                    <Input
+                      type="date"
+                      value={customDateFrom}
+                      onChange={(e) => setCustomDateFrom(e.target.value)}
+                      className="h-8 rounded-lg px-2 text-[12px]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[10px] text-muted-foreground">{t("crm.date_to", undefined, "Hasta")}</Label>
+                    <Input
+                      type="date"
+                      value={customDateTo}
+                      onChange={(e) => setCustomDateTo(e.target.value)}
+                      className="h-8 rounded-lg px-2 text-[12px]"
+                    />
+                  </div>
+                </div>
+              )}
+              <div className="space-y-1 pt-0.5">
+                <Label className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                  {t("crm.date_field_label", undefined, "Basado en")}
+                </Label>
+                <Select value={dateField} onValueChange={(v) => setDateField(v as KanbanDateField)}>
+                  <SelectTrigger className="h-8 rounded-lg text-[12px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ultima_em">{t("crm.date_field_ultima", undefined, "Última actividad")}</SelectItem>
+                    <SelectItem value="entrou_stage_em">{t("crm.date_field_stage", undefined, "Entrada a la etapa")}</SelectItem>
+                    <SelectItem value="primeiro_contato_em">{t("crm.date_field_first", undefined, "Primer contacto")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
             <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-2.5 py-2">
               <div className="space-y-0.5">
-                <Label className="text-[12px] font-semibold">{t("crm.show_archived", undefined, "Mostrar arquivados")}</Label>
-                <p className="text-[10px] leading-tight text-muted-foreground">Exibe os leads perdidos que já passaram do prazo.</p>
+                <Label className="text-[12px] font-semibold">{t("crm.show_archived", undefined, "Mostrar archivados")}</Label>
+                <p className="text-[10px] leading-tight text-muted-foreground">
+                  {t("crm.show_archived_hint", undefined, "Muestra los leads perdidos que ya pasaron del plazo.")}
+                </p>
               </div>
               <Switch checked={showArchived} onCheckedChange={setShowArchived} />
             </div>
             {hasActiveFilters && (
               <button
                 type="button"
-                onClick={() => { setOwnerFilter("all"); setCanalFilter("all"); }}
+                onClick={clearAllFilters}
                 className="text-[12px] font-semibold text-[var(--brand-text)] hover:underline"
               >
-                {t("crm.clear_filters", undefined, "Limpar filtros")}
+                {t("crm.clear_filters", undefined, "Limpiar filtros")}
               </button>
             )}
           </PopoverContent>
@@ -1324,21 +1539,32 @@ function KanbanPage() {
         </div>
       </div>
 
-      {/* Legenda de etapas */}
-      {stages.length > 0 && (
-        <div className="shrink-0 hidden sm:flex items-center gap-3 flex-wrap overflow-x-auto no-scrollbar px-1">
+      {/* Legenda de etapas + chip de fecha activo */}
+      {(stages.length > 0 || hasDateFilter) && (
+        <div className={cn("shrink-0 items-center gap-3 flex-wrap overflow-x-auto no-scrollbar px-1", hasDateFilter ? "flex" : "hidden sm:flex")}>
+          {hasDateFilter && (
+            <button
+              type="button"
+              onClick={clearDateFilter}
+              title={t("crm.clear_filters", undefined, "Limpiar filtros")}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--brand)]/40 bg-[var(--brand)]/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--brand-text)] hover:bg-[var(--brand)]/15 transition-colors"
+            >
+              <Calendar className="size-3" />
+              <span>{activeDateSummary}</span>
+              <X className="size-3 opacity-80" />
+            </button>
+          )}
           {stages.map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => scrollToStage(s.id)}
-              className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="hidden sm:inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               <span className="size-2 rounded-full" style={{ background: s.cor || "#9ca3af" }} />
               <span className="whitespace-nowrap">{translateDefaultStageName(s.nome)}: <b className="text-foreground">{stageCounts[s.id] ?? 0}</b></span>
             </button>
           ))}
-
         </div>
       )}
 
