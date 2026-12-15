@@ -13,7 +13,6 @@ import {
 import type { ChatMsg } from "./lovable-ai.server";
 import { moveCardToStage, pickLeadOwner } from "./crm-engine.server";
 import { extractCleanStageName, resolveStageAiMeta, packStageAiMeta } from "./crm-stage-meta";
-import { globalAiLimiter } from "./ai-limiter.server";
 
 export interface CrmCopilotChatMessage {
   role: "user" | "assistant";
@@ -854,9 +853,9 @@ export const askCrmCopilot = createServerFn({ method: "POST" })
       content: m.content,
     }));
 
-    // Resolver proveedor/modelo del agente o por defecto Gemini 2.5 Flash
-    let provider = "gemini";
-    let model = "google/gemini-2.5-flash";
+    // Resolver proveedor/modelo del agente o usar config global del sistema (Drael/pool con failover)
+    let provider = "default";
+    let model = "default";
     if (crmCtx.pipeline?.agent_id) {
       const { data: agent } = await supabaseAdmin
         .from("agent_config")
@@ -868,25 +867,23 @@ export const askCrmCopilot = createServerFn({ method: "POST" })
     }
 
     const { lovableAiChat } = await import("./lovable-ai.server");
-    const rawOutput = await globalAiLimiter.schedule(
-      () =>
-        lovableAiChat(
-          [
-            { role: "system", content: systemPrompt },
-            ...historyMsgs,
-          ],
-          {
-            provider,
-            model,
-            telemetry: {
-              companyId,
-              userId,
-              agentId: crmCtx.pipeline?.agent_id || null,
-              feature: "crm_copilot",
-            },
-          }
-        ),
-      1
+    const rawOutput = await lovableAiChat(
+      [
+        { role: "system", content: systemPrompt },
+        ...historyMsgs,
+      ],
+      {
+        provider,
+        model,
+        timeoutMs: 22_000,
+        telemetry: {
+          companyId,
+          userId,
+          agentId: crmCtx.pipeline?.agent_id || null,
+          feature: "crm_copilot",
+          priority: 1,
+        },
+      },
     );
 
     const parsed = parseCrmCopilotOutput(rawOutput);

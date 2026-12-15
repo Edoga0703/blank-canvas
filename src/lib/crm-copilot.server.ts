@@ -102,21 +102,21 @@ export async function getCrmCopilotContext(
     rawStages = anyStages || [];
   }
 
-  // 4. Conteo de leads/tarjetas por etapa para detectar cuellos de botella (paginado contra límite 1000)
-  const { fetchAllPagedRows } = await import("./ai-admin.server");
-  const cardsOnStages = await fetchAllPagedRows<{ stage_id: string | null }>((from, to, withCount) =>
-    supabase
-      .from("crm_cards")
-      .select("stage_id", withCount ? { count: "exact" } : undefined)
-      .eq("company_id", companyId)
-      .order("id", { ascending: true })
-      .range(from, to),
-  );
-
+  // 4. Conteo rápido por etapa usando HEAD count en paralelo (evita paginar 20k+ filas en Worker)
   const cardCountsByStage: Record<string, number> = {};
-  for (const c of cardsOnStages || []) {
-    if (c.stage_id) {
-      cardCountsByStage[c.stage_id] = (cardCountsByStage[c.stage_id] || 0) + 1;
+  if (rawStages.length > 0) {
+    const counts = await Promise.all(
+      rawStages.map(async (s: any) => {
+        const { count } = await supabase
+          .from("crm_cards")
+          .select("id", { count: "exact", head: true })
+          .eq("company_id", companyId)
+          .eq("stage_id", s.id);
+        return [s.id as string, Number(count) || 0] as const;
+      }),
+    );
+    for (const [sid, cnt] of counts) {
+      cardCountsByStage[sid] = cnt;
     }
   }
 

@@ -298,22 +298,18 @@ Responde OBLIGATORIAMENTE con un único bloque JSON válido con el siguiente for
 
   let rawAiOutput = "";
   try {
-    rawAiOutput = await globalAiLimiter.schedule(
-      () =>
-        lovableAiChat(chatMessages, {
-          provider: activeAgent?.ai_provider || "gemini",
-          model: activeAgent?.ai_model || "google/gemini-2.5-flash",
-          reasoningEffort: "low",
-          telemetry: {
-            companyId,
-            userId: (card as any)?.owner_id || (card as any)?.user_id || null,
-            agentId: (activeAgent as any)?.id || pipeline?.agent_id || null,
-            feature: "crm_lead_analyzer",
-            priority,
-          },
-        }),
-      priority,
-    );
+    rawAiOutput = await lovableAiChat(chatMessages, {
+      provider: activeAgent?.ai_provider || "default",
+      model: activeAgent?.ai_model || "default",
+      reasoningEffort: "low",
+      telemetry: {
+        companyId,
+        userId: (card as any)?.owner_id || (card as any)?.user_id || null,
+        agentId: (activeAgent as any)?.id || pipeline?.agent_id || null,
+        feature: "crm_lead_analyzer",
+        priority,
+      },
+    });
   } catch (err: any) {
     return {
       ok: false,

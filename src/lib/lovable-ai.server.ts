@@ -409,11 +409,15 @@ export async function lovableAiChat(
     }
   }
 
-  // 4. Provedor Google Gemini direto (generativelanguage.googleapis.com)
+  // 4. Provedor Google Gemini direto (generativelanguage.googleapis.com) com failover transparente para Drael/OpenAI
   if (provider === "gemini") {
     if (globalGeminiKey) {
-      const rawModel = cfg.model || globalModel || "gemini-3.5-flash-lite";
-      return runGeminiDirect(globalGeminiKey, rawModel, cfg.temperature ?? 0.2);
+      try {
+        const rawModel = cfg.model || globalModel || "gemini-3.5-flash-lite";
+        return await runGeminiDirect(globalGeminiKey, rawModel, cfg.temperature ?? 0.2);
+      } catch (geminiErr: any) {
+        console.warn("[ai] Gemini direto falhou, tentando failover para Drael/OpenAI:", geminiErr?.message || geminiErr);
+      }
     }
     try {
       return await runDraelWithPool("drael-v1");
