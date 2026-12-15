@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T19:52:47.447588+00:00",
+  "generated_at": "2026-12-15T22:21:33.546405+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -815,7 +815,7 @@
     },
     {
       "path": "src/lib/agent-chat-trainer.server.ts",
-      "bytes": 15106
+      "bytes": 15212
     },
     {
       "path": "src/lib/invoices.functions.ts",
@@ -879,7 +879,7 @@
     },
     {
       "path": "src/lib/crm-kanban.functions.ts",
-      "bytes": 13405
+      "bytes": 13804
     },
     {
       "path": "src/lib/agent-chat-trainer.functions.ts",
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "src/components/agente/agent-chat-trainer-dialog.tsx",
-      "bytes": 19959
+      "bytes": 20465
     },
     {
       "path": "src/components/agente/agent-copilot-sheet.tsx",
@@ -14338,6 +14338,10 @@
     {
       "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
       "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/agente/agent-copilot-sheet.tsx",
