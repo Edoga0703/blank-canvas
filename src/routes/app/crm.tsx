@@ -50,6 +50,7 @@ import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
 import { resolveStageAiMeta, packStageAiMeta, DEFAULT_CRM_MASTER_PROMPT } from "@/lib/crm-stage-meta";
 import { applyStageMovement, syncPendingLeadsAnalysis, getBackgroundReanalysisStatusFn, pauseBackgroundReanalysisFn } from "@/lib/crm-lead-analyzer.functions";
+import { fetchKanbanBoard, fetchKanbanStageMore, type StageStatRow } from "@/lib/crm-kanban.functions";
 import { CrmCopilotSheet } from "@/components/crm/crm-copilot-sheet";
 import { CrmBulkAnalyzerDialog } from "@/components/crm/crm-bulk-analyzer-dialog";
 import { useLanguage, translateDefaultStageName, translateDefaultPipelineName } from "@/lib/i18n/context";
@@ -73,7 +74,11 @@ type DistQueue = { id: string; nome: string; ativo: boolean };
 // Cache em memória entre navegações: evita tela vazia ao voltar ao CRM.
 let crmCache: {
   cid: string;
+  pipelineId: string | null;
   pipelines: any[]; stages: any[]; cards: any[];
+  stageStats: Record<string, StageStatRow>;
+  allStageCounts: Record<string, number>;
+  pauses: Record<string, boolean>;
   members: any[]; agents: any[]; queues: any[];
 } | null = null;
 
@@ -92,6 +97,9 @@ function KanbanPage() {
   const [activePipelineId, setActivePipelineId] = useState<string | null>(null);
   const [allStages, setAllStages] = useState<KanbanStage[]>([]);
   const [allCards, setAllCards] = useState<KanbanCard[]>([]);
+  const [stageStats, setStageStats] = useState<Record<string, StageStatRow>>({});
+  const [allStageCounts, setAllStageCounts] = useState<Record<string, number>>({});
+  const [loadingMoreStage, setLoadingMoreStage] = useState<Record<string, boolean>>({});
   const [members, setMembers] = useState<Member[]>([]);
   const [agents, setAgents] = useState<AgentOpt[]>([]);
   const [queues, setQueues] = useState<DistQueue[]>([]);
@@ -105,6 +113,11 @@ function KanbanPage() {
   const [canalFilter, setCanalFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState(false);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
   const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
 
@@ -148,128 +161,100 @@ function KanbanPage() {
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
   );
 
-  async function loadPauses(cid: string) {
-    const { fetchPausedContactMap } = await import("@/lib/contact-pause-client");
-    const map = await fetchPausedContactMap(cid);
-    setPauses(map);
-  }
-
   const registerSaleFn = useServerFn(registerSale);
   const moveStageServerFn = useServerFn(applyStageMovement);
   const syncPendingAnalysisFn = useServerFn(syncPendingLeadsAnalysis);
   const getWorkerStatusFn = useServerFn(getBackgroundReanalysisStatusFn);
   const pauseWorkerFn = useServerFn(pauseBackgroundReanalysisFn);
+  const fetchKanbanBoardFn = useServerFn(fetchKanbanBoard);
+  const fetchKanbanStageMoreFn = useServerFn(fetchKanbanStageMore);
   const [serverWorkerStatus, setServerWorkerStatus] = useState<any>(null);
   const listProdutosFn = useServerFn(listProdutos);
   const listServicosFn = useServerFn(listServicos);
+  const autoAuditedCidRef = useRef<string>("");
+  const initialMountLoadedRef = useRef<boolean>(false);
+  const loadSeqRef = useRef<number>(0);
 
-  async function loadAll(cid: string, skipAutoAudit = false) {
+  async function loadAll(
+    cid: string,
+    skipOrOpts: boolean | { skipAutoAudit?: boolean; includeMeta?: boolean; pipelineId?: string | null } = false,
+  ) {
+    const opts =
+      typeof skipOrOpts === "boolean"
+        ? { skipAutoAudit: skipOrOpts, includeMeta: true }
+        : skipOrOpts;
+    const skipAutoAudit = Boolean(opts.skipAutoAudit);
+    const includeMeta = opts.includeMeta !== false;
+    const targetPipelineId = opts.pipelineId !== undefined ? opts.pipelineId : activePipelineId;
+    const seq = ++loadSeqRef.current;
+
     try {
-    void loadPauses(cid);
-    const [
-      { data: pipes }, { data: st }, { data: cd }, { data: mem }, { data: ags }, { data: qs },
-      { data: myPipes }, { data: myDeps },
-    ] = await Promise.all([
-      supabase.from("crm_pipeline").select("*").eq("company_id", cid).order("ordem", { ascending: true }),
-      supabase.from("crm_stage").select("*, pipeline_id, ordem").eq("company_id", cid).order("ordem", { ascending: true }),
-      (async () => {
-        const all: any[] = [];
-        const CHUNK = 1000;
-        for (let i = 0; i < 10; i++) {
-          const from = i * CHUNK;
-          const to = from + CHUNK - 1;
-          const { data, error } = await supabase
-            .from("crm_cards")
-            .select("*")
-            .eq("company_id", cid)
-            .not("stage_id", "is", null)
-            .or("tipo_contato.is.null,tipo_contato.neq.interno")
-            .order("ultima_em", { ascending: false })
-            .order("id", { ascending: true })
-            .range(from, to);
-          if (error) throw error;
-          if (data && data.length > 0) {
-            all.push(...data);
-            if (data.length < CHUNK) break;
-          } else {
-            break;
-          }
+      const res: any = await fetchKanbanBoardFn({
+        data: {
+          pipelineId: targetPipelineId,
+          ownerFilter,
+          canalFilter,
+          showArchived,
+          search: debouncedSearch,
+          includeMeta,
+          stageLimits: visibleByStage,
+          defaultLimit: VISIBLE_PER_COL,
+        },
+      });
+      if (seq !== loadSeqRef.current) return;
+
+      const resolvedPid = res.resolvedPipelineId ?? targetPipelineId ?? null;
+      if (includeMeta) {
+        if (Array.isArray(res.myPipelineIds)) setMyPipelineIds(res.myPipelineIds);
+        if (Array.isArray(res.myDeptIds)) setMyDeptIds(res.myDeptIds);
+        if (Array.isArray(res.myDeptNames)) setMyDeptNames(res.myDeptNames);
+        if (Array.isArray(res.pipelines)) setPipelines(res.pipelines as Pipeline[]);
+        if (Array.isArray(res.stages)) setAllStages(res.stages as KanbanStage[]);
+        if (Array.isArray(res.members)) setMembers(res.members as Member[]);
+        if (Array.isArray(res.agents)) setAgents(res.agents as AgentOpt[]);
+        if (Array.isArray(res.queues)) setQueues(res.queues as DistQueue[]);
+        if (resolvedPid && resolvedPid !== activePipelineId) {
+          setActivePipelineId(resolvedPid);
         }
-        return { data: all };
-      })(),
-      supabase.from("company_user").select("user_id").eq("company_id", cid).eq("ativo", true),
-      supabase.from("agent_config").select("id,nome,tipo,nome_agente,avatar_traits").eq("company_id", cid).order("nome", { ascending: true }),
-      supabase.from("crm_distribution_queues").select("id,nome,ativo").eq("company_id", cid).eq("ativo", true).order("nome", { ascending: true }),
-      supabase.from("company_user_pipeline").select("pipeline_id").eq("company_id", cid).eq("user_id", userId),
-      supabase.from("department_member").select("department_id").eq("user_id", userId),
-    ]);
+      }
 
-    const allowedIds = ((myPipes ?? []) as any[]).map((r) => r.pipeline_id as string);
-    setMyPipelineIds(allowedIds);
-    const depIds = ((myDeps ?? []) as any[]).map((r) => r.department_id as string);
-    setMyDeptIds(depIds);
-    if (depIds.length) {
-      const { data: dn } = await supabase.from("department").select("nome").eq("company_id", cid).in("id", depIds);
-      setMyDeptNames(((dn ?? []) as any[]).map((d) => String(d.nome || "").trim().toLowerCase()));
-    } else setMyDeptNames([]);
+      const nextCards = (res.cards ?? []) as KanbanCard[];
+      const nextStageStats = (res.stageStats ?? {}) as Record<string, StageStatRow>;
+      const nextAllStageCounts = (res.allStageCounts ?? {}) as Record<string, number>;
+      const nextPauses = (res.pauses ?? {}) as Record<string, boolean>;
 
-    const restringe = allowedIds.length > 0 && !canFilterByOwner && (ctx.company as any)?.atendimento_operacional !== true;
-    const nextPipelines = (((pipes ?? []) as Pipeline[])).filter((p) => !restringe || allowedIds.includes(p.id));
-    setPipelines(nextPipelines);
-    setActivePipelineId((current) => (
-      current && nextPipelines.some((p) => p.id === current && !(p as any).oculto)
-        ? current
-        : (nextPipelines.find((p) => !(p as any).oculto)?.id ?? nextPipelines[0]?.id ?? null)
-    ));
+      setAllCards(nextCards);
+      setStageStats(nextStageStats);
+      setAllStageCounts(nextAllStageCounts);
+      setPauses(nextPauses);
 
-    setAllStages((st ?? []) as KanbanStage[]);
-    setAllCards((cd ?? []) as KanbanCard[]);
-    const ids = ((mem ?? []) as any[]).map((m) => m.user_id).filter(Boolean);
-    let perfis: any[] = [];
-    if (ids.length) {
-      const { data: pf } = await supabase.from("team_profiles" as any).select("user_id,nome").in("user_id", ids);
-      perfis = pf ?? [];
-    }
-    const nextMembers = ids.map((uid: string) => {
-      const p = perfis.find((x) => x.user_id === uid);
-      return { user_id: uid, email: null, nome: p?.nome ?? null };
-    });
-    setMembers(nextMembers);
-    setAgents((ags ?? []) as AgentOpt[]);
-    setQueues((qs ?? []) as DistQueue[]);
-    crmCache = {
-      cid,
-      pipelines: nextPipelines,
-      stages: (st ?? []) as KanbanStage[],
-      cards: (cd ?? []) as KanbanCard[],
-      members: nextMembers,
-      agents: (ags ?? []) as AgentOpt[],
-      queues: (qs ?? []) as DistQueue[],
-    };
+      crmCache = {
+        cid,
+        pipelineId: resolvedPid,
+        pipelines: includeMeta && res.pipelines ? res.pipelines : (crmCache?.cid === cid ? crmCache.pipelines : pipelines),
+        stages: includeMeta && res.stages ? res.stages : (crmCache?.cid === cid ? crmCache.stages : allStages),
+        cards: nextCards,
+        stageStats: nextStageStats,
+        allStageCounts: nextAllStageCounts,
+        pauses: nextPauses,
+        members: includeMeta && res.members ? res.members : (crmCache?.cid === cid ? crmCache.members : members),
+        agents: includeMeta && res.agents ? res.agents : (crmCache?.cid === cid ? crmCache.agents : agents),
+        queues: includeMeta && res.queues ? res.queues : (crmCache?.cid === cid ? crmCache.queues : queues),
+      };
 
-    const nowMs = Date.now();
-    const thirtyMinMs = 30 * 60 * 1000;
-    const needsAutoAudit = ((cd ?? []) as any[]).some((c) => {
-      if (!c.ultima_em) return false;
-      const ultimaMs = new Date(c.ultima_em).getTime();
-      const silenceMs = nowMs - ultimaMs;
-      if (silenceMs < thirtyMinMs) return false; // Conversación activa o reciente
+      filterKeyRef.current = `${cid}|${resolvedPid ?? ""}|${ownerFilter}|${canalFilter}|${showArchived ? "1" : "0"}|${debouncedSearch}`;
+      initialMountLoadedRef.current = true;
 
-      const ex = c.campos_extras || {};
-      const lastAnaliseStr = (c as any).ultimo_analise_ia_em || ex.ultimo_analise_ia_em;
-      if (!ex.ultimo_diagnostico_ia || !lastAnaliseStr) return true;
-      return ultimaMs > new Date(lastAnaliseStr).getTime();
-    });
-    if (needsAutoAudit && !skipAutoAudit) {
-      void syncPendingAnalysisFn({ data: { limit: 15 } })
-        .then((res: any) => {
-          if (res?.analyzed > 0) {
-            // Recarga silenciosa de cards con skipAutoAudit=true para evitar bucles recursivos continuos
-            void loadAll(cid, true);
-          }
-        })
-        .catch(() => null);
-    }
+      if (!skipAutoAudit && autoAuditedCidRef.current !== cid) {
+        autoAuditedCidRef.current = cid;
+        void syncPendingAnalysisFn({ data: { limit: 15 } })
+          .then((auditRes: any) => {
+            if (auditRes?.analyzed > 0) {
+              void loadAll(cid, { skipAutoAudit: true, includeMeta: false, pipelineId: resolvedPid });
+            }
+          })
+          .catch(() => null);
+      }
     } finally {
       setInitialLoading(false);
     }
@@ -309,49 +294,123 @@ function KanbanPage() {
       setPipelines(crmCache.pipelines);
       setAllStages(crmCache.stages);
       setAllCards(crmCache.cards);
+      setStageStats(crmCache.stageStats);
+      setAllStageCounts(crmCache.allStageCounts);
+      setPauses(crmCache.pauses);
       setMembers(crmCache.members);
       setAgents(crmCache.agents);
       setQueues(crmCache.queues);
+      if (crmCache.pipelineId) setActivePipelineId(crmCache.pipelineId);
     }
-    void loadAll(companyId);
+    void loadAll(companyId, { includeMeta: true });
     let t: any = null;
-    const reload = () => { clearTimeout(t); t = setTimeout(() => loadAll(companyId), 1500); };
+    const reloadBoard = () => { clearTimeout(t); t = setTimeout(() => void loadAll(companyId, { skipAutoAudit: true, includeMeta: false }), 1200); };
+    const reloadMeta = () => { clearTimeout(t); t = setTimeout(() => void loadAll(companyId, { skipAutoAudit: true, includeMeta: true }), 1200); };
     const ch = supabase.channel(`tenant:${companyId}:crm`)
       .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards", filter: `company_id=eq.${companyId}` },
         (payload) => {
           if (payload.eventType === "UPDATE" && (payload.new as any)?.id) {
             const nextCard = payload.new as any;
+            const prevCard = payload.old as any;
             setAllCards((prev) => prev.map((c) => c.id === nextCard.id ? { ...c, ...nextCard } : c));
+            if (prevCard?.stage_id && nextCard?.stage_id && prevCard.stage_id !== nextCard.stage_id) {
+              const val = Number(nextCard.valor ?? prevCard.valor ?? 0) || 0;
+              setStageStats((st) => {
+                const copy = { ...st };
+                if (copy[prevCard.stage_id]) {
+                  copy[prevCard.stage_id] = {
+                    ...copy[prevCard.stage_id],
+                    count: Math.max(0, copy[prevCard.stage_id].count - 1),
+                    total_valor: Math.max(0, copy[prevCard.stage_id].total_valor - val),
+                  };
+                }
+                if (copy[nextCard.stage_id]) {
+                  copy[nextCard.stage_id] = {
+                    ...copy[nextCard.stage_id],
+                    count: copy[nextCard.stage_id].count + 1,
+                    total_valor: copy[nextCard.stage_id].total_valor + val,
+                  };
+                }
+                return copy;
+              });
+            }
             if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
-              reload();
+              reloadMeta();
             }
             return;
           }
           if (payload.eventType === "INSERT" && (payload.new as any)?.id) {
             const nextCard = payload.new as any;
+            if (nextCard.tipo_contato === "interno" || !nextCard.stage_id) return;
             setAllCards((prev) => {
               if (prev.some((c) => c.id === nextCard.id)) return prev;
               return [nextCard, ...prev];
             });
+            setStageStats((st) => {
+              const sid = nextCard.stage_id;
+              if (!sid || !st[sid]) return st;
+              return {
+                ...st,
+                [sid]: {
+                  ...st[sid],
+                  count: st[sid].count + 1,
+                  total_valor: st[sid].total_valor + (Number(nextCard.valor) || 0),
+                },
+              };
+            });
             if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
-              reload();
+              reloadMeta();
             }
             return;
           }
           if (payload.eventType === "DELETE" && (payload.old as any)?.id) {
             const oldId = (payload.old as any).id;
+            const oldStage = (payload.old as any).stage_id;
+            const oldVal = Number((payload.old as any).valor) || 0;
             setAllCards((prev) => prev.filter((c) => c.id !== oldId));
+            if (oldStage) {
+              setStageStats((st) => {
+                if (!st[oldStage]) return st;
+                return {
+                  ...st,
+                  [oldStage]: {
+                    ...st[oldStage],
+                    count: Math.max(0, st[oldStage].count - 1),
+                    total_valor: Math.max(0, st[oldStage].total_valor - oldVal),
+                  },
+                };
+              });
+            }
             return;
           }
-          reload();
+          reloadBoard();
         })
       .on("postgres_changes", { event: "*", schema: "public", table: "crm_stage", filter: `company_id=eq.${companyId}` },
-        reload)
+        reloadMeta)
       .on("postgres_changes", { event: "*", schema: "public", table: "contact_pause", filter: `company_id=eq.${companyId}` },
-        () => loadPauses(companyId))
+        (payload) => {
+          const row = (payload.new || payload.old) as any;
+          if (!row?.numero) return;
+          const paused = payload.eventType === "DELETE" ? false : Boolean(row.pausado);
+          setPauses((prev) => ({ ...prev, [row.numero]: paused }));
+        })
       .subscribe();
     return () => { clearTimeout(t); supabase.removeChannel(ch); };
   }, [companyId]);
+
+  const filterKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!companyId || !initialMountLoadedRef.current) return;
+    const key = `${companyId}|${activePipelineId ?? ""}|${ownerFilter}|${canalFilter}|${showArchived ? "1" : "0"}|${debouncedSearch}`;
+    if (!filterKeyRef.current) {
+      filterKeyRef.current = key;
+      return;
+    }
+    if (filterKeyRef.current === key) return;
+    filterKeyRef.current = key;
+    setVisibleByStage({});
+    void loadAll(companyId, { skipAutoAudit: true, includeMeta: false, pipelineId: activePipelineId });
+  }, [companyId, activePipelineId, ownerFilter, canalFilter, showArchived, debouncedSearch]);
 
 
   const activePipeline = useMemo(
@@ -506,9 +565,31 @@ function KanbanPage() {
       return;
     }
 
-    const prev = allCards;
+  const prevCards = allCards;
+    const prevStats = stageStats;
+    const cardVal = Number((card as any)?.valor ?? 0) || 0;
     const pipelineId = stage.pipeline_id ?? activePipelineId;
     setAllCards((cs) => cs.map((c) => (c.id === id ? { ...c, stage_id: stageId, status: stage.nome, pipeline_id: pipelineId } : c)));
+    if (previousStageId && previousStageId !== stageId) {
+      setStageStats((st) => {
+        const copy = { ...st };
+        if (copy[previousStageId]) {
+          copy[previousStageId] = {
+            ...copy[previousStageId],
+            count: Math.max(0, copy[previousStageId].count - 1),
+            total_valor: Math.max(0, copy[previousStageId].total_valor - cardVal),
+          };
+        }
+        if (copy[stageId]) {
+          copy[stageId] = {
+            ...copy[stageId],
+            count: copy[stageId].count + 1,
+            total_valor: copy[stageId].total_valor + cardVal,
+          };
+        }
+        return copy;
+      });
+    }
     try {
       const res = await moveStageServerFn({
         data: {
@@ -521,7 +602,8 @@ function KanbanPage() {
         setAllCards((cs) => cs.map((c) => (c.id === id ? { ...c, owner_id: res.ownerId } : c)));
       }
     } catch (err: any) {
-      setAllCards(prev);
+      setAllCards(prevCards);
+      setStageStats(prevStats);
       toast.error(err?.message || "No se pudo mover el lead");
     }
   }
@@ -699,7 +781,7 @@ function KanbanPage() {
     if (stages.length <= 1) return toast.error("Debes mantener al menos una etapa en el embudo");
     const first = stages.find((s) => s.id !== stage.id);
     if (!first) return;
-    const cardsInThisStage = allCards.filter((card) => card.stage_id === stage.id).length;
+    const cardsInThisStage = stageStats[stage.id]?.count ?? allStageCounts[stage.id] ?? allCards.filter((card) => card.stage_id === stage.id).length;
     const { error: moveErr } = await supabase.from("crm_cards").update({
       stage_id: first.id,
       status: first.nome,
@@ -819,7 +901,8 @@ function KanbanPage() {
     const pipe = pipelines.find((p) => p.id === id);
     if (!pipe) return;
     if (pipe.sistema) return toast.error("Este embudo es del sistema y está protegido contra eliminación.");
-    const cardsInPipe = allCards.filter((card) => card.pipeline_id === id).length;
+    const pipeStageIds = allStages.filter((s) => s.pipeline_id === id).map((s) => s.id);
+    const cardsInPipe = pipeStageIds.reduce((sum, sid) => sum + (allStageCounts[sid] ?? stageStats[sid]?.count ?? 0), 0) || allCards.filter((card) => card.pipeline_id === id).length;
     if (cardsInPipe > 0) {
       return toast.error(`No puedes eliminar el embudo "${pipe.nome}" porque contiene ${cardsInPipe} oportunidad(es) activa(s). Reasígnalas primero.`);
     }
@@ -886,12 +969,71 @@ function KanbanPage() {
   const activeCard = activeId ? cards.find((c) => c.id === activeId) : null;
 
   // Contagens por etapa e total (para toolbar e legenda)
-  const totalContatos = cards.length;
   const stageCounts = useMemo(() => {
     const m: Record<string, number> = {};
-    stages.forEach((s) => { m[s.id] = (byStage[s.id] ?? []).length; });
+    stages.forEach((s) => { m[s.id] = stageStats[s.id]?.count ?? (byStage[s.id] ?? []).length; });
     return m;
-  }, [stages, byStage]);
+  }, [stages, stageStats, byStage]);
+
+  const stageTotals = useMemo(() => {
+    const m: Record<string, number> = {};
+    stages.forEach((s) => {
+      m[s.id] = stageStats[s.id]?.total_valor ?? (byStage[s.id] ?? []).reduce((acc, c) => acc + (Number((c as any).valor) || 0), 0);
+    });
+    return m;
+  }, [stages, stageStats, byStage]);
+
+  const totalContatos = useMemo(
+    () => stages.reduce((acc, s) => acc + (stageCounts[s.id] ?? 0), 0),
+    [stages, stageCounts],
+  );
+
+  async function loadMoreForStage(stageId: string) {
+    if (!companyId || loadingMoreStage[stageId]) return;
+    const colCards = byStage[stageId] ?? [];
+    const curLimit = visibleByStage[stageId] ?? VISIBLE_PER_COL;
+    if (colCards.length > curLimit) {
+      setVisibleByStage((prev) => ({ ...prev, [stageId]: curLimit + VISIBLE_PER_COL }));
+      return;
+    }
+    setLoadingMoreStage((prev) => ({ ...prev, [stageId]: true }));
+    try {
+      const res: any = await fetchKanbanStageMoreFn({
+        data: {
+          pipelineId: activePipelineId,
+          stageId,
+          offset: colCards.length,
+          limit: VISIBLE_PER_COL,
+          ownerFilter,
+          canalFilter,
+          showArchived,
+          search: debouncedSearch,
+        },
+      });
+      const moreCards = (res?.cards ?? []) as KanbanCard[];
+      if (moreCards.length > 0) {
+        setAllCards((prev) => {
+          const seen = new Set(prev.map((c) => c.id));
+          const merged = [...prev];
+          for (const mc of moreCards) {
+            if (!seen.has(mc.id)) {
+              seen.add(mc.id);
+              merged.push(mc);
+            }
+          }
+          return merged;
+        });
+      }
+      if (res?.pauses) {
+        setPauses((prev) => ({ ...prev, ...res.pauses }));
+      }
+      setVisibleByStage((prev) => ({ ...prev, [stageId]: colCards.length + Math.max(moreCards.length, VISIBLE_PER_COL) }));
+    } catch (err: any) {
+      toast.error(err?.message || "No se pudieron cargar más leads");
+    } finally {
+      setLoadingMoreStage((prev) => ({ ...prev, [stageId]: false }));
+    }
+  }
 
   async function handleRefresh() {
     if (!companyId || refreshing) return;
@@ -1300,8 +1442,8 @@ function KanbanPage() {
           className="kanban-board flex flex-1 min-h-0 gap-2.5 sm:gap-3.5 overflow-x-auto overflow-y-hidden pb-2 cursor-grab active:cursor-grabbing p-1.5 sm:p-3 snap-x snap-mandatory sm:snap-none"
         >
           {stages.map((col, idx) => (
-            <Column key={col.id} stage={col} count={(byStage[col.id] ?? []).length}
-              total={(byStage[col.id] ?? []).reduce((s, c) => s + (Number((c as any).valor) || 0), 0)}
+            <Column key={col.id} stage={col} count={stageCounts[col.id] ?? 0}
+              total={stageTotals[col.id] ?? 0}
               onToggleValor={(v) => toggleStageValor(col.id, v)}
               onEdit={() => setEditingStage(col)} onDelete={() => deleteStage(col.id)}
               onAutomacao={() => setAutomacaoStage(col)}
@@ -1320,11 +1462,13 @@ function KanbanPage() {
               allowAutomacao={canGerenciarEtapas}
               onAdd={() => setAdding(true)}
               isDefault={idx === 0}
-              isEmpty={(byStage[col.id] ?? []).length === 0}>
+              isEmpty={(stageCounts[col.id] ?? 0) === 0}>
               {(() => {
                 const colCards = byStage[col.id] ?? [];
                 const colLimit = visibleByStage[col.id] ?? VISIBLE_PER_COL;
                 const visibleCards = colCards.slice(0, colLimit);
+                const totalInCol = stageCounts[col.id] ?? colCards.length;
+                const hasMoreCards = visibleCards.length < totalInCol && (colCards.length > colLimit || colCards.length < totalInCol);
                 return (
                   <>
                     {visibleCards.map((c) => (
@@ -1338,18 +1482,14 @@ function KanbanPage() {
                         onMove={handleMoveCard}
                       />
                     ))}
-                    {colCards.length > colLimit && (
+                    {hasMoreCards && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setVisibleByStage((prev) => ({
-                            ...prev,
-                            [col.id]: colLimit + VISIBLE_PER_COL,
-                          }))
-                        }
-                        className="w-full py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground rounded-md border border-dashed border-[color:var(--hairline)] hover:bg-muted/40 transition-colors"
+                        disabled={Boolean(loadingMoreStage[col.id])}
+                        onClick={() => void loadMoreForStage(col.id)}
+                        className="w-full py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground rounded-md border border-dashed border-[color:var(--hairline)] hover:bg-muted/40 transition-colors disabled:opacity-50"
                       >
-                        Carregar mais (+{VISIBLE_PER_COL})
+                        {loadingMoreStage[col.id] ? "Carregando..." : `Carregar mais (+${VISIBLE_PER_COL})`}
                       </button>
                     )}
                   </>
@@ -1443,7 +1583,7 @@ function KanbanPage() {
           id: s.id,
           nome: s.nome,
           cor: s.cor,
-          count: allCards.filter((c) => c.stage_id === s.id).length,
+          count: stageCounts[s.id] ?? allStageCounts[s.id] ?? allCards.filter((c) => c.stage_id === s.id).length,
         }))}
         onCompleted={() => {
           if (companyId) void loadAll(companyId);
@@ -1474,7 +1614,7 @@ function KanbanPage() {
             <AlertDialogTitle>¿Eliminar etapa "{stageToDelete?.nome}"?</AlertDialogTitle>
             <AlertDialogDescription>
               {(() => {
-                const count = allCards.filter(c => c.stage_id === stageToDelete?.id).length;
+                const count = (stageToDelete?.id ? (stageStats[stageToDelete.id]?.count ?? allStageCounts[stageToDelete.id]) : undefined) ?? allCards.filter(c => c.stage_id === stageToDelete?.id).length;
                 const dest = stages.find(s => s.id !== stageToDelete?.id)?.nome ?? "la primera etapa";
                 if (count > 0) {
                   return `Esta etapa contiene ${count} tarjeta(s). Si continúas, todas las tarjetas se moverán automáticamente a la etapa "${dest}". Esta acción no se puede deshacer.`;
@@ -2194,7 +2334,9 @@ const CardBody = memo(function CardBody({
 
       {/* Banner de sugestão da IA */}
       {(() => {
-        const diag = (card as any).campos_extras?.ultimo_diagnostico_ia;
+        const diag = (card as any).diag_sugerida_id
+          ? { etapa_sugerida_id: (card as any).diag_sugerida_id, etapa_sugerida_nome: (card as any).diag_sugerida_nome }
+          : (card as any).campos_extras?.ultimo_diagnostico_ia;
         if (diag?.etapa_sugerida_id && diag.etapa_sugerida_id !== card.stage_id) {
           return (
             <div className="mt-1.5 mb-1 flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/25 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-300">
@@ -2410,9 +2552,21 @@ function AddFromWhatsappDialog({ open, onClose, companyId, userId, pipelineId, f
       const { data } = await supabase.from("mensagens")
         .select("numero,contato_nome,texto,created_at").eq("company_id", companyId)
         .order("created_at", { ascending: false }).limit(100);
+      const uniqNums = Array.from(new Set((data ?? []).map((m: any) => m.numero).filter(Boolean)));
+      const existingInDb = new Set<string>(existingNumbers);
+      if (uniqNums.length > 0) {
+        const { data: existingRows } = await supabase
+          .from("crm_cards")
+          .select("numero")
+          .eq("company_id", companyId)
+          .in("numero", uniqNums);
+        for (const row of (existingRows ?? []) as any[]) {
+          if (row?.numero) existingInDb.add(row.numero);
+        }
+      }
       const seen = new Set<string>(); const list: typeof convs = [];
       (data ?? []).forEach((m: any) => {
-        if (seen.has(m.numero) || existingNumbers.has(m.numero)) return;
+        if (seen.has(m.numero) || existingInDb.has(m.numero)) return;
         seen.add(m.numero); list.push(m);
       });
       setConvs(list); setLoading(false);

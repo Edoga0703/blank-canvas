@@ -1,0 +1,310 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { resolveCompanyIdCached } from "./company-cache";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { assertPermission } from "./permissions.server";
+import { hasPermission } from "./permissions";
+
+const KANBAN_CARD_COLS =
+  "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,department_id,canal_entrada,canal_custom,tipo_contato,tags,valor,proxima_acao,ultima_mensagem,ultima_direcao,ultima_em,entrou_stage_em,perdido_em,updated_at,ultimo_analise_ia_em,status";
+
+export type StageStatRow = {
+  stage_id: string;
+  count: number;
+  total_valor: number;
+};
+
+async function resolveBoardVisibility(companyId: string, userId: string, perms: { role: string | null; isSuperAdmin: boolean; permissions: Record<string, boolean> }) {
+  const canViewAllLeads =
+    perms.role === "owner" ||
+    perms.role === "admin" ||
+    perms.isSuperAdmin ||
+    hasPermission(perms.permissions, "crm.view_all");
+
+  const [{ data: compRow }, { data: myPipes }, { data: myDeps }] = await Promise.all([
+    (supabaseAdmin as any)
+      .from("company")
+      .select("atendimento_operacional")
+      .eq("id", companyId)
+      .maybeSingle(),
+    (supabaseAdmin as any)
+      .from("company_user_pipeline")
+      .select("pipeline_id")
+      .eq("company_id", companyId)
+      .eq("user_id", userId),
+    (supabaseAdmin as any)
+      .from("department_member")
+      .select("department_id")
+      .eq("user_id", userId),
+  ]);
+
+  const modoOperacional = Boolean(compRow?.atendimento_operacional === true);
+  const myPipelineIds = ((myPipes ?? []) as any[]).map((r) => String(r.pipeline_id)).filter(Boolean);
+  const myDeptIds = ((myDeps ?? []) as any[]).map((r) => String(r.department_id)).filter(Boolean);
+
+  return {
+    canViewAllLeads,
+    modoOperacional,
+    myPipelineIds,
+    myDeptIds,
+  };
+}
+
+export const fetchKanbanBoard = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d: {
+      pipelineId?: string | null;
+      ownerFilter?: string;
+      canalFilter?: string;
+      showArchived?: boolean;
+      search?: string;
+      includeMeta?: boolean;
+      stageLimits?: Record<string, number>;
+      defaultLimit?: number;
+    }) => ({
+      pipelineId: d?.pipelineId ? String(d.pipelineId).trim() : null,
+      ownerFilter: String(d?.ownerFilter || "all"),
+      canalFilter: String(d?.canalFilter || "all"),
+      showArchived: Boolean(d?.showArchived),
+      search: String(d?.search || "").trim(),
+      includeMeta: d?.includeMeta !== false,
+      stageLimits: d?.stageLimits && typeof d.stageLimits === "object" ? d.stageLimits : {},
+      defaultLimit: Math.max(10, Math.min(200, Number(d?.defaultLimit) || 40)),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const perms = await assertPermission(supabase, companyId, userId, "crm.view");
+
+    const vis = await resolveBoardVisibility(companyId, userId, perms);
+
+    let pipelines: any[] | undefined;
+    let stages: any[] | undefined;
+    let members: any[] | undefined;
+    let agents: any[] | undefined;
+    let queues: any[] | undefined;
+    let myDeptNames: string[] | undefined;
+    let resolvedPipelineId = data.pipelineId;
+
+    if (data.includeMeta) {
+      const [
+        { data: pipes },
+        { data: st },
+        { data: mem },
+        { data: ags },
+        { data: qs },
+        { data: depRows },
+      ] = await Promise.all([
+        (supabaseAdmin as any).from("crm_pipeline").select("*").eq("company_id", companyId).order("ordem", { ascending: true }),
+        (supabaseAdmin as any).from("crm_stage").select("*, pipeline_id, ordem").eq("company_id", companyId).order("ordem", { ascending: true }),
+        (supabaseAdmin as any).from("company_user").select("user_id").eq("company_id", companyId).eq("ativo", true),
+        (supabaseAdmin as any).from("agent_config").select("id,nome,tipo,nome_agente,avatar_traits").eq("company_id", companyId).order("nome", { ascending: true }),
+        (supabaseAdmin as any).from("crm_distribution_queues").select("id,nome,ativo").eq("company_id", companyId).eq("ativo", true).order("nome", { ascending: true }),
+        vis.myDeptIds.length
+          ? (supabaseAdmin as any).from("department").select("nome").eq("company_id", companyId).in("id", vis.myDeptIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const restringe = vis.myPipelineIds.length > 0 && !vis.canViewAllLeads && !vis.modoOperacional;
+      pipelines = ((pipes ?? []) as any[]).filter((p) => !restringe || vis.myPipelineIds.includes(p.id));
+      stages = (st ?? []) as any[];
+      agents = (ags ?? []) as any[];
+      queues = (qs ?? []) as any[];
+      myDeptNames = ((depRows ?? []) as any[])
+        .map((d) => String(d.nome || "").trim().toLowerCase())
+        .filter(Boolean);
+
+      const ids = ((mem ?? []) as any[]).map((m) => m.user_id).filter(Boolean);
+      let perfis: any[] = [];
+      if (ids.length) {
+        const { data: pf } = await (supabaseAdmin as any).from("team_profiles").select("user_id,nome").in("user_id", ids);
+        perfis = pf ?? [];
+      }
+      members = ids.map((uid: string) => {
+        const p = perfis.find((x) => x.user_id === uid);
+        return { user_id: uid, email: null, nome: p?.nome ?? null };
+      });
+
+      if (!resolvedPipelineId || !pipelines.some((p) => p.id === resolvedPipelineId)) {
+        resolvedPipelineId =
+          pipelines.find((p) => !p.oculto)?.id ?? pipelines[0]?.id ?? null;
+      }
+    }
+
+    const { data: snap, error: rpcErr } = await (supabaseAdmin as any).rpc("crm_kanban_snapshot", {
+      _company_id: companyId,
+      _pipeline_id: resolvedPipelineId,
+      _user_id: userId,
+      _can_view_all: vis.canViewAllLeads,
+      _modo_operacional: vis.modoOperacional,
+      _my_dept_ids: vis.myDeptIds,
+      _my_pipeline_ids: vis.myPipelineIds,
+      _owner_filter: data.ownerFilter,
+      _canal_filter: data.canalFilter,
+      _show_archived: data.showArchived,
+      _search: data.search,
+      _stage_limits: data.stageLimits,
+      _default_limit: data.defaultLimit,
+    });
+
+    if (rpcErr) {
+      throw new Error(`Erro ao carregar Kanban: ${rpcErr.message}`);
+    }
+
+    const stageStats: Record<string, StageStatRow> = {};
+    for (const st of (snap?.stage_stats ?? []) as any[]) {
+      if (st?.stage_id) {
+        stageStats[st.stage_id] = {
+          stage_id: st.stage_id,
+          count: Number(st.count) || 0,
+          total_valor: Number(st.total_valor) || 0,
+        };
+      }
+    }
+
+    const allStageCounts: Record<string, number> = {};
+    for (const ac of (snap?.all_stage_counts ?? []) as any[]) {
+      if (ac?.stage_id) {
+        allStageCounts[ac.stage_id] = Number(ac.count) || 0;
+      }
+    }
+
+    const pausedMap: Record<string, boolean> = {};
+    for (const num of (snap?.paused_numeros ?? []) as string[]) {
+      if (num) pausedMap[num] = true;
+    }
+
+    return {
+      resolvedPipelineId,
+      cards: (snap?.cards ?? []) as any[],
+      stageStats,
+      allStageCounts,
+      pauses: pausedMap,
+      ...(data.includeMeta
+        ? {
+            pipelines,
+            stages,
+            members,
+            agents,
+            queues,
+            myPipelineIds: vis.myPipelineIds,
+            myDeptIds: vis.myDeptIds,
+            myDeptNames,
+          }
+        : {}),
+    };
+  });
+
+export const fetchKanbanStageMore = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d: {
+      pipelineId?: string | null;
+      stageId: string;
+      offset: number;
+      limit?: number;
+      ownerFilter?: string;
+      canalFilter?: string;
+      showArchived?: boolean;
+      search?: string;
+    }) => {
+      if (!d?.stageId) throw new Error("stageId requerido");
+      return {
+        pipelineId: d?.pipelineId ? String(d.pipelineId).trim() : null,
+        stageId: String(d.stageId).trim(),
+        offset: Math.max(0, Number(d?.offset) || 0),
+        limit: Math.max(10, Math.min(200, Number(d?.limit) || 40)),
+        ownerFilter: String(d?.ownerFilter || "all"),
+        canalFilter: String(d?.canalFilter || "all"),
+        showArchived: Boolean(d?.showArchived),
+        search: String(d?.search || "").trim(),
+      };
+    },
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const perms = await assertPermission(supabase, companyId, userId, "crm.view");
+    const vis = await resolveBoardVisibility(companyId, userId, perms);
+
+    let q = (supabaseAdmin as any)
+      .from("crm_cards")
+      .select(
+        `${KANBAN_CARD_COLS},diag_sugerida_id:campos_extras->ultimo_diagnostico_ia->>etapa_sugerida_id,diag_sugerida_nome:campos_extras->ultimo_diagnostico_ia->>etapa_sugerida_nome`,
+      )
+      .eq("company_id", companyId)
+      .eq("stage_id", data.stageId)
+      .or("tipo_contato.is.null,tipo_contato.neq.interno");
+
+    if (data.pipelineId) {
+      q = q.or(`pipeline_id.eq.${data.pipelineId},pipeline_id.is.null`);
+    }
+
+    if (!vis.canViewAllLeads) {
+      if (vis.modoOperacional) {
+        if (vis.myDeptIds.length === 0) return { cards: [], pauses: {} };
+        q = q.in("department_id", vis.myDeptIds);
+      } else if (vis.myPipelineIds.length > 0 && vis.myDeptIds.length > 0) {
+        q = q.or(`owner_id.is.null,owner_id.eq.${userId},department_id.in.(${vis.myDeptIds.join(",")})`);
+      } else {
+        q = q.or(`owner_id.is.null,owner_id.eq.${userId}`);
+      }
+    }
+
+    if (data.ownerFilter !== "all") {
+      if (data.ownerFilter === "_none") q = q.is("owner_id", null);
+      else q = q.eq("owner_id", data.ownerFilter);
+    }
+
+    if (data.canalFilter !== "all") {
+      if (data.canalFilter === "_none") q = q.is("canal_entrada", null);
+      else q = q.eq("canal_entrada", data.canalFilter);
+    }
+
+    if (!data.showArchived) {
+      const { data: stageCfg } = await (supabaseAdmin as any)
+        .from("crm_stage")
+        .select("tipo,arquivar_perdidos_dias")
+        .eq("id", data.stageId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      const dias = Number(stageCfg?.arquivar_perdidos_dias) || 0;
+      if (stageCfg?.tipo === "perda" && dias > 0) {
+        const cutoff = new Date(Date.now() - dias * 86400000).toISOString();
+        q = q.or(`perdido_em.gt.${cutoff},entrou_stage_em.gt.${cutoff},updated_at.gt.${cutoff}`);
+      }
+    }
+
+    if (data.search) {
+      const safe = data.search.replace(/[%_,()]/g, "");
+      if (safe) {
+        q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
+      }
+    }
+
+    const { data: rows, error } = await q
+      .order("ultima_em", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: true })
+      .range(data.offset, data.offset + data.limit - 1);
+
+    if (error) throw new Error(error.message);
+
+    const cards = (rows ?? []) as any[];
+    const nums = Array.from(new Set(cards.map((c) => c.numero).filter(Boolean)));
+    const pauses: Record<string, boolean> = {};
+    if (nums.length > 0) {
+      const { data: pRows } = await (supabaseAdmin as any)
+        .from("contact_pause")
+        .select("numero")
+        .eq("company_id", companyId)
+        .eq("pausado", true)
+        .in("numero", nums);
+      for (const r of (pRows ?? []) as any[]) {
+        if (r?.numero) pauses[r.numero] = true;
+      }
+    }
+
+    return { cards, pauses };
+  });
