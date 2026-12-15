@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T19:44:42.103583+00:00",
+  "generated_at": "2026-12-15T19:52:47.447588+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1527,7 +1527,7 @@
     },
     {
       "path": "src/lib/agent-copilot.functions.ts",
-      "bytes": 59228
+      "bytes": 59045
     },
     {
       "path": "src/lib/csat-config.functions.ts",
@@ -1611,7 +1611,7 @@
     },
     {
       "path": "src/lib/agent-ai.functions.ts",
-      "bytes": 69344
+      "bytes": 70427
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -9241,10 +9241,6 @@
     },
     {
       "source": "src/lib/agent-copilot.functions.ts",
-      "target": "./ai-limiter.server"
-    },
-    {
-      "source": "src/lib/agent-copilot.functions.ts",
       "target": "./agent-sandbox.server"
     },
     {
@@ -9846,6 +9842,14 @@
     {
       "source": "src/lib/agent-ai.functions.ts",
       "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agent-ai.functions.ts",
+      "target": "./agent-versions.server"
     },
     {
       "source": "src/lib/agent-ai.functions.ts",
