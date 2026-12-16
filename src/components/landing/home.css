@@ -343,7 +343,6 @@ body:has(> .cc-home) {
   color: #102d28;
   line-height: 1.35;
   letter-spacing: -0.02em;
-  animation: cc-bob 8s ease-in-out infinite reverse;
 }
 .cc-float small {
   font-size: 2.15cqw;
@@ -390,68 +389,6 @@ body:has(> .cc-home) {
   margin-top: 0.5cqw;
   color: #47615b;
 }
-.cc-qualified {
-  right: -2%;
-  top: 53%;
-  rotate: 4deg;
-  animation-delay: -2.6s;
-}
-.cc-qualified span {
-  width: 7cqw;
-  height: 7cqw;
-  border-radius: 50%;
-  background: #def8ed;
-  display: grid;
-  place-items: center;
-  color: #009d64;
-}
-.cc-qualified svg {
-  width: 3.9cqw;
-  height: 3.9cqw;
-}
-.cc-qualified strong {
-  display: block;
-  font-weight: 800;
-}
-.cc-sales {
-  bottom: 0;
-  left: 13%;
-  display: block;
-  width: 39cqw;
-  rotate: -3deg;
-  animation-delay: -4.7s;
-}
-.cc-sales div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-block: 0.3cqw 2cqw;
-}
-.cc-sales strong {
-  font-size: 2.45cqw;
-  font-weight: 800;
-  letter-spacing: -0.05em;
-}
-.cc-sales span {
-  display: flex;
-  align-items: center;
-  line-height: 1.4;
-  border-radius: 9cqw;
-  padding: 0.36cqw 0.9cqw;
-  font-weight: 800;
-  font-size: 2cqw;
-  background: #d9f9e9;
-  color: #00754d;
-}
-.cc-sales span svg {
-  width: 2.4cqw;
-  height: 2.4cqw;
-}
-.cc-sales > svg {
-  width: 100%;
-  overflow: visible;
-}
-
 .cc-channels {
   padding-block: 36px 48px;
   text-align: center;
@@ -642,14 +579,6 @@ body:has(> .cc-home) {
     transform: none;
   }
 }
-@keyframes cc-draw {
-  from {
-    stroke-dashoffset: 240;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   html:has(.cc-home) {
     scroll-behavior: smooth;
@@ -657,10 +586,6 @@ body:has(> .cc-home) {
   .cc-reveal,
   .cc-intro {
     animation: cc-enter 0.65s ease-out both;
-  }
-  .cc-scene #cc-line {
-    stroke-dasharray: 240;
-    animation: cc-draw 1.6s ease-out both;
   }
   .cc-feature-list article:nth-child(2n) {
     animation-delay: 0.08s;
@@ -779,14 +704,8 @@ body:has(> .cc-home) {
     width: min(94vw, 540px);
     margin-top: 26px;
   }
-  .cc-qualified {
-    right: 1%;
-  }
   .cc-track-wide {
     inset: -3% -3% -5%;
-  }
-  .cc-sales {
-    left: 12%;
   }
   .cc-start {
     text-align: center;
@@ -873,10 +792,6 @@ body:has(> .cc-home) {
   }
   .cc-name small {
     font-size: 2.25cqw;
-  }
-  .cc-sales {
-    left: 11%;
-    width: 43cqw;
   }
   .cc-feature-list {
     grid-template-columns: 1fr;

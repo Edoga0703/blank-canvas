@@ -5,7 +5,6 @@ import { Channels } from "@/components/landing/channels";
 import { HeroVisual } from "@/components/landing/hero-visual";
 import { ProductTour } from "@/components/landing/product-tour";
 import { networks, networkText } from "@/components/landing/networks";
-import { PlayControl } from "@/components/landing/playback";
 import { usePlayback } from "@/components/landing/use-playback";
 import { Stories } from "@/components/landing/stories";
 import { WhatsAppSafety } from "@/components/landing/whatsapp-safety";
@@ -33,7 +32,7 @@ import {
   ShoppingBag,
   Menu,
   X,
-  CirclePlay,
+  ArrowDown,
   Globe2,
   ChevronDown,
 } from "lucide-react";
@@ -305,7 +304,7 @@ function Hero() {
               {t("auth.create_account")} <ArrowRight />
             </button>
             <a href="#como-funciona" className="cc-btn cc-secondary">
-              <CirclePlay /> {t("landing.hero_demo")}
+              {t("landing.hero_demo")} <ArrowDown />
             </a>
           </div>
           <div className="cc-terms">
@@ -327,13 +326,12 @@ function Hero() {
                 aria-label={name}
                 aria-pressed={i === player.index}
                 data-network={code}
-                onClick={() => player.choose(i)}
+                onClick={() => player.choose(i, { keepPlaying: true })}
               >
                 <Glyph />
                 <span>{name}</span>
               </button>
             ))}
-            <PlayControl player={player} />
           </div>
         </div>
         <HeroVisual index={player.index} question={question} result={result} />
