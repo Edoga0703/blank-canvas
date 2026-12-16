@@ -120,10 +120,12 @@ function TableCellValue({ value, highlight }: { value: string | boolean; highlig
 
 const RELATED_LINKS = [
   { href: "/crm-whatsapp-venezuela", label: "CRM WhatsApp Venezuela" },
+  { href: "/crm-whatsapp-pago-movil-venezuela", label: "Pagar en Bs / Pago Móvil" },
   { href: "/agente-ia-whatsapp", label: "Agente IA WhatsApp" },
   { href: "/whatsapp-api-oficial-coexistencia", label: "API Oficial y Coexistencia" },
   { href: "/comparativo/capiconversa-vs-botconversa", label: "CapiConversa vs BotConversa" },
   { href: "/comparativo/capiconversa-vs-kommo", label: "CapiConversa vs Kommo" },
+  { href: "/comparativo/capiconversa-vs-manychat", label: "CapiConversa vs ManyChat" },
 ];
 
 export function GeoArticlePage({

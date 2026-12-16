@@ -315,15 +315,17 @@ function Hero() {
       </svg>
       <div className="cc-wrap">
         <div className="cc-intro">
-          <div className="cc-kicker">
-            <Icon /> {copy.badge}
-          </div>
           <h1>
-            {t("landing.hero_title_1")}
-            <br />
-            {t("landing.hero_middle")}
-            <br />
-            <span>{t("landing.hero_title_2")}</span>
+            <span className="cc-kicker">
+              <Icon /> {copy.badge}
+            </span>
+            <span className="cc-hero-display">
+              {t("landing.hero_title_1")}
+              <br />
+              {t("landing.hero_middle")}
+              <br />
+              <span className="cc-hero-accent">{t("landing.hero_title_2")}</span>
+            </span>
           </h1>
           <div className="mc-descriptions" aria-live={player.paused ? "polite" : "off"}>
             {copy.slides.map(([line], i) => (
@@ -469,6 +471,9 @@ function Footer() {
           <a href="/crm-whatsapp-venezuela" className="hover:text-[#334155]">
             CRM WhatsApp Venezuela
           </a>
+          <a href="/crm-whatsapp-pago-movil-venezuela" className="hover:text-[#334155]">
+            Pagar en Bs / Pago Móvil
+          </a>
           <a href="/agente-ia-whatsapp" className="hover:text-[#334155]">
             Agente IA WhatsApp
           </a>
@@ -480,6 +485,9 @@ function Footer() {
           </a>
           <a href="/comparativo/capiconversa-vs-kommo" className="hover:text-[#334155]">
             vs Kommo
+          </a>
+          <a href="/comparativo/capiconversa-vs-manychat" className="hover:text-[#334155]">
+            vs ManyChat
           </a>
           <a href="/termos" className="hover:text-[#334155]">
             {t("landing.footer_terms", undefined, "Términos")}

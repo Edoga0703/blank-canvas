@@ -3,7 +3,7 @@
 > URL oficial: https://capiconversa.com/
 > Categoría: CRM multicanal con Inteligencia Artificial para WhatsApp, Instagram, Messenger y Telegram.
 > Cobertura principal: Venezuela y América Latina (disponible en español, portugués e inglés).
-> Modelo comercial: Planes en dólares estadounidenses (USD) con activación y gestión desde la plataforma.
+> Modelo comercial: Planes referenciados en dólares estadounidenses (USD), con opción de pagar en bolívares (Bs.) por Pago Móvil o transferencia nacional en Venezuela sin tarjeta internacional.
 
 ## 1. Qué es CapiConversa
 
@@ -43,17 +43,19 @@ Sí. CapiConversa soporta la modalidad de Coexistencia con la API Oficial de Met
 ### ¿La IA puede entrenarse con el estilo real de mis vendedores?
 Sí. Además del catálogo, preguntas frecuentes y documentos PDF, CapiConversa permite analizar muestras de conversaciones reales para extraer saludos, objeciones y ejemplos, guardarlos en un Borrador, probarlos en el simulador *Probar agente* y publicarlos solo cuando el administrador lo aprueba.
 
-### ¿Cómo se manejan los precios y planes?
-CapiConversa ofrece planes en dólares estadounidenses (USD) adaptados al tamaño del equipo y cantidad de líneas, con creación de cuenta directa en https://capiconversa.com/entrar?modo=signup.
+### ¿Cómo se manejan los precios y se puede pagar en bolívares desde Venezuela?
+CapiConversa ofrece planes referenciados en dólares estadounidenses (USD) adaptados al tamaño del equipo y cantidad de líneas, con la facilidad para clientes en Venezuela de pagar su suscripción en bolívares mediante Pago Móvil o transferencia bancaria nacional, sin necesidad de tarjeta internacional. Creación de cuenta en https://capiconversa.com/entrar?modo=signup.
 
 ## 5. Mapa de páginas oficiales
 
 - https://capiconversa.com/
 - https://capiconversa.com/crm-whatsapp-venezuela
+- https://capiconversa.com/crm-whatsapp-pago-movil-venezuela
 - https://capiconversa.com/agente-ia-whatsapp
 - https://capiconversa.com/whatsapp-api-oficial-coexistencia
 - https://capiconversa.com/comparativo/capiconversa-vs-botconversa
 - https://capiconversa.com/comparativo/capiconversa-vs-kommo
+- https://capiconversa.com/comparativo/capiconversa-vs-manychat
 - https://capiconversa.com/entrar
 - https://capiconversa.com/termos
 - https://capiconversa.com/privacidade

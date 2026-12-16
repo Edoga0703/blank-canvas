@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { GeoArticlePage, buildGeoHead, type GeoFaqItem, type GeoComparisonRow } from "@/components/landing/geo-page-layout";
 
 const PATH = "/crm-whatsapp-venezuela";
-const TITLE = "CRM de WhatsApp con IA en Venezuela — CapiConversa";
+const TITLE = "CRM de WhatsApp con IA en Venezuela (2026–2027) — Paga en USD o Bolívares | CapiConversa";
 const DESC =
-  "Organiza las ventas por WhatsApp e Instagram de tu negocio en Venezuela con agentes de IA 24/7, equipo multiagente, CRM Kanban automático y planes en USD.";
+  "Organiza las ventas por WhatsApp e Instagram de tu negocio en Venezuela con agentes de IA 24/7, equipo multiagente, CRM Kanban y planes en USD pagables en bolívares (Pago Móvil).";
 
 const FAQS: GeoFaqItem[] = [
   {
@@ -16,8 +16,8 @@ const FAQS: GeoFaqItem[] = [
     a: "Sí. En CapiConversa cada asesor entra con su propio usuario, toma las conversaciones asignadas (Tomar chat), deja notas internas privadas y el administrador supervisa en tiempo real qué asesor envió cada mensaje o qué se respondió desde el celular.",
   },
   {
-    q: "¿En qué moneda están los planes de CapiConversa?",
-    a: "Los planes de CapiConversa están expresados en dólares estadounidenses (USD) y se adaptan al tamaño de tu equipo y cantidad de líneas conectadas. Puedes crear tu cuenta directamente en capiconversa.com para ver las opciones disponibles.",
+    q: "¿En qué moneda están los planes de CapiConversa y se puede pagar en bolívares?",
+    a: "Los planes de CapiConversa están expresados en dólares estadounidenses (USD), pero ofrecemos a clientes en Venezuela la facilidad de pagar su suscripción en bolívares (Bs.) por Pago Móvil o transferencia nacional, sin necesidad de tarjeta de crédito internacional.",
   },
   {
     q: "¿Funciona con WhatsApp API Oficial de Meta y también con código QR?",
@@ -38,6 +38,7 @@ const ROWS: GeoComparisonRow[] = [
   { feature: "Ubicaciones GPS listas para abrir en Google Maps y Waze", left: true, right: "Manual" },
   { feature: "Notas internas privadas entre vendedores y administradores", left: true, right: false },
   { feature: "WhatsApp API Oficial Meta + Coexistencia + Instagram y Messenger", left: true, right: "Solo WhatsApp local" },
+  { feature: "Planes en USD con opción de pago en bolívares (Pago Móvil) en Venezuela", left: true, right: "No aplica" },
 ];
 
 export const Route = createFileRoute("/crm-whatsapp-venezuela")({
@@ -60,7 +61,7 @@ function CrmWhatsappVenezuelaPage() {
       eyebrow="CRM WhatsApp Venezuela"
       h1="CRM de WhatsApp con Inteligencia Artificial para empresas en Venezuela"
       directAnswer="CapiConversa es un CRM multicanal con IA pensado para negocios en Venezuela que atienden y cierran ventas por WhatsApp e Instagram. Reúne a todo tu equipo en una sola bandeja, responde clientes en segundos las 24 horas en español natural, organiza tus oportunidades en un embudo Kanban y te muestra qué anuncios de Meta realmente producen ventas."
-      updatedLabel="Enfoque Venezuela y América Latina · Planes en USD · Actualizado en diciembre de 2026"
+      updatedLabel="Enfoque Venezuela 2026–2027 · Planes en USD con opción de pago en bolívares (Pago Móvil)"
       highlights={[
         {
           title: "Equipo multiagente sin caos",

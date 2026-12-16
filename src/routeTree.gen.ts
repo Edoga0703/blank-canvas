@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgenteIaWhatsappRouteImport } from './routes/agente-ia-whatsapp'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as CrmWhatsappPagoMovilVenezuelaRouteImport } from './routes/crm-whatsapp-pago-movil-venezuela'
 import { Route as CrmWhatsappVenezuelaRouteImport } from './routes/crm-whatsapp-venezuela'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as EsqueciSenhaRouteImport } from './routes/esqueci-senha'
@@ -57,6 +58,7 @@ import { Route as AppTreinamentosRouteImport } from './routes/app/treinamentos'
 import { Route as AppUsuariosRouteImport } from './routes/app/usuarios'
 import { Route as ComparativoCapiconversaVsBotconversaRouteImport } from './routes/comparativo.capiconversa-vs-botconversa'
 import { Route as ComparativoCapiconversaVsKommoRouteImport } from './routes/comparativo.capiconversa-vs-kommo'
+import { Route as ComparativoCapiconversaVsManychatRouteImport } from './routes/comparativo.capiconversa-vs-manychat'
 import { Route as ComparativoCapiversaVsBotconversaRouteImport } from './routes/comparativo.capiversa-vs-botconversa'
 import { Route as CsatTokenRouteImport } from './routes/csat.$token'
 import { Route as FSlugRouteImport } from './routes/f.$slug'
@@ -156,6 +158,12 @@ const AppRoute = AppRouteImport.update({
   path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CrmWhatsappPagoMovilVenezuelaRoute =
+  CrmWhatsappPagoMovilVenezuelaRouteImport.update({
+    id: '/crm-whatsapp-pago-movil-venezuela',
+    path: '/crm-whatsapp-pago-movil-venezuela',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CrmWhatsappVenezuelaRoute = CrmWhatsappVenezuelaRouteImport.update({
   id: '/crm-whatsapp-venezuela',
   path: '/crm-whatsapp-venezuela',
@@ -384,6 +392,12 @@ const ComparativoCapiconversaVsKommoRoute =
   ComparativoCapiconversaVsKommoRouteImport.update({
     id: '/comparativo/capiconversa-vs-kommo',
     path: '/comparativo/capiconversa-vs-kommo',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ComparativoCapiconversaVsManychatRoute =
+  ComparativoCapiconversaVsManychatRouteImport.update({
+    id: '/comparativo/capiconversa-vs-manychat',
+    path: '/comparativo/capiconversa-vs-manychat',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ComparativoCapiversaVsBotconversaRoute =
@@ -835,6 +849,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-pago-movil-venezuela': typeof CrmWhatsappPagoMovilVenezuelaRoute
   '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -880,6 +895,7 @@ export interface FileRoutesByFullPath {
   '/app/usuarios': typeof AppUsuariosRoute
   '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
   '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
+  '/comparativo/capiconversa-vs-manychat': typeof ComparativoCapiconversaVsManychatRoute
   '/comparativo/capiversa-vs-botconversa': typeof ComparativoCapiversaVsBotconversaRoute
   '/csat/$token': typeof CsatTokenRoute
   '/f/$slug': typeof FSlugRoute
@@ -968,6 +984,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-pago-movil-venezuela': typeof CrmWhatsappPagoMovilVenezuelaRoute
   '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -1010,6 +1027,7 @@ export interface FileRoutesByTo {
   '/app/usuarios': typeof AppUsuariosRoute
   '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
   '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
+  '/comparativo/capiconversa-vs-manychat': typeof ComparativoCapiconversaVsManychatRoute
   '/comparativo/capiversa-vs-botconversa': typeof ComparativoCapiversaVsBotconversaRoute
   '/csat/$token': typeof CsatTokenRoute
   '/f/$slug': typeof FSlugRoute
@@ -1099,6 +1117,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-pago-movil-venezuela': typeof CrmWhatsappPagoMovilVenezuelaRoute
   '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -1144,6 +1163,7 @@ export interface FileRoutesById {
   '/app/usuarios': typeof AppUsuariosRoute
   '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
   '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
+  '/comparativo/capiconversa-vs-manychat': typeof ComparativoCapiconversaVsManychatRoute
   '/comparativo/capiversa-vs-botconversa': typeof ComparativoCapiversaVsBotconversaRoute
   '/csat/$token': typeof CsatTokenRoute
   '/f/$slug': typeof FSlugRoute
@@ -1234,6 +1254,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-pago-movil-venezuela'
     | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
@@ -1279,6 +1300,7 @@ export interface FileRouteTypes {
     | '/app/usuarios'
     | '/comparativo/capiconversa-vs-botconversa'
     | '/comparativo/capiconversa-vs-kommo'
+    | '/comparativo/capiconversa-vs-manychat'
     | '/comparativo/capiversa-vs-botconversa'
     | '/csat/$token'
     | '/f/$slug'
@@ -1367,6 +1389,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-pago-movil-venezuela'
     | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
@@ -1409,6 +1432,7 @@ export interface FileRouteTypes {
     | '/app/usuarios'
     | '/comparativo/capiconversa-vs-botconversa'
     | '/comparativo/capiconversa-vs-kommo'
+    | '/comparativo/capiconversa-vs-manychat'
     | '/comparativo/capiversa-vs-botconversa'
     | '/csat/$token'
     | '/f/$slug'
@@ -1497,6 +1521,7 @@ export interface FileRouteTypes {
     | '/'
     | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-pago-movil-venezuela'
     | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
@@ -1542,6 +1567,7 @@ export interface FileRouteTypes {
     | '/app/usuarios'
     | '/comparativo/capiconversa-vs-botconversa'
     | '/comparativo/capiconversa-vs-kommo'
+    | '/comparativo/capiconversa-vs-manychat'
     | '/comparativo/capiversa-vs-botconversa'
     | '/csat/$token'
     | '/f/$slug'
@@ -1631,6 +1657,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgenteIaWhatsappRoute: typeof AgenteIaWhatsappRoute
   AppRoute: typeof AppRouteWithChildren
+  CrmWhatsappPagoMovilVenezuelaRoute: typeof CrmWhatsappPagoMovilVenezuelaRoute
   CrmWhatsappVenezuelaRoute: typeof CrmWhatsappVenezuelaRoute
   EntrarRoute: typeof EntrarRoute
   EsqueciSenhaRoute: typeof EsqueciSenhaRoute
@@ -1649,6 +1676,7 @@ export interface RootRouteChildren {
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ComparativoCapiconversaVsBotconversaRoute: typeof ComparativoCapiconversaVsBotconversaRoute
   ComparativoCapiconversaVsKommoRoute: typeof ComparativoCapiconversaVsKommoRoute
+  ComparativoCapiconversaVsManychatRoute: typeof ComparativoCapiconversaVsManychatRoute
   ComparativoCapiversaVsBotconversaRoute: typeof ComparativoCapiversaVsBotconversaRoute
   CsatTokenRoute: typeof CsatTokenRoute
   FSlugRoute: typeof FSlugRoute
@@ -1727,6 +1755,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/crm-whatsapp-pago-movil-venezuela': {
+      id: '/crm-whatsapp-pago-movil-venezuela'
+      path: '/crm-whatsapp-pago-movil-venezuela'
+      fullPath: '/crm-whatsapp-pago-movil-venezuela'
+      preLoaderRoute: typeof CrmWhatsappPagoMovilVenezuelaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/crm-whatsapp-venezuela': {
@@ -2042,6 +2077,13 @@ declare module '@tanstack/react-router' {
       path: '/comparativo/capiconversa-vs-kommo'
       fullPath: '/comparativo/capiconversa-vs-kommo'
       preLoaderRoute: typeof ComparativoCapiconversaVsKommoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comparativo/capiconversa-vs-manychat': {
+      id: '/comparativo/capiconversa-vs-manychat'
+      path: '/comparativo/capiconversa-vs-manychat'
+      fullPath: '/comparativo/capiconversa-vs-manychat'
+      preLoaderRoute: typeof ComparativoCapiconversaVsManychatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/comparativo/capiversa-vs-botconversa': {
@@ -2779,6 +2821,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgenteIaWhatsappRoute: AgenteIaWhatsappRoute,
   AppRoute: AppRouteWithChildren,
+  CrmWhatsappPagoMovilVenezuelaRoute: CrmWhatsappPagoMovilVenezuelaRoute,
   CrmWhatsappVenezuelaRoute: CrmWhatsappVenezuelaRoute,
   EntrarRoute: EntrarRoute,
   EsqueciSenhaRoute: EsqueciSenhaRoute,
@@ -2799,6 +2842,8 @@ const rootRouteChildren: RootRouteChildren = {
   ComparativoCapiconversaVsBotconversaRoute:
     ComparativoCapiconversaVsBotconversaRoute,
   ComparativoCapiconversaVsKommoRoute: ComparativoCapiconversaVsKommoRoute,
+  ComparativoCapiconversaVsManychatRoute:
+    ComparativoCapiconversaVsManychatRoute,
   ComparativoCapiversaVsBotconversaRoute:
     ComparativoCapiversaVsBotconversaRoute,
   CsatTokenRoute: CsatTokenRoute,

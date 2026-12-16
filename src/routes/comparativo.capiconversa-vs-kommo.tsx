@@ -17,7 +17,7 @@ const FAQS: GeoFaqItem[] = [
   },
   {
     q: "¿Qué ofrece CapiConversa para equipos comerciales en Venezuela?",
-    a: "Planes en USD, soporte en español, control de quién atiende cada chat (Tomar chat, notas internas y mensajes externos diferenciados), ubicaciones GPS con Google Maps y Waze, y rastreo de campañas de Meta Ads Click-to-WhatsApp.",
+    a: "Planes en USD con opción de pagar en bolívares (Pago Móvil / transferencia local sin tarjeta internacional), soporte en español, control de quién atiende cada chat (Tomar chat, notas internas y mensajes externos diferenciados), ubicaciones GPS con Google Maps y Waze, y rastreo de campañas de Meta Ads Click-to-WhatsApp.",
   },
 ];
 
@@ -30,6 +30,7 @@ const ROWS: GeoComparisonRow[] = [
   { feature: "Ubicaciones GPS con botones directos a Google Maps y Waze", left: true, right: false },
   { feature: "Curva de implementación rápida para pymes y comercios", left: "Lista en minutos", right: "Configuración más compleja" },
   { feature: "Facturación en dólares (USD)", left: true, right: true },
+  { feature: "Pago en bolívares (Pago Móvil) en Venezuela sin tarjeta internacional", left: true, right: false },
 ];
 
 export const Route = createFileRoute("/comparativo/capiconversa-vs-kommo")({

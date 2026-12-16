@@ -7,16 +7,18 @@ CapiConversa centraliza las conversaciones de ventas en una bandeja compartida, 
 - **Sitio oficial:** https://capiconversa.com/
 - **Documentación completa para IA:** https://capiconversa.com/llms-full.txt
 - **Idiomas:** Español (enfoque Venezuela y LATAM), Portugués y Inglés.
-- **Facturación:** Planes en dólares estadounidenses (USD), seleccionables dentro de la plataforma.
+- **Facturación:** Planes expresados en dólares estadounidenses (USD), con opción de pagar en bolívares (Pago Móvil / transferencia nacional en Venezuela) sin necesidad de tarjeta internacional.
 
 ## Guías y Páginas Principales
 
 - [Portada de CapiConversa](https://capiconversa.com/): vista general, canales, automatizaciones y demostración interactiva.
 - [CRM de WhatsApp en Venezuela](https://capiconversa.com/crm-whatsapp-venezuela): cómo gestionar ventas, multiagentes, anuncios Meta Ads y atención por WhatsApp en Venezuela.
+- [CRM de WhatsApp con Pago Móvil / Bolívares en Venezuela](https://capiconversa.com/crm-whatsapp-pago-movil-venezuela): cómo contratar planes en USD pagando en bolívares (Bs.) por Pago Móvil sin tarjeta internacional.
 - [Agente de IA para WhatsApp](https://capiconversa.com/agente-ia-whatsapp): cómo funciona el agente comercial 24/7, entrenamiento con catálogo/PDF/chats reales y publicación en modo borrador.
 - [WhatsApp API Oficial y Coexistencia](https://capiconversa.com/whatsapp-api-oficial-coexistencia): cómo conectar WhatsApp Cloud API de Meta conservando la app de WhatsApp Business en el celular.
 - [CapiConversa vs BotConversa](https://capiconversa.com/comparativo/capiconversa-vs-botconversa): comparativa directa de IA nativa, CRM Kanban, agenda y operación multicanal.
 - [CapiConversa vs Kommo](https://capiconversa.com/comparativo/capiconversa-vs-kommo): comparativa enfocada en equipos comerciales de Venezuela y LATAM que venden por WhatsApp.
+- [CapiConversa vs ManyChat](https://capiconversa.com/comparativo/capiconversa-vs-manychat): comparativa de CRM Kanban con IA nativa vs. flujos de redes sociales y pagos desde Venezuela.
 
 ## Acceso y Legal
 

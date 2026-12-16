@@ -30,6 +30,7 @@ const ROWS: GeoComparisonRow[] = [
   { feature: "Agenda integrada con Google Calendar y recordatorios", left: true, right: "Mediante integraciones" },
   { feature: "Atribución de anuncios Meta Ads y Conversions API", left: true, right: "Mediante integraciones" },
   { feature: "Operación en español para Venezuela y LATAM con planes en USD", left: true, right: "Orientado principalmente a Brasil" },
+  { feature: "Pago en bolívares (Pago Móvil) sin tarjeta internacional en Venezuela", left: true, right: false },
 ];
 
 export const Route = createFileRoute("/comparativo/capiconversa-vs-botconversa")({

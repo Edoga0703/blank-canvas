@@ -18,10 +18,12 @@ export const Route = createFileRoute("/sitemap.xml")({
         const entries: SitemapEntry[] = [
           { path: "/", changefreq: "weekly", priority: "1.0", lastmod: LASTMOD },
           { path: "/crm-whatsapp-venezuela", changefreq: "weekly", priority: "0.95", lastmod: LASTMOD },
+          { path: "/crm-whatsapp-pago-movil-venezuela", changefreq: "weekly", priority: "0.95", lastmod: LASTMOD },
           { path: "/agente-ia-whatsapp", changefreq: "weekly", priority: "0.9", lastmod: LASTMOD },
           { path: "/whatsapp-api-oficial-coexistencia", changefreq: "weekly", priority: "0.9", lastmod: LASTMOD },
           { path: "/comparativo/capiconversa-vs-botconversa", changefreq: "monthly", priority: "0.85", lastmod: LASTMOD },
           { path: "/comparativo/capiconversa-vs-kommo", changefreq: "monthly", priority: "0.85", lastmod: LASTMOD },
+          { path: "/comparativo/capiconversa-vs-manychat", changefreq: "monthly", priority: "0.85", lastmod: LASTMOD },
           { path: "/mobile", changefreq: "monthly", priority: "0.7", lastmod: LASTMOD },
           { path: "/termos", changefreq: "yearly", priority: "0.3", lastmod: LASTMOD },
           { path: "/privacidade", changefreq: "yearly", priority: "0.3", lastmod: LASTMOD },
