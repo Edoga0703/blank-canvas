@@ -136,7 +136,7 @@ export function EncaminharDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-lg:max-h-[92dvh] max-lg:overflow-y-auto max-lg:overscroll-contain max-sm:gap-3 max-sm:p-4">
         <DialogHeader>
           <DialogTitle>{t("chat.transfer_title", undefined, "Transferir atención")}</DialogTitle>
           <DialogDescription>{t("chat.transfer_desc", undefined, "Elige el sector, la etapa del embudo y el responsable.")}</DialogDescription>
@@ -243,7 +243,7 @@ export function EncaminharDialog({
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="max-sm:grid max-sm:grid-cols-2 max-sm:gap-2 max-sm:[&_button]:min-h-11">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel", undefined, "Cancelar")}
           </Button>
