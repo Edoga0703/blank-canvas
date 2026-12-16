@@ -3,17 +3,19 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import { brand } from "@/config/brand";
 import { AuthShell, PasswordField } from "@/components/auth-shell";
 import { Loader2 } from "lucide-react";
 
 export const Route = createFileRoute("/reset-senha")({
   ssr: false,
-  head: () => ({ meta: [{ title: `${brand.name} — Definir nova senha` }] }),
+  head: () => ({ meta: [{ title: brand.name }] }),
   component: Page,
 });
 
 function Page() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [pwd, setPwd] = useState("");
   const [pwd2, setPwd2] = useState("");
@@ -28,60 +30,56 @@ function Page() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (pwd.length < 6) return toast.error("Senha precisa ter pelo menos 6 caracteres.");
-    if (pwd !== pwd2) return toast.error("As senhas não conferem.");
+    if (pwd.length < 6) return toast.error(t("auth.new_min"));
+    if (pwd !== pwd2) return toast.error(t("auth.err_passwords_mismatch"));
     setLoading(true);
     const { error } = await supabase.auth.updateUser({ password: pwd });
     setLoading(false);
     if (error) return toast.error(error.message);
-    toast.success("Senha atualizada!");
+    toast.success(t("auth.new_saved"));
     navigate({ to: "/app/dashboard", replace: true });
   }
 
   return (
     <AuthShell
-      title="Definir nova senha"
-      subtitle={ready ? "Escolha uma senha forte para proteger sua conta." : "Validando link de recuperação…"}
+      title={t("auth.new_title")}
+      subtitle={ready ? t("auth.new_min") : t("auth.new_wait")}
       footer={
-        <Link to="/entrar" className="text-[#0A0A0F]/60 hover:text-[#0B22FE] hover:underline">
-          Voltar para o login
+        <Link to="/entrar" search={{ modo: "login" }} className="access-back">
+          {t("auth.go_to_login")}
         </Link>
       }
     >
       <form onSubmit={submit} className="space-y-4">
         <PasswordField
           id="pwd"
-          label="Nova senha"
+          label={t("auth.new_label")}
           value={pwd}
           onChange={setPwd}
           show={show}
           toggle={() => setShow((s) => !s)}
-          placeholder="Mínimo 6 caracteres"
+          placeholder={t("auth.password_create_placeholder")}
           autoComplete="new-password"
           disabled={!ready}
         />
         <PasswordField
           id="pwd2"
-          label="Confirmar senha"
+          label={t("auth.new_confirm")}
           value={pwd2}
           onChange={setPwd2}
           show={show2}
           toggle={() => setShow2((s) => !s)}
-          placeholder="Repita a senha"
+          placeholder={t("auth.password_repeat_placeholder")}
           autoComplete="new-password"
           disabled={!ready}
         />
-        <Button
-          type="submit"
-          disabled={loading || !ready}
-          className="w-full h-11 bg-[#0B22FE] hover:bg-[#0918cc] text-white font-semibold"
-        >
+        <Button type="submit" disabled={loading || !ready} className="access-primary">
           {loading ? (
             <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Salvando…
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> {t("auth.new_saving")}
             </>
           ) : (
-            "Atualizar senha"
+            t("auth.new_save")
           )}
         </Button>
       </form>

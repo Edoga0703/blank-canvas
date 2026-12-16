@@ -1,0 +1,440 @@
+.access-page.public-surface {
+  font-family: Manrope, system-ui, sans-serif;
+  --foreground: #0b342d;
+  --muted-foreground: #536e68;
+  --primary: #008362;
+  --background: white;
+  --input: #cddcd8;
+  --ring: #008765;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.access-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(env(safe-area-inset-top), 22px) clamp(20px, 5vw, 72px)
+    max(env(safe-area-inset-bottom), 22px);
+}
+
+.access-nav {
+  width: 100%;
+  max-width: 620px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.access-nav > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.access-page .access-language {
+  cursor: pointer;
+  border-color: var(--input);
+  background: white;
+  box-shadow: none;
+  min-height: 38px;
+}
+
+.access-page :is(a, button, input[type="checkbox"]):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.access-body {
+  width: min(100%, 420px);
+  margin-block: auto;
+  padding-block: clamp(36px, 6vh, 76px);
+}
+
+.access-body h1,
+.access-scene h2 {
+  font-size: clamp(1.75rem, 3vw, 2.375rem);
+  font-weight: 750;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.access-subtitle {
+  color: var(--muted-foreground);
+  margin-top: 10px;
+  font-size: 15px;
+}
+
+.access-body form {
+  margin-top: 30px;
+}
+
+.access-body .access-login,
+.access-body .access-signup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.access-body .access-signup {
+  margin-top: 22px;
+  gap: 14px;
+}
+
+.access-body label {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.access-body :is(input:not([type="checkbox"]), select) {
+  height: 50px;
+  border-radius: 12px;
+  border: 1px solid var(--input);
+  box-shadow: 0 1px 3px #092e2710;
+  background: white;
+  color: var(--foreground);
+  font-size: 15px;
+  transition:
+    box-shadow 0.18s,
+    border-color 0.18s;
+}
+
+.access-signup :is(input:not([type="checkbox"]), select) {
+  height: 46px;
+}
+
+.access-body :is(input:not([type="checkbox"]), select):focus {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 4px #0087651c;
+}
+
+.access-input {
+  position: relative;
+}
+.access-input input {
+  padding-left: 44px;
+}
+
+.access-input > svg,
+.access-input > button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #607c75;
+}
+
+.access-input > svg {
+  left: 16px;
+  pointer-events: none;
+}
+
+.access-input > button {
+  right: 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.access-input > button:hover,
+.access-nav .access-language:hover {
+  background: #edf8f5;
+  color: #00674d;
+}
+
+.access-body .access-remember {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  line-height: 1.45;
+  cursor: pointer;
+  user-select: none;
+}
+
+.access-remember input {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+  flex: none;
+  cursor: pointer;
+}
+
+.access-remember small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 450;
+  max-width: 44ch;
+}
+
+.access-body .access-primary,
+.access-body button[type="submit"] {
+  background: var(--primary);
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 12px;
+  box-shadow:
+    0 3px 8px #0083621f,
+    inset 0 1px 1px #ffffff40;
+  min-height: 50px;
+  width: 100%;
+  white-space: normal;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+
+.access-body .access-primary:hover,
+.access-body button[type="submit"]:hover {
+  background: #006a50;
+  box-shadow: 0 6px 18px #00836226;
+}
+
+.access-primary svg {
+  width: 18px;
+  height: 18px;
+}
+
+.access-body .access-switch {
+  margin-top: 24px;
+  color: var(--muted-foreground);
+  text-align: center;
+  font-size: 14px;
+}
+
+.access-body a,
+.access-switch button {
+  color: #007357;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.access-body a {
+  font-size: 13px;
+  padding-block: 4px;
+}
+
+.access-footer {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+}
+
+.access-footer a {
+  color: #395e55;
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+.access-footer p a,
+.access-footer a:hover,
+.access-body a:hover,
+.access-switch button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.access-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  min-height: 36px;
+  font-size: 13px;
+}
+
+/* Keep the form in normal document flow, even when the signup checklist expands. */
+.access-scene {
+  display: none;
+}
+@media (min-width: 960px) {
+  .access-page.public-surface {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .access-main {
+    padding: 18px clamp(30px, 4vw, 70px) 8px;
+  }
+
+  .access-scene {
+    display: block;
+    position: sticky;
+    top: 18px;
+    height: calc(100svh - 36px);
+    min-height: 550px;
+    container-type: size;
+    border-radius: 30px;
+    overflow: hidden;
+    background:
+      linear-gradient(165deg, #effbf0cc 0%, #e3f9eb22 35%, transparent 56%),
+      url("/assets/conversa-estudio.webp") 60% 9% / cover no-repeat #d5e9d7;
+  }
+  .access-scene h2 {
+    position: absolute;
+    top: 4.5%;
+    left: 7%;
+    font:
+      750 min(5.1cqw, 4.6cqh, 52px)/1.12 Manrope,
+      system-ui,
+      sans-serif;
+    letter-spacing: -0.055em;
+    color: #0c3329;
+  }
+  .access-scene h2 span {
+    display: block;
+    color: #00664d;
+  }
+  .access-messages {
+    position: absolute;
+    top: 46%;
+    left: 6%;
+    display: grid;
+    justify-items: start;
+    gap: 1.4cqh;
+    font-size: clamp(13px, 2.2cqw, 18px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .access-messages > div,
+  .access-booking {
+    display: flex;
+    align-items: center;
+    gap: 0.65em;
+    background: #ffffffeb;
+    border: 1px solid #ffffff80;
+    box-shadow: 0 6px 25px #103b2721;
+    backdrop-filter: blur(15px);
+    border-radius: 1.15em 1.15em 1.15em 0.28em;
+    padding: 0.76em 1.1em;
+  }
+  .access-messages svg {
+    width: 1.34em;
+    height: 1.34em;
+    color: #008e57;
+  }
+  .access-messages > div:nth-child(2) {
+    margin-left: 5cqw;
+    background: #d2ffda;
+    border-radius: 1.15em 1.15em 0.28em 1.15em;
+  }
+  .access-messages > div:nth-child(2) svg {
+    color: #087eb3;
+  }
+  .access-booking {
+    position: absolute;
+    bottom: 7%;
+    right: 7%;
+    border-radius: 1.4em;
+    font-size: clamp(14px, 2.45cqw, 19px);
+    gap: 1em;
+    padding: 1em 1.2em;
+  }
+  .access-booking strong,
+  .access-booking small {
+    display: block;
+  }
+  .access-booking small {
+    color: var(--muted-foreground);
+  }
+  .access-booking span,
+  .access-booking > svg {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(155deg, #20c391, #007956);
+    color: white;
+    width: 2.8em;
+    height: 2.8em;
+    border-radius: 0.78em;
+  }
+  .access-booking > svg {
+    margin-left: 0.7em;
+    padding: 0.38em;
+    border-radius: 50%;
+    width: 1.75em;
+    height: 1.75em;
+    color: #007956;
+    background: #cdf8e4;
+  }
+}
+@media (min-aspect-ratio: 19/10) and (min-width: 960px) {
+  .access-scene {
+    background-position: 60% 17%;
+  }
+  .access-messages {
+    top: 50%;
+  }
+}
+
+@media (max-width: 959px) {
+  .access-main {
+    background:
+      linear-gradient(#ffffff7a 0%, #ffffff2b 10%, white 29%) 0 0 / 100% 760px no-repeat,
+      url("./chat/chat-paper.svg") center top / 230px auto repeat-x,
+      radial-gradient(ellipse at 75% 0%, #a6f6d5 0, #e3fbf1 32%, #fff 68%) top / 100% 310px
+        no-repeat;
+  }
+  .access-body :is(input:not([type="checkbox"]), select) {
+    font-size: 16px;
+  }
+  .access-body {
+    padding-block: clamp(30px, 5vh, 54px);
+  }
+  .access-footer {
+    text-wrap: balance;
+  }
+  .access-footer p a {
+    white-space: nowrap;
+  }
+  .access-page .access-language {
+    background: #ffffffc9;
+  }
+}
+@media (max-width: 420px) {
+  .access-nav .access-language {
+    padding-inline: 10px;
+  }
+  .access-nav .access-language svg {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .access-messages > div,
+  .access-booking {
+    animation: access-arrive 0.55s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+  }
+  .access-messages > div:nth-child(2) {
+    animation-delay: 0.36s;
+  }
+  .access-messages > div:nth-child(3) {
+    animation-delay: 0.72s;
+  }
+  .access-booking {
+    animation-delay: 1.15s;
+  }
+}
+
+@keyframes access-arrive {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
