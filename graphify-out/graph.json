@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T21:22:06.861471+00:00",
+  "generated_at": "2026-12-16T21:40:43.392151+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -87,7 +87,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 122327
+      "bytes": 126184
     },
     {
       "path": "src/server.ts",
@@ -694,6 +694,10 @@
       "bytes": 3823
     },
     {
+      "path": "src/routes/rastreo-anuncios-meta-ads-whatsapp.tsx",
+      "bytes": 6564
+    },
+    {
       "path": "src/routes/comparativo.capiversa-vs-botconversa.tsx",
       "bytes": 638
     },
@@ -714,6 +718,10 @@
       "bytes": 3110
     },
     {
+      "path": "src/routes/crm-whatsapp-tiendas-delivery-venezuela.tsx",
+      "bytes": 7349
+    },
+    {
       "path": "src/routes/crm-whatsapp-pago-movil-venezuela.tsx",
       "bytes": 6574
     },
@@ -728,6 +736,10 @@
     {
       "path": "src/routes/master.tsx",
       "bytes": 16168
+    },
+    {
+      "path": "src/routes/crm-whatsapp-clinicas-salud-venezuela.tsx",
+      "bytes": 6653
     },
     {
       "path": "src/routes/reset-senha.tsx",
@@ -747,7 +759,7 @@
     },
     {
       "path": "src/routes/sitemap[.]xml.ts",
-      "bytes": 2644
+      "bytes": 3000
     },
     {
       "path": "src/routes/whatsapp-api-oficial-coexistencia.tsx",
@@ -767,7 +779,7 @@
     },
     {
       "path": "src/routes/mobile.tsx",
-      "bytes": 23464
+      "bytes": 24240
     },
     {
       "path": "src/routes/comparativo.capiconversa-vs-botconversa.tsx",
@@ -787,7 +799,7 @@
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 17282
+      "bytes": 17695
     },
     {
       "path": "src/routes/comparativo.capiconversa-vs-manychat.tsx",
@@ -1851,7 +1863,7 @@
     },
     {
       "path": "src/components/landing/hero-visual.tsx",
-      "bytes": 5834
+      "bytes": 5880
     },
     {
       "path": "src/components/landing/use-playback.ts",
@@ -1875,7 +1887,7 @@
     },
     {
       "path": "src/components/landing/geo-page-layout.tsx",
-      "bytes": 12744
+      "bytes": 12989
     },
     {
       "path": "src/components/landing/networks.ts",
@@ -2951,7 +2963,7 @@
     },
     {
       "path": "src/routes/app/checkout.tsx",
-      "bytes": 29205
+      "bytes": 29400
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
@@ -3757,7 +3769,15 @@
     },
     {
       "source": "src/routeTree.gen.ts",
+      "target": "./routes/crm-whatsapp-clinicas-salud-venezuela"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
       "target": "./routes/crm-whatsapp-pago-movil-venezuela"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/crm-whatsapp-tiendas-delivery-venezuela"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -3790,6 +3810,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/privacidade"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/rastreo-anuncios-meta-ads-whatsapp"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -4520,6 +4544,14 @@
       "target": "@/integrations/supabase/client"
     },
     {
+      "source": "src/routes/rastreo-anuncios-meta-ads-whatsapp.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/rastreo-anuncios-meta-ads-whatsapp.tsx",
+      "target": "@/components/landing/geo-page-layout"
+    },
+    {
       "source": "src/routes/comparativo.capiversa-vs-botconversa.tsx",
       "target": "@tanstack/react-router"
     },
@@ -4594,6 +4626,14 @@
     {
       "source": "src/routes/wa.callback.tsx",
       "target": "@/lib/whatsapp.functions"
+    },
+    {
+      "source": "src/routes/crm-whatsapp-tiendas-delivery-venezuela.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/crm-whatsapp-tiendas-delivery-venezuela.tsx",
+      "target": "@/components/landing/geo-page-layout"
     },
     {
       "source": "src/routes/crm-whatsapp-pago-movil-venezuela.tsx",
@@ -4682,6 +4722,14 @@
     {
       "source": "src/routes/master.tsx",
       "target": "@/lib/i18n/master-translations"
+    },
+    {
+      "source": "src/routes/crm-whatsapp-clinicas-salud-venezuela.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/crm-whatsapp-clinicas-salud-venezuela.tsx",
+      "target": "@/components/landing/geo-page-layout"
     },
     {
       "source": "src/routes/reset-senha.tsx",
