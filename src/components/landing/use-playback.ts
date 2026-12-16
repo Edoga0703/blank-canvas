@@ -41,9 +41,9 @@ export function usePlayback(count: number, delay: number) {
     index,
     paused,
     toggle: () => setPaused((p) => !p),
-    choose: (i: number) => {
+    choose: (i: number, { keepPlaying = false } = {}) => {
       setIndex(i);
-      setPaused(true);
+      if (!keepPlaying) setPaused(true);
     },
   };
 }

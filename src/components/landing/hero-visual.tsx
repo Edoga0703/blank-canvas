@@ -1,7 +1,17 @@
 import { useEffect, useRef } from "react";
-import { ArrowUpRight, Sparkles } from "lucide-react";
+import {
+  Bot,
+  Check,
+  CheckCheck,
+  Heart,
+  Package,
+  Send,
+  ThumbsUp,
+  Truck,
+  UserRound,
+} from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
-import { networks } from "./networks";
+import { networks, networkText } from "./networks";
 
 export function HeroVisual({
   index,
@@ -12,8 +22,9 @@ export function HeroVisual({
   question: string;
   result: string;
 }) {
-  const { Icon } = networks[index];
-  const { t } = useLanguage();
+  const { id, Icon } = networks[index];
+  const { t, language } = useLanguage();
+  const words = networkText[language].scene;
   const canvas = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,54 +87,110 @@ export function HeroVisual({
       <i className="cc-marble cc-marble-a" />
       <i className="cc-marble cc-marble-b" />
       <i className="cc-marble cc-marble-c" />
-      <div className="cc-float cc-chat">
-        <span>
-          <img src="/assets/ana.jpg" alt="" width="44" height="44" />
-          <Icon />
-        </span>
-        <div>
-          <div className="cc-name">
-            Ana Lima <small>{t("landing.hero_time")}</small>
-          </div>
-          <p>{question}</p>
-        </div>
-      </div>
-      <div className="cc-float cc-qualified">
-        <span>
-          <Sparkles fill="currentColor" strokeWidth={1.6} />
-        </span>
-        <div>
-          <small>{t("landing.hero_source")}</small>
-          <strong>{result}</strong>
-        </div>
-      </div>
-      <div className="cc-float cc-sales">
-        <div>
-          <strong>{t("landing.hero_chart")}</strong>
-          <span>
-            <ArrowUpRight />
-          </span>
-        </div>
-        <svg viewBox="0 0 200 46" fill="none">
-          <defs>
-            <linearGradient id="cc-growth" x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="var(--mc-color)" stopOpacity=".32" />
-              <stop offset="1" stopColor="var(--mc-color)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            id="cc-line"
-            d="M1 39C16 39 17 25 27 26S39 37 53 29 66 13 78 18 91 26 105 16 119 5 132 11 147 23 162 15 174 5 186 7L195 3"
-            stroke="var(--mc-color)"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M1 39C16 39 17 25 27 26S39 37 53 29 66 13 78 18 91 26 105 16 119 5 132 11 147 23 162 15 174 5 186 7L195 3V46H1Z"
-            fill="url(#cc-growth)"
-          />
-          <circle cx="195" cy="3" r="3.5" fill="var(--mc-color)" />
-        </svg>
+      <div className="mc-vignette" key={id}>
+        {id === "whatsapp" && (
+          <>
+            <div className="cc-float cc-chat">
+              <span>
+                <img src="/assets/ana.jpg" alt="" width="44" height="44" />
+                <Icon />
+              </span>
+              <div>
+                <div className="cc-name">
+                  Ana Lima <small>{t("landing.hero_time")}</small>
+                </div>
+                <p>{question}</p>
+              </div>
+            </div>
+            <div className="cc-float mc-catalog">
+              <img src="/assets/lua.webp" alt="" />
+              <div>
+                <strong>{words.product}</strong>
+                <small>
+                  <Check />
+                  {words.stock}
+                </small>
+              </div>
+            </div>
+            <div className="cc-float mc-wa-reply">
+              {result}{" "}
+              <small>
+                10:42 <CheckCheck />
+              </small>
+            </div>
+          </>
+        )}
+        {id === "instagram" && (
+          <>
+            <div className="cc-float mc-story-frame">
+              <img src="/assets/lua.webp" alt="" />
+              <b>studio.lua</b>
+              <span>
+                <Heart fill="currentColor" />
+                <Send />
+              </span>
+            </div>
+            <div className="cc-float mc-story-reply">
+              <img src="/assets/ana.jpg" alt="" />
+              <div>
+                <small>{words.story}</small>
+                <strong>{question}</strong>
+              </div>
+            </div>
+            <div className="cc-float mc-direct">
+              <Send />
+              {result}
+            </div>
+            <Heart className="mc-love" fill="currentColor" />
+          </>
+        )}
+        {id === "messenger" && (
+          <>
+            <div className="cc-float mc-incoming">
+              <img src="/assets/ana.jpg" alt="" />
+              {question}
+            </div>
+            <div className="cc-float mc-team">
+              <span>
+                <Truck />
+              </span>
+              <div>
+                <small>{words.team}</small>
+                <strong>Sofia Costa</strong>
+              </div>
+            </div>
+            <div className="cc-float mc-messenger-reply">
+              {result}
+              <span>
+                <ThumbsUp fill="currentColor" />
+              </span>
+            </div>
+          </>
+        )}
+        {id === "telegram" && (
+          <>
+            <div className="cc-float mc-command">
+              <UserRound />
+              <div>
+                <b>{words.command}</b>
+                <p>{question}</p>
+              </div>
+            </div>
+            <div className="cc-float mc-bot">
+              <Bot /> Lua Bot
+            </div>
+            <div className="cc-float mc-reorder">
+              <Package />
+              <div>
+                <small>{words.last}</small>
+                <strong>{words.product} · #1042</strong>
+              </div>
+              <b>
+                {result} <Send />
+              </b>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

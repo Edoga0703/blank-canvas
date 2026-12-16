@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -10,6 +9,7 @@ import {
   Link2,
   MousePointer2,
   ScanText,
+  ShoppingBag,
   Sparkles,
   UserRoundCheck,
   Workflow,
@@ -25,12 +25,55 @@ function useWords() {
   return storyCopy[useLanguage().language];
 }
 
+const conversionSteps = [
+  { Icon: WhatsAppGlyph, count: 60, event: "LeadSubmitted" },
+  { Icon: UserRoundCheck, count: 18, event: "QualifiedLead" },
+  { Icon: ShoppingBag, count: 6, event: "Purchase" },
+];
+
 function Attribution() {
   const w = useWords();
-  const [received, setReceived] = useState(60);
+  const player = usePlayback(conversionSteps.length, 3400);
   return (
-    <section id="conversoes" className="cc-story cc-wrap mc-metrics">
+    <section ref={player.ref} id="conversoes" className="cc-story cc-wrap mc-metrics">
       <div className="mc-report">
+        <div className="mc-ad">
+          <img src="/assets/lua.webp" loading="lazy" alt="" />
+          <div>
+            <small>{w.ad}</small>
+            <strong>{w.product}</strong>
+          </div>
+          <span>
+            <MousePointer2 />
+            100 {w.clicks}
+          </span>
+        </div>
+        <div className="mc-transmission">
+          <strong>{w.sent}</strong>
+          <small>{w.example}</small>
+        </div>
+        <ol className="mc-events">
+          {conversionSteps.map(({ Icon, count, event }, i) => (
+            <li key={event}>
+              <button
+                type="button"
+                aria-pressed={player.index === i}
+                onClick={() => player.choose(i, { keepPlaying: true })}
+              >
+                <span>
+                  <Icon />
+                </span>
+                <b>{count}</b>
+                <span>{w.actions[i]}</span>
+                <code>{event}</code>
+                <Check aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <div className="mc-pipe" aria-hidden>
+          <i key={player.index} />
+        </div>
         <div className="mc-meta">
           <svg
             width="35"
@@ -42,47 +85,21 @@ function Attribution() {
           >
             <path d="M21 11C17 5 14.8 3 11.7 3 6.1 3 2.5 12 2.5 19q0 7 5.2 7c4 0 6.6-4.5 13.3-15C24.9 5 27.4 3 30.5 3 36 3 39.5 12 39.5 19q0 7-5.3 7C30 26 28 21.3 21 11Z" />
           </svg>
-          Meta Ads<small>{w.period}</small>
-        </div>
-        <h3>{w.report}</h3>
-        <div className="mc-measures">
           <div>
-            <span>{w.reported}</span>
-            <b>100</b>
+            <strong>Meta</strong>
+            <small>{w.via}</small>
           </div>
-          <div>
-            <span>{w.received}</span>
-            <b>{received}</b>
-          </div>
+          <span key={player.index}>
+            {conversionSteps[player.index].count} × {conversionSteps[player.index].event}
+          </span>
         </div>
-        <div className="mc-matrix" aria-hidden>
-          {Array.from({ length: 100 }, (_, i) => (
-            <i key={i} data-hit={i < received} />
-          ))}
-        </div>
-        <div className="mc-difference">
-          <span>{w.gap}</span>
-          <strong>
-            {100 - received} {received === 99 ? w.singular : w.unit}
-          </strong>
-        </div>
-        <label>
-          {w.simulate}
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={received}
-            onChange={(e) => setReceived(Number(e.target.value))}
-          />
-        </label>
       </div>
       <div className="mc-narrative">
         <small>{w.tracking}</small>
         <h2>{w.question}</h2>
         <p>{w.intro}</p>
         <p>{w.send}</p>
-        <span className="mc-example">{w.example}</span>
+        <span className="mc-example">{w.attribution}</span>
       </div>
     </section>
   );
