@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T05:59:16.729733+00:00",
+  "generated_at": "2026-12-16T06:20:11.528054+00:00",
   "files": [
     {
       "path": "eslint.config.js",
@@ -891,7 +891,7 @@
     },
     {
       "path": "src/routes/entrar.tsx",
-      "bytes": 37046
+      "bytes": 19018
     },
     {
       "path": "src/routes/trocar-senha.tsx",
@@ -935,7 +935,7 @@
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 43843
+      "bytes": 12881
     },
     {
       "path": "src/routes/f.$slug.tsx",
@@ -947,7 +947,7 @@
     },
     {
       "path": "src/routes/reset-senha.tsx",
-      "bytes": 2951
+      "bytes": 2895
     },
     {
       "path": "src/routes/exclusao-dados.tsx",
@@ -967,7 +967,7 @@
     },
     {
       "path": "src/routes/esqueci-senha.tsx",
-      "bytes": 3056
+      "bytes": 2703
     },
     {
       "path": "src/routes/mobile.tsx",
@@ -999,7 +999,7 @@
     },
     {
       "path": "src/components/auth-shell.tsx",
-      "bytes": 9948
+      "bytes": 4657
     },
     {
       "path": "src/components/mic-dictate-button.tsx",
@@ -1012,6 +1012,10 @@
     {
       "path": "src/components/onboarding-tour.tsx",
       "bytes": 7724
+    },
+    {
+      "path": "src/components/auth-shell.css",
+      "bytes": 8680
     },
     {
       "path": "src/components/app-shell.tsx",
@@ -1040,6 +1044,10 @@
     {
       "path": "src/components/help-tip.tsx",
       "bytes": 1374
+    },
+    {
+      "path": "src/components/capi-wordmark.tsx",
+      "bytes": 1134
     },
     {
       "path": "src/lib/addons.functions.ts",
@@ -2067,7 +2075,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 267906
+      "bytes": 271684
     },
     {
       "path": "src/lib/storage/storage-admin.functions.ts",
@@ -2452,6 +2460,26 @@
     {
       "path": "src/components/plugins/google-sheets-panel.tsx",
       "bytes": 6139
+    },
+    {
+      "path": "src/components/landing/channels.tsx",
+      "bytes": 2087
+    },
+    {
+      "path": "src/components/landing/product-tour.css",
+      "bytes": 7755
+    },
+    {
+      "path": "src/components/landing/product-tour.tsx",
+      "bytes": 8544
+    },
+    {
+      "path": "src/components/landing/home.css",
+      "bytes": 16710
+    },
+    {
+      "path": "src/components/landing/hero-visual.tsx",
+      "bytes": 3900
     },
     {
       "path": "src/components/billing/meu-plano-panel.tsx",
@@ -4429,11 +4457,7 @@
     },
     {
       "source": "src/routes/entrar.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/routes/entrar.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
+      "target": "@/components/auth-shell"
     },
     {
       "source": "src/routes/entrar.tsx",
@@ -4446,10 +4470,6 @@
     {
       "source": "src/routes/entrar.tsx",
       "target": "@/lib/signup-welcome.functions"
-    },
-    {
-      "source": "src/routes/entrar.tsx",
-      "target": "@/components/language-switcher"
     },
     {
       "source": "src/routes/entrar.tsx",
@@ -4753,15 +4773,27 @@
     },
     {
       "source": "src/routes/index.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
+      "target": "@/components/capi-wordmark"
     },
     {
       "source": "src/routes/index.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
+      "target": "@/components/landing/channels"
     },
     {
       "source": "src/routes/index.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
+      "target": "@/components/landing/hero-visual"
+    },
+    {
+      "source": "src/routes/index.tsx",
+      "target": "@/components/landing/product-tour"
+    },
+    {
+      "source": "src/routes/index.tsx",
+      "target": "@/components/ui/channel-icons"
+    },
+    {
+      "source": "src/routes/index.tsx",
+      "target": "@/lib/i18n/translations"
     },
     {
       "source": "src/routes/index.tsx",
@@ -4770,22 +4802,6 @@
     {
       "source": "src/routes/index.tsx",
       "target": "react"
-    },
-    {
-      "source": "src/routes/index.tsx",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/routes/index.tsx",
-      "target": "@/lib/plan-admin.functions"
-    },
-    {
-      "source": "src/routes/index.tsx",
-      "target": "@/lib/plan-features"
-    },
-    {
-      "source": "src/routes/index.tsx",
-      "target": "@/components/language-switcher"
     },
     {
       "source": "src/routes/index.tsx",
@@ -4846,6 +4862,10 @@
     {
       "source": "src/routes/reset-senha.tsx",
       "target": "sonner"
+    },
+    {
+      "source": "src/routes/reset-senha.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/routes/reset-senha.tsx",
@@ -4914,6 +4934,10 @@
     {
       "source": "src/routes/esqueci-senha.tsx",
       "target": "sonner"
+    },
+    {
+      "source": "src/routes/esqueci-senha.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/routes/esqueci-senha.tsx",
@@ -5109,11 +5133,27 @@
     },
     {
       "source": "src/components/auth-shell.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
+      "target": "@/components/ui/channel-icons"
     },
     {
       "source": "src/components/auth-shell.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
+      "target": "@/components/capi-wordmark"
+    },
+    {
+      "source": "src/components/auth-shell.tsx",
+      "target": "@/components/language-switcher"
+    },
+    {
+      "source": "src/components/auth-shell.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/auth-shell.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/auth-shell.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/mic-dictate-button.tsx",
@@ -14254,6 +14294,46 @@
     {
       "source": "src/components/plugins/google-sheets-panel.tsx",
       "target": "@/lib/sheets.functions"
+    },
+    {
+      "source": "src/components/landing/channels.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/landing/channels.tsx",
+      "target": "@/components/ui/channel-icons"
+    },
+    {
+      "source": "src/components/landing/product-tour.tsx",
+      "target": "@radix-ui/react-tabs"
+    },
+    {
+      "source": "src/components/landing/product-tour.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/landing/product-tour.tsx",
+      "target": "@/components/ui/channel-icons"
+    },
+    {
+      "source": "src/components/landing/product-tour.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/landing/hero-visual.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/landing/hero-visual.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/landing/hero-visual.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/landing/hero-visual.tsx",
+      "target": "@/components/ui/channel-icons"
     },
     {
       "source": "src/components/billing/meu-plano-panel.tsx",

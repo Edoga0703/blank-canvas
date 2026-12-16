@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-16T05:59:16.729733+00:00
+Generated: 2026-12-16T06:20:11.528054+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -309,6 +309,7 @@ Generated: 2026-12-16T05:59:16.729733+00:00
 - src/components/auth-shell.tsx
 - src/components/billing/meu-plano-panel.tsx
 - src/components/brand-mark.tsx
+- src/components/capi-wordmark.tsx
 - src/components/catalogo/produto-edit-dialog.tsx
 - src/components/chat/ai-assist-button.tsx
 - src/components/chat/chat-location.tsx
@@ -379,6 +380,9 @@ Generated: 2026-12-16T05:59:16.729733+00:00
 - src/components/dashboard/message-timeline.tsx
 - src/components/dashboard/mini-area-chart.tsx
 - src/components/help-tip.tsx
+- src/components/landing/channels.tsx
+- src/components/landing/hero-visual.tsx
+- src/components/landing/product-tour.tsx
 - src/components/language-switcher.tsx
 - src/components/legal-shell.tsx
 - src/components/master-subtabs.tsx
