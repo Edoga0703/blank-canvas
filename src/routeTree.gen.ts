@@ -10,7 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgenteIaWhatsappRouteImport } from './routes/agente-ia-whatsapp'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as CrmWhatsappVenezuelaRouteImport } from './routes/crm-whatsapp-venezuela'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as EsqueciSenhaRouteImport } from './routes/esqueci-senha'
 import { Route as ExclusaoDadosRouteImport } from './routes/exclusao-dados'
@@ -23,6 +25,7 @@ import { Route as ResetSenhaRouteImport } from './routes/reset-senha'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TrocarSenhaRouteImport } from './routes/trocar-senha'
+import { Route as WhatsappApiOficialCoexistenciaRouteImport } from './routes/whatsapp-api-oficial-coexistencia'
 import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AppAgendamentosRouteImport } from './routes/app/agendamentos'
@@ -52,6 +55,8 @@ import { Route as AppRespostasRapidasRouteImport } from './routes/app/respostas-
 import { Route as AppTemplatesRouteImport } from './routes/app/templates'
 import { Route as AppTreinamentosRouteImport } from './routes/app/treinamentos'
 import { Route as AppUsuariosRouteImport } from './routes/app/usuarios'
+import { Route as ComparativoCapiconversaVsBotconversaRouteImport } from './routes/comparativo.capiconversa-vs-botconversa'
+import { Route as ComparativoCapiconversaVsKommoRouteImport } from './routes/comparativo.capiconversa-vs-kommo'
 import { Route as ComparativoCapiversaVsBotconversaRouteImport } from './routes/comparativo.capiversa-vs-botconversa'
 import { Route as CsatTokenRouteImport } from './routes/csat.$token'
 import { Route as FSlugRouteImport } from './routes/f.$slug'
@@ -141,9 +146,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgenteIaWhatsappRoute = AgenteIaWhatsappRouteImport.update({
+  id: '/agente-ia-whatsapp',
+  path: '/agente-ia-whatsapp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CrmWhatsappVenezuelaRoute = CrmWhatsappVenezuelaRouteImport.update({
+  id: '/crm-whatsapp-venezuela',
+  path: '/crm-whatsapp-venezuela',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntrarRoute = EntrarRouteImport.update({
@@ -206,6 +221,12 @@ const TrocarSenhaRoute = TrocarSenhaRouteImport.update({
   path: '/trocar-senha',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WhatsappApiOficialCoexistenciaRoute =
+  WhatsappApiOficialCoexistenciaRouteImport.update({
+    id: '/whatsapp-api-oficial-coexistencia',
+    path: '/whatsapp-api-oficial-coexistencia',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char91DotmcpChar93ListToolsRoute =
   Char91DotmcpChar93ListToolsRouteImport.update({
     id: '/.mcp/list-tools',
@@ -353,6 +374,18 @@ const AppUsuariosRoute = AppUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AppRoute,
 } as any)
+const ComparativoCapiconversaVsBotconversaRoute =
+  ComparativoCapiconversaVsBotconversaRouteImport.update({
+    id: '/comparativo/capiconversa-vs-botconversa',
+    path: '/comparativo/capiconversa-vs-botconversa',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ComparativoCapiconversaVsKommoRoute =
+  ComparativoCapiconversaVsKommoRouteImport.update({
+    id: '/comparativo/capiconversa-vs-kommo',
+    path: '/comparativo/capiconversa-vs-kommo',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ComparativoCapiversaVsBotconversaRoute =
   ComparativoCapiversaVsBotconversaRouteImport.update({
     id: '/comparativo/capiversa-vs-botconversa',
@@ -800,7 +833,9 @@ const ApiPublicAutomationsWebhookTokenRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/exclusao-dados': typeof ExclusaoDadosRoute
@@ -813,6 +848,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
+  '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
@@ -842,6 +878,8 @@ export interface FileRoutesByFullPath {
   '/app/templates': typeof AppTemplatesRoute
   '/app/treinamentos': typeof AppTreinamentosRouteWithChildren
   '/app/usuarios': typeof AppUsuariosRoute
+  '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
+  '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
   '/comparativo/capiversa-vs-botconversa': typeof ComparativoCapiversaVsBotconversaRoute
   '/csat/$token': typeof CsatTokenRoute
   '/f/$slug': typeof FSlugRoute
@@ -928,7 +966,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/exclusao-dados': typeof ExclusaoDadosRoute
@@ -940,6 +980,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
+  '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
@@ -967,6 +1008,8 @@ export interface FileRoutesByTo {
   '/app/respostas-rapidas': typeof AppRespostasRapidasRoute
   '/app/templates': typeof AppTemplatesRoute
   '/app/usuarios': typeof AppUsuariosRoute
+  '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
+  '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
   '/comparativo/capiversa-vs-botconversa': typeof ComparativoCapiversaVsBotconversaRoute
   '/csat/$token': typeof CsatTokenRoute
   '/f/$slug': typeof FSlugRoute
@@ -1054,7 +1097,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
   '/exclusao-dados': typeof ExclusaoDadosRoute
@@ -1067,6 +1112,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
+  '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
   '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
@@ -1096,6 +1142,8 @@ export interface FileRoutesById {
   '/app/templates': typeof AppTemplatesRoute
   '/app/treinamentos': typeof AppTreinamentosRouteWithChildren
   '/app/usuarios': typeof AppUsuariosRoute
+  '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
+  '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
   '/comparativo/capiversa-vs-botconversa': typeof ComparativoCapiversaVsBotconversaRoute
   '/csat/$token': typeof CsatTokenRoute
   '/f/$slug': typeof FSlugRoute
@@ -1184,7 +1232,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
     | '/exclusao-dados'
@@ -1197,6 +1247,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/termos'
     | '/trocar-senha'
+    | '/whatsapp-api-oficial-coexistencia'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/app/agendamentos'
@@ -1226,6 +1277,8 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/treinamentos'
     | '/app/usuarios'
+    | '/comparativo/capiconversa-vs-botconversa'
+    | '/comparativo/capiconversa-vs-kommo'
     | '/comparativo/capiversa-vs-botconversa'
     | '/csat/$token'
     | '/f/$slug'
@@ -1312,7 +1365,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
     | '/exclusao-dados'
@@ -1324,6 +1379,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/termos'
     | '/trocar-senha'
+    | '/whatsapp-api-oficial-coexistencia'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/app/agendamentos'
@@ -1351,6 +1407,8 @@ export interface FileRouteTypes {
     | '/app/respostas-rapidas'
     | '/app/templates'
     | '/app/usuarios'
+    | '/comparativo/capiconversa-vs-botconversa'
+    | '/comparativo/capiconversa-vs-kommo'
     | '/comparativo/capiversa-vs-botconversa'
     | '/csat/$token'
     | '/f/$slug'
@@ -1437,7 +1495,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
     | '/exclusao-dados'
@@ -1450,6 +1510,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/termos'
     | '/trocar-senha'
+    | '/whatsapp-api-oficial-coexistencia'
     | '/.mcp/list-tools'
     | '/.well-known/oauth-protected-resource'
     | '/app/agendamentos'
@@ -1479,6 +1540,8 @@ export interface FileRouteTypes {
     | '/app/templates'
     | '/app/treinamentos'
     | '/app/usuarios'
+    | '/comparativo/capiconversa-vs-botconversa'
+    | '/comparativo/capiconversa-vs-kommo'
     | '/comparativo/capiversa-vs-botconversa'
     | '/csat/$token'
     | '/f/$slug'
@@ -1566,7 +1629,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgenteIaWhatsappRoute: typeof AgenteIaWhatsappRoute
   AppRoute: typeof AppRouteWithChildren
+  CrmWhatsappVenezuelaRoute: typeof CrmWhatsappVenezuelaRoute
   EntrarRoute: typeof EntrarRoute
   EsqueciSenhaRoute: typeof EsqueciSenhaRoute
   ExclusaoDadosRoute: typeof ExclusaoDadosRoute
@@ -1579,8 +1644,11 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermosRoute: typeof TermosRoute
   TrocarSenhaRoute: typeof TrocarSenhaRoute
+  WhatsappApiOficialCoexistenciaRoute: typeof WhatsappApiOficialCoexistenciaRoute
   Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ComparativoCapiconversaVsBotconversaRoute: typeof ComparativoCapiconversaVsBotconversaRoute
+  ComparativoCapiconversaVsKommoRoute: typeof ComparativoCapiconversaVsKommoRoute
   ComparativoCapiversaVsBotconversaRoute: typeof ComparativoCapiversaVsBotconversaRoute
   CsatTokenRoute: typeof CsatTokenRoute
   FSlugRoute: typeof FSlugRoute
@@ -1647,11 +1715,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agente-ia-whatsapp': {
+      id: '/agente-ia-whatsapp'
+      path: '/agente-ia-whatsapp'
+      fullPath: '/agente-ia-whatsapp'
+      preLoaderRoute: typeof AgenteIaWhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app': {
       id: '/app'
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/crm-whatsapp-venezuela': {
+      id: '/crm-whatsapp-venezuela'
+      path: '/crm-whatsapp-venezuela'
+      fullPath: '/crm-whatsapp-venezuela'
+      preLoaderRoute: typeof CrmWhatsappVenezuelaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entrar': {
@@ -1736,6 +1818,13 @@ declare module '@tanstack/react-router' {
       path: '/trocar-senha'
       fullPath: '/trocar-senha'
       preLoaderRoute: typeof TrocarSenhaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/whatsapp-api-oficial-coexistencia': {
+      id: '/whatsapp-api-oficial-coexistencia'
+      path: '/whatsapp-api-oficial-coexistencia'
+      fullPath: '/whatsapp-api-oficial-coexistencia'
+      preLoaderRoute: typeof WhatsappApiOficialCoexistenciaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.mcp/list-tools': {
@@ -1940,6 +2029,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/usuarios'
       preLoaderRoute: typeof AppUsuariosRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/comparativo/capiconversa-vs-botconversa': {
+      id: '/comparativo/capiconversa-vs-botconversa'
+      path: '/comparativo/capiconversa-vs-botconversa'
+      fullPath: '/comparativo/capiconversa-vs-botconversa'
+      preLoaderRoute: typeof ComparativoCapiconversaVsBotconversaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/comparativo/capiconversa-vs-kommo': {
+      id: '/comparativo/capiconversa-vs-kommo'
+      path: '/comparativo/capiconversa-vs-kommo'
+      fullPath: '/comparativo/capiconversa-vs-kommo'
+      preLoaderRoute: typeof ComparativoCapiconversaVsKommoRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/comparativo/capiversa-vs-botconversa': {
       id: '/comparativo/capiversa-vs-botconversa'
@@ -2674,7 +2777,9 @@ const MasterRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgenteIaWhatsappRoute: AgenteIaWhatsappRoute,
   AppRoute: AppRouteWithChildren,
+  CrmWhatsappVenezuelaRoute: CrmWhatsappVenezuelaRoute,
   EntrarRoute: EntrarRoute,
   EsqueciSenhaRoute: EsqueciSenhaRoute,
   ExclusaoDadosRoute: ExclusaoDadosRoute,
@@ -2687,9 +2792,13 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermosRoute: TermosRoute,
   TrocarSenhaRoute: TrocarSenhaRoute,
+  WhatsappApiOficialCoexistenciaRoute: WhatsappApiOficialCoexistenciaRoute,
   Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ComparativoCapiconversaVsBotconversaRoute:
+    ComparativoCapiconversaVsBotconversaRoute,
+  ComparativoCapiconversaVsKommoRoute: ComparativoCapiconversaVsKommoRoute,
   ComparativoCapiversaVsBotconversaRoute:
     ComparativoCapiversaVsBotconversaRoute,
   CsatTokenRoute: CsatTokenRoute,

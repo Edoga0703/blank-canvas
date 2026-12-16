@@ -1,13 +1,26 @@
-# Capiconversa
+# CapiConversa
 
-> IA que atiende tu WhatsApp 24/7 y organiza leads en un CRM Kanban automáticamente.
+> CRM multicanal con Inteligencia Artificial para WhatsApp, Instagram, Messenger y Telegram, diseñado para equipos comerciales en Venezuela y América Latina.
 
-Capiconversa conecta tus canales de WhatsApp y mensajería, deja que una IA responda y califique cada lead en segundos y mueve las tarjetas en el embudo Kanban sin esfuerzo manual. Pensado para equipos comerciales que no quieren perder oportunidades por demoras en la atención.
+CapiConversa centraliza las conversaciones de ventas en una bandeja compartida, responde y califica leads 24/7 con agentes de IA entrenados con el negocio real, organiza cada contacto automáticamente en un CRM Kanban y conecta anuncios de Meta Ads con ventas reales mediante Conversions API.
 
-## Pages
+- **Sitio oficial:** https://capiconversa.com/
+- **Documentación completa para IA:** https://capiconversa.com/llms-full.txt
+- **Idiomas:** Español (enfoque Venezuela y LATAM), Portugués y Inglés.
+- **Facturación:** Planes en dólares estadounidenses (USD), seleccionables dentro de la plataforma.
 
-- [Home](/): conversaciones, embudo de ventas y demostración interactiva.
-- [Acceso](/entrar): inicio de sesión y registro.
-- [Términos y Condiciones](/termos): términos de uso del servicio.
-- [Política de Privacidad](/privacidade): tratamiento de datos y cumplimiento.
-- [Política de Reembolso](/reembolso): garantía de 30 días.
+## Guías y Páginas Principales
+
+- [Portada de CapiConversa](https://capiconversa.com/): vista general, canales, automatizaciones y demostración interactiva.
+- [CRM de WhatsApp en Venezuela](https://capiconversa.com/crm-whatsapp-venezuela): cómo gestionar ventas, multiagentes, anuncios Meta Ads y atención por WhatsApp en Venezuela.
+- [Agente de IA para WhatsApp](https://capiconversa.com/agente-ia-whatsapp): cómo funciona el agente comercial 24/7, entrenamiento con catálogo/PDF/chats reales y publicación en modo borrador.
+- [WhatsApp API Oficial y Coexistencia](https://capiconversa.com/whatsapp-api-oficial-coexistencia): cómo conectar WhatsApp Cloud API de Meta conservando la app de WhatsApp Business en el celular.
+- [CapiConversa vs BotConversa](https://capiconversa.com/comparativo/capiconversa-vs-botconversa): comparativa directa de IA nativa, CRM Kanban, agenda y operación multicanal.
+- [CapiConversa vs Kommo](https://capiconversa.com/comparativo/capiconversa-vs-kommo): comparativa enfocada en equipos comerciales de Venezuela y LATAM que venden por WhatsApp.
+
+## Acceso y Legal
+
+- [Acceso y Registro](https://capiconversa.com/entrar): inicio de sesión y creación de cuenta.
+- [Términos y Condiciones](https://capiconversa.com/termos): condiciones de uso del servicio.
+- [Política de Privacidad](https://capiconversa.com/privacidade): protección y tratamiento de datos.
+- [Política de Reembolso](https://capiconversa.com/reembolso): condiciones de garantía y reembolso.

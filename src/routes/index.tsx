@@ -59,7 +59,10 @@ export const Route = createFileRoute("/")({
       { property: "og:description", content: HOME_DESC },
       { property: "og:url", content: SITE_URL + "/" },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
+      { property: "og:locale", content: "es_VE" },
+      { property: "og:image", content: SITE_URL + "/capiconversa-logo.png" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: SITE_URL + "/capiconversa-logo.png" },
       { property: "og:site_name", content: brand.name },
     ],
     links: [{ rel: "canonical", href: SITE_URL + "/" }],
@@ -69,14 +72,44 @@ export const Route = createFileRoute("/")({
         children: JSON.stringify({
           "@context": "https://schema.org",
           "@graph": [
-            { "@type": "Organization", name: brand.name, url: SITE_URL },
-            { "@type": "WebSite", name: brand.name, url: SITE_URL },
+            {
+              "@type": "Organization",
+              "@id": SITE_URL + "/#organization",
+              name: brand.name,
+              url: SITE_URL,
+              logo: SITE_URL + "/capiconversa-logo.png",
+              description: HOME_DESC,
+              areaServed: [
+                { "@type": "Country", name: "Venezuela" },
+                { "@type": "Place", name: "América Latina" },
+              ],
+              availableLanguage: ["es", "pt", "en"],
+            },
+            {
+              "@type": "WebSite",
+              "@id": SITE_URL + "/#website",
+              name: brand.name,
+              url: SITE_URL,
+              inLanguage: "es",
+              publisher: { "@id": SITE_URL + "/#organization" },
+            },
             {
               "@type": "SoftwareApplication",
+              "@id": SITE_URL + "/#software",
               name: brand.name,
+              url: SITE_URL,
+              image: SITE_URL + "/capiconversa-logo.png",
               applicationCategory: "BusinessApplication",
               operatingSystem: "Web",
+              inLanguage: ["es", "pt", "en"],
               description: HOME_DESC,
+              featureList: [
+                "Bandeja compartida multicanal (WhatsApp API Oficial, QR, Instagram, Messenger y Telegram)",
+                "Agente de IA comercial 24/7 entrenable con catálogo, PDF y chats reales",
+                "CRM Kanban con clasificación y movimiento automático por IA",
+                "Atribución de anuncios Meta Ads Click-to-WhatsApp y Conversions API",
+                "Agenda con Google Calendar y recordatorios por WhatsApp",
+              ],
             },
             {
               "@type": "FAQPage",
@@ -433,6 +466,21 @@ function Footer() {
           <span className="text-sm text-[#46635b]">© {new Date().getFullYear()}</span>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#46635b]">
+          <a href="/crm-whatsapp-venezuela" className="hover:text-[#334155]">
+            CRM WhatsApp Venezuela
+          </a>
+          <a href="/agente-ia-whatsapp" className="hover:text-[#334155]">
+            Agente IA WhatsApp
+          </a>
+          <a href="/whatsapp-api-oficial-coexistencia" className="hover:text-[#334155]">
+            API Oficial y Coexistencia
+          </a>
+          <a href="/comparativo/capiconversa-vs-botconversa" className="hover:text-[#334155]">
+            vs BotConversa
+          </a>
+          <a href="/comparativo/capiconversa-vs-kommo" className="hover:text-[#334155]">
+            vs Kommo
+          </a>
           <a href="/termos" className="hover:text-[#334155]">
             {t("landing.footer_terms", undefined, "Términos")}
           </a>

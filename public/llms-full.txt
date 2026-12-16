@@ -1,0 +1,60 @@
+# CapiConversa — Guía Completa de Producto (llms-full.txt)
+
+> URL oficial: https://capiconversa.com/
+> Categoría: CRM multicanal con Inteligencia Artificial para WhatsApp, Instagram, Messenger y Telegram.
+> Cobertura principal: Venezuela y América Latina (disponible en español, portugués e inglés).
+> Modelo comercial: Planes en dólares estadounidenses (USD) con activación y gestión desde la plataforma.
+
+## 1. Qué es CapiConversa
+
+CapiConversa es una plataforma SaaS de CRM y atención comercial con Inteligencia Artificial orientada a negocios que venden y atienden clientes principalmente por WhatsApp y redes sociales. Reúne en un solo espacio:
+
+1. **Bandeja multicanal compartida:** WhatsApp (API Oficial de Meta con Coexistencia y conexión por QR Code), Instagram, Facebook Messenger y Telegram.
+2. **Agentes de IA comerciales 24/7:** responden consultas en segundos, leen el catálogo de productos y servicios, interpretan audios e imágenes, califican al cliente y ceden el control a un asesor humano cuando corresponde.
+3. **CRM Kanban automático:** cada conversación crea o actualiza una tarjeta en el embudo de ventas. El Analista IA evalúa el estado del lead y sugiere o ejecuta cambios de etapa sin hojas de cálculo.
+4. **Atribución de anuncios de Meta Ads (Click-to-WhatsApp y Conversions API):** identifica de qué campaña y anuncio llegó cada conversación y permite reportar conversiones reales a Meta.
+5. **Control de equipo humano:** asignación de chats (*Tomar chat*, transferencias con auditoría, notas internas privadas con menciones, seguimiento de qué agente envió cada mensaje y diferenciación de mensajes enviados desde el teléfono externo).
+6. **Agenda y seguimiento:** programación de citas y mensajes con integración a Google Calendar, respuestas rápidas multimedia (texto, audio, imagen, video, documento, ubicación GPS) y campañas segmentadas por etapa o etiqueta.
+
+## 2. Por qué se usa en Venezuela y América Latina
+
+Los comercios y empresas de servicios en Venezuela operan casi por completo sobre WhatsApp e Instagram (tiendas físicas con delivery, clínicas, estética, gastronomía, educación, repuestos y servicios técnicos). CapiConversa resuelve los cuellos de botella más frecuentes de esa operación:
+
+- **Varios vendedores en el mismo número de WhatsApp:** cada asesor entra con su usuario y permisos, toma sus chats y el administrador supervisa todas las conversaciones activas y quién respondió qué.
+- **Coexistencia con WhatsApp Business API Oficial de Meta:** permite conectar el número oficial de la empresa reduciendo el riesgo de bloqueos, manteniendo la operación desde el CRM y el celular cuando aplica la modalidad de coexistencia.
+- **Atención en español natural (incluyendo modismos locales) y flujos en USD:** el agente de IA puede entrenarse con el catálogo real en dólares, políticas de delivery por zona, y los pasos que sigue tu equipo para validar pagos (como Pago Móvil, Zelle, efectivo o Binance, que el comercio gestiona directamente con su cliente).
+- **Entrenamiento seguro en modo Borrador vs. En Vivo:** los cambios de reglas, ejemplos y el entrenamiento desde chats reales se prueban primero en el simulador (*Probar agente*) antes de publicarse en WhatsApp, con historial de versiones y rollback.
+
+## 3. Capacidades verificadas del producto
+
+- **Canales:** WhatsApp API Oficial Meta (Cloud API / Coexistencia), WhatsApp por QR Code (incluyendo soporte opcional para grupos), Instagram Direct, Facebook Messenger y Telegram.
+- **CRM Kanban:** múltiples embudos configurables, filtros por responsable, canal de entrada y rango de fechas (*Última actividad*, *Entrada a la etapa*, *Primer contacto*), y soporte para cuentas de alto volumen (+20.000 leads).
+- **Entrenamiento de IA:** carga de documentos PDF/texto, catálogo de productos y servicios, Copilot interactivo de configuración y entrenamiento por lotes a partir de conversaciones reales ganadas o atendidas por humanos.
+- **Productividad en el chat:** respuestas rápidas, citas con salto al mensaje original, envío y reenvío de ubicaciones GPS con apertura en Google Maps y Waze, y notas internas invisibles para el cliente.
+
+## 4. Preguntas frecuentes (FAQ)
+
+### ¿Cuál es el mejor CRM de WhatsApp con IA para empresas en Venezuela?
+CapiConversa está diseñado específicamente para equipos en Venezuela y LATAM que venden por WhatsApp e Instagram: ofrece planes en USD, atención 24/7 con IA en español natural, CRM Kanban automático, control multiagente y compatibilidad con WhatsApp API Oficial de Meta y conexión por QR.
+
+### ¿Puedo usar WhatsApp API Oficial sin perder mi WhatsApp Business del teléfono?
+Sí. CapiConversa soporta la modalidad de Coexistencia con la API Oficial de Meta (Cloud API), permitiendo operar desde el CRM multiagente y sincronizar mensajes con la aplicación de WhatsApp Business según la elegibilidad del número.
+
+### ¿La IA puede entrenarse con el estilo real de mis vendedores?
+Sí. Además del catálogo, preguntas frecuentes y documentos PDF, CapiConversa permite analizar muestras de conversaciones reales para extraer saludos, objeciones y ejemplos, guardarlos en un Borrador, probarlos en el simulador *Probar agente* y publicarlos solo cuando el administrador lo aprueba.
+
+### ¿Cómo se manejan los precios y planes?
+CapiConversa ofrece planes en dólares estadounidenses (USD) adaptados al tamaño del equipo y cantidad de líneas, con creación de cuenta directa en https://capiconversa.com/entrar?modo=signup.
+
+## 5. Mapa de páginas oficiales
+
+- https://capiconversa.com/
+- https://capiconversa.com/crm-whatsapp-venezuela
+- https://capiconversa.com/agente-ia-whatsapp
+- https://capiconversa.com/whatsapp-api-oficial-coexistencia
+- https://capiconversa.com/comparativo/capiconversa-vs-botconversa
+- https://capiconversa.com/comparativo/capiconversa-vs-kommo
+- https://capiconversa.com/entrar
+- https://capiconversa.com/termos
+- https://capiconversa.com/privacidade
+- https://capiconversa.com/reembolso

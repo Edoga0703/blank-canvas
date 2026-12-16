@@ -1,4 +1,57 @@
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
+
 User-agent: *
 Allow: /
+Disallow: /app/
+Disallow: /master/
+Disallow: /api/
+Disallow: /oauth/
 
 Sitemap: https://capiconversa.com/sitemap.xml
