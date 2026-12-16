@@ -474,6 +474,15 @@ function Footer() {
           <a href="/crm-whatsapp-pago-movil-venezuela" className="hover:text-[#334155]">
             Pagar en Bs / Pago Móvil
           </a>
+          <a href="/crm-whatsapp-tiendas-delivery-venezuela" className="hover:text-[#334155]">
+            Tiendas y Delivery
+          </a>
+          <a href="/crm-whatsapp-clinicas-salud-venezuela" className="hover:text-[#334155]">
+            Clínicas y Salud
+          </a>
+          <a href="/rastreo-anuncios-meta-ads-whatsapp" className="hover:text-[#334155]">
+            Rastreo Meta Ads
+          </a>
           <a href="/agente-ia-whatsapp" className="hover:text-[#334155]">
             Agente IA WhatsApp
           </a>

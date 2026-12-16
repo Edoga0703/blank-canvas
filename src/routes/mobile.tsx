@@ -9,7 +9,15 @@ export const Route = createFileRoute('/mobile')({
       { property: "og:title", content: TITLE },
       { property: "og:description", content: DESC },
       { property: "og:url", content: URL },
+      { property: "og:type", content: "website" },
+      { property: "og:locale", content: "es_VE" },
+      { property: "og:image", content: OG_IMAGE },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: TITLE },
+      { name: "twitter:description", content: DESC },
+      { name: "twitter:image", content: OG_IMAGE },
     ],
+    links: [{ rel: "canonical", href: URL }],
   }),
 })
 
@@ -36,33 +44,34 @@ import androidStep2 from "@/assets/android-step-2.png.asset.json";
 import androidStep3 from "@/assets/android-step-3.png.asset.json";
 import androidStep4 from "@/assets/android-step-4.png.asset.json";
 
-const TITLE = "Capiconversa no celular: CRM e WhatsApp na palma da mão";
-const DESC = "Instale o Capiconversa no seu celular em 30 segundos. Responda leads, mova cards no Kanban e receba notificações onde você estiver.";
+const TITLE = "CapiConversa en tu celular: CRM de WhatsApp con IA en tu bolsillo";
+const DESC = "Instala CapiConversa en tu iPhone o Android en 30 segundos. Responde leads de WhatsApp e Instagram, mueve oportunidades en el CRM Kanban y recibe alertas desde donde estés.";
 const URL = "https://capiconversa.com/mobile";
+const OG_IMAGE = "https://capiconversa.com/assets/capi-conversa-logo-horizontal-black.png";
 
 const IOS_STEPS = [
-  { text: "1. Abra capiconversa.com no Safari ou Chrome.", img: iphoneStep1.url },
-  { text: "2. Toque no botão de opções ou compartilhar.", img: iphoneStep2.url },
-  { text: "3. Escolha “Adicionar à Tela de Início”.", img: iphoneStep3.url },
-  { text: "4. Confirme em “Adicionar”.", img: iphoneStep4.url },
-  { text: "5. O Capiconversa agora aparecerá junto aos seus apps instalados.", img: iphoneStep5.url },
+  { text: "1. Abre capiconversa.com en Safari o Chrome.", img: iphoneStep1.url },
+  { text: "2. Toca el botón de opciones o compartir.", img: iphoneStep2.url },
+  { text: "3. Elige “Agregar a pantalla de inicio”.", img: iphoneStep3.url },
+  { text: "4. Confirma tocando “Agregar”.", img: iphoneStep4.url },
+  { text: "5. CapiConversa ahora aparecerá junto a tus aplicaciones instaladas.", img: iphoneStep5.url },
 ];
 
 const ANDROID_STEPS = [
-  { text: "1. Abra capiconversa.com no navegador e toque no menu ⋮ no canto superior.", img: androidStep1.url },
-  { text: "2. Escolha “Instalar e criar atalho” ou “Instalar aplicativo”.", img: androidStep2.url },
-  { text: "3. Confirme a instalação clicando em “Instalar”.", img: androidStep3.url },
-  { text: "4. O Capiconversa agora aparecerá junto aos seus apps instalados.", img: androidStep4.url },
+  { text: "1. Abre capiconversa.com en el navegador y toca el menú ⋮ en la esquina superior.", img: androidStep1.url },
+  { text: "2. Elige “Instalar aplicación” o “Agregar a pantalla principal”.", img: androidStep2.url },
+  { text: "3. Confirma la instalación tocando “Instalar”.", img: androidStep3.url },
+  { text: "4. CapiConversa ahora aparecerá junto a tus aplicaciones instaladas.", img: androidStep4.url },
 ];
 
 const MOBILE_FEATURES = [
-  { title: "Dashboard", icon: Sparkles, desc: "Visão geral do seu negócio e métricas em tempo real." },
-  { title: "Conversas", icon: MessageSquareText, desc: "Atenda leads no WhatsApp, Instagram e Messenger." },
-  { title: "CRM Kanban", icon: KanbanSquare, desc: "Mova cards e gerencie seu funil de vendas." },
-  { title: "Contatos", icon: Calendar, desc: "Base completa de clientes na palma da mão." },
-  { title: "Agendamentos", icon: Clock, desc: "Visualize e gerencie sua agenda diária." },
-  { title: "Respostas Rápidas", icon: Zap, desc: "Responda em segundos com atalhos inteligentes." },
-  { title: "Configurações", icon: Bell, desc: "Controle total da sua conta e notificações." },
+  { title: "Panel de control", icon: Sparkles, desc: "Vista general de tu negocio y métricas comerciales en tiempo real." },
+  { title: "Conversaciones", icon: MessageSquareText, desc: "Atiende leads de WhatsApp, Instagram, Messenger y Telegram." },
+  { title: "CRM Kanban", icon: KanbanSquare, desc: "Mueve tarjetas y gestiona tu embudo de ventas al instante." },
+  { title: "Contactos", icon: Calendar, desc: "Base completa de clientes e historial en la palma de tu mano." },
+  { title: "Agenda y citas", icon: Clock, desc: "Consulta y gestiona tu agenda diaria con recordatorios." },
+  { title: "Respuestas rápidas", icon: Zap, desc: "Responde en segundos con atajos, fotos y ubicaciones." },
+  { title: "Configuración", icon: Bell, desc: "Control total de tu cuenta, equipo y notificaciones." },
 ];
 
 function MobilePage() {
@@ -93,20 +102,20 @@ function MobilePage() {
           }} />
 
           <div className="lg:col-span-7 z-10 text-center lg:text-left space-y-6">
-            <img src={capiversaLogo.url} alt="Capiconversa" className="h-12 md:h-16 w-auto mx-auto lg:mx-0 transition-all" />
+            <img src={capiversaLogo.url} alt="CapiConversa CRM de WhatsApp" className="h-12 md:h-16 w-auto mx-auto lg:mx-0 transition-all" />
             
             <div className="space-y-6">
               <h1 className="font-display font-black leading-[1.05] tracking-tight" style={{ fontSize: "clamp(2.5rem, 5vw, 5.5rem)" }}>
-                Seu CRM agora cabe no <span className="text-[#334155]">bolso.</span>
+                Tu CRM ahora cabe en el <span className="text-[#334155]">bolsillo.</span>
               </h1>
               <p className="text-lg md:text-xl text-[#0A0A0F]/70 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                Leve toda a potência do Capiconversa para onde você estiver. Instalação rápida, interface fluida e produtividade máxima no celular.
+                Lleva toda la potencia de CapiConversa a donde vayas. Instalación rápida, interfaz fluida y productividad máxima desde tu celular.
               </p>
             </div>
             
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4">
               <Button asChild size="lg" className="bg-[#334155] text-white rounded-full h-14 px-8 font-bold text-lg hover:scale-[1.03] transition-transform shadow-lg shadow-[#334155]/25">
-                <a href="#instalar">Instalar Agora <Download className="ml-2 size-5" /></a>
+                <a href="#instalar">Instalar ahora <Download className="ml-2 size-5" /></a>
               </Button>
             </div>
           </div>
@@ -117,18 +126,18 @@ function MobilePage() {
                 <div className="absolute w-[85%] aspect-square rounded-full border border-dashed border-[#334155]/25" />
                 <div className="absolute w-[95%] aspect-square rounded-full bg-[#334155]/10 blur-3xl" />
              </div>
-             <img src={mascotMobile.url} alt="Mascote Capiconversa Mobile" decoding="async" className="relative w-full max-w-md h-auto object-contain drop-shadow-2xl animate-[float_6s_ease-in-out_infinite]" />
+             <img src={mascotMobile.url} alt="CapiConversa Mobile en el teléfono" decoding="async" className="relative w-full max-w-md h-auto object-contain drop-shadow-2xl animate-[float_6s_ease-in-out_infinite]" />
           </div>
         </section>
 
-        {/* Instalação Section */}
+        {/* Instalación Section */}
         <section id="instalar" className="space-y-12">
           <div className="text-center space-y-4">
-            <div className="text-sm font-bold text-[#334155] uppercase tracking-widest">Setup Rápido</div>
+            <div className="text-sm font-bold text-[#334155] uppercase tracking-widest">Instalación rápida</div>
             <h2 className="font-display font-black leading-[1.05] tracking-tight" style={{ fontSize: "clamp(2.2rem, 4.5vw, 4.5rem)" }}>
-              Instalação em <span className="text-[#334155]">30 segundos</span>
+              Instálalo en <span className="text-[#334155]">30 segundos</span>
             </h2>
-            <p className="text-lg md:text-xl text-[#0A0A0F]/60 max-w-2xl mx-auto leading-relaxed">Escolha seu sistema para ver o passo a passo ilustrado.</p>
+            <p className="text-lg md:text-xl text-[#0A0A0F]/60 max-w-2xl mx-auto leading-relaxed">Elige tu sistema para ver el paso a paso ilustrado.</p>
           </div>
 
           <div className="flex justify-center p-3 bg-white border border-gray-100 rounded-[2.5rem] w-fit mx-auto shadow-sm gap-2">
@@ -188,7 +197,7 @@ function MobilePage() {
               <div className="relative aspect-[9/19] max-w-[300px] mx-auto w-full rounded-[3rem] border-[12px] border-slate-900 bg-slate-900 overflow-hidden shadow-[0_40px_100px_-20px_rgba(0,0,0,0.3)]">
                 <img 
                   src={steps[activeStep].img} 
-                  alt={`Passo ${activeStep + 1}`} 
+                  alt={`Paso ${activeStep + 1} para instalar CapiConversa en ${platform === "ios" ? "iPhone" : "Android"}`} 
                   loading="lazy"
                   decoding="async"
                   className="w-full h-full object-cover animate-in fade-in zoom-in-95 duration-500"
@@ -201,11 +210,11 @@ function MobilePage() {
         {/* App Showcase (Interactive Concept) */}
         <section className="space-y-16">
           <div className="text-center space-y-4">
-            <div className="text-sm font-bold text-[#334155] uppercase tracking-widest">Recursos</div>
+            <div className="text-sm font-bold text-[#334155] uppercase tracking-widest">Funciones</div>
             <h2 className="font-display font-black leading-[1.05] tracking-tight" style={{ fontSize: "clamp(2.2rem, 4.5vw, 4.5rem)" }}>
-              O que você terá no <span className="text-[#334155]">celular</span>
+              Lo que tendrás en tu <span className="text-[#334155]">celular</span>
             </h2>
-            <p className="text-lg md:text-xl text-[#0A0A0F]/60 max-w-2xl mx-auto leading-relaxed">Explore as funcionalidades como se estivesse dentro do app.</p>
+            <p className="text-lg md:text-xl text-[#0A0A0F]/60 max-w-2xl mx-auto leading-relaxed">Explora las funciones como si estuvieras dentro de la app.</p>
           </div>
           
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center bg-white rounded-[3rem] p-8 md:p-12 border border-slate-200 shadow-sm relative overflow-hidden">
@@ -343,23 +352,23 @@ function MobilePage() {
           
           <div className="relative space-y-4 z-10">
             <h2 className="font-display font-black leading-[1.05] tracking-tight text-white" style={{ fontSize: "clamp(2rem, 4vw, 4rem)" }}>
-              Pronto para levar sua operação para qualquer lugar?
+              ¿Listo para llevar tu operación a cualquier lugar?
             </h2>
-            <p className="text-white/80 text-lg md:text-xl max-w-2xl mx-auto font-medium leading-relaxed">Siga os passos de instalação acima e comece a usar agora mesmo.</p>
+            <p className="text-white/80 text-lg md:text-xl max-w-2xl mx-auto font-medium leading-relaxed">Sigue los pasos de instalación arriba y empieza a usarlo hoy mismo.</p>
           </div>
           
           <div className="relative pt-6 flex flex-wrap justify-center gap-4 z-10">
             <Button asChild size="lg" className="bg-white text-[#334155] hover:bg-slate-100 rounded-full h-16 px-12 font-black text-xl shadow-xl transition-all hover:scale-105 active:scale-95">
-              <a href="#instalar">Instalar Capiconversa <Download className="ml-3 size-6" /></a>
+              <a href="#instalar">Instalar CapiConversa <Download className="ml-3 size-6" /></a>
             </Button>
           </div>
           
-          <p className="text-white/50 text-sm font-medium relative z-10">Não requer download na App Store ou Play Store.</p>
+          <p className="text-white/50 text-sm font-medium relative z-10">No requiere descarga desde App Store ni Google Play.</p>
         </section>
         
         <footer className="text-center pb-12 border-t border-slate-200 pt-12">
-          <img src={capiversaLogo.url} alt="Capiconversa" className="h-6 w-auto mx-auto mb-6 opacity-30 grayscale" />
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">© {new Date().getFullYear()} {brand.name}. Todos os direitos reservados.</p>
+          <img src={capiversaLogo.url} alt="CapiConversa" className="h-6 w-auto mx-auto mb-6 opacity-30 grayscale" />
+          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">© {new Date().getFullYear()} {brand.name}. Todos los derechos reservados.</p>
         </footer>
       </main>
 

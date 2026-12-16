@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgenteIaWhatsappRouteImport } from './routes/agente-ia-whatsapp'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as CrmWhatsappClinicasSaludVenezuelaRouteImport } from './routes/crm-whatsapp-clinicas-salud-venezuela'
 import { Route as CrmWhatsappPagoMovilVenezuelaRouteImport } from './routes/crm-whatsapp-pago-movil-venezuela'
+import { Route as CrmWhatsappTiendasDeliveryVenezuelaRouteImport } from './routes/crm-whatsapp-tiendas-delivery-venezuela'
 import { Route as CrmWhatsappVenezuelaRouteImport } from './routes/crm-whatsapp-venezuela'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as EsqueciSenhaRouteImport } from './routes/esqueci-senha'
@@ -21,6 +23,7 @@ import { Route as MasterRouteImport } from './routes/master'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MobileRouteImport } from './routes/mobile'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
+import { Route as RastreoAnunciosMetaAdsWhatsappRouteImport } from './routes/rastreo-anuncios-meta-ads-whatsapp'
 import { Route as ReembolsoRouteImport } from './routes/reembolso'
 import { Route as ResetSenhaRouteImport } from './routes/reset-senha'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -158,10 +161,22 @@ const AppRoute = AppRouteImport.update({
   path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CrmWhatsappClinicasSaludVenezuelaRoute =
+  CrmWhatsappClinicasSaludVenezuelaRouteImport.update({
+    id: '/crm-whatsapp-clinicas-salud-venezuela',
+    path: '/crm-whatsapp-clinicas-salud-venezuela',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CrmWhatsappPagoMovilVenezuelaRoute =
   CrmWhatsappPagoMovilVenezuelaRouteImport.update({
     id: '/crm-whatsapp-pago-movil-venezuela',
     path: '/crm-whatsapp-pago-movil-venezuela',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CrmWhatsappTiendasDeliveryVenezuelaRoute =
+  CrmWhatsappTiendasDeliveryVenezuelaRouteImport.update({
+    id: '/crm-whatsapp-tiendas-delivery-venezuela',
+    path: '/crm-whatsapp-tiendas-delivery-venezuela',
     getParentRoute: () => rootRouteImport,
   } as any)
 const CrmWhatsappVenezuelaRoute = CrmWhatsappVenezuelaRouteImport.update({
@@ -204,6 +219,12 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
   path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RastreoAnunciosMetaAdsWhatsappRoute =
+  RastreoAnunciosMetaAdsWhatsappRouteImport.update({
+    id: '/rastreo-anuncios-meta-ads-whatsapp',
+    path: '/rastreo-anuncios-meta-ads-whatsapp',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ReembolsoRoute = ReembolsoRouteImport.update({
   id: '/reembolso',
   path: '/reembolso',
@@ -849,7 +870,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-clinicas-salud-venezuela': typeof CrmWhatsappClinicasSaludVenezuelaRoute
   '/crm-whatsapp-pago-movil-venezuela': typeof CrmWhatsappPagoMovilVenezuelaRoute
+  '/crm-whatsapp-tiendas-delivery-venezuela': typeof CrmWhatsappTiendasDeliveryVenezuelaRoute
   '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -858,6 +881,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/mobile': typeof MobileRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/rastreo-anuncios-meta-ads-whatsapp': typeof RastreoAnunciosMetaAdsWhatsappRoute
   '/reembolso': typeof ReembolsoRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -984,7 +1008,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-clinicas-salud-venezuela': typeof CrmWhatsappClinicasSaludVenezuelaRoute
   '/crm-whatsapp-pago-movil-venezuela': typeof CrmWhatsappPagoMovilVenezuelaRoute
+  '/crm-whatsapp-tiendas-delivery-venezuela': typeof CrmWhatsappTiendasDeliveryVenezuelaRoute
   '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -992,6 +1018,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/mobile': typeof MobileRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/rastreo-anuncios-meta-ads-whatsapp': typeof RastreoAnunciosMetaAdsWhatsappRoute
   '/reembolso': typeof ReembolsoRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -1117,7 +1144,9 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/agente-ia-whatsapp': typeof AgenteIaWhatsappRoute
   '/app': typeof AppRouteWithChildren
+  '/crm-whatsapp-clinicas-salud-venezuela': typeof CrmWhatsappClinicasSaludVenezuelaRoute
   '/crm-whatsapp-pago-movil-venezuela': typeof CrmWhatsappPagoMovilVenezuelaRoute
+  '/crm-whatsapp-tiendas-delivery-venezuela': typeof CrmWhatsappTiendasDeliveryVenezuelaRoute
   '/crm-whatsapp-venezuela': typeof CrmWhatsappVenezuelaRoute
   '/entrar': typeof EntrarRoute
   '/esqueci-senha': typeof EsqueciSenhaRoute
@@ -1126,6 +1155,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/mobile': typeof MobileRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/rastreo-anuncios-meta-ads-whatsapp': typeof RastreoAnunciosMetaAdsWhatsappRoute
   '/reembolso': typeof ReembolsoRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -1254,7 +1284,9 @@ export interface FileRouteTypes {
     | '/'
     | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-clinicas-salud-venezuela'
     | '/crm-whatsapp-pago-movil-venezuela'
+    | '/crm-whatsapp-tiendas-delivery-venezuela'
     | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
@@ -1263,6 +1295,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/mobile'
     | '/privacidade'
+    | '/rastreo-anuncios-meta-ads-whatsapp'
     | '/reembolso'
     | '/reset-senha'
     | '/sitemap.xml'
@@ -1389,7 +1422,9 @@ export interface FileRouteTypes {
     | '/'
     | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-clinicas-salud-venezuela'
     | '/crm-whatsapp-pago-movil-venezuela'
+    | '/crm-whatsapp-tiendas-delivery-venezuela'
     | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
@@ -1397,6 +1432,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/mobile'
     | '/privacidade'
+    | '/rastreo-anuncios-meta-ads-whatsapp'
     | '/reembolso'
     | '/reset-senha'
     | '/sitemap.xml'
@@ -1521,7 +1557,9 @@ export interface FileRouteTypes {
     | '/'
     | '/agente-ia-whatsapp'
     | '/app'
+    | '/crm-whatsapp-clinicas-salud-venezuela'
     | '/crm-whatsapp-pago-movil-venezuela'
+    | '/crm-whatsapp-tiendas-delivery-venezuela'
     | '/crm-whatsapp-venezuela'
     | '/entrar'
     | '/esqueci-senha'
@@ -1530,6 +1568,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/mobile'
     | '/privacidade'
+    | '/rastreo-anuncios-meta-ads-whatsapp'
     | '/reembolso'
     | '/reset-senha'
     | '/sitemap.xml'
@@ -1657,7 +1696,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgenteIaWhatsappRoute: typeof AgenteIaWhatsappRoute
   AppRoute: typeof AppRouteWithChildren
+  CrmWhatsappClinicasSaludVenezuelaRoute: typeof CrmWhatsappClinicasSaludVenezuelaRoute
   CrmWhatsappPagoMovilVenezuelaRoute: typeof CrmWhatsappPagoMovilVenezuelaRoute
+  CrmWhatsappTiendasDeliveryVenezuelaRoute: typeof CrmWhatsappTiendasDeliveryVenezuelaRoute
   CrmWhatsappVenezuelaRoute: typeof CrmWhatsappVenezuelaRoute
   EntrarRoute: typeof EntrarRoute
   EsqueciSenhaRoute: typeof EsqueciSenhaRoute
@@ -1666,6 +1707,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   MobileRoute: typeof MobileRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
+  RastreoAnunciosMetaAdsWhatsappRoute: typeof RastreoAnunciosMetaAdsWhatsappRoute
   ReembolsoRoute: typeof ReembolsoRoute
   ResetSenhaRoute: typeof ResetSenhaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -1757,11 +1799,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/crm-whatsapp-clinicas-salud-venezuela': {
+      id: '/crm-whatsapp-clinicas-salud-venezuela'
+      path: '/crm-whatsapp-clinicas-salud-venezuela'
+      fullPath: '/crm-whatsapp-clinicas-salud-venezuela'
+      preLoaderRoute: typeof CrmWhatsappClinicasSaludVenezuelaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/crm-whatsapp-pago-movil-venezuela': {
       id: '/crm-whatsapp-pago-movil-venezuela'
       path: '/crm-whatsapp-pago-movil-venezuela'
       fullPath: '/crm-whatsapp-pago-movil-venezuela'
       preLoaderRoute: typeof CrmWhatsappPagoMovilVenezuelaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/crm-whatsapp-tiendas-delivery-venezuela': {
+      id: '/crm-whatsapp-tiendas-delivery-venezuela'
+      path: '/crm-whatsapp-tiendas-delivery-venezuela'
+      fullPath: '/crm-whatsapp-tiendas-delivery-venezuela'
+      preLoaderRoute: typeof CrmWhatsappTiendasDeliveryVenezuelaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/crm-whatsapp-venezuela': {
@@ -1818,6 +1874,13 @@ declare module '@tanstack/react-router' {
       path: '/privacidade'
       fullPath: '/privacidade'
       preLoaderRoute: typeof PrivacidadeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rastreo-anuncios-meta-ads-whatsapp': {
+      id: '/rastreo-anuncios-meta-ads-whatsapp'
+      path: '/rastreo-anuncios-meta-ads-whatsapp'
+      fullPath: '/rastreo-anuncios-meta-ads-whatsapp'
+      preLoaderRoute: typeof RastreoAnunciosMetaAdsWhatsappRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reembolso': {
@@ -2821,7 +2884,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgenteIaWhatsappRoute: AgenteIaWhatsappRoute,
   AppRoute: AppRouteWithChildren,
+  CrmWhatsappClinicasSaludVenezuelaRoute:
+    CrmWhatsappClinicasSaludVenezuelaRoute,
   CrmWhatsappPagoMovilVenezuelaRoute: CrmWhatsappPagoMovilVenezuelaRoute,
+  CrmWhatsappTiendasDeliveryVenezuelaRoute:
+    CrmWhatsappTiendasDeliveryVenezuelaRoute,
   CrmWhatsappVenezuelaRoute: CrmWhatsappVenezuelaRoute,
   EntrarRoute: EntrarRoute,
   EsqueciSenhaRoute: EsqueciSenhaRoute,
@@ -2830,6 +2897,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   MobileRoute: MobileRoute,
   PrivacidadeRoute: PrivacidadeRoute,
+  RastreoAnunciosMetaAdsWhatsappRoute: RastreoAnunciosMetaAdsWhatsappRoute,
   ReembolsoRoute: ReembolsoRoute,
   ResetSenhaRoute: ResetSenhaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

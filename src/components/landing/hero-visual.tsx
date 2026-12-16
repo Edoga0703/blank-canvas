@@ -74,11 +74,11 @@ export function HeroVisual({
         <i />
       </div>
       <div className="cc-glass">
-        {networks.map(({ id }, i) => (
+        {networks.map(({ id, name }, i) => (
           <div key={id} className="mc-token" data-active={index === i}>
             <img
               src={"/assets/" + id + "-crystal.webp"}
-              alt=""
+              alt={`CapiConversa CRM conectado con ${name}`}
               fetchPriority={i === 0 ? "high" : "low"}
             />
           </div>

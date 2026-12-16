@@ -14,6 +14,9 @@ CapiConversa centraliza las conversaciones de ventas en una bandeja compartida, 
 - [Portada de CapiConversa](https://capiconversa.com/): vista general, canales, automatizaciones y demostración interactiva.
 - [CRM de WhatsApp en Venezuela](https://capiconversa.com/crm-whatsapp-venezuela): cómo gestionar ventas, multiagentes, anuncios Meta Ads y atención por WhatsApp en Venezuela.
 - [CRM de WhatsApp con Pago Móvil / Bolívares en Venezuela](https://capiconversa.com/crm-whatsapp-pago-movil-venezuela): cómo contratar planes en USD pagando en bolívares (Bs.) por Pago Móvil sin tarjeta internacional.
+- [CRM de WhatsApp para Tiendas y Delivery en Venezuela](https://capiconversa.com/crm-whatsapp-tiendas-delivery-venezuela): pedidos por WhatsApp, catálogo en USD, ubicaciones GPS (Google Maps y Waze) y multiagentes.
+- [CRM de WhatsApp para Clínicas y Salud en Venezuela](https://capiconversa.com/crm-whatsapp-clinicas-salud-venezuela): citas con IA 24/7, Google Calendar, recordatorios por WhatsApp y seguimiento de pacientes.
+- [Rastreo de Anuncios Meta Ads a WhatsApp](https://capiconversa.com/rastreo-anuncios-meta-ads-whatsapp): atribución Click-to-WhatsApp, Meta Conversions API (CAPI) y control en CRM Kanban.
 - [Agente de IA para WhatsApp](https://capiconversa.com/agente-ia-whatsapp): cómo funciona el agente comercial 24/7, entrenamiento con catálogo/PDF/chats reales y publicación en modo borrador.
 - [WhatsApp API Oficial y Coexistencia](https://capiconversa.com/whatsapp-api-oficial-coexistencia): cómo conectar WhatsApp Cloud API de Meta conservando la app de WhatsApp Business en el celular.
 - [CapiConversa vs BotConversa](https://capiconversa.com/comparativo/capiconversa-vs-botconversa): comparativa directa de IA nativa, CRM Kanban, agenda y operación multicanal.

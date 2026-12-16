@@ -121,6 +121,9 @@ function TableCellValue({ value, highlight }: { value: string | boolean; highlig
 const RELATED_LINKS = [
   { href: "/crm-whatsapp-venezuela", label: "CRM WhatsApp Venezuela" },
   { href: "/crm-whatsapp-pago-movil-venezuela", label: "Pagar en Bs / Pago Móvil" },
+  { href: "/crm-whatsapp-tiendas-delivery-venezuela", label: "Tiendas y Delivery" },
+  { href: "/crm-whatsapp-clinicas-salud-venezuela", label: "Clínicas y Salud" },
+  { href: "/rastreo-anuncios-meta-ads-whatsapp", label: "Rastreo Meta Ads" },
   { href: "/agente-ia-whatsapp", label: "Agente IA WhatsApp" },
   { href: "/whatsapp-api-oficial-coexistencia", label: "API Oficial y Coexistencia" },
   { href: "/comparativo/capiconversa-vs-botconversa", label: "CapiConversa vs BotConversa" },

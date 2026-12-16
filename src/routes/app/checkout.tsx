@@ -55,7 +55,7 @@ export const Route = createFileRoute("/app/checkout")({
     moeda: s.moeda === "USD" ? "USD" : s.moeda === "BRL" ? "BRL" : undefined,
     ciclo: s.ciclo === "annual" ? "annual" : s.ciclo === "month" ? "month" : undefined,
   }),
-  head: () => ({ meta: [{ title: `${brand.name} — Ative seu plano` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Activa tu plan` }] }),
   component: CheckoutPage,
 });
 
@@ -74,7 +74,7 @@ function formatMoney(cents: number, currency: "BRL" | "USD") {
 
 function defaultCompanyName(email?: string | null) {
   const local = email?.split("@")[0]?.replace(/[._-]+/g, " ").trim();
-  return local ? `Empresa de ${local}` : "Minha empresa";
+  return local ? `Empresa de ${local}` : "Mi empresa";
 }
 
 function CheckoutPage() {
@@ -185,7 +185,7 @@ function CheckoutPage() {
           .maybeSingle();
         if (comp?.status_cobranca === "ativo") {
           clearInterval(timer);
-          toast.success("Plano ativado! Redirecionando...");
+          toast.success("¡Plan activado! Redirigiendo...");
           window.location.href = comp.onboarding_completed ? "/app/dashboard" : "/app/onboarding";
         }
       } catch {
@@ -212,16 +212,16 @@ function CheckoutPage() {
   }, [plano, currency, cycle]);
 
   async function iniciarTrial() {
-    if (!plano) return toast.error("Selecione um plano.");
+    if (!plano) return toast.error("Selecciona un plan.");
     setCreating(true);
     try {
       await createCompany({
         data: { nome: defaultCompanyName(ctx.user.email), plano_slug: plano.slug },
       });
-      toast.success(`Teste grátis de ${plano.trial_days ?? 7} dias iniciado!`);
+      toast.success(`¡Prueba gratis de ${plano.trial_days ?? 7} días iniciada!`);
       window.location.href = "/app/onboarding";
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao iniciar teste");
+      toast.error(e?.message || "No se pudo iniciar la prueba");
     } finally {
       setCreating(false);
     }
@@ -239,9 +239,9 @@ function CheckoutPage() {
       if (metodo === "card" && charge?.payment_url) {
         window.open(charge.payment_url, "_blank", "noopener,noreferrer");
       }
-      toast.success(metodo === "pix" ? "QR Code PIX gerado!" : "Link de pagamento gerado!");
+      toast.success(metodo === "pix" ? "¡Código QR PIX generado!" : "¡Enlace de pago generado!");
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao gerar cobrança AbacatePay");
+      toast.error(e?.message || "Error al generar el cobro en AbacatePay");
     } finally {
       setPayingMethod(null);
     }
@@ -251,7 +251,7 @@ function CheckoutPage() {
     e.preventDefault();
     if (!plano) return;
     if (!usdRef.trim()) {
-      toast.error("Informe o número de referência / hash do pagamento.");
+      toast.error("Ingresa el número de referencia o comprobante del pago.");
       return;
     }
     setPayingMethod("usd");
@@ -267,9 +267,9 @@ function CheckoutPage() {
       });
       setActiveCharge(charge);
       setWaiting(true);
-      toast.success("Comprovante enviado! Aguardando aprovação em Conciliação.");
+      toast.success("¡Comprobante enviado! Esperando validación financiera.");
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao enviar comprovante");
+      toast.error(err?.message || "Error al enviar el comprobante");
     } finally {
       setPayingMethod(null);
     }
@@ -288,11 +288,11 @@ function CheckoutPage() {
           className="group inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-primary transition-colors"
         >
           <ArrowLeft className="size-4 group-hover:-translate-x-0.5 transition-transform" />
-          Voltar
+          Volver
         </button>
         {hasCompany && trialActive && (
           <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/app/dashboard" })}>
-            Continuar no teste ({daysLeft}d)
+            Continuar en la prueba ({daysLeft}d)
           </Button>
         )}
       </div>
@@ -303,17 +303,17 @@ function CheckoutPage() {
           <Badge variant="outline" className="gap-1.5 px-3 py-1 bg-card">
             {paywallMode ? <Lock className="size-3.5" /> : <Sparkles className="size-3.5 text-primary" />}
             {paywallMode
-              ? "Ative sua assinatura"
-              : `${plano?.trial_days ?? 7} dias grátis sem cartão`}
+              ? "Activa tu suscripción"
+              : `${plano?.trial_days ?? 7} días gratis sin tarjeta`}
           </Badge>
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-            {hasCompany ? "Escolha e ative seu plano" : "Comece seu teste gratuito"}
+            {hasCompany ? "Elige y activa tu plan" : "Empieza tu prueba gratuita"}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground">
-            WhatsApp API Oficial Meta ($0 por conexão), WhatsApp QR Code, Instagram, Facebook, Telegram e Créditos de IA em um só CRM.
+            WhatsApp API Oficial Meta ($0 por conexión), WhatsApp QR Code, Instagram, Facebook, Telegram y créditos de IA en un solo CRM.
           </p>
 
-          {/* Toggle Moeda & Ciclo */}
+          {/* Toggle Moneda & Ciclo */}
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <div className="inline-flex rounded-full border bg-card p-1 shadow-sm">
               <button
@@ -326,7 +326,7 @@ function CheckoutPage() {
                   currency === "BRL" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Brasil (R$ · PIX / Cartão)
+                Brasil (R$ · PIX / Tarjeta)
               </button>
               <button
                 type="button"
@@ -338,7 +338,7 @@ function CheckoutPage() {
                   currency === "USD" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Globe className="size-3.5" /> Venezuela / LATAM (US$)
+                <Globe className="size-3.5" /> Venezuela / LATAM (USD · Bs.)
               </button>
             </div>
 
@@ -353,7 +353,7 @@ function CheckoutPage() {
                   cycle === "month" ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Mensal
+                Mensual
               </button>
               <button
                 type="button"
@@ -425,19 +425,19 @@ function CheckoutPage() {
                         <span className="text-3xl font-bold font-display text-slate-900">
                           {formatMoney(shownCents, currency)}
                         </span>
-                        <span className="text-xs text-slate-500">/mês</span>
+                        <span className="text-xs text-slate-500">/mes</span>
                       </div>
                       <div className="text-[11px] text-emerald-700 font-medium">
                         {cycle === "annual"
-                          ? `Cobrança anual: ${formatMoney(shownCents * 12, currency)} (-${pct}%)`
-                          : `${p.trial_days ?? 7} dias de teste grátis`}
+                          ? `Cobro anual: ${formatMoney(shownCents * 12, currency)} (-${pct}%)`
+                          : `${p.trial_days ?? 7} días de prueba gratis`}
                       </div>
                     </div>
 
                     <div className="space-y-1.5 pt-2 border-t text-xs text-slate-700">
                       <div className="flex items-center gap-2">
                         <Users className="size-3.5 text-primary shrink-0" />
-                        <span>Até {p.limite_usuarios ?? 1} usuários</span>
+                        <span>Hasta {p.limite_usuarios ?? 1} usuarios</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <ShieldCheck className="size-3.5 text-emerald-600 shrink-0" />
@@ -450,7 +450,7 @@ function CheckoutPage() {
                       <div className="flex items-center gap-2">
                         <Coins className="size-3.5 text-primary shrink-0" />
                         <span>
-                          {Number(p.creditos_mensais ?? 0).toLocaleString("pt-BR")} créditos IA/mês
+                          {Number(p.creditos_mensais ?? 0).toLocaleString("es-VE")} créditos IA/mes
                         </span>
                       </div>
                       {modules.slice(0, 6).map((lbl) => (
@@ -467,7 +467,7 @@ function CheckoutPage() {
                     variant={isSelected ? "default" : "outline"}
                     className="w-full"
                   >
-                    {isSelected ? "Plano selecionado" : "Selecionar"}
+                    {isSelected ? "Plan seleccionado" : "Seleccionar"}
                   </Button>
                 </Card>
               );
@@ -481,10 +481,10 @@ function CheckoutPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
               <div>
                 <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
-                  Resumo da assinatura
+                  Resumen de suscripción
                 </div>
                 <h2 className="text-xl font-bold">
-                  {plano.nome} · {cycle === "annual" ? "Anual (12 meses)" : "Mensal"}
+                  {plano.nome} · {cycle === "annual" ? "Anual (12 meses)" : "Mensual"}
                 </h2>
               </div>
               <div className="text-right">
@@ -493,8 +493,8 @@ function CheckoutPage() {
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {cycle === "annual"
-                    ? `Equivale a ${formatMoney(priceInfo.monthlyCents, currency)}/mês`
-                    : "Renovação mensal"}
+                    ? `Equivale a ${formatMoney(priceInfo.monthlyCents, currency)}/mes`
+                    : "Renovación mensual"}
                 </div>
               </div>
             </div>
@@ -502,9 +502,9 @@ function CheckoutPage() {
             {!hasCompany ? (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  Ao iniciar seu teste gratuito, sua conta já recebe{" "}
-                  <b>{Number(plano.creditos_trial ?? 300).toLocaleString("pt-BR")} créditos de IA</b> por{" "}
-                  <b>{plano.trial_days ?? 7} dias</b> sem compromisso.
+                  Al iniciar tu prueba gratuita, tu cuenta recibe{" "}
+                  <b>{Number(plano.creditos_trial ?? 300).toLocaleString("es-VE")} créditos de IA</b> por{" "}
+                  <b>{plano.trial_days ?? 7} días</b> sin compromiso ni tarjeta.
                 </p>
                 <Button
                   size="lg"
@@ -513,19 +513,19 @@ function CheckoutPage() {
                   onClick={iniciarTrial}
                 >
                   {creating ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
-                  Iniciar teste grátis ({plano.trial_days ?? 7} dias)
+                  Iniciar prueba gratis ({plano.trial_days ?? 7} días)
                 </Button>
               </div>
             ) : !podeAssinar ? (
               <div className="text-center text-sm text-emerald-600 dark:text-emerald-400 font-medium py-2">
-                Sua empresa já possui uma assinatura ativa.
+                Tu empresa ya tiene una suscripción activa.
               </div>
             ) : activeCharge ? (
               <div className="space-y-4 rounded-xl border p-5 bg-muted/40">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-semibold">
                     <RefreshCw className="size-4 animate-spin text-primary" />
-                    Aguardando confirmação do pagamento...
+                    Esperando confirmación del pago...
                   </div>
                   <Badge variant="outline">{activeCharge.status}</Badge>
                 </div>
@@ -538,7 +538,7 @@ function CheckoutPage() {
                           ? activeCharge.pix_qrcode
                           : `data:image/png;base64,${activeCharge.pix_qrcode}`
                       }
-                      alt="QR Code PIX"
+                      alt="Código QR PIX"
                       className="w-48 h-48 rounded-lg border bg-white p-2"
                     />
                     {activeCharge.pix_copia_cola && (
@@ -549,7 +549,7 @@ function CheckoutPage() {
                           variant="outline"
                           onClick={() => {
                             navigator.clipboard?.writeText(activeCharge.pix_copia_cola);
-                            toast.success("Código PIX copiado!");
+                            toast.success("¡Código PIX copiado!");
                           }}
                         >
                           <Copy className="size-4" />
@@ -563,7 +563,7 @@ function CheckoutPage() {
                   <div className="flex justify-center">
                     <Button asChild>
                       <a href={activeCharge.payment_url} target="_blank" rel="noopener noreferrer" className="gap-2">
-                        Abrir tela de pagamento <ExternalLink className="size-4" />
+                        Abrir pantalla de pago <ExternalLink className="size-4" />
                       </a>
                     </Button>
                   </div>
@@ -572,10 +572,10 @@ function CheckoutPage() {
                 {activeCharge.provider === "manual_usd" && (
                   <div className="text-sm text-slate-700 space-y-1">
                     <p className="flex items-center gap-2 font-medium text-emerald-700">
-                      <CheckCircle2 className="size-4" /> Solicitação registrada para conferência financeira!
+                      <CheckCircle2 className="size-4" /> ¡Solicitud registrada para validación financiera!
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Referência informada: <span className="font-mono">{activeCharge.external_id}</span>. Assim que aprovada pelo financeiro, seu plano e créditos serão liberados automaticamente.
+                      Referencia informada: <span className="font-mono">{activeCharge.external_id}</span>. Apenas sea aprobada por nuestro equipo, tu plan y créditos se activarán automáticamente.
                     </p>
                   </div>
                 )}
@@ -589,7 +589,7 @@ function CheckoutPage() {
                     setWaiting(false);
                   }}
                 >
-                  Escolher outra forma de pagamento
+                  Elegir otra forma de pago
                 </Button>
               </div>
             ) : currency === "BRL" ? (
@@ -606,7 +606,7 @@ function CheckoutPage() {
                     ) : (
                       <QrCode className="size-4" />
                     )}
-                    Pagar com PIX (AbacatePay)
+                    Pagar con PIX (AbacatePay)
                   </Button>
                   <Button
                     size="lg"
@@ -620,27 +620,29 @@ function CheckoutPage() {
                     ) : (
                       <CreditCard className="size-4" />
                     )}
-                    Pagar com Cartão (AbacatePay)
+                    Pagar con Tarjeta (AbacatePay)
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground text-center">
-                  Liberação instantânea após confirmação via PIX ou Cartão.
+                  Activación instantánea tras la confirmación por PIX o Tarjeta.
                 </p>
               </div>
             ) : (
               <form onSubmit={enviarComprovanteUsd} className="space-y-4">
                 <div className="rounded-lg border border-amber-500/30 bg-amber-50/70 p-3.5 text-xs text-amber-900 space-y-1">
-                  <div className="font-semibold">Pagamento em Dólares (Venezuela / LATAM)</div>
+                  <div className="font-semibold">Pago en USD o Bolívares (Venezuela / LATAM)</div>
                   <p>
-                    Realize a transferência de <b>{formatMoney(priceInfo.totalChargeCents, "USD")}</b> via Binance Pay (USDT), Zelle ou Pago Móvil e informe o número de referência abaixo para validação.
+                    Realiza el pago de <b>{formatMoney(priceInfo.totalChargeCents, "USD")}</b> mediante{" "}
+                    <b>Pago Móvil en bolívares (Bs.)</b> sin tarjeta internacional, <b>Binance Pay (USDT)</b> o{" "}
+                    <b>Zelle (USD)</b> e ingresa el número de referencia abajo para validar tu activación.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
+                    { id: "pago_movil", label: "Pago Móvil (Bs. · VE)" },
                     { id: "binance_usdt", label: "Binance Pay (USDT)" },
                     { id: "zelle", label: "Zelle (USD)" },
-                    { id: "pago_movil", label: "Pago Móvil (VE)" },
                   ].map((m) => (
                     <button
                       key={m.id}
@@ -659,20 +661,20 @@ function CheckoutPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs">Referência / Order ID / Comprovante</Label>
+                    <Label className="text-xs">Referencia / Order ID / Comprobante</Label>
                     <Input
                       required
                       value={usdRef}
                       onChange={(e) => setUsdRef(e.target.value)}
-                      placeholder="Ex: TX98123456 ou email Zelle"
+                      placeholder="Ej: Ref. Pago Móvil, TX Binance o correo Zelle"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs">Observação (opcional)</Label>
+                    <Label className="text-xs">Observación (opcional)</Label>
                     <Input
                       value={usdNotes}
                       onChange={(e) => setUsdNotes(e.target.value)}
-                      placeholder="Nome do titular ou horário"
+                      placeholder="Banco, monto en Bs. o nombre del titular"
                     />
                   </div>
                 </div>
@@ -683,7 +685,7 @@ function CheckoutPage() {
                   ) : (
                     <CheckCircle2 className="size-4" />
                   )}
-                  Enviar comprovante USD para aprovação
+                  Enviar comprobante para validación
                 </Button>
               </form>
             )}
