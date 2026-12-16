@@ -104,7 +104,7 @@ export function WhatsappAudio({ src, outbound }: { src: string; outbound: boolea
   const idleBar = outbound ? "bg-white/40" : "bg-foreground/25";
 
   return (
-    <div className="flex items-center gap-2.5 min-w-[240px] py-0.5">
+    <div className="cc-voice flex items-center gap-2.5 min-w-[240px] py-0.5">
       <button
         type="button"
         onClick={toggle}
@@ -125,6 +125,7 @@ export function WhatsappAudio({ src, outbound }: { src: string; outbound: boolea
             return (
               <span
                 key={i}
+                data-played={on}
                 className={`flex-1 rounded-full transition-colors ${on ? activeBar : idleBar}`}
                 style={{ height: `${Math.round(b * 100)}%`, minWidth: 2 }}
               />

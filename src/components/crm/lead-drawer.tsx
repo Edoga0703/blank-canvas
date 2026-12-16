@@ -327,9 +327,9 @@ export function LeadDetailsPanel({
   const emptyOptionalCount = [hasEmail, hasEmpresa, hasItem, hasCpf, hasEndereco].filter((v) => !v).length;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="cc-lead-panel flex min-h-0 flex-1 flex-col gap-3">
       {/* Resumen Comercial: Embudo / Etapa y Valor de la Oportunidad */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--panel-2)] p-2.5 space-y-2">
+      <div className="cc-opportunity rounded-xl border border-[var(--border)] bg-[var(--panel-2)] p-2.5 space-y-2">
         {/* Selector de Embudo / Etapa */}
         <Popover open={funilOpen} onOpenChange={setFunilOpen}>
           <PopoverTrigger asChild>
@@ -459,7 +459,7 @@ export function LeadDetailsPanel({
         variant="outline"
         size="sm"
         onClick={() => setAiAnalyzerOpen(true)}
-        className="w-full h-8 rounded-lg border-primary/25 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-semibold gap-1.5 shadow-2xs transition"
+        className="cc-diagnosis w-full h-8 rounded-lg border-primary/25 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-semibold gap-1.5 shadow-2xs transition"
       >
         <Sparkles className="size-3.5 shrink-0" />
         <span>{t("crm.audit_lead", undefined, "Diagnóstico con IA (Etapa & Análisis)")}</span>
@@ -470,7 +470,7 @@ export function LeadDetailsPanel({
         const diag = (local as any).campos_extras?.ultimo_diagnostico_ia;
         if (diag?.etapa_sugerida_id && diag.etapa_sugerida_id !== local.stage_id) {
           return (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
+            <div className="cc-recommendation rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
                   <Sparkles className="size-3.5 shrink-0 text-amber-600 animate-pulse" />
@@ -568,7 +568,7 @@ export function LeadDetailsPanel({
 
       {/* Pestañas Modernas y Desplazables (Sin solapamientos) */}
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-[var(--border)] pb-1.5">
+        <div className="cc-lead-tabs border-b border-[var(--border)] pb-1.5">
           <TabsList className="flex h-8 w-full items-center justify-start gap-1 bg-transparent p-0 overflow-x-auto scrollbar-none">
             <TabsTrigger
               value="dados"
@@ -628,8 +628,14 @@ export function LeadDetailsPanel({
         <TabsContent value="dados" className="space-y-3 mt-3 min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Clasificación / Tipo de Contacto */}
           <div className="space-y-1.5">
-            <SectionTitle>Tipo de contacto</SectionTitle>
-            <div className="grid grid-cols-3 gap-1.5">
+            <SectionTitle>
+              {language === "pt"
+                ? "Tipo de contato"
+                : language === "en"
+                  ? "Contact type"
+                  : "Tipo de contacto"}
+            </SectionTitle>
+            <div className="cc-contact-types grid grid-cols-3 gap-1.5">
               {CLASSIFICACOES.map(({ value, label, icon: Icon }) => {
                 const activeCls = (local.tipo_contato ?? "lead") === value;
                 return (
@@ -650,7 +656,19 @@ export function LeadDetailsPanel({
                     }`}
                   >
                     <Icon className="size-3.5" />
-                    <span className="truncate">{label}</span>
+                    <span className="truncate">
+                      {language === "pt"
+                        ? label
+                        : value === "lead"
+                          ? "Lead"
+                          : value === "interno"
+                            ? language === "en"
+                              ? "Internal"
+                              : "Interno"
+                            : language === "en"
+                              ? "Customer"
+                              : "Cliente"}
+                    </span>
                   </button>
                 );
               })}
@@ -926,7 +944,7 @@ function InfoRow({
   }
 
   return (
-    <div className="flex items-center gap-2.5 bg-[var(--panel)] px-2.5 py-1">
+    <div className="cc-property flex items-center gap-2.5 bg-[var(--panel)] px-2.5 py-1">
       <span className="grid size-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
         <Icon className="size-3" />
       </span>
@@ -1343,7 +1361,7 @@ function HistTab({ cardId }: { cardId: string }) {
 /* ========== Resumo do lead ========== */
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <div className="pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="cc-section-title pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
       {children}
     </div>
   );

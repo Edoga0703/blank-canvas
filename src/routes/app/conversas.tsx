@@ -24,6 +24,7 @@ function highlightMatchedTextInSnippet(text: string, query: string) {
   );
 }
 
+import "@/components/chat/inbox.css";
 import { normalizePhone } from "@/lib/br-phone";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -174,9 +175,7 @@ function ChannelBadge({ canal, size = 20 }: { canal?: string | null; size?: numb
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        boxShadow: key === "whatsapp"
-          ? `0 0 0 ${Math.max(2, size * 0.1)}px color-mix(in srgb, ${color} 68%, white), 0 1px 3px color-mix(in srgb, black 25%, transparent)`
-          : `0 0 0 ${Math.max(2, size * 0.1)}px var(--panel), 0 1px 3px color-mix(in srgb, black 25%, transparent)`,
+        boxShadow: "0 0 0 2px var(--panel)",
       }}
     >
       <Icon className="text-white" style={{ width: size * 0.68, height: size * 0.68 }} />
@@ -2913,23 +2912,26 @@ function ConversasPage() {
 
 
   return (
-    <div className="inbox-workspace w-full h-full lg:p-4 xl:p-5">
+    <div className="inbox-workspace cc-inbox w-full h-full">
       <div
         ref={gridRootRef}
         data-inbox-root
-        className={cn(
-          "grid h-full min-h-0 grid-cols-1 lg:gap-3",
-          foldersCollapsed ? "lg:grid-cols-[64px_var(--inbox-w)_minmax(0,1fr)]" : "lg:grid-cols-[196px_var(--inbox-w)_minmax(0,1fr)]",
-        )}
-        style={{
-          ["--inbox-w" as any]: `${inboxWidth}px`,
-          gridTemplateColumns: typeof window !== "undefined" && window.innerWidth >= 1024
-            ? `${window.innerWidth >= 1280 ? (foldersCollapsed ? "64px " : "196px ") : ""}${inboxWidth}px minmax(0,1fr)${showDetails && active ? " 340px" : ""}`
-            : undefined,
-        }}
+        data-details={Boolean(showDetails && active)}
+        className="grid h-full min-h-0 relative"
+        style={
+          {
+            "--inbox-w": `${inboxWidth}px`,
+            "--folders-w": foldersCollapsed ? "64px" : "196px",
+          } as React.CSSProperties
+        }
       >
-
-        <nav aria-label="Pastas de conversas" className={cn("inbox-panel hidden xl:flex flex-col min-h-0 transition-all duration-200", foldersCollapsed ? "p-2 items-center" : "p-3")}>
+        <nav
+          aria-label="Pastas de conversas"
+          className={cn(
+            "inbox-panel cc-folders hidden xl:flex flex-col min-h-0",
+            foldersCollapsed ? "p-2 items-center" : "p-3",
+          )}
+        >
           <div className={cn("w-full border-b border-border flex items-center", foldersCollapsed ? "justify-center py-3" : "justify-between gap-2 px-2 pt-3 pb-4")}>
             {!foldersCollapsed && (
               <div className="min-w-0">
@@ -3044,15 +3046,25 @@ function ConversasPage() {
         </nav>
 
         {/* ============ LEFT — INBOX ============ */}
-        <aside className={`inbox-panel ${active ? "hidden lg:flex" : "flex"} relative flex-col min-h-0`}>
+        <aside
+          data-inbox-list
+          className={`inbox-panel ${active ? "hidden lg:flex" : "flex"} relative flex-col min-h-0`}
+        >
           <div
             onMouseDown={(e) => { e.preventDefault(); resizingRef.current = true; document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }}
             onDoubleClick={() => setInboxWidth(operationalMode ? 410 : 340)}
             title={t("chat.drag_resize", undefined, "Arrastra para redimensionar (doble clic para restablecer)")}
             className="hidden lg:block absolute top-0 right-0 h-full w-1.5 -mr-[3px] cursor-col-resize z-20 hover:bg-[color:var(--brand)]/30 active:bg-[color:var(--brand)]/50 transition-colors"
           />
-           <div className="px-5 pt-5 pb-3 flex items-center justify-between gap-2">
-             <div className="min-w-0"><h2 className="font-display text-[19px] font-extrabold text-foreground">{t("chat.title", undefined, "Conversaciones")}</h2><p className="text-xs text-muted-foreground truncate" title={activeFilterSubtitle}>{activeFilterSubtitle}</p></div>
+          <div className="cc-list-title px-4 pt-4 pb-3 flex items-center justify-between gap-2">
+            <div className="min-w-0 max-w-full">
+              <h2 className="font-display text-[21px] font-bold tracking-tight text-foreground">
+                {t("chat.title", undefined, "Conversaciones")}
+              </h2>
+              <p className="text-xs text-muted-foreground truncate" title={activeFilterSubtitle}>
+                {activeFilterSubtitle}
+              </p>
+            </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -3405,8 +3417,8 @@ function ConversasPage() {
           </div>
 
           {/* Status dos Canais — dinâmico multicanal */}
-          <div className="px-4 sm:px-5 pb-2">
-            <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-medium text-muted-foreground">
+          <div className="cc-status px-4 pb-2">
+            <div className="flex items-center gap-2.5 text-[11px] font-medium text-muted-foreground">
               {/* WhatsApp */}
               {(() => {
                 const waList = instances.filter((i) => instanceMatchesChannel(i, "whatsapp"));
@@ -3509,7 +3521,12 @@ function ConversasPage() {
                 placeholder={t("chat.search_conversation", undefined, "Buscar conversas e mensagens...")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-9 pr-8 h-10 rounded-xl bg-muted/60 border-transparent focus-visible:border-[color:var(--hairline)] text-[12.5px]"
+                aria-label={t(
+                  "chat.search_conversation",
+                  undefined,
+                  "Buscar conversas e mensagens",
+                )}
+                className="pl-9 pr-8 h-10 rounded-full bg-muted shadow-none border-transparent focus-visible:border-primary/50 text-base lg:text-[13px]"
               />
               {search && (
                 <button
@@ -3523,66 +3540,30 @@ function ConversasPage() {
               )}
             </div>
 
-            {/* Abas de Canais Rápidas (Todos, WhatsApp, Instagram, Messenger) */}
-            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-              <button
-                type="button"
-                onClick={() => setChannelFilter(null)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-[11px] font-medium rounded-lg transition-all ${
-                  !channelFilter
-                    ? "bg-primary text-primary-foreground shadow-sm font-semibold"
-                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <span>Todos</span>
-                <span className="text-[10px] opacity-75 font-semibold">({channelCounts.todos})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setChannelFilter("whatsapp")}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-[11px] font-medium rounded-lg transition-all ${
-                  channelFilter === "whatsapp"
-                    ? "bg-[#25D366] text-white shadow-sm font-semibold"
-                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <WhatsAppGlyph className="size-3 shrink-0" />
-                <span>WhatsApp</span>
-                <span className="text-[10px] opacity-75 font-semibold">({channelCounts.whatsapp})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setChannelFilter("instagram")}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-[11px] font-medium rounded-lg transition-all ${
-                  channelFilter === "instagram"
-                    ? "bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#F77737] text-white shadow-sm font-semibold"
-                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <InstagramGlyph className="size-3 shrink-0" />
-                <span>Instagram</span>
-                <span className="text-[10px] opacity-75 font-semibold">({channelCounts.instagram})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setChannelFilter("messenger")}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 px-2.5 text-[11px] font-medium rounded-lg transition-all ${
-                  channelFilter === "messenger"
-                    ? "bg-[#0084FF] text-white shadow-sm font-semibold"
-                    : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                <MessengerGlyph className="size-3 shrink-0" />
-                <span>Messenger</span>
-                <span className="text-[10px] opacity-75 font-semibold">({channelCounts.messenger})</span>
-              </button>
+            <div className="cc-channel-filters flex items-center gap-1 mt-2.5">
+              {([null, "whatsapp", "instagram", "messenger"] as const).map((channel) => {
+                const meta = channel && CANAL_CHAT[channel];
+                const label = meta?.label ?? t("chat.quick_all", undefined, "Todas");
+                const count = channelCounts[channel ?? "todos"];
+                return (
+                  <button
+                    key={channel ?? "todos"}
+                    type="button"
+                    onClick={() => setChannelFilter(channel)}
+                    aria-label={`${label} (${count})`}
+                    title={`${label} (${count})`}
+                    aria-pressed={channelFilter === channel}
+                  >
+                    {meta && <meta.Icon className="size-4 shrink-0" />}
+                    {(!channel || channel === "whatsapp") && <span>{label}</span>}
+                    <span className="tabular-nums">{count}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Filtros rápidos do dia a dia */}
-             <div className="mt-2.5 flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 xl:hidden">
+            <div className="cc-quick-filters mt-2 flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 xl:hidden">
               {(hideAllTab ? QUICK_FILTERS_ATENDENTE : QUICK_FILTERS)
                 .filter((qf) => !(qf.key === "equipe" && !canViewAllChats) && !(qf.key === "grupos" && !gruposAtivos))
                 .map((qf) => {
@@ -3591,6 +3572,7 @@ function ConversasPage() {
                 return (
                   <button
                     key={qf.key}
+                      aria-pressed={active}
                     type="button"
                     onClick={() => setFilter(qf.key)}
                     className={`inline-flex h-7 shrink-0 items-center gap-1 px-2.5 text-[10.5px] font-semibold whitespace-nowrap rounded-full transition-colors ${
@@ -3873,7 +3855,8 @@ function ConversasPage() {
                         setActive(c.numero);
                       }
                     }}
-                   className={`relative w-full text-left flex gap-3 px-3 sm:px-4 py-3 sm:py-3.5 border-b border-border/70 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                    aria-current={on ? "true" : undefined}
+                    className={`cc-contact relative w-full text-left flex gap-3 px-4 py-3 border-b border-border/70 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
                       on
                          ? "bg-accent/80"
                         : precisaAtender
@@ -3882,8 +3865,7 @@ function ConversasPage() {
                     }`}
                   >
                     {on && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[color:var(--brand)]" />}
-                    {!on && precisaAtender && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-[color:var(--brand)]/70" />}
-                    <div className="relative size-[42px] shrink-0 self-start group">
+                    <div className="cc-avatar relative size-[42px] shrink-0 self-start group">
                       <InitialsAvatar name={grupo?.nome || c.nome || c.numero} size={42} src={grupo?.foto_url ?? card?.foto_url ?? undefined} />
                       {!conversaEhGrupo && iaAtiva && (
                         <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-[color:var(--brand)] text-white">
@@ -3894,11 +3876,17 @@ function ConversasPage() {
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col gap-1 relative group/item">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className={`flex min-w-0 items-center gap-1.5 truncate text-[13.5px] ${precisaAtender ? "font-bold text-foreground" : "font-semibold"}`}>
+                        <span
+                          className={`flex min-w-0 items-center gap-1.5 truncate text-[14.5px] ${precisaAtender ? "font-bold text-foreground" : "font-semibold"}`}
+                        >
                           {conversationSector && (
                             <span className="size-2 shrink-0 rounded-full ring-2 ring-background" style={{ backgroundColor: conversationSector.cor || "var(--brand)" }} title={conversationSector.nome} />
                           )}
-                          {grupo?.nome || c.nome || (conversaEhGrupo ? "Grupo do WhatsApp" : c.numero)}
+                          <span className="truncate">
+                            {grupo?.nome ||
+                              c.nome ||
+                              (conversaEhGrupo ? "Grupo do WhatsApp" : c.numero)}
+                          </span>
                           {conversaEhGrupo && shouldMuteGroupNotification(companyId, c.numero) && (
                             <span title="Notificaciones silenciadas" className="shrink-0">
                               <BellOff className="size-3 text-amber-600" />
@@ -3912,7 +3900,7 @@ function ConversasPage() {
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0 justify-end">
                           {u > 0 && (
-                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[color:var(--status-soft)] text-[color:var(--status-foreground)] text-[10.5px] font-bold grid place-items-center shrink-0">
+                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-primary text-primary-foreground text-[10.5px] font-bold grid place-items-center shrink-0">
                               {u > 99 ? "99+" : u}
                             </span>
                           )}
@@ -3973,7 +3961,9 @@ function ConversasPage() {
                           </div>
                         </div>
                       </div>
-                      <p className={`text-[12px] truncate flex items-center gap-1 ${precisaAtender ? "text-foreground/90 font-medium" : "text-muted-foreground"}`}>
+                      <p
+                        className={`text-[13px] truncate flex items-center gap-1 ${precisaAtender ? "text-foreground/90 font-medium" : "text-muted-foreground"}`}
+                      >
                         {c.last.direcao === "saida" && <span className="font-semibold">{t("chat.you", undefined, "Tú:")} </span>}
                         {c.last.midia_tipo === "image" ? <><ImageIcon className="size-3 shrink-0" /><span>{t("chat.media_image", undefined, "Imagen")}</span></>
                           : c.last.midia_tipo === "audio" ? <><MicIcon className="size-3 shrink-0" /><span>{t("chat.media_audio", undefined, "Audio")}</span></>
@@ -3987,9 +3977,16 @@ function ConversasPage() {
                             ⚡ {t("chat.ai_qualified_action", undefined, "Calificado por IA · atender")}
                           </span>
                         )}
-                        {!conversaEhGrupo && isMine && <MiniChip tone="brand">👤 {t("chat.you_badge", undefined, "Tú")}</MiniChip>}
+                        {!conversaEhGrupo && isMine && (
+                          <MiniChip tone="brand">
+                            <UserRound className="size-3" />
+                            {t("chat.you_badge", undefined, "Tú")}
+                          </MiniChip>
+                        )}
                         {conversaEhGrupo ? null : !pausesLoaded ? null : iaAtiva ? (
-                          <MiniChip tone="ai">⚡ IA</MiniChip>
+                          <MiniChip tone="ai">
+                            <Bot className="size-3" /> IA
+                          </MiniChip>
                         ) : card?.owner_id ? (
                           <MiniChip tone="human">
                             {members.find((m) => m.user_id === card.owner_id)?.nome || t("chat.attendant", undefined, "Atendente")}
@@ -4189,19 +4186,24 @@ function ConversasPage() {
         </aside>
 
         {/* ============ CENTER — THREAD ============ */}
-        <section className={`inbox-panel ${active ? "flex" : "hidden lg:flex"} flex-col min-h-0 min-w-0 h-full relative`}>
+        <section
+          className={`inbox-panel cc-thread ${active ? "flex" : "hidden lg:flex"} flex-col min-h-0 min-w-0 h-full relative`}
+        >
           {!active ? (
-            <div className="flex-1 w-full h-full grid place-items-center bg-card px-6">
+            <div className="cc-empty flex-1 w-full h-full grid place-items-center px-6">
               <div className="flex flex-col items-center gap-5 text-center">
-                <div className="grid size-16 place-items-center rounded-[20px] bg-accent text-primary"><MessageSquareText className="size-8" strokeWidth={1.6} /></div>
+                <div className="cc-empty-icon" aria-hidden="true">
+                  <MessageSquareText strokeWidth={1.5} />
+                  <CheckCheck strokeWidth={1.8} />
+                </div>
                 <div><h3 className="text-lg font-extrabold text-foreground">{t("chat.your_inbox", undefined, "Tu bandeja de entrada")}</h3><p className="mt-1 text-sm text-muted-foreground">{t("chat.your_inbox_subtitle", undefined, "Selecciona una conversación para comenzar.")}</p></div>
               </div>
             </div>
           ) : (
             <>
               {/* Header */}
-               <header className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3 px-3 sm:px-6 py-3 sm:py-4 border-b border-border bg-card">
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <header className="cc-thread-head flex items-center gap-2 px-4 py-3 border-b border-border bg-card">
+                <div className="flex flex-1 items-center gap-2 sm:gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => setActive(null)}
@@ -4210,7 +4212,7 @@ function ConversasPage() {
                   >
                     <ChevronLeft className="size-5" />
                   </button>
-                  <div className="relative size-10 shrink-0">
+                  <div className="cc-avatar relative size-10 shrink-0">
                     <AvatarViewer name={activeGroup?.nome || activeConv?.nome || (activeIsGrupo ? "Grupo do WhatsApp" : active)} size={40} src={activeGroup?.foto_url ?? activeCard?.foto_url ?? undefined} />
                     {!activeIsGrupo && iaRespondeAqui && (
                       <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-[color:var(--brand)] text-white">
@@ -4221,16 +4223,16 @@ function ConversasPage() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-[14px] truncate flex items-center gap-1.5">
+                    <div className="font-semibold text-[15px] truncate">
                       {activeGroup?.nome || activeConv?.nome || (activeIsGrupo ? "Grupo do WhatsApp" : active)}
                     </div>
                     <div className="text-[11.5px] text-muted-foreground truncate">
                       {activeIsGrupo ? (activeGroup?.participantes != null ? `${activeGroup.participantes} participantes` : "Grupo do WhatsApp") : iaRespondeAqui ? "⚡ Atendimento automatizado" : 
                         activeCard?.owner_id === userId
-                          ? t("chat.ticketYours", "En atención contigo")
+                          ? t("chat.ticketYours", language === "pt" ? "Em atendimento com você" : language === "en" ? "Assigned to you" : "En atención contigo")
                           : activeCard?.owner_id
                             ? `${t("chat.chatBelongsTo", "Este chat es de")} ${members.find((m) => m.user_id === activeCard.owner_id)?.nome ?? t("chat.anotherAgent", "otro atendente")}`
-                            : t("chat.noTicketOpen", "Sin responsable asignado")}
+                            : t("chat.noTicketOpen", language === "pt" ? "Sem responsável" : language === "en" ? "Unassigned" : "Sin responsable asignado")}
                     </div>
                   </div>
                   {/* Painel toggle — visível ao lado do nome no mobile/tablet */}
@@ -4245,7 +4247,7 @@ function ConversasPage() {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
+                <div className="cc-thread-tools flex items-center gap-1.5 ml-auto shrink-0">
                   {/* IA pill */}
                   {!activeIsGrupo && !operationalMode && (
                     <label
@@ -4534,7 +4536,7 @@ function ConversasPage() {
                     void loadOlderMessages();
                   }
                 }}
-                 className="flex-1 overflow-auto p-3 sm:p-6 flex flex-col gap-3 bg-muted"
+                className="cc-timeline flex-1 overflow-auto flex flex-col"
               >
                 {loadingOlder && (
                   <div className="flex items-center justify-center py-2 text-xs text-muted-foreground gap-1.5">
@@ -4632,7 +4634,7 @@ function ConversasPage() {
                     <div key={m.id} className="contents">
                       {showSep && (
                         <div key={`sep-${m.id}`} className="flex items-center justify-center my-2">
-                          <span className="text-[10.5px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-[color:var(--panel)] border border-[color:var(--hairline)] text-muted-foreground">
+                          <span className="text-[11.5px] font-medium px-3 py-1 rounded-lg shadow-sm bg-card text-muted-foreground">
                             {formatDaySeparator(m.created_at)}
                           </span>
                         </div>
@@ -4728,11 +4730,11 @@ function ConversasPage() {
               type="button"
               aria-label="Fechar detalhes"
               onClick={() => setShowDetails(false)}
-              className="fixed inset-0 z-40 bg-black/40 lg:hidden animate-sheet-fade"
+              className="cc-details-backdrop fixed inset-0 z-40 bg-black/30 lg:hidden animate-sheet-fade"
             />
             <aside
               style={{ transform: sheetDrag ? `translateY(${sheetDrag}px)` : undefined, transition: sheetDragging ? "none" : "transform .22s ease" }}
-               className="animate-sheet-up fixed inset-x-0 bottom-0 z-50 h-[78dvh] rounded-t-2xl shadow-lg flex flex-col bg-card lg:inbox-panel lg:static lg:z-auto lg:h-auto lg:w-full lg:shadow-none overflow-hidden min-w-0 lg:!transform-none"
+              className="cc-details animate-sheet-up fixed inset-x-0 bottom-0 z-50 h-[78dvh] rounded-t-2xl shadow-lg flex flex-col bg-card lg:inbox-panel lg:static lg:z-auto lg:h-auto lg:w-full lg:shadow-none overflow-hidden min-w-0 lg:!transform-none"
             >
             <div
               onPointerDown={onSheetPointerDown}
@@ -4743,18 +4745,19 @@ function ConversasPage() {
             >
               <span className="h-1.5 w-12 rounded-full bg-[color:var(--hairline-strong)]" />
             </div>
-            <header
-              onPointerDown={onSheetPointerDown}
-              onPointerMove={onSheetPointerMove}
-              onPointerUp={onSheetPointerUp}
-              onPointerCancel={onSheetPointerUp}
-              className="flex items-center justify-between px-5 py-3 lg:py-4 border-b border-[color:var(--hairline)] touch-none lg:touch-auto"
-            >
-              <h3 className="text-[11px] uppercase tracking-[0.14em] font-bold text-foreground">{activeIsGrupo ? "Detalles del grupo" : "Detalles del Lead"}</h3>
+            <header className="flex items-center justify-between px-5 py-3 lg:py-4 border-b border-[color:var(--hairline)]">
+              <h3
+                onPointerDown={onSheetPointerDown}
+                onPointerMove={onSheetPointerMove}
+                onPointerUp={onSheetPointerUp}
+                onPointerCancel={onSheetPointerUp}
+                className="flex-1 py-2 text-base font-bold text-foreground touch-none lg:touch-auto"
+              >{activeIsGrupo ? (language === "pt" ? "Detalhes do grupo" : language === "en" ? "Group details" : "Detalles del grupo") : t("chat.lead_details", undefined, "Detalles del Lead")}</h3>
               <button
                 type="button"
                 onClick={() => setShowDetails(false)}
-                className="size-7 grid place-items-center rounded-full text-muted-foreground hover:bg-[color:var(--panel-2)]"
+                aria-label={t("common.close")}
+                className="size-9 grid place-items-center rounded-full text-muted-foreground hover:bg-[color:var(--panel-2)]"
               >
                 <X className="size-4" />
               </button>
@@ -4787,19 +4790,19 @@ function ConversasPage() {
                 {active ? "Sem card CRM para este contato." : "Selecione uma conversa para ver os detalhes."}
               </p>
             ) : (
-              <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 min-w-0">
-                <div className="flex items-center gap-3 mb-4 min-w-0">
-                  <AvatarViewer name={activeCard.nome || activeCard.numero} size={44} src={activeCard.foto_url ?? undefined} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="truncate text-sm font-semibold">{activeCard.nome || activeCard.numero}</span>
-                      <LeadTagsInline
-                        cardId={activeCard.id}
-                        tags={activeCard.tags ?? []}
-                        onChanged={() => { if (companyId) void refreshLeadData(companyId); }}
-                      />
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-mono truncate">{activeCard.numero}</div>
+              <div className="cc-lead-scroll flex-1 overflow-y-auto overflow-x-hidden min-w-0">
+                <div className="cc-profile cc-avatar">
+                  <AvatarViewer name={activeCard.nome || activeCard.numero} size={52} src={activeCard.foto_url ?? undefined} />
+                  <div className="min-w-0">
+                    <h4>{activeCard.nome || activeCard.numero}</h4>
+                    <div className="cc-number">{activeCard.numero}</div>
+                  </div>
+                  <div className="cc-tags">
+                    <LeadTagsInline
+                      cardId={activeCard.id}
+                      tags={activeCard.tags ?? []}
+                      onChanged={() => { if (companyId) void refreshLeadData(companyId); }}
+                    />
                   </div>
                 </div>
                 {companyId && (
@@ -5045,12 +5048,14 @@ function MiniChip({ children, tone }: { children: React.ReactNode; tone: "brand"
   const style: Record<string, string> = {
     brand: "bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]",
     ai: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-    human: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+    human: "bg-muted text-muted-foreground",
     done: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
     warn: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   };
   return (
-    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${style[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1 text-[10px] font-semibold max-w-full truncate px-1.5 py-0.5 rounded-md ${style[tone]}`}
+    >
       {children}
     </span>
   );
@@ -5060,8 +5065,8 @@ function StageChip({ nome, cor }: { nome: string; cor: string | null }) {
   const c = cor || "#8AA89A";
   return (
     <span
-      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full"
-      style={{ backgroundColor: `${c}22`, color: c }}
+      className="inline-flex items-center gap-1 text-[10.5px] font-medium px-1.5 py-0.5 rounded-md text-foreground"
+      style={{ backgroundColor: `${c}1a` }}
     >
       <span className="size-1.5 rounded-full" style={{ backgroundColor: c }} />
       {nome}
@@ -5194,30 +5199,25 @@ const Bubble = memo(function Bubble({
   return (
     <div
       id={`msg-${m.id}`}
-      className={`flex ${isOut ? "justify-end" : "justify-start"} group relative scroll-my-16`}
+      data-side={isOut ? "out" : "in"}
+      className={`cc-message flex ${isOut ? "justify-end" : "justify-start"} group relative scroll-my-16`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => { if (!showReactions && !menuOpen) setShowActions(false); }}
       onDoubleClick={() => onReply?.(m)}
     >
       <ForwardMessageDialog open={forwardOpen} onOpenChange={setForwardOpen} messageId={m.id} />
-      <div className="relative max-w-[78%] sm:max-w-[62%]">
+      <div className={cn("cc-message-body relative min-w-0", m.reacao && "mb-2")}>
         <div
           className={cn(
-            "px-3.5 py-2.5 pr-9 text-[13.5px] shadow-sm relative transition-all duration-300",
-            ia && "ring-1 ring-blue-500/20",
-            isOut
-               ? "bg-[color:var(--chart-1)] text-primary-foreground rounded-2xl rounded-br-md font-medium"
-              : "bg-[color:var(--panel)] text-foreground rounded-2xl rounded-bl-md border border-[color:var(--hairline)]",
+            "cc-bubble relative",
             isFlashing && "ring-4 ring-amber-400 dark:ring-amber-300 ring-offset-2 scale-[1.01] shadow-lg animate-pulse"
           )}
-          style={instanceMeta ? (isOut ? { borderRight: `4px solid ${instanceMeta.color}` } : { borderLeft: `4px solid ${instanceMeta.color}` }) : undefined}
         >
           {!editing && (
             <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger asChild>
-                <button type="button" aria-label="Mais ações" className={cn(
-                  "absolute top-1 right-1 z-20 grid size-5 place-items-center rounded transition-opacity bg-transparent border-0 shadow-none",
-                  isOut ? "text-primary-foreground/90" : "text-muted-foreground",
+                <button type="button" aria-label={t("common.more", undefined, "Mais ações")} className={cn(
+                  "cc-more absolute top-0 right-0 grid size-7 place-items-center rounded-lg transition-opacity text-muted-foreground",
                   menuOpen ? "opacity-100" : "opacity-60 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 hover:opacity-100",
                 )}>
                   <ChevronDown className="size-4" />
@@ -5249,15 +5249,10 @@ const Bubble = memo(function Bubble({
               )}
               {instanceMeta && (
                 <span
-                  className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                  style={{
-                    backgroundColor: instanceMeta.lightBg,
-                    color: instanceMeta.text,
-                    border: `1px solid ${instanceMeta.color}50`,
-                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground"
                 >
                   <span className="size-1.5 rounded-full" style={{ backgroundColor: instanceMeta.color }} />
-                  <span>Línea: {instanceMeta.name}</span>
+                  <span>{instanceMeta.name}</span>
                 </span>
               )}
             </div>
@@ -5270,13 +5265,13 @@ const Bubble = memo(function Bubble({
                   onJumpToMessage?.(quotedSnippet.id ?? null, quotedSnippet.wamid ?? null);
                 }
               }}
-              className={`mb-1.5 px-2.5 py-1.5 rounded border-l-4 text-[11.5px] cursor-pointer transition-opacity hover:opacity-90 flex items-center gap-2 ${isOut ? "bg-white/15 border-white/80 text-white" : "bg-black/5 border-[color:var(--brand)] text-foreground"}`}
+              className="cc-quote cursor-pointer text-left flex items-center gap-2"
               title={t("chat.go_to_quoted", undefined, "Ir para a mensagem citada")}
             >
-              <div className="min-w-0 flex-1">
-                <div className="opacity-75 text-[10px] font-bold tracking-tight truncate">{quotedSnippet.sender}</div>
-                <div className="truncate opacity-95 text-[11.5px] font-normal">{quotedSnippet.text}</div>
-              </div>
+              <span className="min-w-0 flex-1">
+                <strong className="block truncate">{quotedSnippet.sender}</strong>
+                <span className="block truncate">{quotedSnippet.text}</span>
+              </span>
               {quotedSnippet.mediaType && (
                 <QuotedMediaThumb
                   messageId={quotedSnippet.id}
@@ -5298,7 +5293,7 @@ const Bubble = memo(function Bubble({
                 ? (senderName ? `${senderName} (${t("chat.you_badge", undefined, "Tú")})` : t("chat.you_badge", undefined, "Tú"))
                 : (senderName || t("chat.attendant", undefined, "Atendente"));
             return (
-              <div className="flex items-center flex-wrap gap-1.5 mb-1.5">
+              <div className="cc-author flex items-center flex-wrap gap-1.5 mb-1">
                 {ia && (agentTraits || agentAvatarUrl) ? (
                   <div className="size-5 rounded-md overflow-hidden bg-blue-100 flex items-center justify-center shrink-0">
                     <AgentAvatar traits={agentTraits} avatarUrl={agentAvatarUrl} size={20} />
@@ -5329,14 +5324,7 @@ const Bubble = memo(function Bubble({
                   </>
                 ) : (
                   <span
-                    className={cn(
-                      "inline-flex items-center gap-1 text-[10px] font-bold tracking-wide px-2 py-0.5 rounded-full border",
-                      isPhoneEcho
-                        ? "bg-white/15 text-white/95 border-white/25"
-                        : isMine
-                          ? "bg-white/20 text-white border-white/30"
-                          : "bg-amber-400/25 text-amber-100 border-amber-300/45",
-                    )}
+                    className="inline-flex items-center gap-1 text-xs font-semibold"
                     title={
                       isPhoneEcho
                         ? t("chat.externalWhatsappTooltip", "Enviado desde el teléfono o WhatsApp Web externo")
@@ -5355,7 +5343,7 @@ const Bubble = memo(function Bubble({
                 )}
                 {instanceMeta && (
                   <span
-                    className="inline-flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full bg-white/20 text-white border border-white/25 ml-auto"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground ml-auto"
                     title={`Enviado por: ${instanceMeta.name}`}
                   >
                     <span className="size-1.5 rounded-full" style={{ backgroundColor: instanceMeta.color }} />
@@ -5440,7 +5428,7 @@ const Bubble = memo(function Bubble({
                   ? <ChatLocation loc={parseLocationText(m.texto)!} outbound={isOut} onForward={() => setForwardOpen(true)} />
                   : (
                     m.texto === "[ÁUDIO]" ? null : (
-                      <FormattedMessageText text={m.texto} isOut={isOut} highlightText={highlightText} />
+                      <FormattedMessageText text={m.texto} className="text-[14px] sm:text-[14px]" highlightText={highlightText} />
                     )
                   )
               )}
@@ -5457,7 +5445,7 @@ const Bubble = memo(function Bubble({
                       className={cn(
                         "w-full py-1.5 px-3 rounded-lg text-[12px] font-semibold flex items-center justify-center gap-1.5 select-none transition-colors",
                         isOut
-                          ? "bg-white/15 text-white border border-white/25"
+                          ? "bg-card/50 text-foreground border border-border/50"
                           : "bg-muted text-foreground border border-border"
                       )}
                     >
@@ -5476,11 +5464,8 @@ const Bubble = memo(function Bubble({
             </>
           )}
 
-          <div className={cn(
-            "text-[10.5px] mt-1 flex items-center justify-between gap-2",
-            isOut ? "text-primary-foreground/80" : "text-muted-foreground"
-          )}>
-            <div className="flex items-center gap-1.5 flex-1">
+          <div className="cc-time mt-0.5 flex items-center justify-end gap-2 text-[10.5px] tabular-nums text-muted-foreground">
+            <div className="flex items-center gap-1.5">
               {ia && (
                 <span className="flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-tight bg-blue-100/50 text-blue-700 px-1 rounded">
                   <Bot className="size-2" /> IA
@@ -5491,7 +5476,7 @@ const Bubble = memo(function Bubble({
                 {m.deletado_em ? <span className="italic">· apagada</span> : m.editado_em ? <span className="italic">· editada</span> : null}
                 {isOut && m.status_envio === "pendente" && <span className="italic">· enviando</span>}
                 {isOut && m.status_envio === "falha" && (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-red-200 dark:text-red-300">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-red-700 dark:text-red-300">
                     <span>· falhou</span>
                     {!isDeleted && !media && m.texto && onRetry && (
                       <button
@@ -5507,7 +5492,7 @@ const Bubble = memo(function Bubble({
                             setRetrying(false);
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white text-[10px] font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/10 hover:bg-red-500/20 text-[11px] font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RotateCcw className={`size-2.5 ${retrying ? "animate-spin" : ""}`} />
                         <span>{retrying ? "Reenviando…" : "Reintentar"}</span>
@@ -5515,9 +5500,13 @@ const Bubble = memo(function Bubble({
                     )}
                   </span>
                 )}
-                {isOut && m.status_envio === "enviado" && <Check className="size-3 text-primary-foreground/70" />}
-                {isOut && ["recebido", "entregue", "delivered"].includes(m.status_envio || "") && <CheckCheck className="size-3 text-primary-foreground/80" />}
-                {isOut && ["visto", "lido", "read"].includes(m.status_envio || "") && <CheckCheck className="size-3 text-emerald-400 dark:text-emerald-300 font-bold" />}
+                {isOut && m.status_envio === "enviado" && <Check className="size-4" />}
+                {isOut && ["recebido", "entregue", "delivered"].includes(m.status_envio || "") && (
+                  <CheckCheck className="size-4" />
+                )}
+                {isOut && ["visto", "lido", "read"].includes(m.status_envio || "") && (
+                  <CheckCheck className="size-4 text-sky-600 dark:text-sky-300" />
+                )}
               </span>
             </div>
             {isOut && ia && (
@@ -5546,9 +5535,23 @@ const Bubble = memo(function Bubble({
           </button>
         )}
 
-        {/* No hover, apenas reação fica ao lado; as demais ações ficam na seta da mensagem. */}
+        {/* The visible shortcut uses the same action as the message menu. */}
+        {!editing && !isDeleted && onReply && (
+          <div className="cc-message-actions">
+            <button
+              type="button"
+              onClick={() => onReply(m)}
+              title={t("chat.reply", undefined, "Responder")}
+              aria-label={t("chat.reply", undefined, "Responder")}
+            >
+              <Reply className="size-4" />
+            </button>
+          </div>
+        )}
         {showActions && !editing && (
-          <div className={`absolute top-1/2 -translate-y-1/2 ${isOut ? "-left-9" : "-right-9"} flex items-center z-10`}>
+          <div
+            className={`cc-emoji absolute top-1/2 -translate-y-1/2 ${isOut ? "-left-9" : "-right-9"} flex items-center z-10`}
+          >
             <button
               type="button"
               onClick={() => setShowReactions((v) => !v)}
@@ -6668,7 +6671,7 @@ function Composer({
   }
 
   return (
-    <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-2">
+    <div className="cc-composer">
       {isLineDisconnected && (
         <div className="mx-3 sm:mx-4 mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
           <div className="flex items-start sm:items-center gap-2.5 min-w-0">
@@ -6759,10 +6762,10 @@ function Composer({
       )}
 
       {replyTo && (
-        <div className="mx-4 mt-2 flex items-center gap-2.5 px-3 py-2 rounded-lg border-l-2 border-[color:var(--brand)] bg-[color:var(--panel-2)]">
+        <div role="status" className="cc-quote flex items-center gap-2.5">
           <Reply className="size-3.5 text-[color:var(--brand)] shrink-0" />
           <div className="flex-1 min-w-0">
-            <div className="text-[10.5px] font-semibold text-[color:var(--brand)]">
+            <div className="font-semibold truncate text-[color:var(--chat-accent)]">
               {tr("chat.replying_to", "Respondiendo a")}{" "}
               {replyTo.direcao === "saida"
                 ? tr("chat.you_badge", "Tú")
@@ -6781,7 +6784,13 @@ function Composer({
               url={replyTo.midia_url}
             />
           )}
-          <button type="button" onClick={() => onCancelReply?.()} className="p-1 rounded hover:bg-[color:var(--panel)]" title={tr("common.cancel", "Cancelar")}>
+          <button
+            type="button"
+            onClick={() => onCancelReply?.()}
+            className="size-9 shrink-0 grid place-items-center rounded-full hover:bg-card"
+            aria-label={tr("common.cancel", "Cancelar")}
+            title={tr("common.cancel", "Cancelar")}
+          >
             <X className="size-3.5" />
           </button>
         </div>
@@ -6820,7 +6829,10 @@ function Composer({
       )}
 
       {!recording && (
-        <div className="px-2.5 sm:px-4 pt-2 flex items-center gap-1.5 min-w-0">
+        <div
+          data-compact={favoritos.length === 0 && waInstances.length <= 1 && !isGroup}
+          className="cc-shortcuts flex items-center gap-1.5 min-w-0"
+        >
           {(channel === "whatsapp" || !channel) && isGroup && waInstances.length === 1 && (
             <div
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[12px] font-semibold shrink-0"
@@ -6896,7 +6908,9 @@ function Composer({
             variant="outline"
             size="sm"
             onClick={() => setShowQuickPanel(true)}
-            className="h-8 shrink-0 rounded-full px-2.5 text-[12px] sm:px-3 sm:text-[12.5px]"
+            aria-label={tr("chat.quick_replies", "Respuestas Rápidas")}
+            title={tr("chat.quick_replies", "Respuestas Rápidas")}
+            className="cc-shortcut-button h-8 shrink-0 rounded-full px-2.5 text-[12px]"
           >
             <MessageSquareText className="size-3.5 shrink-0" />
             <span className="whitespace-nowrap">{tr("chat.quick_replies", "Respuestas Rápidas")}</span>
@@ -6970,11 +6984,11 @@ function Composer({
       ) : (
         <form
           onSubmit={(e) => { e.preventDefault(); void submit(); }}
-          className={`px-2.5 sm:px-4 py-2 sm:py-3 flex flex-col gap-1.5 relative ${
+          className={`cc-compose-form flex flex-col gap-1.5 relative ${
             composerMode === "note" ? "bg-amber-50/70 dark:bg-amber-950/20 border-t border-amber-300/70 dark:border-amber-800/60" : ""
           }`}
         >
-          <div className="flex items-center gap-1.5 pb-0.5">
+          <div className="cc-compose-modes flex items-center gap-1.5 pb-0.5">
             <button
               type="button"
               onClick={() => { setComposerMode("reply"); setMentionQuery(null); }}
@@ -7120,7 +7134,7 @@ function Composer({
             </div>
           )}
 
-          <div className="flex gap-1.5 sm:gap-2 items-end w-full">
+          <div className="cc-compose-input flex gap-1 items-end w-full">
             <input
               ref={fileRef}
               type="file"
@@ -7254,7 +7268,7 @@ function Composer({
               spellCheck={true}
               autoCorrect="on"
               autoCapitalize="sentences"
-              className="chat-composer-textarea no-scrollbar flex-1 min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words max-h-[150px] min-h-[46px] lg:min-h-[52px] bg-muted border border-border rounded-[20px] px-3.5 sm:px-4 py-3 text-[13.5px] leading-snug outline-none focus:border-primary/60"
+              className="chat-composer-textarea no-scrollbar flex-1 min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words max-h-[150px] min-h-10 bg-transparent px-1 py-2.5 text-base lg:text-sm leading-5 outline-none"
             />
 
             {(text.trim() || stagedFiles.length > 0 || stagedProduto) ? (
