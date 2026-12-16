@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T21:40:43.392151+00:00",
+  "generated_at": "2026-12-16T21:50:38.298961+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1887,7 +1887,7 @@
     },
     {
       "path": "src/components/landing/geo-page-layout.tsx",
-      "bytes": 12989
+      "bytes": 14561
     },
     {
       "path": "src/components/landing/networks.ts",
