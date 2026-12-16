@@ -6,7 +6,8 @@ Capiconversa conecta tus canales de WhatsApp y mensajería, deja que una IA resp
 
 ## Pages
 
-- [Home](/): visión general, funcionamiento, planes y demostración.
+- [Home](/): conversaciones, embudo de ventas y demostración interactiva.
+- [Acceso](/entrar): inicio de sesión y registro.
 - [Términos y Condiciones](/termos): términos de uso del servicio.
 - [Política de Privacidad](/privacidade): tratamiento de datos y cumplimiento.
 - [Política de Reembolso](/reembolso): garantía de 30 días.
