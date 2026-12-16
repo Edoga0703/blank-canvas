@@ -853,8 +853,11 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                     );
                     let finalText = parsedMsg.text;
                     if (parsedMsg.type === "audio" && resolvedMedia.mediaUrl) {
-                      const transcribed = await transcribeIncomingAudio(resolvedMedia.mediaUrl, resolvedMedia.mimeType).catch(() => null);
-                      if (transcribed) finalText = transcribed;
+                      const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
+                      if (await capacidadeAtiva(supabaseAdmin as any, inst.company_id, "ia-voz")) {
+                        const transcribed = await transcribeIncomingAudio(resolvedMedia.mediaUrl, resolvedMedia.mimeType).catch(() => null);
+                        if (transcribed) finalText = transcribed;
+                      }
                     }
                     await ingestMessagingEvent({
                       provider: "dapi",
@@ -1717,11 +1720,14 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                 }
               }
 
-              // Entendimiento de audio por IA (Whisper) — solo para mensajes nuevos en vivo, nunca en backfill de historial
+              // Entendimiento de audio por IA (Whisper) — solo para mensajes nuevos en vivo con plugin ia-voz activo
               if (!isHistoricalMsg && dataType === "audio" && mediaUrl) {
-                const transcribed = await transcribeIncomingAudio(mediaUrl, mimeType);
-                if (transcribed) {
-                  text = transcribed;
+                const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
+                if (await capacidadeAtiva(supabaseAdmin as any, inst.company_id, "ia-voz")) {
+                  const transcribed = await transcribeIncomingAudio(mediaUrl, mimeType);
+                  if (transcribed) {
+                    text = transcribed;
+                  }
                 }
               }
 

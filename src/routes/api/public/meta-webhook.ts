@@ -750,10 +750,13 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               if (!resolvedText && mediaType === "audio") {
                 if (providerMediaUrl) {
                   try {
-                    const { transcribeIncomingAudio } = await import("@/lib/media-understanding.server");
-                    const transcribed = await transcribeIncomingAudio(providerMediaUrl);
-                    if (transcribed && transcribed.trim()) {
-                      resolvedText = transcribed.trim();
+                    const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
+                    if (companyId && (await capacidadeAtiva(supabaseAdmin as any, companyId, "ia-voz"))) {
+                      const { transcribeIncomingAudio } = await import("@/lib/media-understanding.server");
+                      const transcribed = await transcribeIncomingAudio(providerMediaUrl);
+                      if (transcribed && transcribed.trim()) {
+                        resolvedText = transcribed.trim();
+                      }
                     }
                   } catch { /* noop */ }
                 }
