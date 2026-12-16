@@ -1111,28 +1111,6 @@ function ConversasPage() {
     setReplyTo(null);
     setInChatSearchOpen(false);
     setInChatQuery("");
-    // rola pra última mensagem apenas ao trocar de conversa (evita apagar replyTo ou puxar scroll ao receber mensagens em outros chats)
-    const scrollToBottom = () => {
-      const el = threadRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    };
-    requestAnimationFrame(() => {
-      scrollToBottom();
-      requestAnimationFrame(scrollToBottom);
-      setTimeout(scrollToBottom, 60);
-      setTimeout(scrollToBottom, 200);
-      setTimeout(scrollToBottom, 500);
-      setTimeout(scrollToBottom, 900);
-    });
-    const elThread = threadRef.current;
-    if (elThread) {
-      const media = elThread.querySelectorAll("img, video, audio");
-      const onLoad = () => scrollToBottom();
-      media.forEach((m) => {
-        m.addEventListener("load", onLoad, { once: true });
-        m.addEventListener("loadedmetadata", onLoad, { once: true });
-      });
-    }
     // Busca foto de perfil do WhatsApp se ainda não temos (evita repetição se o contato não tiver foto)
     if (active && !cards[active]?.foto_url && !checkedProfilePicsRef.current.has(active)) {
       checkedProfilePicsRef.current.add(active);
@@ -1147,6 +1125,55 @@ function ConversasPage() {
         } catch {}
       })();
     }
+  }, [active]);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!active || !el) return;
+
+    // Stop following late media loads as soon as the reader moves through history.
+    let followOpening = true;
+    const stopFollowing = () => {
+      followOpening = false;
+    };
+    const scrollToBottom = () => {
+      if (followOpening) el.scrollTop = el.scrollHeight;
+    };
+    el.addEventListener("touchmove", stopFollowing, { passive: true });
+    el.addEventListener("wheel", stopFollowing, { passive: true });
+    const frame = requestAnimationFrame(scrollToBottom);
+    const timers = [60, 200, 500, 900].map((delay) => window.setTimeout(scrollToBottom, delay));
+    const media = el.querySelectorAll("img, video, audio");
+    media.forEach((item) => {
+      item.addEventListener("load", scrollToBottom, { once: true });
+      item.addEventListener("loadedmetadata", scrollToBottom, { once: true });
+    });
+
+    // Keep the last message above the keyboard only if it was already visible.
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const wasAtBottom = el.scrollHeight - el.scrollTop - height <= 4;
+      if (
+        el.clientHeight < height &&
+        wasAtBottom &&
+        window.matchMedia("(max-width: 1023.98px)").matches
+      ) {
+        el.scrollTop = el.scrollHeight;
+      }
+      height = el.clientHeight;
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("touchmove", stopFollowing);
+      el.removeEventListener("wheel", stopFollowing);
+      cancelAnimationFrame(frame);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      media.forEach((item) => {
+        item.removeEventListener("load", scrollToBottom);
+        item.removeEventListener("loadedmetadata", scrollToBottom);
+      });
+    };
   }, [active]);
 
   // Histórico progressivo do chat ativo (50 mensagens recentes + scroll inverso)
@@ -3514,7 +3541,7 @@ function ConversasPage() {
             </div>
           </div>
 
-          <div className="px-4 pb-3">
+          <div className="cc-list-filters px-4 pb-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <Input
@@ -4005,7 +4032,7 @@ function ConversasPage() {
             };
 
             return search.trim() ? (
-              <div className="flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+              <div className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
                 {/* 1. Coincidencias de Contatos / Leads na base completa */}
                 <div className="border-b border-[color:var(--hairline)]">
                   <div className="px-4 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/40 sticky top-0 z-10 border-b border-[color:var(--hairline)] flex items-center justify-between">
@@ -4164,7 +4191,7 @@ function ConversasPage() {
                 </div>
               </div>
             ) : (
-              <ul className="flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+              <ul className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
                 {conversations.length === 0 && (
                   <li className="p-8 text-sm text-muted-foreground text-center">{t("chat.no_conversations_in_filter", undefined, "Ninguna conversación en este filtro.")}</li>
                 )}
@@ -6498,8 +6525,8 @@ function Composer({
     };
 
     return (
-      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] shadow-xs">
+      <div className="cc-ownership border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4 space-y-2.5">
+        <div className="cc-ownership-card flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] shadow-xs">
           <div className="size-9 shrink-0 rounded-full grid place-items-center bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]">
             <Hand className="size-4" />
           </div>
@@ -6517,7 +6544,7 @@ function Composer({
                 : tr("chat.unassignedHint", "Toma esta conversación para empezar a responder directamente al cliente.")}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="cc-ownership-actions flex flex-wrap items-center gap-2 shrink-0">
             {(!deOutro || canTakeAssigned) ? (
               <Button size="sm" disabled={takingChat} className="h-8 rounded-full bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]" onClick={onAssumir}>
                 <Hand className="size-3.5 mr-1" /> {deOutro ? tr("chat.takeChatBtn", "Tomar chat") : tr("chat.acceptChatBtn", "Aceptar")}
@@ -6537,6 +6564,7 @@ function Composer({
                 size="sm"
                 variant={lockedNoteOpen ? "secondary" : "outline"}
                 className="h-8 rounded-full border-amber-300/80 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                aria-expanded={lockedNoteOpen}
                 onClick={() => setLockedNoteOpen((v) => !v)}
               >
                 <Lock className="size-3.5 mr-1" /> {tr("chat.internalNoteMode", "Nota interna")}
@@ -6588,7 +6616,7 @@ function Composer({
                   }
                 }}
                 placeholder={tr("chat.lockedNotePlaceholder", "Escribe una nota interna para el equipo (usa @ para mencionar)...")}
-                className="flex-1 resize-none rounded-lg border border-amber-300/70 dark:border-amber-800 bg-background px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                className="min-w-0 flex-1 resize-none rounded-lg border border-amber-300/70 dark:border-amber-800 bg-background px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
               />
               <Button
                 type="submit"

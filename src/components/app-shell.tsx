@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { isUserPartner } from "@/lib/partners.functions";
 
@@ -362,42 +362,91 @@ export function AppShell({
   const { muted: soundsMuted, toggle: toggleSounds } = useSoundsMuted();
 
 
+  const shellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const shell = shellRef.current;
+    const viewport = window.visualViewport;
+    if (!isConversasPath || !shell || !viewport) return;
+
+    // The software keyboard can shrink and pan the visual viewport independently of 100dvh.
+    const fitInbox = () => {
+      if (viewport.scale !== 1) return;
+      shell.style.setProperty("--inbox-height", viewport.height + "px");
+      shell.style.setProperty("--inbox-top", viewport.offsetTop + "px");
+    };
+    fitInbox();
+    viewport.addEventListener("resize", fitInbox);
+    viewport.addEventListener("scroll", fitInbox);
+    return () => {
+      viewport.removeEventListener("resize", fitInbox);
+      viewport.removeEventListener("scroll", fitInbox);
+      shell.style.removeProperty("--inbox-height");
+      shell.style.removeProperty("--inbox-top");
+    };
+  }, [isConversasPath]);
+
+  const mobileControls = (
+    <div
+      className={
+        isConversasPath
+          ? "flex items-center justify-between gap-1 rounded-xl bg-muted px-2 py-1.5 [&_button]:min-h-11 [&_button]:min-w-10"
+          : "flex items-center gap-1.5 shrink-0"
+      }
+    >
+      <ThemeToggle />
+      <LanguageSwitcher variant="compact" />
+      <NotificationsBell companyId={company?.id} onNavigate={() => setMoreOpen(false)} />
+      <button
+        onClick={toggleSounds}
+        title={
+          soundsMuted
+            ? t("common.unmute_sounds", undefined, "Ativar sons")
+            : t("common.mute_sounds", undefined, "Silenciar sons")
+        }
+        className="size-9 grid place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+      >
+        {soundsMuted ? <VolumeX className="size-[18px]" /> : <Volume2 className="size-[18px]" />}
+      </button>
+      <button
+        onClick={signOut}
+        title={t("nav.logout", undefined, "Sair")}
+        className="size-9 grid place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+      >
+        <LogOut className="size-[18px]" />
+      </button>
+    </div>
+  );
+
   return (
-     <div className="h-screen overflow-hidden flex flex-col bg-background text-foreground">
+    <div
+      ref={shellRef}
+      data-inbox-shell={isConversasPath || undefined}
+      className="h-screen overflow-hidden flex flex-col bg-background text-foreground"
+    >
       <TrialBanner company={company} isSuperAdmin={isSuperAdmin} />
 
       {/* Mobile / tablet-portrait top bar */}
-      <header
-        className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 text-foreground bg-card border-b border-border"
-        style={{
-          paddingTop: "max(0.75rem, env(safe-area-inset-top))",
-          paddingLeft: "max(1rem, env(safe-area-inset-left))",
-          paddingRight: "max(1rem, env(safe-area-inset-right))",
-        }}
-      >
-        <div className="flex items-center min-w-0">
-          <img src={logoFull.url} alt={brand.name} className="h-10 w-auto object-contain dark:brightness-0 dark:invert" loading="eager" decoding="async" />
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <ThemeToggle />
-          <LanguageSwitcher variant="compact" />
-          <NotificationsBell companyId={company?.id} />
-          <button
-            onClick={toggleSounds}
-            title={soundsMuted ? t("common.unmute_sounds", undefined, "Ativar sons") : t("common.mute_sounds", undefined, "Silenciar sons")}
-            className="size-9 grid place-items-center rounded-lg text-muted-foreground hover:text-foreground"
-          >
-            {soundsMuted ? <VolumeX className="size-[18px]" /> : <Volume2 className="size-[18px]" />}
-          </button>
-          <button
-            onClick={signOut}
-            title={t("nav.logout", undefined, "Sair")}
-            className="size-9 grid place-items-center rounded-lg text-muted-foreground hover:text-foreground"
-          >
-            <LogOut className="size-[18px]" />
-          </button>
-        </div>
-      </header>
+      {!isConversasPath && (
+        <header
+          className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-3 text-foreground bg-card border-b border-border"
+          style={{
+            paddingTop: "max(0.75rem, env(safe-area-inset-top))",
+            paddingLeft: "max(1rem, env(safe-area-inset-left))",
+            paddingRight: "max(1rem, env(safe-area-inset-right))",
+          }}
+        >
+          <div className="flex items-center min-w-0">
+            <img
+              src={logoFull.url}
+              alt={brand.name}
+              className="h-10 w-auto object-contain dark:brightness-0 dark:invert"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+          {mobileControls}
+        </header>
+      )}
 
       <div className="flex flex-col lg:flex-row flex-1 min-h-0">
         {!isTrainingPath && (
@@ -466,6 +515,7 @@ export function AppShell({
           <SheetHeader className="text-left">
             <SheetTitle>{t("nav.more_modules", undefined, "Mais módulos")}</SheetTitle>
           </SheetHeader>
+          {isConversasPath && mobileControls}
           <p className="mt-1 text-[11px] text-muted-foreground">
             {t("nav.more_modules_tip", undefined, "Módulos administrativos estão disponíveis no desktop.")}
           </p>

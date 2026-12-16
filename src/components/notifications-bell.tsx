@@ -45,7 +45,12 @@ function timeAgo(iso: string) {
 export function NotificationsBell({
   companyId,
   variant = "icon",
-}: { companyId?: string | null; variant?: "icon" | "menu" }) {
+  onNavigate,
+}: {
+  companyId?: string | null;
+  variant?: "icon" | "menu";
+  onNavigate?: () => void;
+}) {
   const { t } = useLanguage();
   const [items, setItems] = useState<Notif[]>(() => getCachedNotifs(companyId));
   const [open, setOpen] = useState(false);
@@ -90,6 +95,7 @@ export function NotificationsBell({
     void markRead(n.id);
     setOpen(false);
     if (!n.link) return;
+    onNavigate?.();
     const [path, qs] = n.link.split("?");
     const search = qs
       ? Object.fromEntries(new URLSearchParams(qs).entries())
