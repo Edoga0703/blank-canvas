@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T14:05:04.867643+00:00",
+  "generated_at": "2026-12-16T21:06:55.737821+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -87,7 +87,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 114294
+      "bytes": 119850
     },
     {
       "path": "src/server.ts",
@@ -695,11 +695,15 @@
     },
     {
       "path": "src/routes/comparativo.capiversa-vs-botconversa.tsx",
-      "bytes": 11727
+      "bytes": 638
     },
     {
       "path": "src/routes/csat.$token.tsx",
       "bytes": 8863
+    },
+    {
+      "path": "src/routes/comparativo.capiconversa-vs-kommo.tsx",
+      "bytes": 4604
     },
     {
       "path": "src/routes/mcp.ts",
@@ -739,7 +743,11 @@
     },
     {
       "path": "src/routes/sitemap[.]xml.ts",
-      "bytes": 1725
+      "bytes": 2408
+    },
+    {
+      "path": "src/routes/whatsapp-api-oficial-coexistencia.tsx",
+      "bytes": 5320
     },
     {
       "path": "src/routes/README.md",
@@ -758,16 +766,28 @@
       "bytes": 23464
     },
     {
+      "path": "src/routes/comparativo.capiconversa-vs-botconversa.tsx",
+      "bytes": 4701
+    },
+    {
+      "path": "src/routes/agente-ia-whatsapp.tsx",
+      "bytes": 5906
+    },
+    {
       "path": "src/routes/esqueci-senha.tsx",
       "bytes": 2703
     },
     {
       "path": "src/routes/__root.tsx",
-      "bytes": 11805
+      "bytes": 12264
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 14737
+      "bytes": 16897
+    },
+    {
+      "path": "src/routes/crm-whatsapp-venezuela.tsx",
+      "bytes": 6940
     },
     {
       "path": "src/routes/termos.tsx",
@@ -1844,6 +1864,10 @@
     {
       "path": "src/components/landing/product-tour.css",
       "bytes": 7755
+    },
+    {
+      "path": "src/components/landing/geo-page-layout.tsx",
+      "bytes": 12570
     },
     {
       "path": "src/components/landing/networks.ts",
@@ -3717,7 +3741,15 @@
     },
     {
       "source": "src/routeTree.gen.ts",
+      "target": "./routes/agente-ia-whatsapp"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
       "target": "./routes/app"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/crm-whatsapp-venezuela"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -3766,6 +3798,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/trocar-senha"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/whatsapp-api-oficial-coexistencia"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -3882,6 +3918,14 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/app/usuarios"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/comparativo.capiconversa-vs-botconversa"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/comparativo.capiconversa-vs-kommo"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -4464,14 +4508,6 @@
       "target": "@tanstack/react-router"
     },
     {
-      "source": "src/routes/comparativo.capiversa-vs-botconversa.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/routes/comparativo.capiversa-vs-botconversa.tsx",
-      "target": "@/config/brand"
-    },
-    {
       "source": "src/routes/csat.$token.tsx",
       "target": "@tanstack/react-router"
     },
@@ -4498,6 +4534,14 @@
     {
       "source": "src/routes/csat.$token.tsx",
       "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/routes/comparativo.capiconversa-vs-kommo.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/comparativo.capiconversa-vs-kommo.tsx",
+      "target": "@/components/landing/geo-page-layout"
     },
     {
       "source": "src/routes/mcp.ts",
@@ -4740,6 +4784,14 @@
       "target": "@tanstack/react-start"
     },
     {
+      "source": "src/routes/whatsapp-api-oficial-coexistencia.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/whatsapp-api-oficial-coexistencia.tsx",
+      "target": "@/components/landing/geo-page-layout"
+    },
+    {
       "source": "src/routes/[.]lovable.oauth.consent.tsx",
       "target": "@tanstack/react-router"
     },
@@ -4900,6 +4952,22 @@
       "target": "@/assets/android-step-4.png.asset.json"
     },
     {
+      "source": "src/routes/comparativo.capiconversa-vs-botconversa.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/comparativo.capiconversa-vs-botconversa.tsx",
+      "target": "@/components/landing/geo-page-layout"
+    },
+    {
+      "source": "src/routes/agente-ia-whatsapp.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/agente-ia-whatsapp.tsx",
+      "target": "@/components/landing/geo-page-layout"
+    },
+    {
       "source": "src/routes/esqueci-senha.tsx",
       "target": "@tanstack/react-router"
     },
@@ -5046,6 +5114,14 @@
     {
       "source": "src/routes/index.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/routes/crm-whatsapp-venezuela.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/crm-whatsapp-venezuela.tsx",
+      "target": "@/components/landing/geo-page-layout"
     },
     {
       "source": "src/routes/termos.tsx",
@@ -11326,6 +11402,22 @@
     {
       "source": "src/components/landing/showcase.tsx",
       "target": "./showcase-copy"
+    },
+    {
+      "source": "src/components/landing/geo-page-layout.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/landing/geo-page-layout.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/landing/geo-page-layout.tsx",
+      "target": "@/components/capi-wordmark"
+    },
+    {
+      "source": "src/components/landing/geo-page-layout.tsx",
+      "target": "@/config/brand"
     },
     {
       "source": "src/components/landing/networks.ts",

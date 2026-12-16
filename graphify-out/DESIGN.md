@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-16T14:05:04.867643+00:00
+Generated: 2026-12-16T21:06:55.737821+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -381,6 +381,7 @@ Generated: 2026-12-16T14:05:04.867643+00:00
 - src/components/dashboard/mini-area-chart.tsx
 - src/components/help-tip.tsx
 - src/components/landing/channels.tsx
+- src/components/landing/geo-page-layout.tsx
 - src/components/landing/hero-visual.tsx
 - src/components/landing/playback.tsx
 - src/components/landing/product-tour.tsx
