@@ -8,6 +8,7 @@ import { networks, networkText } from "@/components/landing/networks";
 import { PlayControl } from "@/components/landing/playback";
 import { usePlayback } from "@/components/landing/use-playback";
 import { Stories } from "@/components/landing/stories";
+import { Showcase } from "@/components/landing/showcase";
 import "@/components/landing/home.css";
 import "@/components/landing/multichannel.css";
 import { translations, type SupportedLanguage } from "@/lib/i18n/translations";
@@ -157,6 +158,7 @@ function Landing() {
         <Channels />
         <Stories />
         <ProductTour />
+        <Showcase />
         <Features />
         <Faq />
         <GettingStarted />
