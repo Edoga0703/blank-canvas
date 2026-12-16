@@ -164,22 +164,22 @@ export function GeoArticlePage({
 }) {
   return (
     <div
-      className="public-surface min-h-screen bg-[#f8fbfa] text-[#16362f] antialiased"
+      className="public-surface min-h-screen overflow-x-hidden bg-[#f8fbfa] text-[#16362f] antialiased"
       style={{ fontFamily: "'Manrope', system-ui, sans-serif" }}
     >
       <header className="sticky top-0 z-30 border-b border-[#e0e9e6] bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <a href="/" aria-label="CapiConversa">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-3.5">
+          <a href="/" aria-label="CapiConversa" className="shrink-0">
             <CapiWordmark />
           </a>
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex items-center gap-2.5 sm:gap-3 text-sm shrink-0">
             <Link to="/entrar" search={{ modo: "login" }} className="hidden sm:inline font-semibold text-[#46635b] hover:text-[#076850]">
               Entrar
             </Link>
             <Link
               to="/entrar"
               search={{ modo: "signup" }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#08775c] px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#055543] transition-colors"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#08775c] px-3.5 py-2 sm:px-4 text-xs sm:text-sm font-semibold text-white hover:bg-[#055543] transition-colors"
             >
               Crear cuenta <ArrowRight className="size-3.5" />
             </Link>
@@ -187,21 +187,21 @@ export function GeoArticlePage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14 space-y-10">
-        <nav aria-label="Breadcrumb" className="text-xs text-[#58706b] flex items-center gap-2">
+      <main className="mx-auto max-w-4xl px-4 py-7 sm:px-6 sm:py-14 space-y-8 sm:space-y-10">
+        <nav aria-label="Breadcrumb" className="text-xs text-[#58706b] flex flex-wrap items-center gap-x-2 gap-y-1">
           <a href="/" className="hover:text-[#076850]">Inicio</a>
           <span>/</span>
           <span className="font-semibold text-[#16362f]">{eyebrow}</span>
         </nav>
 
-        <header className="space-y-4">
-          <div className="inline-flex items-center rounded-full border border-[#08775c]/25 bg-[#def4ea] px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#076850]">
+        <header className="space-y-3.5 sm:space-y-4">
+          <div className="inline-flex items-center rounded-full border border-[#08775c]/25 bg-[#def4ea] px-3 py-1 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#076850]">
             {eyebrow}
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.12] text-[#102924]">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-[1.15] text-[#102924]">
             {h1}
           </h1>
-          <div className="rounded-2xl border border-[#08775c]/20 bg-white p-5 shadow-xs space-y-2">
+          <div className="rounded-2xl border border-[#08775c]/20 bg-white p-4 sm:p-5 shadow-xs space-y-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#076850]">
               Respuesta directa
             </p>
@@ -222,8 +222,36 @@ export function GeoArticlePage({
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#102924]">{tableTitle}</h2>
-          <div className="overflow-x-auto rounded-2xl border border-[#e0e9e6] bg-white shadow-2xs">
+          <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#102924]">{tableTitle}</h2>
+          {/* Vista móvil en tarjetas apiladas (sin scroll horizontal) */}
+          <div className="space-y-2.5 sm:hidden">
+            {rows.map((row) => (
+              <div key={row.feature} className="rounded-2xl border border-[#e0e9e6] bg-white p-4 space-y-2.5 shadow-2xs">
+                <p className="text-xs font-bold text-[#102924] leading-snug">{row.feature}</p>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#e0e9e6]/70">
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#076850]">
+                      {leftColLabel}
+                    </span>
+                    <div className="flex items-center">
+                      <TableCellValue value={row.left} highlight />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#58706b]">
+                      {rightColLabel}
+                    </span>
+                    <div className="flex items-center">
+                      <TableCellValue value={row.right} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Vista desktop en tabla */}
+          <div className="hidden sm:block overflow-x-auto rounded-2xl border border-[#e0e9e6] bg-white shadow-2xs">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#e0e9e6] bg-[#f2f6f5] text-xs uppercase tracking-wider text-[#46635b]">
@@ -284,7 +312,7 @@ export function GeoArticlePage({
           </div>
         </section>
 
-        <section className="rounded-3xl bg-[#102924] p-7 sm:p-9 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <section className="rounded-3xl bg-[#102924] p-6 sm:p-9 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5 sm:gap-6">
           <div className="space-y-2 max-w-xl">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">{ctaTitle}</h2>
             <p className="text-sm text-white/80 leading-relaxed">{ctaDesc}</p>
@@ -292,7 +320,7 @@ export function GeoArticlePage({
           <Link
             to="/entrar"
             search={{ modo: "signup" }}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#22c55e] px-6 py-3 text-sm font-bold text-[#0b231d] hover:bg-[#16a34a] hover:text-white transition-colors"
+            className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-full bg-[#22c55e] px-6 py-3 text-sm font-bold text-[#0b231d] hover:bg-[#16a34a] hover:text-white transition-colors"
           >
             Empezar ahora <ArrowRight className="size-4" />
           </Link>
