@@ -8,6 +8,7 @@ import { networks, networkText } from "@/components/landing/networks";
 import { PlayControl } from "@/components/landing/playback";
 import { usePlayback } from "@/components/landing/use-playback";
 import { Stories } from "@/components/landing/stories";
+import { WhatsAppSafety } from "@/components/landing/whatsapp-safety";
 import { Showcase } from "@/components/landing/showcase";
 import "@/components/landing/home.css";
 import "@/components/landing/multichannel.css";
@@ -156,6 +157,7 @@ function Landing() {
       <main>
         <Hero />
         <Channels />
+        <WhatsAppSafety />
         <Stories />
         <ProductTour />
         <Showcase />

@@ -211,7 +211,7 @@
 .sc-answer {
   position: absolute;
   right: -18%;
-  top: 20%;
+  top: 11%;
   width: min(80%, 258px);
   padding: 16px 18px;
   color: #fff;
@@ -341,12 +341,6 @@
   --story: #00724e;
   background: radial-gradient(ellipse at 80% 50%, #b7f4d8, transparent 55%), #f0fbf7;
 }
-.sc-risk {
-  padding-top: 25px;
-  margin-top: 26px;
-  border-top: 1px solid #abcfc1;
-}
-.sc-risk h3,
 .sc-leads h3 {
   display: flex;
   align-items: center;
@@ -356,11 +350,6 @@
   font-weight: 750;
   letter-spacing: -0.03em;
 }
-.sc-risk svg {
-  color: var(--story);
-  flex: none;
-}
-.sc-risk p,
 .sc-leads h3 + p {
   margin-top: 10px;
   font-size: 16px;
@@ -758,7 +747,7 @@
   .sc-answer {
     padding: 11px 13px;
     right: -4%;
-    top: 17%;
+    top: 9%;
     width: 89%;
   }
   .sc-answer span {

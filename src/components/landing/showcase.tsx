@@ -14,7 +14,6 @@ import {
   Reply,
   ScanLine,
   Send,
-  ShieldCheck,
   Smartphone,
   Sparkles,
   Users,
@@ -77,7 +76,7 @@ function InstagramFlow() {
               studio.lua
               <BadgeCheck />
             </div>
-            <img loading="lazy" src="/assets/lua.webp" alt="" width="720" height="720" />
+            <img loading="lazy" src="/assets/lua.webp" alt={w.sofa} width="960" height="640" />
             <div className="sc-caption">
               <div>
                 <Heart />
@@ -183,13 +182,6 @@ function Coexistence() {
           <small>{w.official}</small>
           <h2>{w.same}</h2>
           <p>{w.coex}</p>
-          <div className="sc-risk">
-            <h3>
-              <ShieldCheck />
-              {w.risk}
-            </h3>
-            <p>{w.safe}</p>
-          </div>
         </div>
         <div className="sc-devices">
           <div className="sc-desktop">
