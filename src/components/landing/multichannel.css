@@ -1,0 +1,229 @@
+.cc-hero,
+[data-network="whatsapp"] {
+  --mc-color: #007b54;
+  --tint: #b3f9df;
+  --shine: #defff2;
+  --shift: 0deg;
+}
+[data-channel="instagram"],
+[data-network="instagram"] {
+  --mc-color: #bb206a;
+  --tint: #ffbee1;
+  --shine: #ffe2b9;
+  --shift: 181deg;
+}
+[data-channel="messenger"],
+[data-network="messenger"] {
+  --mc-color: #5145db;
+  --tint: #ceccff;
+  --shine: #fad5ff;
+  --shift: 107deg;
+}
+[data-channel="telegram"],
+[data-network="telegram"] {
+  --mc-color: #016fa9;
+  --tint: #ace6ff;
+  --shine: #d3f2ff;
+  --shift: 51deg;
+}
+.cc-hero {
+  background: white;
+  --cc-green: var(--mc-color);
+}
+.mc-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.8s;
+  background:
+    radial-gradient(ellipse 50% 84% at 77% 49%, var(--tint), transparent 90%),
+    radial-gradient(ellipse 72% 76% at 98% 94%, var(--shine), transparent);
+}
+.mc-glow[data-active="true"] {
+  opacity: 1;
+}
+.cc-hero .cc-kicker,
+.cc-hero .cc-qualified span,
+.cc-hero .cc-sales span {
+  background: color-mix(in srgb, var(--tint) 38%, white);
+  border-color: color-mix(in srgb, var(--mc-color) 19%, white);
+  color: var(--mc-color);
+}
+.cc-hero .cc-terms svg,
+.cc-hero .cc-intro h1 span {
+  color: var(--mc-color);
+  transition: color 0.55s;
+}
+.cc-hero .cc-btn:not(.cc-secondary):hover {
+  background: color-mix(in srgb, var(--mc-color) 80%, black);
+}
+.cc-hero .cc-chat svg {
+  background: var(--mc-color);
+}
+.cc-hero .cc-qualified strong {
+  max-width: 31cqw;
+}
+.cc-hero .cc-marble,
+.cc-hero .cc-track {
+  filter: hue-rotate(var(--shift));
+  transition: filter 0.6s;
+}
+.cc-glass {
+  display: grid;
+  perspective: 900px;
+}
+.mc-token {
+  grid-area: 1/1;
+  display: grid;
+  align-items: center;
+  opacity: 0;
+  transform: translate3d(-75%, 8%, -280px) rotateY(-75deg) rotateZ(-16deg);
+  transition:
+    transform 0.65s ease-in,
+    opacity 0.5s ease-in;
+  pointer-events: none;
+}
+.mc-token[data-active="true"] {
+  opacity: 1;
+  transform: none;
+  animation: mc-in 0.94s cubic-bezier(0.19, 0.79, 0.28, 1) both;
+}
+.mc-token:first-child img {
+  filter: hue-rotate(21deg) saturate(0.85) drop-shadow(0 32px 20px #00875236);
+}
+@keyframes mc-in {
+  from {
+    opacity: 0;
+    transform: translate3d(94%, -8%, -170px) rotateY(67deg) rotateZ(22deg);
+  }
+  50% {
+    opacity: 1;
+  }
+  80% {
+    transform: translate3d(-2%, 0, 10px) rotateY(-4deg) rotateZ(-2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cc-hero[data-paused="true"] :is(.cc-marble, .cc-glass img, .cc-float) {
+  animation-play-state: paused;
+}
+.mc-descriptions {
+  display: grid;
+}
+.mc-descriptions p {
+  grid-area: 1/1;
+  transition:
+    opacity 0.4s 0.25s,
+    translate 0.45s 0.25s;
+}
+.mc-descriptions p[aria-hidden="true"] {
+  opacity: 0;
+  translate: 0 6px;
+  transition-delay: 0s;
+  pointer-events: none;
+  visibility: hidden;
+}
+.mc-switch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 25px;
+  background: #ffffffbd;
+  padding: 5px;
+  border: 1px solid #102d2817;
+  border-radius: 32px;
+  box-shadow: 0 6px 20px #213a4d09;
+}
+.mc-switch button,
+.cc-play {
+  width: 41px;
+  height: 41px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mc-color);
+  border-radius: 30px;
+  gap: 6px;
+}
+.mc-switch button span {
+  display: none;
+  font-size: 13px;
+  font-weight: 750;
+}
+.mc-switch button[aria-pressed="true"] {
+  width: 126px;
+  background: var(--mc-color);
+  color: #fff;
+}
+.mc-switch [aria-pressed="true"] span {
+  display: inline;
+}
+.mc-switch svg {
+  width: 21px;
+  height: 21px;
+}
+.cc-home .cc-play {
+  color: #3d4859;
+  background: #eef2f6;
+}
+.cc-home .cc-play svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.cc-play:hover,
+.mc-switch button[aria-pressed="false"]:hover {
+  background: #e6ecf3;
+}
+.cc-feature-list article:nth-child(4n + 2) svg {
+  color: #6356ce;
+}
+.cc-feature-list article:nth-child(4n + 3) svg {
+  color: #c0367d;
+}
+.cc-feature-list article:nth-child(4n + 4) svg {
+  color: #197ad7;
+}
+@media (max-width: 920px) {
+  .mc-glow {
+    background:
+      radial-gradient(ellipse 91% 44% at 54% 79%, var(--tint), transparent),
+      linear-gradient(white 31%, var(--shine));
+  }
+  .cc-hero .cc-wrap {
+    padding-block: 30px 44px;
+  }
+  .mc-switch {
+    margin-top: 18px;
+    gap: 3px;
+  }
+  .mc-switch button {
+    height: 38px;
+    width: 38px;
+  }
+  .mc-switch button[aria-pressed="true"] {
+    width: 110px;
+  }
+  .mc-switch button span {
+    font-size: 12px;
+  }
+  .cc-hero .mc-descriptions {
+    margin-block: 16px 20px;
+  }
+}
+@media (max-width: 360px) {
+  .mc-switch button {
+    width: 35px;
+    height: 35px;
+  }
+  .mc-switch {
+    gap: 2px;
+  }
+  .mc-switch svg {
+    width: 18px;
+    height: 18px;
+  }
+}

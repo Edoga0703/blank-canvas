@@ -212,7 +212,7 @@
 .cc-intro h1 span {
   color: #009864;
 }
-.cc-intro > p {
+.cc-intro .mc-descriptions {
   color: var(--cc-muted);
   font-size: clamp(17px, 1.4vw, 20px);
   line-height: 1.57;
@@ -289,7 +289,7 @@
 .cc-glass img {
   width: 100%;
   display: block;
-  filter: hue-rotate(21deg) saturate(0.85) drop-shadow(0 32px 20px #00875236);
+  filter: drop-shadow(0 28px 18px color-mix(in srgb, var(--mc-color) 24%, transparent));
   animation: cc-bob 8s ease-in-out infinite;
 }
 .cc-marble {
@@ -745,7 +745,7 @@
     text-align: center;
   }
   .cc-intro > *,
-  .cc-intro > p {
+  .cc-intro .mc-descriptions {
     margin-inline: auto;
   }
   .cc-hero h1,
@@ -753,7 +753,7 @@
     font-size: min(10.9vw, 72px);
     margin-top: 18px;
   }
-  .cc-intro > p {
+  .cc-intro .mc-descriptions {
     font-size: clamp(16px, 3.8vw, 18px);
     margin-block: 20px 24px;
     text-wrap: balance;

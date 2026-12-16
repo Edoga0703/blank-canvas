@@ -1,9 +1,18 @@
 import { useEffect, useRef } from "react";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
-import { WhatsAppGlyph } from "@/components/ui/channel-icons";
+import { networks } from "./networks";
 
-export function HeroVisual() {
+export function HeroVisual({
+  index,
+  question,
+  result,
+}: {
+  index: number;
+  question: string;
+  result: string;
+}) {
+  const { Icon } = networks[index];
   const { t } = useLanguage();
   const canvas = useRef<HTMLDivElement>(null);
 
@@ -54,7 +63,15 @@ export function HeroVisual() {
         <i />
       </div>
       <div className="cc-glass">
-        <img src="/assets/whatsapp-crystal.webp" alt="" fetchPriority="high" />
+        {networks.map(({ id }, i) => (
+          <div key={id} className="mc-token" data-active={index === i}>
+            <img
+              src={"/assets/" + id + "-crystal.webp"}
+              alt=""
+              fetchPriority={i === 0 ? "high" : "low"}
+            />
+          </div>
+        ))}
       </div>
       <i className="cc-marble cc-marble-a" />
       <i className="cc-marble cc-marble-b" />
@@ -62,13 +79,13 @@ export function HeroVisual() {
       <div className="cc-float cc-chat">
         <span>
           <img src="/assets/ana.jpg" alt="" width="44" height="44" />
-          <WhatsAppGlyph />
+          <Icon />
         </span>
         <div>
           <div className="cc-name">
             Ana Lima <small>{t("landing.hero_time")}</small>
           </div>
-          <p>{t("landing.hero_question")}</p>
+          <p>{question}</p>
         </div>
       </div>
       <div className="cc-float cc-qualified">
@@ -77,7 +94,7 @@ export function HeroVisual() {
         </span>
         <div>
           <small>{t("landing.hero_source")}</small>
-          <strong>{t("landing.hero_quality")}</strong>
+          <strong>{result}</strong>
         </div>
       </div>
       <div className="cc-float cc-sales">
@@ -90,14 +107,14 @@ export function HeroVisual() {
         <svg viewBox="0 0 200 46" fill="none">
           <defs>
             <linearGradient id="cc-growth" x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="#16ca86" stopOpacity=".32" />
-              <stop offset="1" stopColor="#16ca86" stopOpacity="0" />
+              <stop stopColor="var(--mc-color)" stopOpacity=".32" />
+              <stop offset="1" stopColor="var(--mc-color)" stopOpacity="0" />
             </linearGradient>
           </defs>
           <path
             id="cc-line"
             d="M1 39C16 39 17 25 27 26S39 37 53 29 66 13 78 18 91 26 105 16 119 5 132 11 147 23 162 15 174 5 186 7L195 3"
-            stroke="#06b671"
+            stroke="var(--mc-color)"
             strokeWidth="2.6"
             strokeLinecap="round"
           />
@@ -105,7 +122,7 @@ export function HeroVisual() {
             d="M1 39C16 39 17 25 27 26S39 37 53 29 66 13 78 18 91 26 105 16 119 5 132 11 147 23 162 15 174 5 186 7L195 3V46H1Z"
             fill="url(#cc-growth)"
           />
-          <circle cx="195" cy="3" r="3.5" fill="#06b671" />
+          <circle cx="195" cy="3" r="3.5" fill="var(--mc-color)" />
         </svg>
       </div>
     </div>

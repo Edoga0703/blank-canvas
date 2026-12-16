@@ -4,9 +4,14 @@ import { CapiWordmark } from "@/components/capi-wordmark";
 import { Channels } from "@/components/landing/channels";
 import { HeroVisual } from "@/components/landing/hero-visual";
 import { ProductTour } from "@/components/landing/product-tour";
-import { WhatsAppGlyph } from "@/components/ui/channel-icons";
-import { translations, type SupportedLanguage } from "@/lib/i18n/translations";
+import { networks, networkText } from "@/components/landing/networks";
+import { PlayControl } from "@/components/landing/playback";
+import { usePlayback } from "@/components/landing/use-playback";
+import { Stories } from "@/components/landing/stories";
 import "@/components/landing/home.css";
+import "@/components/landing/multichannel.css";
+import { translations, type SupportedLanguage } from "@/lib/i18n/translations";
+
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState, useRef } from "react";
 import { useLanguage } from "@/lib/i18n/context";
@@ -31,9 +36,9 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-const HOME_TITLE = "CapiConversa — CRM con IA para WhatsApp";
+const HOME_TITLE = "CapiConversa — CRM multicanal con IA";
 const HOME_DESC =
-  "Gestiona conversaciones de WhatsApp, organiza oportunidades y descubre qué anuncios generan ventas con CapiConversa.";
+  "Gestiona WhatsApp, Instagram, Messenger y Telegram en un CRM. Automatiza la atención y descubre qué anuncios generan ventas.";
 const SITE_URL = "https://capiconversa.com";
 
 const FAQ_DEFAULT_KEYS = [1, 2, 3, 4, 5].map((id) => ({
@@ -140,7 +145,7 @@ function Landing() {
       { rootMargin: "0px 0px -40px" },
     );
     root.current
-      .querySelectorAll("#como-funciona, .cc-feature-list article, #faq, .cc-start")
+      .querySelectorAll("#como-funciona, .cc-story, .cc-feature-list article, #faq, .cc-start")
       .forEach((item) => observer.observe(item));
     return () => observer.disconnect();
   }, []);
@@ -150,6 +155,7 @@ function Landing() {
       <main>
         <Hero />
         <Channels />
+        <Stories />
         <ProductTour />
         <Features />
         <Faq />
@@ -191,8 +197,12 @@ function Header() {
         </a>
         <nav id="cc-nav" data-open={open} onClick={() => setOpen(false)}>
           <a href="#como-funciona">{t("landing.nav_how")}</a>
-          <a href="#recursos">{t("landing.nav_features")}</a>
-          <a href="#integracoes">{t("landing.hero_channels")}</a>
+          <a href="#automacoes">
+            {{ es: "Automatización", pt: "Automações", en: "Automation" }[language]}
+          </a>
+          <a href="#conversoes">
+            {{ es: "Conversiones", pt: "Conversões", en: "Conversions" }[language]}
+          </a>
 
           <a href="#faq">{t("landing.nav_faq")}</a>
           <button type="button" className="cc-btn" onClick={getStarted}>
@@ -238,8 +248,27 @@ function Header() {
 
 function Hero() {
   const { t, language } = useLanguage();
+  const player = usePlayback(networks.length, 6000);
+  const { id, Icon } = networks[player.index];
+  const copy = networkText[language];
+  const [, question, result, first, second] = copy.slides[player.index];
   return (
-    <section className="cc-hero" lang={language}>
+    <section
+      ref={player.ref}
+      className="cc-hero"
+      lang={language}
+      data-channel={id}
+      data-paused={player.paused}
+    >
+      {networks.map((n) => (
+        <div
+          key={n.id}
+          aria-hidden
+          className="mc-glow"
+          data-network={n.id}
+          data-active={n.id === id}
+        />
+      ))}
       <svg className="cc-waves" aria-hidden viewBox="0 0 1600 700" preserveAspectRatio="none">
         {Array.from({ length: 24 }, (_, i) => (
           <path
@@ -251,8 +280,7 @@ function Hero() {
       <div className="cc-wrap">
         <div className="cc-intro">
           <div className="cc-kicker">
-            <WhatsAppGlyph />
-            {t("landing.hero_badge")}
+            <Icon /> {copy.badge}
           </div>
           <h1>
             {t("landing.hero_title_1")}
@@ -261,7 +289,13 @@ function Hero() {
             <br />
             <span>{t("landing.hero_title_2")}</span>
           </h1>
-          <p>{t("landing.hero_desc")}</p>
+          <div className="mc-descriptions" aria-live={player.paused ? "polite" : "off"}>
+            {copy.slides.map(([line], i) => (
+              <p key={networks[i].id} aria-hidden={i !== player.index}>
+                {line}
+              </p>
+            ))}
+          </div>
           <div className="cc-buttons">
             <button className="cc-btn" type="button" onClick={getStarted}>
               {t("auth.create_account")} <ArrowRight />
@@ -273,15 +307,32 @@ function Hero() {
           <div className="cc-terms">
             <span>
               <Check />
-              {t("landing.hero_api")}
+              {first}
             </span>
             <span>
               <Check />
-              {t("landing.hero_qr")}
+              {second}
             </span>
           </div>
+          <div className="mc-switch" role="group" aria-label={copy.channels}>
+            {networks.map(({ name, id: code, Icon: Glyph }, i) => (
+              <button
+                key={code}
+                type="button"
+                title={name}
+                aria-label={name}
+                aria-pressed={i === player.index}
+                data-network={code}
+                onClick={() => player.choose(i)}
+              >
+                <Glyph />
+                <span>{name}</span>
+              </button>
+            ))}
+            <PlayControl player={player} />
+          </div>
         </div>
-        <HeroVisual />
+        <HeroVisual index={player.index} question={question} result={result} />
       </div>
     </section>
   );
