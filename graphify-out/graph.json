@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T22:21:33.546405+00:00",
+  "generated_at": "2026-12-16T05:53:52.745468+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -2327,7 +2327,7 @@
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
-      "bytes": 88203
+      "bytes": 88979
     },
     {
       "path": "src/components/crm/olist-pedidos-tab.tsx",
@@ -2447,7 +2447,7 @@
     },
     {
       "path": "src/components/chat/whatsapp-audio.tsx",
-      "bytes": 5122
+      "bytes": 5164
     },
     {
       "path": "src/components/chat/media-lightbox.tsx",
@@ -2480,6 +2480,10 @@
     {
       "path": "src/components/chat/chat-media.tsx",
       "bytes": 12232
+    },
+    {
+      "path": "src/components/chat/inbox.css",
+      "bytes": 17397
     },
     {
       "path": "src/components/master/crm-admin/connection-header.tsx",
@@ -2915,7 +2919,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 366649
+      "bytes": 364265
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
