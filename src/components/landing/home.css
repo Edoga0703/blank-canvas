@@ -475,6 +475,16 @@
   color: #243734;
   letter-spacing: -0.045em;
 }
+.cc-channels li a {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.cc-channels li a:hover {
+  color: var(--cc-green);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
 .cc-channels li span {
   display: grid;
   place-items: center;
@@ -486,7 +496,8 @@
 .cc-channels li span svg {
   width: 69%;
 }
-.cc-channels li > svg {
+.cc-channels li > svg,
+.cc-channels li > a > svg {
   height: 1.55em;
   width: auto;
 }
