@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T08:03:44.979232+00:00",
+  "generated_at": "2026-12-16T10:29:39.386858+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1807,7 +1807,7 @@
     },
     {
       "path": "src/components/landing/home.css",
-      "bytes": 16985
+      "bytes": 17114
     },
     {
       "path": "src/components/landing/showcase.css",

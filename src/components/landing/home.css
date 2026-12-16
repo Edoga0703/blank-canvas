@@ -1,3 +1,8 @@
+/* Clip horizontal artwork without creating a second vertical scroll container. */
+body:has(> .cc-home) {
+  overflow-x: clip;
+}
+
 /* Public landing: keep the CRM theme independent. */
 .cc-home {
   --primary: #007e59;
