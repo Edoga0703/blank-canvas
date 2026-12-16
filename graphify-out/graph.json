@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T07:31:00.565766+00:00",
+  "generated_at": "2026-12-16T08:01:02.238501+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -767,7 +767,7 @@
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 14723
+      "bytes": 14821
     },
     {
       "path": "src/routes/termos.tsx",
@@ -1787,7 +1787,7 @@
     },
     {
       "path": "src/components/landing/product-tour.tsx",
-      "bytes": 8544
+      "bytes": 8538
     },
     {
       "path": "src/components/landing/stories.css",
@@ -1795,7 +1795,7 @@
     },
     {
       "path": "src/components/landing/showcase-copy.ts",
-      "bytes": 10345
+      "bytes": 9745
     },
     {
       "path": "src/components/landing/playback.tsx",
@@ -1811,11 +1811,15 @@
     },
     {
       "path": "src/components/landing/showcase.css",
-      "bytes": 14806
+      "bytes": 14639
+    },
+    {
+      "path": "src/components/landing/whatsapp-safety.tsx",
+      "bytes": 6434
     },
     {
       "path": "src/components/landing/story-copy.ts",
-      "bytes": 6480
+      "bytes": 6451
     },
     {
       "path": "src/components/landing/hero-visual.tsx",
@@ -1826,8 +1830,12 @@
       "bytes": 1591
     },
     {
+      "path": "src/components/landing/whatsapp-safety.css",
+      "bytes": 2871
+    },
+    {
       "path": "src/components/landing/showcase.tsx",
-      "bytes": 11062
+      "bytes": 10884
     },
     {
       "path": "src/components/landing/multichannel.css",
@@ -5014,6 +5022,10 @@
     {
       "source": "src/routes/index.tsx",
       "target": "@/components/landing/stories"
+    },
+    {
+      "source": "src/routes/index.tsx",
+      "target": "@/components/landing/whatsapp-safety"
     },
     {
       "source": "src/routes/index.tsx",
@@ -11258,6 +11270,22 @@
     {
       "source": "src/components/landing/stories.tsx",
       "target": "./story-copy"
+    },
+    {
+      "source": "src/components/landing/whatsapp-safety.tsx",
+      "target": "@radix-ui/react-tabs"
+    },
+    {
+      "source": "src/components/landing/whatsapp-safety.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/landing/whatsapp-safety.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/landing/whatsapp-safety.tsx",
+      "target": "@/components/ui/channel-icons"
     },
     {
       "source": "src/components/landing/hero-visual.tsx",
