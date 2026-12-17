@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T15:13:32.496199+00:00",
+  "generated_at": "2026-12-17T16:20:11.551522+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -342,6 +342,10 @@
       "bytes": 552
     },
     {
+      "path": "supabase/migrations/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
+      "bytes": 2673
+    },
+    {
       "path": "supabase/migrations/20261201020000_security_p0_rls_live_hardening.sql",
       "bytes": 4669
     },
@@ -508,6 +512,10 @@
     {
       "path": "docs/sql/20261115000000_telegram_audit_remediation.sql",
       "bytes": 2723
+    },
+    {
+      "path": "docs/sql/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
+      "bytes": 2673
     },
     {
       "path": "docs/sql/20261201020000_security_p0_rls_live_hardening.sql",
@@ -1239,7 +1247,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 12177
+      "bytes": 17903
     },
     {
       "path": "src/lib/olist-ai.server.ts",
@@ -3055,7 +3063,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 363931
+      "bytes": 372170
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
