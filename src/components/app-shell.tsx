@@ -368,19 +368,31 @@ export function AppShell({
     const viewport = window.visualViewport;
     if (!isConversasPath || !shell || !viewport) return;
 
-    // The software keyboard can shrink and pan the visual viewport independently of 100dvh.
+    // Desktop-mode Android may use a fractional page scale even without pinch zoom.
+    // Ignore actual magnification, not a scaled viewport that still spans the layout.
     const fitInbox = () => {
-      if (viewport.scale !== 1) return;
+      if (
+        !viewport.height ||
+        (viewport.scale > 1 && viewport.width < document.documentElement.clientWidth - 2)
+      )
+        return;
       shell.style.setProperty("--inbox-height", viewport.height + "px");
       shell.style.setProperty("--inbox-top", viewport.offsetTop + "px");
-      shell.toggleAttribute("data-inbox-resized", viewport.height < window.innerHeight - 1);
+      shell.toggleAttribute(
+        "data-inbox-resized",
+        viewport.offsetTop > 0 || viewport.height < window.innerHeight - 1,
+      );
     };
     fitInbox();
     viewport.addEventListener("resize", fitInbox);
     viewport.addEventListener("scroll", fitInbox);
+    window.addEventListener("resize", fitInbox);
+    window.addEventListener("pageshow", fitInbox);
     return () => {
       viewport.removeEventListener("resize", fitInbox);
       viewport.removeEventListener("scroll", fitInbox);
+      window.removeEventListener("resize", fitInbox);
+      window.removeEventListener("pageshow", fitInbox);
       shell.style.removeProperty("--inbox-height");
       shell.style.removeProperty("--inbox-top");
       shell.removeAttribute("data-inbox-resized");
@@ -608,7 +620,8 @@ function Sidebar({
 
   return (
      <aside
-        className={`hidden lg:flex ${width} shrink-0 h-full min-h-0 flex-col transition-all duration-200 bg-card text-foreground border-r border-border shadow-sm`}
+      data-main-sidebar
+      className={`hidden lg:flex ${width} shrink-0 h-full min-h-0 flex-col transition-[width] duration-200 bg-card text-foreground border-r border-border shadow-sm`}
      >
        <div className={`h-[72px] shrink-0 flex items-center border-b border-border ${collapsed ? "justify-center" : "gap-1 px-3"}`}>
          <Link to="/app/dashboard" title="Capiconversa" className={collapsed ? "grid size-11 place-items-center rounded-xl bg-muted overflow-hidden" : "flex-1 min-w-0 flex items-center justify-center"}>

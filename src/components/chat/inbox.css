@@ -501,21 +501,30 @@
   .cc-lead-scroll { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
 
+/* Keep the workspace still when browser focus or a menu scrolls an inner pane. */
+body:has([data-inbox-shell]) { min-height: 0; }
+[data-inbox-shell] {
+  height: min(100dvh, var(--inbox-height, 100dvh));
+  overflow: clip;
+}
+[data-inbox-shell] main,
+.cc-inbox.inbox-workspace .cc-thread {
+  overflow: clip;
+}
+[data-inbox-shell] [data-main-sidebar] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-inbox-shell] [data-main-sidebar] > nav {
+  min-height: 56px;
+  overscroll-behavior: contain;
+}
 @media (max-width: 1023.98px) {
-  body:has([data-inbox-shell]) {
-    min-height: 0;
-  }
   [data-inbox-shell] {
     position: fixed;
     inset-inline: 0;
     top: var(--inbox-top, 0px);
-    height: var(--inbox-height, 100dvh);
     padding-top: env(safe-area-inset-top);
-    overflow: clip;
-  }
-  [data-inbox-shell] main,
-  .cc-inbox.inbox-workspace .cc-thread {
-    overflow: clip;
   }
   body.chat-immersive [data-inbox-shell] .mobile-bottom-nav {
     display: none;
@@ -610,6 +619,5 @@
     position: fixed;
     inset-inline: 0;
     top: var(--inbox-top, 0px);
-    height: var(--inbox-height, 100dvh);
   }
 }
