@@ -60,6 +60,7 @@ const migrationPairs = [
   "20261201040000_chat_internal_notes_and_mention_notif.sql",
   "20261217010000_phase1_security_queues_and_credits.sql",
   "20261217020000_phase2_rag_indexes_kpis_and_cleanup.sql",
+  "20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
 ];
 
 let migrationsOk = true;

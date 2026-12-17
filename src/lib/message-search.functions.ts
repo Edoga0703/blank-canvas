@@ -63,9 +63,10 @@ export async function requireConversationAccess(
 
 export const searchMessagesGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { query: string; limit?: number }) => ({
+  .validator((d: { query: string; limit?: number; offset?: number }) => ({
     query: (d?.query || "").trim(),
-    limit: Math.min(Math.max(d?.limit ?? 30, 5), 100),
+    limit: Math.min(Math.max(d?.limit ?? 35, 5), 100),
+    offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -73,9 +74,10 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
 
     const query = data.query;
     const limit = data.limit;
+    const offset = data.offset;
 
     if (!query || query.length < 2) {
-      return { results: [] };
+      return { results: [], hasMore: false };
     }
 
     // Verificar se a empresa está em modo operacional e se o usuário possui 'conversas.view_all'
@@ -92,14 +94,15 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
     const isOperational = company?.atendimento_operacional === true;
     const isRestricted = !canViewAllChats && isOperational;
 
-    // P1.7: Tenta primeiro via RPC atômica search_company_messages (filtra carteira no banco antes do LIMIT)
+    // P1.7: Tenta primeiro via RPC atômica search_company_messages (com p_offset e limit+1 para detectar hasMore)
     let rows: any[] = [];
     const { data: rpcRows, error: rpcErr } = await (supabaseAdmin as any).rpc("search_company_messages", {
       p_company_id: companyId,
       p_user_id: userId,
       p_query: query,
-      p_limit: limit,
+      p_limit: limit + 1,
       p_is_restricted: isRestricted,
+      p_offset: offset,
     });
 
     if (!rpcErr && Array.isArray(rpcRows)) {
@@ -129,7 +132,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
 
         allowedNumbers = allNumbers;
         if (allowedNumbers.length === 0) {
-          return { results: [] };
+          return { results: [], hasMore: false };
         }
       }
 
@@ -150,7 +153,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
             .in("numero", chunk)
             .ilike("texto", `%${escapedQuery}%`)
             .order("created_at", { ascending: false })
-            .limit(limit)
+            .limit(offset + limit + 1)
         );
 
         const chunkResults = await Promise.all(chunkPromises);
@@ -162,7 +165,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
           if (res.data) collected.push(...res.data);
         }
         collected.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-        rows = collected.slice(0, limit);
+        rows = collected.slice(offset, offset + limit + 1);
       } else {
         const escapedQuery = query.replace(/[\\%_]/g, (m) => `\\${m}`);
         let msgQuery = supabaseAdmin
@@ -171,7 +174,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
           .eq("company_id", companyId)
           .ilike("texto", `%${escapedQuery}%`)
           .order("created_at", { ascending: false })
-          .limit(limit);
+          .range(offset, offset + limit);
 
         if (allowedNumbers && allowedNumbers.length > 0) {
           msgQuery = msgQuery.in("numero", allowedNumbers);
@@ -182,19 +185,24 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
       }
     }
 
-    const uniqueNumeros = Array.from(new Set(rows.map((r: any) => r.numero)));
-    const { data: cards } = await supabaseAdmin
-      .from("crm_cards")
-      .select("numero,nome,foto_url")
-      .eq("company_id", companyId)
-      .in("numero", uniqueNumeros);
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+
+    const uniqueNumeros = Array.from(new Set(pageRows.map((r: any) => r.numero)));
+    const { data: cards } = uniqueNumeros.length
+      ? await supabaseAdmin
+          .from("crm_cards")
+          .select("numero,nome,foto_url")
+          .eq("company_id", companyId)
+          .in("numero", uniqueNumeros)
+      : { data: [] };
 
     const cardMap = new Map<string, { nome: string | null; foto_url: string | null }>();
     (cards || []).forEach((c: any) => {
       cardMap.set(c.numero, { nome: c.nome || null, foto_url: c.foto_url || null });
     });
 
-    const results: MessageSearchResult[] = rows.map((r: any) => {
+    const results: MessageSearchResult[] = pageRows.map((r: any) => {
       const card = cardMap.get(r.numero);
       return {
         id: r.id,
@@ -210,7 +218,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
       };
     });
 
-    return { results };
+    return { results, hasMore };
   });
 
 export interface ContactSearchResult {
@@ -231,18 +239,20 @@ export interface ContactSearchResult {
 
 export const searchContactsGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { query: string; limit?: number }) => ({
+  .validator((d: { query: string; limit?: number; offset?: number }) => ({
     query: (d?.query || "").trim(),
-    limit: Math.min(Math.max(d?.limit ?? 30, 5), 100),
+    limit: Math.min(Math.max(d?.limit ?? 35, 5), 100),
+    offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const query = data.query;
     const limit = data.limit;
+    const offset = data.offset;
 
     if (!query || query.length < 2) {
-      return { contacts: [] };
+      return { contacts: [], hasMore: false };
     }
 
     const [{ data: company }, resolved] = await Promise.all([
@@ -259,7 +269,7 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
 
     // Sanitizar termo para evitar conflitos na sintaxe PostgREST
     const sanitized = query.replace(/[%,()]/g, " ").trim();
-    if (!sanitized) return { contacts: [] };
+    if (!sanitized) return { contacts: [], hasMore: false };
 
     let cardQuery = supabaseAdmin
       .from("crm_cards")
@@ -267,7 +277,7 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
       .eq("company_id", companyId)
       .or(`nome.ilike.%${sanitized}%,numero.ilike.%${sanitized}%,email.ilike.%${sanitized}%`)
       .order("ultima_em", { ascending: false, nullsFirst: false })
-      .limit(limit);
+      .range(offset, offset + limit);
 
     if (!canViewAllChats) {
       if (isOperational) {
@@ -281,10 +291,139 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
     const { data: cards, error } = await cardQuery;
     if (error) {
       console.error("[searchContactsGlobal] Erro ao consultar crm_cards:", error);
-      return { contacts: [] };
+      return { contacts: [], hasMore: false };
     }
 
-    return { contacts: (cards || []) as ContactSearchResult[] };
+    const rows = (cards || []) as ContactSearchResult[];
+    const hasMore = rows.length > limit;
+    return { contacts: hasMore ? rows.slice(0, limit) : rows, hasMore };
+  });
+
+const INBOX_CARD_COLS =
+  "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,ultima_direcao,ultima_mensagem,created_at";
+
+/**
+ * Paginación de conversaciones en servidor para scroll infinito en /app/conversas
+ * (soporta todo el historial en Postgres, incluyendo "Esperando Respuesta" más allá de los últimos 3000 mensajes).
+ */
+export const fetchInboxCardsPage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(
+    (d: {
+      filter?: string;
+      agentFilter?: string | null;
+      sectorFilter?: string | null;
+      channelFilter?: string | null;
+      pipelineFilter?: string | null;
+      stageFilter?: string | null;
+      offset?: number;
+      limit?: number;
+    }) => ({
+      filter: String(d?.filter || "todas"),
+      agentFilter: d?.agentFilter ? String(d.agentFilter) : null,
+      sectorFilter: d?.sectorFilter ? String(d.sectorFilter) : null,
+      channelFilter: d?.channelFilter ? String(d.channelFilter) : null,
+      pipelineFilter: d?.pipelineFilter ? String(d.pipelineFilter) : null,
+      stageFilter: d?.stageFilter ? String(d.stageFilter) : null,
+      offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
+      limit: Math.min(Math.max(Number(d?.limit ?? 50) || 50, 10), 100),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+
+    const [{ data: company }, resolved] = await Promise.all([
+      supabaseAdmin
+        .from("company")
+        .select("atendimento_operacional")
+        .eq("id", companyId)
+        .maybeSingle(),
+      getUserEffectivePermissions(supabaseAdmin, companyId, userId),
+    ]);
+
+    const canViewAllChats = hasPermission(resolved.permissions, "conversas.view_all");
+    const isOperational = company?.atendimento_operacional === true;
+
+    let q: any = supabaseAdmin
+      .from("crm_cards")
+      .select(INBOX_CARD_COLS)
+      .eq("company_id", companyId)
+      .not("ultima_em", "is", null);
+
+    if (!canViewAllChats) {
+      if (isOperational) {
+        q = q.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+      } else {
+        q = q.or(`owner_id.is.null,owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+      }
+    }
+
+    if (data.agentFilter) q = q.eq("owner_id", data.agentFilter);
+    if (data.sectorFilter) q = q.eq("department_id", data.sectorFilter);
+    if (data.channelFilter && data.channelFilter !== "whatsapp") {
+      q = q.eq("canal_chat", data.channelFilter);
+    } else if (data.channelFilter === "whatsapp") {
+      q = q.or("canal_chat.is.null,canal_chat.eq.whatsapp");
+    }
+    if (data.pipelineFilter) q = q.eq("pipeline_id", data.pipelineFilter);
+    if (data.stageFilter === "_none") {
+      q = q.is("stage_id", null);
+    } else if (data.stageFilter) {
+      q = q.eq("stage_id", data.stageFilter);
+    }
+
+    switch (data.filter) {
+      case "nao_lidas":
+        q = q.eq("ultima_direcao", "entrada");
+        break;
+      case "minhas":
+        q = q.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+        break;
+      case "equipe":
+        q = q.not("owner_id", "is", null).neq("owner_id", userId);
+        break;
+      case "sem_responsavel":
+        q = q.is("owner_id", null);
+        break;
+      default:
+        break;
+    }
+
+    const { data: rows, error } = await q
+      .order("ultima_em", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .range(data.offset, data.offset + data.limit);
+
+    if (error) {
+      console.error("[fetchInboxCardsPage] Erro:", error.message);
+      return { cards: [] as any[], hasMore: false, totalWaiting: null as number | null };
+    }
+
+    const list = (rows || []) as any[];
+    const hasMore = list.length > data.limit;
+    const pageCards = hasMore ? list.slice(0, data.limit) : list;
+
+    let totalWaiting: number | null = null;
+    if (data.offset === 0) {
+      let countQ: any = supabaseAdmin
+        .from("crm_cards")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .not("ultima_em", "is", null)
+        .eq("ultima_direcao", "entrada");
+      if (!canViewAllChats) {
+        if (isOperational) {
+          countQ = countQ.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+        } else {
+          countQ = countQ.or(`owner_id.is.null,owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+        }
+      }
+      const { count } = await countQ;
+      if (typeof count === "number") totalWaiting = count;
+    }
+
+    return { cards: pageCards, hasMore, totalWaiting };
   });
 
 export const fetchMessagesForContact = createServerFn({ method: "POST" })

@@ -50,7 +50,7 @@ import { SendContactDialog } from "@/components/chat/send-contact-dialog";
 import { SendLocationDialog } from "@/components/chat/send-location-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
 import { FormattedMessageText } from "@/components/chat/formatted-message-text";
-import { searchMessagesGlobal, fetchMessagesForContact, searchContactsGlobal, type MessageSearchResult, type ContactSearchResult } from "@/lib/message-search.functions";
+import { searchMessagesGlobal, fetchMessagesForContact, searchContactsGlobal, fetchInboxCardsPage, type MessageSearchResult, type ContactSearchResult } from "@/lib/message-search.functions";
 import { listChatInternalNotes, createChatInternalNote, deleteChatInternalNote, parseChatSystemEvent, takeChatWithAudit, recordCloseChatAudit, releaseChatWithAudit, type ChatInternalNote, type ChatSystemEventPayload } from "@/lib/chat-notes.functions";
 
 const isExternalEchoName = (name?: string | null) =>
@@ -691,19 +691,32 @@ function ConversasPage() {
   const searchMessagesGlobalFn = useServerFn(searchMessagesGlobal);
   const searchContactsGlobalFn = useServerFn(searchContactsGlobal);
   const fetchMessagesForContactFn = useServerFn(fetchMessagesForContact);
+  const fetchInboxCardsPageFn = useServerFn(fetchInboxCardsPage);
   const [globalResults, setGlobalResults] = useState<{
     query: string;
     messages: MessageSearchResult[];
     contacts: ContactSearchResult[];
+    hasMoreMessages: boolean;
+    hasMoreContacts: boolean;
   } | null>(null);
   const results = globalResults?.query === search ? globalResults : null;
   const globalMessageResults = results?.messages ?? [];
   const globalContactResults = results?.contacts ?? [];
+  const hasMoreSearchMessages = results?.hasMoreMessages ?? false;
   const searching = search.length >= 2 && !results;
+  const [loadingMoreSearch, setLoadingMoreSearch] = useState(false);
+  const loadingMoreSearchRef = useRef(false);
+  const searchMoreSentinelRef = useRef<HTMLDivElement>(null);
   const [flashingMessageId, setFlashingMessageId] = useState<string | null>(null);
 
-  // Paginação da lista lateral de conversas
+  // Paginação por scroll infinito da lista lateral de conversas (servidor + memória)
   const [conversationFeedLimit, setConversationFeedLimit] = useState(50);
+  const [inboxServerOffset, setInboxServerOffset] = useState(0);
+  const [inboxHasMore, setInboxHasMore] = useState(false);
+  const [loadingMoreInbox, setLoadingMoreInbox] = useState(false);
+  const [serverWaitingCount, setServerWaitingCount] = useState<number | null>(null);
+  const loadingMoreInboxRef = useRef(false);
+  const inboxMoreSentinelRef = useRef<HTMLLIElement>(null);
 
   // Buscador interno en el chat activo (In-Thread)
   const [inChatSearchOpen, setInChatSearchOpen] = useState(false);
@@ -717,10 +730,10 @@ function ConversasPage() {
       return;
     }
     let cancelled = false;
-    const data = { query: search, limit: 35 };
+    const data = { query: search, limit: 35, offset: 0 };
     void Promise.all([
-      searchMessagesGlobalFn({ data }).catch(() => ({ results: [] })),
-      searchContactsGlobalFn({ data }).catch(() => ({ contacts: [] })),
+      searchMessagesGlobalFn({ data }).catch(() => ({ results: [], hasMore: false })),
+      searchContactsGlobalFn({ data }).catch(() => ({ contacts: [], hasMore: false })),
     ]).then(([messages, contacts]) => {
       if (cancelled) return;
       startTransition(() => {
@@ -728,6 +741,8 @@ function ConversasPage() {
           query: search,
           messages: messages?.results ?? [],
           contacts: contacts?.contacts ?? [],
+          hasMoreMessages: Boolean((messages as any)?.hasMore),
+          hasMoreContacts: Boolean((contacts as any)?.hasMore),
         });
       });
     });
@@ -735,6 +750,51 @@ function ConversasPage() {
       cancelled = true;
     };
   }, [search, searchMessagesGlobalFn, searchContactsGlobalFn]);
+
+  const loadMoreSearchMessages = useCallback(async () => {
+    if (search.length < 2 || !hasMoreSearchMessages || loadingMoreSearchRef.current) return;
+    loadingMoreSearchRef.current = true;
+    setLoadingMoreSearch(true);
+    const activeQuery = search;
+    const nextOffset = globalMessageResults.length;
+    try {
+      const res: any = await searchMessagesGlobalFn({
+        data: { query: activeQuery, limit: 35, offset: nextOffset },
+      });
+      const incoming = (res?.results ?? []) as MessageSearchResult[];
+      setGlobalResults((prev) => {
+        if (!prev || prev.query !== activeQuery) return prev;
+        const existingIds = new Set(prev.messages.map((m) => m.id));
+        const merged = [...prev.messages, ...incoming.filter((m) => !existingIds.has(m.id))];
+        return {
+          ...prev,
+          messages: merged,
+          hasMoreMessages: Boolean(res?.hasMore) && incoming.length > 0,
+        };
+      });
+    } catch {
+      // silent
+    } finally {
+      loadingMoreSearchRef.current = false;
+      setLoadingMoreSearch(false);
+    }
+  }, [search, hasMoreSearchMessages, globalMessageResults.length, searchMessagesGlobalFn]);
+
+  useEffect(() => {
+    if (search.length < 2 || !hasMoreSearchMessages) return;
+    const el = searchMoreSentinelRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          void loadMoreSearchMessages();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [search, hasMoreSearchMessages, loadMoreSearchMessages]);
 
   const [searchLimit, setSearchLimit] = useState(50);
   const applySearch = useCallback((query: string) => {
@@ -842,8 +902,23 @@ function ConversasPage() {
     for (const [numero, raw] of Object.entries(readMap)) {
       if (raw === CONV_FORCE_UNREAD && !counts[numero]) counts[numero] = 1;
     }
+    // Incluye conversaciones cargadas por paginación en servidor (más allá de los últimos 3000 mensajes)
+    for (const card of Object.values(cards)) {
+      if (!card?.numero || counts[card.numero]) continue;
+      if ((card as any).ultima_direcao !== "entrada" || !card.ultima_em) continue;
+      const raw = readMap[card.numero];
+      if (raw === CONV_FORCE_UNREAD) {
+        counts[card.numero] = 1;
+        continue;
+      }
+      const readAt = raw ? +new Date(raw) : 0;
+      const cutoff = Math.max(readAt, lastOut[card.numero] ?? 0);
+      if (+new Date(card.ultima_em) > cutoff) {
+        counts[card.numero] = 1;
+      }
+    }
     return counts;
-  }, [msgs, readMap]);
+  }, [msgs, readMap, cards]);
 
   const unread = useMemo(() => {
     if (!active || !unreadBase[active]) return unreadBase;
@@ -1372,7 +1447,7 @@ function ConversasPage() {
     "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id";
 
   const CARD_COLS =
-    "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,created_at";
+    "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,ultima_direcao,ultima_mensagem,created_at";
 
   // Paginação por cursor (keyset): OFFSET profundo fazia o banco reler tudo a
   // cada página e era a principal causa da lentidão ao abrir Conversas.
@@ -1781,6 +1856,142 @@ function ConversasPage() {
 
   const feedLimit = search ? searchLimit : conversationFeedLimit;
   const visibleConversations = conversations.slice(0, feedLimit);
+
+  // Carga inicial paginada desde Postgres al cambiar de filtro (incluyendo "Esperando Respuesta" histórica)
+  useEffect(() => {
+    if (!companyId || search || filter === "grupos") return;
+    let cancelled = false;
+    setConversationFeedLimit(50);
+    setInboxServerOffset(0);
+    setInboxHasMore(false);
+    loadingMoreInboxRef.current = false;
+
+    void fetchInboxCardsPageFn({
+      data: {
+        filter,
+        agentFilter,
+        sectorFilter,
+        channelFilter,
+        pipelineFilter,
+        stageFilter,
+        offset: 0,
+        limit: 50,
+      },
+    })
+      .then((res: any) => {
+        if (cancelled) return;
+        const pageCards = (res?.cards ?? []) as LeadCard[];
+        if (pageCards.length > 0) {
+          setCards((prev) => {
+            const next = { ...prev };
+            for (const c of pageCards) {
+              next[c.numero] = { ...(next[c.numero] ?? {}), ...c };
+            }
+            return next;
+          });
+        }
+        setInboxServerOffset(pageCards.length);
+        setInboxHasMore(Boolean(res?.hasMore));
+        if (typeof res?.totalWaiting === "number") {
+          setServerWaitingCount(res.totalWaiting);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    companyId,
+    search,
+    filter,
+    agentFilter,
+    sectorFilter,
+    channelFilter,
+    pipelineFilter,
+    stageFilter,
+    fetchInboxCardsPageFn,
+  ]);
+
+  const loadMoreInboxConversations = useCallback(async () => {
+    if (search) {
+      setSearchLimit((prev) => prev + 50);
+      return;
+    }
+    // 1. Si todavía hay conversaciones en memoria sin mostrar, revela 50 al instante
+    if (conversations.length > visibleConversations.length) {
+      setConversationFeedLimit((prev) => prev + 50);
+      if (conversations.length - visibleConversations.length > 60) return;
+    }
+    // 2. Traer siguiente página desde Postgres si aún hay más en el servidor
+    if (!companyId || filter === "grupos" || !inboxHasMore || loadingMoreInboxRef.current) return;
+    loadingMoreInboxRef.current = true;
+    setLoadingMoreInbox(true);
+    try {
+      const res: any = await fetchInboxCardsPageFn({
+        data: {
+          filter,
+          agentFilter,
+          sectorFilter,
+          channelFilter,
+          pipelineFilter,
+          stageFilter,
+          offset: inboxServerOffset,
+          limit: 50,
+        },
+      });
+      const pageCards = (res?.cards ?? []) as LeadCard[];
+      if (pageCards.length > 0) {
+        setCards((prev) => {
+          const next = { ...prev };
+          for (const c of pageCards) {
+            next[c.numero] = { ...(next[c.numero] ?? {}), ...c };
+          }
+          return next;
+        });
+        setInboxServerOffset((prev) => prev + pageCards.length);
+        setConversationFeedLimit((prev) => prev + 50);
+      }
+      setInboxHasMore(Boolean(res?.hasMore) && pageCards.length > 0);
+    } catch {
+      // silent
+    } finally {
+      loadingMoreInboxRef.current = false;
+      setLoadingMoreInbox(false);
+    }
+  }, [
+    search,
+    conversations.length,
+    visibleConversations.length,
+    companyId,
+    filter,
+    agentFilter,
+    sectorFilter,
+    channelFilter,
+    pipelineFilter,
+    stageFilter,
+    inboxHasMore,
+    inboxServerOffset,
+    fetchInboxCardsPageFn,
+  ]);
+
+  useEffect(() => {
+    if (search) return;
+    const hasMoreLocal = conversations.length > visibleConversations.length;
+    if (!hasMoreLocal && !inboxHasMore) return;
+    const el = inboxMoreSentinelRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          void loadMoreInboxConversations();
+        }
+      },
+      { rootMargin: "240px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [search, conversations.length, visibleConversations.length, inboxHasMore, loadMoreInboxConversations]);
 
 
   const thread = useMemo(() => {
@@ -2337,6 +2548,9 @@ function ConversasPage() {
       if (iaAtiva && !resolvida) c.ia_ativa++;
       if (resolvida) c.resolvidas++;
     }
+    if (!search && !sectorFilter && serverWaitingCount != null) {
+      c.nao_lidas = Math.max(c.nao_lidas, serverWaitingCount);
+    }
     return { tabs: c, byOwner };
   }, [
     conversationIndex,
@@ -2348,6 +2562,7 @@ function ConversasPage() {
     pauses,
     stages,
     userId,
+    serverWaitingCount,
     grupos,
     operationalMode,
     restrictChatsToMine,
@@ -4047,24 +4262,23 @@ function ConversasPage() {
      
             };
 
+            const hasMoreInboxList = search
+              ? conversations.length > visibleConversations.length
+              : conversations.length > visibleConversations.length || inboxHasMore;
+
             const conversationRows = (
               <>
                 {visibleConversations.map(renderConversationRow)}
-                {conversations.length > visibleConversations.length && (
-                  <li className="p-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        (search ? setSearchLimit : setConversationFeedLimit)((prev) => prev + 50)
-                      }
-                      className="w-full text-xs font-semibold text-primary hover:underline px-4 py-2.5 rounded-lg bg-accent/60 hover:bg-accent transition-colors flex items-center justify-center gap-1.5"
-                    >
+                {hasMoreInboxList && (
+                  <li ref={inboxMoreSentinelRef} className="p-3 text-center">
+                    <div className="inline-flex items-center justify-center gap-2 text-xs text-muted-foreground py-1">
+                      <Loader2 className="size-3.5 animate-spin text-[color:var(--brand)]" />
                       <span>
-                        {t("chat.load_more_conversations", undefined, "Cargar más conversaciones")}{" "}
-                        ({visibleConversations.length} {t("common.of", undefined, "de")}{" "}
-                        {conversations.length})
+                        {loadingMoreInbox
+                          ? t("chat.loading_more_conversations", undefined, "Cargando más conversaciones...")
+                          : t("chat.scroll_for_more", undefined, "Cargando...")}
                       </span>
-                    </button>
+                    </div>
                   </li>
                 )}
               </>
@@ -4072,10 +4286,10 @@ function ConversasPage() {
 
             return search ? (
               <div className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-                {/* 1. Coincidencias de Contatos / Leads na base completa */}
+                {/* 1. Coincidencias de Contactos / Leads en la base completa */}
                 <div className="border-b border-[color:var(--hairline)]">
-                  <div className="px-4 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/40 sticky top-0 z-10 border-b border-[color:var(--hairline)] flex items-center justify-between">
-                    <span>Contatos ({globalContactResults.length})</span>
+                  <div className="px-4 py-2 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-card/95 backdrop-blur-sm sticky top-0 z-20 border-b border-[color:var(--hairline)] flex items-center justify-between">
+                    <span>{t("chat.contacts_label", undefined, "Contactos")} ({globalContactResults.length})</span>
                     {searching && (
                       <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
                         <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
@@ -4086,7 +4300,7 @@ function ConversasPage() {
                   {searching && globalContactResults.length === 0 ? (
                     <div className="p-4 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
                       <Loader2 className="size-4 animate-spin text-[color:var(--brand)]" />
-                      <span>Buscando contatos na base...</span>
+                      <span>Buscando contactos en la base...</span>
                     </div>
                   ) : globalContactResults.length > 0 ? (
                     <ul className="divide-y divide-border/50">
@@ -4143,15 +4357,15 @@ function ConversasPage() {
                     null
                   ) : (
                     <div className="px-4 py-3 text-xs text-muted-foreground italic text-center">
-                      Nenhum contato encontrado
+                      Ningún contacto encontrado
                     </div>
                   )}
                 </div>
 
                 {conversations.length > 0 && (
                   <div className="border-b border-[color:var(--hairline)]">
-                    <div className="px-4 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/40 sticky top-0 z-10 border-b border-[color:var(--hairline)]">
-                      Conversas Ativas ({conversations.length})
+                    <div className="px-4 py-2 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-card/95 backdrop-blur-sm sticky top-0 z-20 border-b border-[color:var(--hairline)]">
+                      Conversaciones activas ({conversations.length})
                     </div>
                     <ul>
                       {conversationRows}
@@ -4159,10 +4373,10 @@ function ConversasPage() {
                   </div>
                 )}
 
-                <div className="mt-1">
-                  <div className="px-4 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/40 sticky top-0 z-10 border-b border-[color:var(--hairline)] flex items-center justify-between">
-                    <span>Mensagens ({globalMessageResults.length})</span>
-                    {searching && (
+                <div>
+                  <div className="px-4 py-2 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-card/95 backdrop-blur-sm sticky top-0 z-20 border-b border-[color:var(--hairline)] flex items-center justify-between">
+                    <span>{t("chat.messages_label", undefined, "Mensajes")} ({globalMessageResults.length}{hasMoreSearchMessages ? "+" : ""})</span>
+                    {(searching || loadingMoreSearch) && (
                       <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
                         <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
                         buscando...
@@ -4173,15 +4387,15 @@ function ConversasPage() {
                   {searching && globalMessageResults.length === 0 ? (
                     <div className="p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
                       <Loader2 className="size-5 animate-spin text-[color:var(--brand)]" />
-                      <span>Buscando no histórico de mensagens...</span>
+                      <span>Buscando en todo el historial de mensajes...</span>
                     </div>
                   ) : globalMessageResults.length === 0 && conversations.length === 0 ? (
                     <div className="p-8 text-center text-sm text-muted-foreground">
-                      Nenhuma conversa ou mensagem encontrada para "{search}".
+                      Ninguna conversación o mensaje encontrado para &ldquo;{search}&rdquo;.
                     </div>
                   ) : globalMessageResults.length === 0 ? (
                     <div className="px-4 py-6 text-xs text-muted-foreground italic text-center">
-                      Nenhuma mensagem contendo "{search}"
+                      Ningún mensaje con &ldquo;{search}&rdquo;
                     </div>
                   ) : (
                     <ul className="divide-y divide-border/50">
@@ -4227,6 +4441,16 @@ function ConversasPage() {
                           </div>
                         </li>
                       ))}
+                      {hasMoreSearchMessages && (
+                        <li>
+                          <div ref={searchMoreSentinelRef} className="p-3 text-center">
+                            <div className="inline-flex items-center justify-center gap-2 text-xs text-muted-foreground py-1">
+                              <Loader2 className="size-3.5 animate-spin text-[color:var(--brand)]" />
+                              <span>Cargando más mensajes...</span>
+                            </div>
+                          </div>
+                        </li>
+                      )}
                     </ul>
                   )}
                 </div>
