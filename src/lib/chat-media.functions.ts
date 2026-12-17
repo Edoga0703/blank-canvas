@@ -29,8 +29,8 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { generateMediaToken } = await import("@/routes/api/public/chat-media");
-    const { sig, exp } = generateMediaToken(data.messageId);
-    const proxiedUrl = `/api/public/chat-media?id=${data.messageId}&sig=${sig}&exp=${exp}`;
+    const { sig, exp } = generateMediaToken(data.messageId, companyId);
+    const proxiedUrl = `/api/public/chat-media?id=${data.messageId}&cid=${companyId}&sig=${sig}&exp=${exp}`;
 
     // 1) Anexo em Google Drive (cold_drive) ou Cloudflare R2 validando company_id
     const { data: attachment } = await (supabaseAdmin as any)
@@ -240,8 +240,8 @@ export const getConversationMedia = createServerFn({ method: "POST" })
     const out: ConversationMediaItem[] = [];
     for (const m of msgs ?? []) {
       const att = attachmentByMsgId.get(m.id);
-      const { sig, exp } = generateMediaToken(m.id);
-      const url = `/api/public/chat-media?id=${m.id}&sig=${sig}&exp=${exp}`;
+      const { sig, exp } = generateMediaToken(m.id, companyId);
+      const url = `/api/public/chat-media?id=${m.id}&cid=${companyId}&sig=${sig}&exp=${exp}`;
 
       out.push({
         id: m.id,

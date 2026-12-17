@@ -12,89 +12,108 @@ export const Route = createFileRoute("/api/public/hooks/whatsapp-watchdog")({
         const _cronDeny = assertCronRequest(request);
         if (_cronDeny) return _cronDeny;
         try {
+          const startedAt = Date.now();
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { dapiGetStatus, dapiRestartSession, dapiSetWebhookConfig } = await import("@/lib/dapi.server");
 
           const { data: rows } = await (supabaseAdmin as any)
             .from("whatsapp_instances")
-            .select("instance_name, status, numero, company_id, last_state_at, webhook_token, provider")
+            .select("id, instance_name, status, numero, company_id, last_state_at, webhook_token, provider")
             .eq("provider", "dapi")
-            .in("status", ["connected", "connecting", "disconnected"]);
+            .in("status", ["connected", "connecting", "disconnected"])
+            .order("last_checked_at", { ascending: true, nullsFirst: true })
+            .limit(40);
 
           const results: any[] = [];
-          for (const row of rows ?? []) {
-            const name = row.instance_name as string;
-            try {
-              const dStatus = await dapiGetStatus(name);
-              const rawStatus =
-                dStatus.status === "connected"
-                  ? "connected"
-                  : dStatus.status === "connecting"
-                    ? "connecting"
-                    : "disconnected";
-              const permanentIssue = dStatus.status === "logged_out";
+          const list = (rows ?? []) as any[];
+          const CHUNK_SIZE = 5;
 
-              if (row.webhook_token && rawStatus === "connected") {
-                const webhookUrl = buildWebhookUrl(row.webhook_token);
-                await dapiSetWebhookConfig(name, webhookUrl).catch(() => null);
-              }
-
-              const newStatus = permanentIssue
-                ? "disconnected"
-                : statusAfterRecoveryPolicy({
-                    rawStatus,
-                    previousStatus: row.status,
-                    lastStateAt: row.last_state_at,
-                  });
-
-              if (
-                !permanentIssue &&
-                canAttemptSilentRecovery({ rawStatus, previousStatus: row.status, lastStateAt: row.last_state_at })
-              ) {
+          for (let i = 0; i < list.length; i += CHUNK_SIZE) {
+            if (Date.now() - startedAt > 20_000) break;
+            const chunk = list.slice(i, i + CHUNK_SIZE);
+            await Promise.allSettled(
+              chunk.map(async (row) => {
+                const name = row.instance_name as string;
+                const nowIso = new Date().toISOString();
                 try {
-                  await dapiRestartSession(name);
-                  results.push({ name, provider: "dapi", action: "restart" });
-                } catch (e: any) {
-                  results.push({ name, provider: "dapi", action: "restart_failed", error: e?.message });
-                }
-              }
+                  const dStatus = await dapiGetStatus(name);
+                  const rawStatus =
+                    dStatus.status === "connected"
+                      ? "connected"
+                      : dStatus.status === "connecting"
+                        ? "connecting"
+                        : "disconnected";
+                  const permanentIssue = dStatus.status === "logged_out";
 
-              if (newStatus !== row.status || (dStatus.numero && dStatus.numero !== row.numero)) {
-                const updateLastStateAt = newStatus !== row.status || newStatus === "connected";
-                await (supabaseAdmin as any)
-                  .from("whatsapp_instances")
-                  .update({
-                    status: newStatus,
-                    ...(updateLastStateAt ? { last_state_at: new Date().toISOString() } : {}),
-                    ...(dStatus.numero ? { numero: dStatus.numero } : {}),
-                  } as any)
-                  .eq("instance_name", name);
-              }
-
-              try {
-                const { raiseAlert, resolveAlert } = await import("@/lib/alerts.server");
-                if (newStatus === "connected") {
-                  await resolveAlert("conexao_offline", name);
-                } else {
-                  const since = row.last_state_at ? new Date(row.last_state_at).getTime() : 0;
-                  const offlineMin = since ? Math.floor((Date.now() - since) / 60000) : 999;
-                  if (offlineMin >= 10) {
-                    await raiseAlert({
-                      tipo: "conexao_offline",
-                      ref: name,
-                      companyId: row.company_id,
-                      severidade: "critical",
-                      titulo: `Conexão WhatsApp D-API offline (${name})`,
-                      descricao: `Status: ${newStatus}. Sem conexão há ~${offlineMin} min.${permanentIssue ? " Sessão desconectada: precisa ler o QR Code." : ""}`,
-                    });
+                  // Solo reconfigurar webhook al reconectar (evita bombardear D-API cada tick)
+                  if (row.webhook_token && rawStatus === "connected" && row.status !== "connected") {
+                    const webhookUrl = buildWebhookUrl(row.webhook_token);
+                    await dapiSetWebhookConfig(name, webhookUrl).catch(() => null);
                   }
-                }
-              } catch { /* noop */ }
 
-              results.push({ name, provider: "dapi", state: dStatus.status, status: newStatus, permanentIssue });
-            } catch (e: any) {
-              results.push({ name, provider: "dapi", error: e?.message });
-            }
+                  const newStatus = permanentIssue
+                    ? "disconnected"
+                    : statusAfterRecoveryPolicy({
+                        rawStatus,
+                        previousStatus: row.status,
+                        lastStateAt: row.last_state_at,
+                      });
+
+                  if (
+                    !permanentIssue &&
+                    canAttemptSilentRecovery({ rawStatus, previousStatus: row.status, lastStateAt: row.last_state_at })
+                  ) {
+                    try {
+                      await dapiRestartSession(name);
+                      results.push({ name, provider: "dapi", action: "restart" });
+                    } catch (e: any) {
+                      results.push({ name, provider: "dapi", action: "restart_failed", error: e?.message });
+                    }
+                  }
+
+                  const changed = newStatus !== row.status || (dStatus.numero && dStatus.numero !== row.numero);
+                  const updateLastStateAt = newStatus !== row.status || (changed && newStatus === "connected");
+                  await (supabaseAdmin as any)
+                    .from("whatsapp_instances")
+                    .update({
+                      last_checked_at: nowIso,
+                      ...(changed ? { status: newStatus } : {}),
+                      ...(updateLastStateAt ? { last_state_at: nowIso } : {}),
+                      ...(dStatus.numero && dStatus.numero !== row.numero ? { numero: dStatus.numero } : {}),
+                    } as any)
+                    .eq("id", row.id);
+
+                  try {
+                    const { raiseAlert, resolveAlert } = await import("@/lib/alerts.server");
+                    if (newStatus === "connected") {
+                      await resolveAlert("conexao_offline", name);
+                    } else {
+                      const since = row.last_state_at ? new Date(row.last_state_at).getTime() : 0;
+                      const offlineMin = since ? Math.floor((Date.now() - since) / 60000) : 999;
+                      if (offlineMin >= 10) {
+                        await raiseAlert({
+                          tipo: "conexao_offline",
+                          ref: name,
+                          companyId: row.company_id,
+                          severidade: "critical",
+                          titulo: `Conexão WhatsApp D-API offline (${name})`,
+                          descricao: `Status: ${newStatus}. Sem conexão há ~${offlineMin} min.${permanentIssue ? " Sessão desconectada: precisa ler o QR Code." : ""}`,
+                        });
+                      }
+                    }
+                  } catch { /* noop */ }
+
+                  results.push({ name, provider: "dapi", state: dStatus.status, status: newStatus, permanentIssue });
+                } catch (e: any) {
+                  await (supabaseAdmin as any)
+                    .from("whatsapp_instances")
+                    .update({ last_checked_at: nowIso } as any)
+                    .eq("id", row.id)
+                    .catch(() => null);
+                  results.push({ name, provider: "dapi", error: e?.message });
+                }
+              }),
+            );
           }
 
           return Response.json({ ok: true, checked: results.length, results });

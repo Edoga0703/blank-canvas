@@ -51,20 +51,26 @@ function PartnerClientDashboard() {
     }
   }
 
+  const partnerId = data?.parceiro?.id as string | undefined;
+
   useEffect(() => {
     void reload();
+  }, []);
+
+  useEffect(() => {
+    if (!partnerId) return;
     const ch = supabase
-      .channel("portal-parceiro-rt")
-      .on("postgres_changes", { event: "*", schema: "public", table: "parceiro_indicacao" }, () => void reload())
-      .on("postgres_changes", { event: "*", schema: "public", table: "parceiro_clique" }, () => void reload())
-      .on("postgres_changes", { event: "*", schema: "public", table: "parceiro" }, () => void reload())
+      .channel(`portal-parceiro-${partnerId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "parceiro_indicacao", filter: `parceiro_id=eq.${partnerId}` }, () => void reload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "parceiro_clique", filter: `parceiro_id=eq.${partnerId}` }, () => void reload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "parceiro", filter: `id=eq.${partnerId}` }, () => void reload())
       .subscribe();
-    const t = setInterval(() => void reload(), 30_000);
+    const t = setInterval(() => void reload(), 120_000);
     return () => {
       supabase.removeChannel(ch);
       clearInterval(t);
     };
-  }, []);
+  }, [partnerId]);
 
   if (loading) return <div className="py-20 grid place-items-center"><Loader2 className="animate-spin" /></div>;
 

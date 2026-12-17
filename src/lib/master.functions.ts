@@ -19,33 +19,38 @@ export const masterKpis = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [{ data: companies }, { count: msgCount }, { count: cardsCount }, { data: subscriptions }] = await Promise.all([
-      supabaseAdmin.from("company").select("id, status_cobranca, trial_ate, created_at"),
-      supabaseAdmin.from("mensagens").select("id", { count: "exact", head: true }),
-      supabaseAdmin.from("crm_cards").select("id", { count: "exact", head: true }),
-      supabaseAdmin.from("subscription").select("status, company_id, created_at, plan:plan(id, nome, preco_cents)"),
+    const [{ data: kpiSummary }, { count: msgCount }, { count: cardsCount }, { data: companies }, { data: subscriptions }] = await Promise.all([
+      (supabaseAdmin as any).rpc("master_kpis_summary").maybeSingle(),
+      supabaseAdmin.from("mensagens").select("id", { count: "estimated", head: true }),
+      supabaseAdmin.from("crm_cards").select("id", { count: "estimated", head: true }),
+      supabaseAdmin.from("company").select("id, status_cobranca, trial_ate, created_at").limit(5000),
+      supabaseAdmin.from("subscription").select("status, company_id, created_at, plan:plan(id, nome, preco_cents)").limit(5000),
     ]);
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     const all = companies ?? [];
     const subs = subscriptions ?? [];
     const activeSubs = subs.filter((s: any) => s.status === "active");
-    const mrr = activeSubs.reduce((sum: number, s: any) => sum + (s.plan?.preco_cents ?? 0), 0);
-    const emAtraso = subs.filter((s: any) => s.status === "past_due").length;
-    const churn = subs.filter((s: any) => s.status === "canceled").length;
+    const summary = (kpiSummary as any) || null;
+    const mrr = summary?.mrrCents != null
+      ? Number(summary.mrrCents)
+      : activeSubs.reduce((sum: number, s: any) => sum + (s.plan?.preco_cents ?? 0), 0);
+    const emAtraso = summary?.emAtraso != null ? Number(summary.emAtraso) : subs.filter((s: any) => s.status === "past_due").length;
+    const churn = summary?.churn != null ? Number(summary.churn) : subs.filter((s: any) => s.status === "canceled").length;
+    const assinaturasAtivas = summary?.assinaturasAtivas != null ? Number(summary.assinaturasAtivas) : activeSubs.length;
 
     const stats = {
-      total: all.length,
-      ativas: all.filter((c: any) => c.status_cobranca === "ativo").length,
-      trial: all.filter((c: any) => c.status_cobranca === "trial").length,
+      total: summary?.total != null ? Number(summary.total) : all.length,
+      ativas: summary?.ativas != null ? Number(summary.ativas) : all.filter((c: any) => c.status_cobranca === "ativo").length,
+      trial: summary?.trial != null ? Number(summary.trial) : all.filter((c: any) => c.status_cobranca === "trial").length,
       suspensas: all.filter((c: any) => c.status_cobranca === "suspenso").length,
-      novasMes: all.filter((c: any) => new Date(c.created_at).getTime() >= monthStart).length,
+      novasMes: summary?.novasMes != null ? Number(summary.novasMes) : all.filter((c: any) => new Date(c.created_at).getTime() >= monthStart).length,
       mensagens: msgCount ?? 0,
       cards: cardsCount ?? 0,
-      assinaturasAtivas: activeSubs.length,
+      assinaturasAtivas,
       assinaturasTrial: subs.filter((s: any) => s.status === "trialing").length,
       mrr,
-      arpu: activeSubs.length ? Math.round(mrr / activeSubs.length) : 0,
+      arpu: assinaturasAtivas ? Math.round(mrr / assinaturasAtivas) : 0,
       emAtraso,
       churn,
     };

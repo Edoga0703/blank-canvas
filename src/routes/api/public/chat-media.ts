@@ -1,56 +1,98 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createHmac, timingSafeEqual, randomBytes } from "node:crypto";
-
-let memorySigningKey: string | null = null;
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 function getMediaSigningSecret(): string {
-  const custom = (
+  const dedicated = (
     process.env.MEDIA_SIGNING_SECRET ||
     (process.env as any)?.["MEDIA_SIGNING_SECRET"] ||
+    ""
+  ).trim();
+  if (dedicated) return dedicated;
+
+  // Fallback transitorio hasta que MEDIA_SIGNING_SECRET sea configurado en el entorno
+  const legacy = (
     process.env.EXTERNAL_SERVICE_ROLE_KEY ||
     process.env.APP_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     ""
   ).trim();
-  if (custom) return custom;
-  if (!memorySigningKey) {
-    memorySigningKey = randomBytes(32).toString("hex");
+  if (legacy) {
+    console.warn("[chat-media] MEDIA_SIGNING_SECRET no está definido; usando clave de respaldo transitoria.");
+    return legacy;
   }
-  return memorySigningKey;
+  throw new Error("MEDIA_SIGNING_SECRET não configurado no servidor.");
 }
 
-export function generateMediaToken(messageId: string, ttlMs = 86400000): { sig: string; exp: number } {
+function getVerificationSecrets(): string[] {
+  const set = new Set<string>();
+  const add = (v?: string | null) => {
+    const t = (v || "").trim();
+    if (t) set.add(t);
+  };
+  add(process.env.MEDIA_SIGNING_SECRET || (process.env as any)?.["MEDIA_SIGNING_SECRET"]);
+  // Durante la ventana de transición (cuando MEDIA_ALLOW_LEGACY_V1 !== "false"), también aceptamos
+  // firmas previas mientras se rota hacia MEDIA_SIGNING_SECRET dedicada.
+  if (process.env.MEDIA_ALLOW_LEGACY_V1 !== "false") {
+    add(process.env.EXTERNAL_SERVICE_ROLE_KEY);
+    add(process.env.APP_SERVICE_ROLE_KEY);
+    add(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  }
+  return Array.from(set);
+}
+
+export function generateMediaToken(
+  messageId: string,
+  companyId?: string,
+  ttlMs = 86400000,
+): { sig: string; exp: number } {
   const exp = Date.now() + ttlMs;
   const secret = getMediaSigningSecret();
-  const sig = createHmac("sha256", secret).update(`${messageId}:${exp}`).digest("hex");
+  const payload = companyId ? `${messageId}:${companyId}:${exp}` : `${messageId}:${exp}`;
+  const sig = createHmac("sha256", secret).update(payload).digest("hex");
   return { sig, exp };
 }
 
-function verifyMediaToken(messageId: string, sig: string, expStr: string): boolean {
-  if (!messageId || !sig || !expStr) return false;
+function verifyMediaToken(
+  messageId: string,
+  companyId: string,
+  sig: string,
+  expStr: string,
+): { valid: boolean; legacyV1: boolean } {
+  if (!messageId || !sig || !expStr) return { valid: false, legacyV1: false };
   const exp = parseInt(expStr, 10);
-  if (isNaN(exp) || exp < Date.now()) return false;
-  if (!/^[a-f0-9]{64}$/i.test(sig)) return false;
+  if (isNaN(exp) || exp < Date.now()) return { valid: false, legacyV1: false };
+  if (!/^[a-f0-9]{64}$/i.test(sig)) return { valid: false, legacyV1: false };
 
-  const candidateSecrets = [
-    getMediaSigningSecret(),
-    (process.env.MEDIA_SIGNING_SECRET || "").trim(),
-    (process.env.EXTERNAL_SERVICE_ROLE_KEY || "").trim(),
-    (process.env.APP_SERVICE_ROLE_KEY || "").trim(),
-    (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim(),
-  ].filter(Boolean);
-
+  const candidateSecrets = getVerificationSecrets();
   const b = Buffer.from(sig, "hex");
 
-  for (const sec of candidateSecrets) {
-    const expected = createHmac("sha256", sec).update(`${messageId}:${exp}`).digest("hex");
-    const a = Buffer.from(expected, "hex");
-    if (a.length === b.length && timingSafeEqual(a, b)) {
-      return true;
+  // v2 (preferido): vincula messageId + companyId + exp
+  if (companyId) {
+    for (const sec of candidateSecrets) {
+      const expectedV2 = createHmac("sha256", sec)
+        .update(`${messageId}:${companyId}:${exp}`)
+        .digest("hex");
+      const a = Buffer.from(expectedV2, "hex");
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        return { valid: true, legacyV1: false };
+      }
     }
   }
 
-  return false;
+  // Ventana de transición: aceptar v1 (sin cid) mientras MEDIA_ALLOW_LEGACY_V1 !== "false"
+  if (!companyId && process.env.MEDIA_ALLOW_LEGACY_V1 !== "false") {
+    for (const sec of candidateSecrets) {
+      const expectedV1 = createHmac("sha256", sec)
+        .update(`${messageId}:${exp}`)
+        .digest("hex");
+      const a1 = Buffer.from(expectedV1, "hex");
+      if (a1.length === b.length && timingSafeEqual(a1, b)) {
+        return { valid: true, legacyV1: true };
+      }
+    }
+  }
+
+  return { valid: false, legacyV1: false };
 }
 
 function buildUpstreamMediaResponse(
@@ -195,11 +237,13 @@ export const Route = createFileRoute("/api/public/chat-media")({
 
         const sig = url.searchParams.get("sig") || "";
         const exp = url.searchParams.get("exp") || "";
+        const cid = url.searchParams.get("cid") || "";
         const authHeader = request.headers.get("authorization") || "";
 
-        // Blindaje Multi-Tenant (E-02): Requiere token HMAC con expiración corta o Bearer token
-        const isHmacValid = verifyMediaToken(messageId, sig, exp);
-        let authorizedCompanyId: string | null = null;
+        // Blindaje Multi-Tenant (E-02): Requiere token HMAC v2 (con cid) o Bearer token
+        const tokenCheck = verifyMediaToken(messageId, cid, sig, exp);
+        const isHmacValid = tokenCheck.valid;
+        let authorizedCompanyId: string | null = tokenCheck.valid && !tokenCheck.legacyV1 ? cid : null;
 
         if (!isHmacValid) {
           if (!authHeader.startsWith("Bearer ")) {

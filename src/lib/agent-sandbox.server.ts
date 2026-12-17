@@ -19,20 +19,30 @@ export interface WebhookTestResult {
 /**
  * Valida que una URL no intente atacar IPs de metadatos de nube o loopback interno
  */
-export function isSafeUrl(rawUrl: string): boolean {
+export function isSafeUrl(rawUrl: string, opts?: { allowHttp?: boolean }): boolean {
   try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const parsed = new URL(rawUrl.trim());
+    const allowedProtocols = opts?.allowHttp ? ["https:", "http:"] : ["https:"];
+    if (!allowedProtocols.includes(parsed.protocol)) return false;
+    if (parsed.username || parsed.password) return false;
     const host = parsed.hostname.toLowerCase();
-    if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1" || host === "[::1]") return false;
     if (
+      host === "localhost" ||
+      host.startsWith("127.") ||
+      host.startsWith("0.") ||
+      host === "::1" ||
+      host === "[::1]" ||
+      /^\[?::ffff:/i.test(host) ||
+      /^\[?fe80:/i.test(host) ||
+      /^\[?fc00:/i.test(host) ||
+      /^\[?fd[0-9a-f]{2}:/i.test(host) ||
       host === "169.254.169.254" ||
       host === "metadata.google.internal" ||
       host.endsWith(".internal") ||
       host.endsWith(".local") ||
       host.startsWith("10.") ||
       host.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
       /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
     ) {
       return false;

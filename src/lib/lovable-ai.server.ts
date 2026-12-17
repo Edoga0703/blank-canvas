@@ -64,11 +64,45 @@ function sanitizeMessages(messages: ChatMsg[]): ChatMsg[] {
   return out;
 }
 
+function combineAbortSignals(external?: AbortSignal | null, internal?: AbortSignal): AbortSignal | undefined {
+  if (!external) return internal;
+  if (!internal) return external;
+  if (typeof (AbortSignal as any).any === "function") {
+    return (AbortSignal as any).any([external, internal]);
+  }
+  const merged = new AbortController();
+  const onAbort = () => merged.abort();
+  if (external.aborted || internal.aborted) {
+    merged.abort();
+  } else {
+    external.addEventListener("abort", onAbort, { once: true });
+    internal.addEventListener("abort", onAbort, { once: true });
+  }
+  return merged.signal;
+}
+
+function parseRetryAfterMs(header: string | null, attempt: number): number {
+  const fallback = Math.pow(2, attempt) * 800 + Math.floor(Math.random() * 400);
+  if (!header) return Math.min(fallback, 10_000);
+  const secs = Number(header);
+  if (Number.isFinite(secs) && secs >= 0) {
+    return Math.min(Math.max(secs * 1000, 500), 10_000);
+  }
+  const dateMs = Date.parse(header);
+  if (!Number.isNaN(dateMs)) {
+    return Math.min(Math.max(dateMs - Date.now(), 500), 10_000);
+  }
+  return Math.min(fallback, 10_000);
+}
+
 async function fetchJson(url: string, init: RequestInit, timeoutMs = 30_000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: init.signal || controller.signal });
+    return await fetch(url, {
+      ...init,
+      signal: combineAbortSignals(init.signal, controller.signal),
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -607,9 +641,7 @@ async function openAiChat(
           throw err429;
         }
         const retryHeader = res.headers.get("retry-after");
-        const delayMs = retryHeader
-          ? parseInt(retryHeader, 10) * 1000
-          : Math.pow(2, attempt) * 800 + Math.floor(Math.random() * 400);
+        const delayMs = parseRetryAfterMs(retryHeader, attempt);
         console.warn(`[AI RateLimit] ${providerName} retornó 429. Reintento ${attempt}/${MAX_RETRIES} en ${delayMs}ms...`);
         lastError = err429;
         if (attempt < MAX_RETRIES) {
@@ -621,9 +653,7 @@ async function openAiChat(
 
       if (res.status >= 500) {
         const retryHeader = res.headers.get("retry-after");
-        const delayMs = retryHeader
-          ? parseInt(retryHeader, 10) * 1000
-          : Math.pow(2, attempt) * 800 + Math.floor(Math.random() * 400);
+        const delayMs = parseRetryAfterMs(retryHeader, attempt);
 
         console.warn(`[AI RateLimit] ${providerName} retornó ${res.status}. Reintento ${attempt}/${MAX_RETRIES} en ${delayMs}ms...`);
         lastError = new AiHttpStatusError(`${providerName}: ${res.status} (sobrecarga temporal)`, res.status);

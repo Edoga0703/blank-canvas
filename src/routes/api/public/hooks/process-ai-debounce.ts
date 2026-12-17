@@ -26,13 +26,30 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
         }
 
         try {
+          const MAX_DEBOUNCE_ATTEMPTS = 3;
+
+          // 1. Marcar como failed filas huérfanas que ya agotaron reintentos
+          await (supabaseAdmin as any)
+            .from("ai_message_processing")
+            .update({
+              status: "failed",
+              error_message: "max_lease_recovery_attempts_exceeded",
+              lease_until: null,
+              updated_at: nowIso,
+            })
+            .eq("status", "processing")
+            .lt("lease_until", nowIso)
+            .gte("attempts", MAX_DEBOUNCE_ATTEMPTS);
+
+          // 2. Seleccionar candidatos debouncing vencidos O processing con lease expirado
           const { data: candidates, error: listErr } = await (supabaseAdmin as any)
             .from("ai_message_processing")
             .select(
-              "id,company_id,inbound_message_id,numero,instance_id,channel,provider,external_conversation_id,responder_em_audio,incoming_text,created_at,debounce_until",
+              "id,company_id,inbound_message_id,numero,instance_id,channel,provider,external_conversation_id,responder_em_audio,incoming_text,created_at,debounce_until,status,attempts",
             )
-            .eq("status", "debouncing")
-            .lte("debounce_until", nowIso)
+            .or(
+              `and(status.eq.debouncing,debounce_until.lte.${nowIso}),and(status.eq.processing,lease_until.lt.${nowIso},attempts.lt.${MAX_DEBOUNCE_ATTEMPTS})`,
+            )
             .order("debounce_until", { ascending: true })
             .limit(10);
 
@@ -47,15 +64,22 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
           for (const row of candidates || []) {
             const claimIso = new Date().toISOString();
             const leaseIso = new Date(Date.now() + 90_000).toISOString();
-            const { data: claimed, error: claimErr } = await (supabaseAdmin as any)
+            let claimQuery = (supabaseAdmin as any)
               .from("ai_message_processing")
               .update({
                 status: "processing",
                 lease_until: leaseIso,
+                attempts: (row.attempts ?? 0) + 1,
                 updated_at: claimIso,
               })
               .eq("id", row.id)
-              .eq("status", "debouncing")
+              .eq("status", row.status);
+
+            if (row.status === "processing") {
+              claimQuery = claimQuery.lt("lease_until", claimIso);
+            }
+
+            const { data: claimed, error: claimErr } = await claimQuery
               .select("id")
               .maybeSingle();
 

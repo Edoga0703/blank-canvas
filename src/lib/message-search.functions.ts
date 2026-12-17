@@ -140,6 +140,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
           chunks.push(allowedNumbers.slice(i, i + 150));
         }
 
+        const escapedQuery = query.replace(/[\\%_]/g, (m) => `\\${m}`);
         // P1.F: Consulta todos os blocos de números sem limitar a 10 para suportar carteiras > 1500 leads
         const chunkPromises = chunks.map((chunk) =>
           supabaseAdmin
@@ -147,7 +148,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
             .select("id,numero,contato_nome,texto,created_at,direcao,autor,midia_tipo")
             .eq("company_id", companyId)
             .in("numero", chunk)
-            .ilike("texto", `%${query}%`)
+            .ilike("texto", `%${escapedQuery}%`)
             .order("created_at", { ascending: false })
             .limit(limit)
         );
@@ -163,11 +164,12 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
         collected.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
         rows = collected.slice(0, limit);
       } else {
+        const escapedQuery = query.replace(/[\\%_]/g, (m) => `\\${m}`);
         let msgQuery = supabaseAdmin
           .from("mensagens")
           .select("id,numero,contato_nome,texto,created_at,direcao,autor,midia_tipo")
           .eq("company_id", companyId)
-          .ilike("texto", `%${query}%`)
+          .ilike("texto", `%${escapedQuery}%`)
           .order("created_at", { ascending: false })
           .limit(limit);
 

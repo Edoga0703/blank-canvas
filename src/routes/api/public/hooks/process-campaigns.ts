@@ -285,14 +285,10 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                 // 9) Spintax
                 const texto = spin(String(c.mensagem || "")).replace(/\{\{nome\}\}/gi, t.contato_nome || "");
 
-                // 10) Presence "digitando..."
+                // 10) Presence "digitando..." (sin setTimeout bloqueante para no provocar timeouts 524)
                 if (c.simular_digitacao) {
-                  const remainingBudget = maxTimeMs - (Date.now() - startedAt) - 1_500;
-                  const dur = Math.min(3_000, Math.max(0, Math.min(remainingBudget, Math.max(800, texto.length * 40))));
-                  if (dur >= 500) {
-                    await waPresenceTyping(inst, numero, dur);
-                    await new Promise((r) => setTimeout(r, dur));
-                  }
+                  const dur = Math.min(3_000, Math.max(800, texto.length * 40));
+                  await waPresenceTyping(inst, numero, dur).catch(() => null);
                 }
 
                 // 11) Envio (HSM Template para API Oficial; mídia opcional; senão texto)
@@ -399,49 +395,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             processed.push({ id: c.id, enviados, falhas, pulados });
           }
 
-          const nowParts = new Intl.DateTimeFormat("en-US", {
-            timeZone: "America/Fortaleza", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-          }).formatToParts(new Date());
-          const clock = Object.fromEntries(nowParts.map((part) => [part.type, part.value]));
-          const reportWindow = ["08:00", "12:00", "17:00"].includes(`${clock.hour}:${clock.minute}`)
-            && !["Sat", "Sun"].includes(clock.weekday);
-          let reportAi: { analisados: number; falhas: number } | null = null;
-          if (reportWindow && Date.now() - startedAt < maxTimeMs - 1_500) {
-            const { data: operationalCompanies } = await supabaseAdmin.from("company").select("id").eq("atendimento_operacional", true);
-            const { analyzeOperationalCards } = await import("@/lib/atendimento-live-analysis.server");
-            reportAi = { analisados: 0, falhas: 0 };
-            const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-            const start = new Date(`${day}T03:00:00.000Z`).toISOString();
-            const end = new Date(new Date(start).getTime() + 24 * 60 * 60_000).toISOString();
-            for (const company of operationalCompanies ?? []) {
-              const { data: cards } = await supabaseAdmin
-                .from("crm_cards")
-                .select("numero,nome,ultima_em")
-                .eq("company_id", company.id)
-                .gte("ultima_em", start)
-                .lt("ultima_em", end)
-                .order("ultima_em", { ascending: false })
-                .limit(100);
-              const cardNumbers = Array.from(new Set((cards ?? []).map((x: any) => x.numero).filter(Boolean)));
-              if (!cardNumbers.length) continue;
-
-              const { data: analyses } = await supabaseAdmin
-                .from("atendimento_live_analise")
-                .select("numero,ultima_em_analisada")
-                .eq("company_id", company.id)
-                .in("numero", cardNumbers);
-              const prior = new Map((analyses ?? []).map((row: any) => [row.numero, row.ultima_em_analisada]));
-              const pending = (cards ?? []).filter((card: any) => {
-                const analyzedAt = prior.get(card.numero);
-                return !analyzedAt || new Date(card.ultima_em) > new Date(String(analyzedAt));
-              }).slice(0, 30);
-              const result = await analyzeOperationalCards(supabaseAdmin, company.id, pending);
-              reportAi.analisados += result.analisados;
-              reportAi.falhas += result.falhas;
-            }
-          }
-
-          return Response.json({ ok: true, processed, reportAi });
+          return Response.json({ ok: true, processed });
         } catch (e: any) {
           console.error("[process-campaigns]", e);
           return new Response(JSON.stringify({ ok: false, error: String(e?.message ?? e) }), { status: 500 });

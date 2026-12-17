@@ -374,8 +374,8 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
 
             if (stored) {
               const { generateMediaToken } = await import("@/routes/api/public/chat-media");
-              const { sig, exp } = generateMediaToken(messageUuid);
-              mediaProxiedUrl = `/api/public/chat-media?id=${messageUuid}&sig=${sig}&exp=${exp}`;
+              const { sig, exp } = generateMediaToken(messageUuid, companyId);
+              mediaProxiedUrl = `/api/public/chat-media?id=${messageUuid}&cid=${companyId}&sig=${sig}&exp=${exp}`;
               storedAttachment = stored;
             }
           }

@@ -326,14 +326,23 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
 
     let updatedCard: any = null;
     if (existingCard?.id) {
-      const { data: upd, error } = await (supabaseAdmin as any)
+      let updateQuery = (supabaseAdmin as any)
         .from("crm_cards")
         .update(ownerPatch)
         .eq("company_id", companyId)
-        .eq("id", existingCard.id)
-        .select("*")
-        .maybeSingle();
+        .eq("id", existingCard.id);
+
+      if (actualPrevOwnerId) {
+        updateQuery = updateQuery.eq("owner_id", actualPrevOwnerId);
+      } else {
+        updateQuery = updateQuery.is("owner_id", null);
+      }
+
+      const { data: upd, error } = await updateQuery.select("*").maybeSingle();
       if (error) throw new Error(error.message);
+      if (!upd) {
+        throw new Error("Este chat acaba de ser tomado por otro compañero. Actualiza la conversación.");
+      }
       updatedCard = upd;
     } else {
       const { data: ins, error } = await (supabaseAdmin as any)
@@ -348,7 +357,12 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
         })
         .select("*")
         .maybeSingle();
-      if (error) throw new Error(error.message);
+      if (error) {
+        if (error.code === "23505") {
+          throw new Error("Este chat acaba de ser tomado por otro compañero. Actualiza la conversación.");
+        }
+        throw new Error(error.message);
+      }
       updatedCard = ins;
     }
 
@@ -449,4 +463,31 @@ export const recordCloseChatAudit = createServerFn({ method: "POST" })
       },
     });
     return { ok: true, note };
+  });
+
+/** Libera la propiedad (owner_id = null) de un chat de forma autoritativa desde el servidor. */
+export const releaseChatWithAudit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { numero: string; cardId?: string | null }) => ({
+    numero: String(d?.numero ?? "").trim(),
+    cardId: d?.cardId ? String(d.cardId) : null,
+  }))
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    if (!data.numero && !data.cardId) throw new Error("Contato inválido.");
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    let q = (supabaseAdmin as any)
+      .from("crm_cards")
+      .update({ owner_id: null })
+      .eq("company_id", companyId);
+    if (data.cardId) {
+      q = q.eq("id", data.cardId);
+    } else {
+      q = q.eq("numero", data.numero);
+    }
+    const { data: upd, error } = await q.select("*").maybeSingle();
+    if (error) throw new Error(error.message);
+    return { ok: true, card: upd ?? null };
   });

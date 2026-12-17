@@ -51,7 +51,7 @@ import { SendLocationDialog } from "@/components/chat/send-location-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
 import { FormattedMessageText } from "@/components/chat/formatted-message-text";
 import { searchMessagesGlobal, fetchMessagesForContact, searchContactsGlobal, type MessageSearchResult, type ContactSearchResult } from "@/lib/message-search.functions";
-import { listChatInternalNotes, createChatInternalNote, deleteChatInternalNote, parseChatSystemEvent, takeChatWithAudit, recordCloseChatAudit, type ChatInternalNote, type ChatSystemEventPayload } from "@/lib/chat-notes.functions";
+import { listChatInternalNotes, createChatInternalNote, deleteChatInternalNote, parseChatSystemEvent, takeChatWithAudit, recordCloseChatAudit, releaseChatWithAudit, type ChatInternalNote, type ChatSystemEventPayload } from "@/lib/chat-notes.functions";
 
 const isExternalEchoName = (name?: string | null) =>
   name === "WhatsApp externo" || name === "WhatsApp (celular)" || name === "Telegram (app)";
@@ -522,6 +522,7 @@ function ConversasPage() {
   const responderTransferenciaFn = useServerFn(responderTransferencia);
   const takeChatWithAuditFn = useServerFn(takeChatWithAudit);
   const recordCloseChatAuditFn = useServerFn(recordCloseChatAudit);
+  const releaseChatWithAuditFn = useServerFn(releaseChatWithAudit);
   const [takeConfirmOpen, setTakeConfirmOpen] = useState(false);
   const [takeConfirmReason, setTakeConfirmReason] = useState("");
   const [takingChat, setTakingChat] = useState(false);
@@ -568,24 +569,7 @@ function ConversasPage() {
         .order("created_at", { ascending: true }).limit(1).maybeSingle();
       if (data) setAgentConfig(data as any);
     };
-    fetchAgent();
-    
-    // Subscribe to changes to update avatar in real-time
-    const sub = supabase
-      .channel('agent-avatar-updates')
-      .on('postgres_changes', { 
-        event: 'UPDATE', 
-        schema: 'public', 
-        table: 'agent_config',
-        filter: `company_id=eq.${companyId}`
-      }, (payload) => {
-        if (payload.new.tipo === 'qualificacao') {
-          setAgentConfig({ avatar_traits: payload.new.avatar_traits, avatar_url: payload.new.avatar_url, nome_agente: payload.new.nome_agente });
-        }
-      })
-      .subscribe();
-      
-    return () => { supabase.removeChannel(sub); };
+    void fetchAgent();
   }, [companyId]);
 
   useEffect(() => {
@@ -599,25 +583,18 @@ function ConversasPage() {
   const [instances, setInstances] = useState<InstanceItem[]>([]);
   const [overrideInstanceId, setOverrideInstanceId] = useState<string | null>(null);
 
+  const loadInstancesForCompany = useCallback(async (cid: string) => {
+    const { data } = await supabase
+      .from("whatsapp_instances")
+      .select("id,instance_name,display_name,provider,status,paused,phone_number_id,numero")
+      .eq("company_id", cid);
+    if (data) setInstances(data as any);
+  }, []);
+
   useEffect(() => {
     if (!companyId) return;
-    let alive = true;
-    async function loadInstances() {
-      const { data } = await supabase
-        .from("whatsapp_instances")
-        .select("id,instance_name,display_name,provider,status,paused,phone_number_id,numero")
-        .eq("company_id", companyId ?? "");
-      if (alive && data) setInstances(data as any);
-    }
-    void loadInstances();
-    const sub = supabase
-      .channel("conversas-instances-status")
-      .on("postgres_changes", { event: "*", schema: "public", table: "whatsapp_instances", filter: `company_id=eq.${companyId}` }, () => {
-        void loadInstances();
-      })
-      .subscribe();
-    return () => { alive = false; void supabase.removeChannel(sub); };
-  }, [companyId]);
+    void loadInstancesForCompany(companyId);
+  }, [companyId, loadInstancesForCompany]);
 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
@@ -1003,7 +980,25 @@ function ConversasPage() {
     if (!companyId) return;
     void load(companyId);
     const ch = supabase
-      .channel(`tenant:${companyId}:mensagens`)
+      .channel(`tenant:${companyId}:inbox`)
+      .on("postgres_changes",
+        { event: "UPDATE", schema: "public", table: "agent_config", filter: `company_id=eq.${companyId}` },
+        (payload) => {
+          if (payload.new?.tipo === "qualificacao") {
+            setAgentConfig({
+              avatar_traits: payload.new.avatar_traits,
+              avatar_url: payload.new.avatar_url,
+              nome_agente: payload.new.nome_agente,
+            });
+          }
+        },
+      )
+      .on("postgres_changes",
+        { event: "*", schema: "public", table: "whatsapp_instances", filter: `company_id=eq.${companyId}` },
+        () => {
+          void loadInstancesForCompany(companyId);
+        },
+      )
       .on("postgres_changes",
         { event: "INSERT", schema: "public", table: "mensagens", filter: `company_id=eq.${companyId}` },
         (payload) => {
@@ -1413,35 +1408,14 @@ function ConversasPage() {
     return (data ?? []) as unknown as LeadCard[];
   }
 
-  async function fetchRemainingCards(cid: string, startOffset = 1000, max = 10000) {
-    const PAGE = 1000;
-    for (let offset = startOffset; offset < max; offset += PAGE) {
-      const batch = await fetchCardsPage(cid, offset, offset + PAGE - 1);
-      if (batch.length === 0) break;
-      setCards((prev) => {
-        const map: Record<string, LeadCard> = { ...prev };
-        for (const r of batch) {
-          if (!map[r.numero] || !map[r.numero].id) {
-            map[r.numero] = r;
-          }
-        }
-        return map;
-      });
-      if (batch.length < PAGE) break;
-    }
-  }
-
   async function loadCards(cid: string) {
-    const firstBatch = await fetchCardsPage(cid, 0, 999);
+    const firstBatch = await fetchCardsPage(cid, 0, 299);
     if (firstBatch.length > 0) {
       setCards((prev) => {
         const map: Record<string, LeadCard> = { ...prev };
         firstBatch.forEach((r) => { map[r.numero] = r; });
         return map;
       });
-      if (firstBatch.length === 1000) {
-        void fetchRemainingCards(cid, 1000);
-      }
     }
   }
 
@@ -1462,7 +1436,7 @@ function ConversasPage() {
     // os cards pelas conversas mais recentes (top 1000).
     const { fetchPausedContactMap } = await import("@/lib/contact-pause-client");
     const metaPromise = Promise.all([
-      fetchCardsPage(cid, 0, 999),
+      fetchCardsPage(cid, 0, 299),
       supabase.from("crm_stage").select("id,nome,cor,ordem,tipo,modo_atendimento,pipeline_id").eq("company_id", cid).order("ordem", { ascending: true }),
       fetchPausedContactMap(cid, numeroComparable),
       supabase.from("company_user").select("user_id").eq("company_id", cid).eq("ativo", true),
@@ -1511,11 +1485,8 @@ function ConversasPage() {
       return { user_id: uid, nome: cleanName, email: fallbackEmail };
     }));
 
-    // Histórico completo e cards restantes entram em segundo plano, sem bloquear a primeira pintura.
-    const [m] = await Promise.all([
-      fetchAllMensagens(cid),
-      (c?.length ?? 0) >= 1000 ? fetchRemainingCards(cid, 1000) : Promise.resolve(),
-    ]);
+    // Histórico recente entra em segundo plano, sem varrer 10.000 cards em memória.
+    const m = await fetchAllMensagens(cid);
     if (m?.length) {
       setMsgs((prev) => {
         const byId = new Map<string, Msg>();
@@ -2688,13 +2659,23 @@ function ConversasPage() {
           console.warn("assumir owner update:", cardRes.error);
           toast.error(cardRes.error);
         }
-        // Reverte dono otimista SOMENTE se takeChatWithAudit realmente falhou no servidor
+        // Reverte pausa e dono otimistas quando takeChatWithAudit falha ou há colisão de concorrência
+        setPauses((p) => {
+          const next = { ...p };
+          delete next[numero];
+          if (targetComp) delete next[targetComp];
+          return next;
+        });
         setCards((c) => {
           const next = { ...c };
           if (prevCard) next[cardKey] = prevCard;
           else delete next[cardKey];
           return next;
         });
+        if (companyId) {
+          void loadCards(companyId);
+          void loadPauses(companyId);
+        }
         return;
       }
 
@@ -2751,13 +2732,11 @@ function ConversasPage() {
 
     if (!manterDono) {
       setCards((c) => (c[cardKey] ? { ...c, [cardKey]: { ...c[cardKey], owner_id: null } as any } : c));
-      const query = currentCard?.id
-        ? supabase.from("crm_cards").update({ owner_id: null } as any).eq("id", currentCard.id).eq("company_id", companyId)
-        : supabase.from("crm_cards").update({ owner_id: null } as any).eq("company_id", companyId).eq("numero", cardKey);
-      const { error } = await query;
-      if (error) {
+      try {
+        await releaseChatWithAuditFn({ data: { numero: cardKey, cardId: currentCard?.id ?? null } });
+      } catch (e: any) {
         setCards((c) => (prevCard ? { ...c, [cardKey]: prevCard } : c));
-        toast.error(error.message);
+        toast.error(e?.message || "No se pudo liberar este chat.");
         return;
       }
       // Encerrar o ticket NÃO reativa a IA — ela só volta pela etapa (modo IA) ou pelo botão.

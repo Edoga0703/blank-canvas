@@ -24,17 +24,28 @@ export const transcribeAudio = createServerFn({ method: "POST" })
       return { text: "(Áudio recebido. Transcrição automática de áudio requer chave OpenAI Whisper configurada no Master.)" };
     }
 
-    let companyId: string | null = null;
-    try {
-      const { resolveCompanyIdCached } = await import("./company-cache");
-      companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    } catch {
-      companyId = null;
+    const { resolveCompanyIdCached } = await import("./company-cache");
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    if (!companyId) {
+      throw new Error("Empresa não identificada.");
+    }
+
+    const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
+    if (!(await capacidadeAtiva(context.supabase, companyId, "ia-voz"))) {
+      throw new Error("Instale o plugin Transcrição de Áudio na Loja de Plugins.");
+    }
+
+    const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+    if (data.base64.length > Math.ceil(MAX_AUDIO_BYTES * 1.4)) {
+      throw new Error("Áudio excede o limite máximo de 15 MB.");
     }
 
     const bin = Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0));
     if (bin.byteLength < 1024) {
       throw new Error("Gravação muito curta. Tente novamente.");
+    }
+    if (bin.byteLength > MAX_AUDIO_BYTES) {
+      throw new Error("Áudio excede o limite máximo de 15 MB.");
     }
 
     const mime = data.mime.split(";")[0];
@@ -171,9 +182,36 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
         }
       } else if (msg.midia_url.startsWith("http://") || msg.midia_url.startsWith("https://")) {
         try {
-          const fRes = await fetch(msg.midia_url);
-          if (fRes.ok) {
-            buf = new Uint8Array(await fRes.arrayBuffer());
+          const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
+          let currentUrl = msg.midia_url;
+          let fRes: Response | null = null;
+          for (let hop = 0; hop <= 2; hop++) {
+            if (!isSafeUrl(currentUrl)) {
+              console.warn("[transcribe] URL bloqueada por política SSRF:", currentUrl);
+              fRes = null;
+              break;
+            }
+            const resp = await fetch(currentUrl, {
+              redirect: "manual",
+              signal: AbortSignal.timeout(20_000),
+            });
+            if (resp.status >= 300 && resp.status < 400) {
+              const loc = resp.headers.get("location");
+              if (!loc || hop === 2) {
+                fRes = null;
+                break;
+              }
+              currentUrl = new URL(loc, currentUrl).toString();
+              continue;
+            }
+            fRes = resp;
+            break;
+          }
+          if (fRes?.ok) {
+            const ab = await fRes.arrayBuffer();
+            if (ab.byteLength <= 15 * 1024 * 1024) {
+              buf = new Uint8Array(ab);
+            }
           }
         } catch (e) {
           console.warn("[transcribe] Erro ao baixar URL de mídia:", e);

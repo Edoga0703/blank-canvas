@@ -6,14 +6,11 @@ export const Route = createFileRoute("/api/public/meta-health")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { safeTokenEqual } = await import("@/lib/public-security.server");
-        const expected = process.env["META_WEBHOOK_VERIFY_TOKEN"];
-        const provided =
-          request.headers.get("x-cron-token") || new URL(request.url).searchParams.get("token");
-        if (!expected || !provided || !safeTokenEqual(provided, expected)) {
-          return new Response("Unauthorized", { status: 401 });
-        }
+        const { assertCronRequest } = await import("@/lib/cron-auth.server");
+        const denied = assertCronRequest(request);
+        if (denied) return denied;
 
+        const startedAt = Date.now();
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { isTokenValid } = await import("@/lib/meta-oauth.server");
 
@@ -21,18 +18,34 @@ export const Route = createFileRoute("/api/public/meta-health")({
           .from("whatsapp_instances")
           .select("id,instance_token,status")
           .like("provider", "meta%")
-          .limit(500);
+          .order("last_checked_at", { ascending: true, nullsFirst: true })
+          .limit(40);
 
+        const list = (rows ?? []) as any[];
         let expired = 0;
-        for (const r of rows ?? []) {
-          const ok = r.instance_token ? await isTokenValid(r.instance_token) : false;
-          if (!ok) expired += 1;
-          if ((r.status === "connected") !== ok) {
-            await (supabaseAdmin as any)
-              .from("whatsapp_instances")
-              .update({ status: ok ? "connected" : "expired", last_state_at: new Date().toISOString() })
-              .eq("id", r.id);
-          }
+        let checked = 0;
+        const CHUNK_SIZE = 5;
+
+        for (let i = 0; i < list.length; i += CHUNK_SIZE) {
+          if (Date.now() - startedAt > 20_000) break;
+          const chunk = list.slice(i, i + CHUNK_SIZE);
+          await Promise.allSettled(
+            chunk.map(async (r) => {
+              const ok = r.instance_token ? await isTokenValid(r.instance_token) : false;
+              const nowIso = new Date().toISOString();
+              checked += 1;
+              if (!ok) expired += 1;
+              const patch: Record<string, any> = { last_checked_at: nowIso };
+              if ((r.status === "connected") !== ok) {
+                patch.status = ok ? "connected" : "expired";
+                patch.last_state_at = nowIso;
+              }
+              await (supabaseAdmin as any)
+                .from("whatsapp_instances")
+                .update(patch)
+                .eq("id", r.id);
+            }),
+          );
         }
 
         // limpeza de sessões OAuth vencidas
@@ -41,7 +54,7 @@ export const Route = createFileRoute("/api/public/meta-health")({
           .delete()
           .lt("expires_at", new Date().toISOString());
 
-        return Response.json({ ok: true, checked: (rows ?? []).length, expired });
+        return Response.json({ ok: true, checked, expired });
       },
     },
   },

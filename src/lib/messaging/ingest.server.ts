@@ -371,8 +371,8 @@ async function persistMessage(
   if (event.attachments.length && !safeMidiaUrl) {
     try {
       const { generateMediaToken } = await import("@/routes/api/public/chat-media");
-      const { sig, exp } = generateMediaToken(message.id);
-      const proxiedUrl = `/api/public/chat-media?id=${message.id}&sig=${sig}&exp=${exp}`;
+      const { sig, exp } = generateMediaToken(message.id, connection.company_id);
+      const proxiedUrl = `/api/public/chat-media?id=${message.id}&cid=${connection.company_id}&sig=${sig}&exp=${exp}`;
       await (supabaseAdmin as any)
         .from("mensagens")
         .update({

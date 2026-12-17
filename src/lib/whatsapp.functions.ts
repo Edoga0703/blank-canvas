@@ -1135,8 +1135,8 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
         if (data.storageKey) {
           // Arquivos no Cloudflare R2 privado requerem URL autenticada/proxy
           const { generateMediaToken } = await import("@/routes/api/public/chat-media");
-          const { sig, exp } = generateMediaToken(insertedId);
-          const proxiedUrl = `/api/public/chat-media?id=${insertedId}&sig=${sig}&exp=${exp}`;
+          const { sig, exp } = generateMediaToken(insertedId, companyId);
+          const proxiedUrl = `/api/public/chat-media?id=${insertedId}&cid=${companyId}&sig=${sig}&exp=${exp}`;
           await (sbAdmin as any)
             .from("mensagens")
             .update({ midia_url: proxiedUrl })
@@ -1352,8 +1352,8 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
     if (insertedId) {
       try {
         const { generateMediaToken } = await import("@/routes/api/public/chat-media");
-        const { sig, exp } = generateMediaToken(insertedId);
-        const proxiedUrl = `/api/public/chat-media?id=${insertedId}&sig=${sig}&exp=${exp}`;
+        const { sig, exp } = generateMediaToken(insertedId, companyId);
+        const proxiedUrl = `/api/public/chat-media?id=${insertedId}&cid=${companyId}&sig=${sig}&exp=${exp}`;
         await (sbAdmin as any)
           .from("mensagens")
           .update({ midia_url: proxiedUrl })

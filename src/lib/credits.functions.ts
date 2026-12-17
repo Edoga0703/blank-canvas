@@ -36,24 +36,12 @@ export const adminGrantCredits = createServerFn({ method: "POST" })
     if (!isSuper) throw new Error("Apenas super admin");
     if (!data.qtd) throw new Error("Quantidade inválida");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: comp, error: e1 } = await supabaseAdmin
-      .from("company")
-      .select("creditos_saldo")
-      .eq("id", data.companyId)
-      .maybeSingle();
-    if (e1 || !comp) throw new Error("Empresa não encontrada");
-    const novo = Math.max(0, (comp.creditos_saldo ?? 0) + data.qtd);
-    const { error: e2 } = await supabaseAdmin
-      .from("company")
-      .update({ creditos_saldo: novo })
-      .eq("id", data.companyId);
-    if (e2) throw new Error(e2.message);
-    await supabaseAdmin.from("credit_ledger").insert({
-      company_id: data.companyId,
-      delta: data.qtd,
-      saldo_apos: novo,
-      motivo: data.motivo || "bonus_admin",
-      created_by: context.userId,
+    const { data: novo, error } = await (supabaseAdmin as any).rpc("admin_grant_credits_atomic", {
+      _company_id: data.companyId,
+      _delta: data.qtd,
+      _motivo: data.motivo || "bonus_admin",
+      _created_by: context.userId,
     });
-    return { saldo: novo };
+    if (error) throw new Error(error.message);
+    return { saldo: Number(novo ?? 0) };
   });

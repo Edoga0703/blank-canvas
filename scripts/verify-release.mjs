@@ -58,6 +58,8 @@ const migrationPairs = [
   "20261201020000_security_p0_rls_live_hardening.sql",
   "20261201030000_maintenance_cleanup_event_tables.sql",
   "20261201040000_chat_internal_notes_and_mention_notif.sql",
+  "20261217010000_phase1_security_queues_and_credits.sql",
+  "20261217020000_phase2_rag_indexes_kpis_and_cleanup.sql",
 ];
 
 let migrationsOk = true;
