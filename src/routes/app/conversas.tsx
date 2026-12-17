@@ -27,7 +27,7 @@ function highlightMatchedTextInSnippet(text: string, query: string) {
 import "@/components/chat/inbox.css";
 import { normalizePhone } from "@/lib/br-phone";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn, stripAiMediaAnalysis } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -401,6 +401,65 @@ const numeroComparable = (numero: string) => {
 };
 
 
+// Keep typing, selection and IME composition local. Only a settled query updates the inbox.
+const InboxSearchInput = memo(function InboxSearchInput({
+  onSearch,
+}: {
+  onSearch: (query: string) => void;
+}) {
+  const { t, language } = useLanguage();
+  const input = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState("");
+  const [composing, setComposing] = useState(false);
+  const label = t("chat.search_conversation", undefined, "Buscar conversas e mensagens...");
+  const clearLabel = { pt: "Limpar busca", es: "Borrar búsqueda", en: "Clear search" }[language];
+
+  useEffect(() => {
+    if (composing) return;
+    const query = draft.trim();
+    if (!query) {
+      startTransition(() => onSearch(""));
+      return;
+    }
+    const timer = window.setTimeout(() => startTransition(() => onSearch(query)), 300);
+    return () => window.clearTimeout(timer);
+  }, [draft, composing, onSearch]);
+
+  return (
+    <div className="relative">
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+      <Input
+        ref={input}
+        placeholder={label}
+        aria-label={label}
+        value={draft}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={(event) => {
+          setDraft(event.currentTarget.value);
+          setComposing(false);
+        }}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        className="pl-9 pr-8 h-10 rounded-full bg-muted shadow-none border-transparent focus-visible:border-primary/50 text-base lg:text-[13px]"
+      />
+      {draft && (
+        <button
+          type="button"
+          onClick={() => {
+            setComposing(false);
+            setDraft("");
+            input.current?.focus({ preventScroll: true });
+          }}
+          className="absolute right-2 top-1/2 -translate-y-1/2 grid size-7 place-items-center text-muted-foreground hover:text-foreground"
+          aria-label={clearLabel}
+          title={clearLabel}
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+});
+
 function ConversasPage() {
   const { t, language, formatDate, formatTime } = useLanguage();
   const getFilterLabel = (f: Filter) => {
@@ -655,10 +714,15 @@ function ConversasPage() {
   const searchMessagesGlobalFn = useServerFn(searchMessagesGlobal);
   const searchContactsGlobalFn = useServerFn(searchContactsGlobal);
   const fetchMessagesForContactFn = useServerFn(fetchMessagesForContact);
-  const [globalMessageResults, setGlobalMessageResults] = useState<MessageSearchResult[]>([]);
-  const [globalContactResults, setGlobalContactResults] = useState<ContactSearchResult[]>([]);
-  const [isSearchingMessages, setIsSearchingMessages] = useState(false);
-  const [isSearchingContacts, setIsSearchingContacts] = useState(false);
+  const [globalResults, setGlobalResults] = useState<{
+    query: string;
+    messages: MessageSearchResult[];
+    contacts: ContactSearchResult[];
+  } | null>(null);
+  const results = globalResults?.query === search ? globalResults : null;
+  const globalMessageResults = results?.messages ?? [];
+  const globalContactResults = results?.contacts ?? [];
+  const searching = search.length >= 2 && !results;
   const [flashingMessageId, setFlashingMessageId] = useState<string | null>(null);
 
   // Paginação da lista lateral de conversas
@@ -669,35 +733,37 @@ function ConversasPage() {
   const [inChatQuery, setInChatQuery] = useState("");
   const [inChatMatchIndex, setInChatMatchIndex] = useState(0);
 
-  // Debounced search para mensagens e contatos globais
+  // The input already debounces. A slow response must never replace a newer search.
   useEffect(() => {
-    const q = search.trim();
-    if (q.length < 2) {
-      setGlobalMessageResults([]);
-      setGlobalContactResults([]);
-      setIsSearchingMessages(false);
-      setIsSearchingContacts(false);
+    if (search.length < 2) {
+      setGlobalResults(null);
       return;
     }
-    setIsSearchingMessages(true);
-    setIsSearchingContacts(true);
-    const timer = setTimeout(async () => {
-      try {
-        const [msgResp, contactResp] = await Promise.all([
-          searchMessagesGlobalFn({ data: { query: q, limit: 35 } }).catch(() => ({ results: [] })),
-          searchContactsGlobalFn({ data: { query: q, limit: 35 } }).catch(() => ({ contacts: [] })),
-        ]);
-        setGlobalMessageResults(msgResp?.results ?? []);
-        setGlobalContactResults(contactResp?.contacts ?? []);
-      } catch (err) {
-        console.warn("[searchGlobal] Error:", err);
-      } finally {
-        setIsSearchingMessages(false);
-        setIsSearchingContacts(false);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+    const data = { query: search, limit: 35 };
+    void Promise.all([
+      searchMessagesGlobalFn({ data }).catch(() => ({ results: [] })),
+      searchContactsGlobalFn({ data }).catch(() => ({ contacts: [] })),
+    ]).then(([messages, contacts]) => {
+      if (cancelled) return;
+      startTransition(() => {
+        setGlobalResults({
+          query: search,
+          messages: messages?.results ?? [],
+          contacts: contacts?.contacts ?? [],
+        });
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [search, searchMessagesGlobalFn, searchContactsGlobalFn]);
+
+  const [searchLimit, setSearchLimit] = useState(50);
+  const applySearch = useCallback((query: string) => {
+    setSearch(query);
+    setSearchLimit(50);
+  }, []);
 
   async function handleSelectContactResult(c: ContactSearchResult) {
     setActive(c.numero);
@@ -1563,7 +1629,7 @@ function ConversasPage() {
   }
 
 
-  const conversations = useMemo(() => {
+  const conversationIndex = useMemo(() => {
     const map = new Map<string, {
       numero: string;
       nome: string | null;
@@ -1653,9 +1719,12 @@ function ConversasPage() {
       }
     }
 
-    let list = Array.from(map.values());
+    return Array.from(map.values());
+  }, [msgs, cards, grupos, filter]);
 
-    if (search.trim()) {
+  const conversations = useMemo(() => {
+    let list = conversationIndex;
+    if (search) {
       const q = search.toLowerCase();
       list = list.filter((c) => (c.nome ?? "").toLowerCase().includes(q) || c.numero.includes(q));
     }
@@ -1719,11 +1788,28 @@ function ConversasPage() {
     });
     // ordena SEMPRE pela última mensagem (mais recente no topo)
     return list.sort((a, b) => +new Date(b.last.created_at) - +new Date(a.last.created_at));
-  }, [msgs, search, filter, sectorFilter, agentFilter, channelFilter, pipelineFilter, stageFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode, restrictChatsToMine]);
+  }, [
+    conversationIndex,
+    search,
+    filter,
+    sectorFilter,
+    agentFilter,
+    channelFilter,
+    pipelineFilter,
+    stageFilter,
+    mySectorIds,
+    unread,
+    cards,
+    pauses,
+    stages,
+    userId,
+    groupPrefs.groups,
+    operationalMode,
+    restrictChatsToMine,
+  ]);
 
-  const visibleConversations = useMemo(() => {
-    return conversations.slice(0, conversationFeedLimit);
-  }, [conversations, conversationFeedLimit]);
+  const feedLimit = search ? searchLimit : conversationFeedLimit;
+  const visibleConversations = conversations.slice(0, feedLimit);
 
 
   const thread = useMemo(() => {
@@ -2241,26 +2327,8 @@ function ConversasPage() {
 
   // Contadores por aba e por responsável (sobre TODAS as conversas, sem aplicar o filtro atual)
   const inboxCounts = useMemo(() => {
-    const map = new Map<string, { numero: string; last: Msg }>();
-    for (const m of msgs) if (!map.has(m.numero)) map.set(m.numero, { numero: m.numero, last: m });
-    for (const card of Object.values(cards)) {
-      if (card.numero && !map.has(card.numero) && card.ultima_em) {
-        map.set(card.numero, {
-          numero: card.numero,
-          last: {
-            id: `card-${card.id}`,
-            numero: card.numero,
-            contato_nome: card.nome,
-            direcao: (card as any).ultima_direcao || "entrada",
-            autor: (card as any).ultima_direcao === "saida" ? "humano" : "contato",
-            texto: (card as any).ultima_mensagem || "",
-            created_at: card.ultima_em,
-          } as Msg,
-        });
-      }
-    }
-    
-    const all = Array.from(map.values()).filter((c) => {
+    const q = search.toLowerCase();
+    const all = conversationIndex.filter((c) => {
       const card = cards[c.numero];
       
       // Restrição de visibilidade no contador quando NÃO possui 'conversas.view_all':
@@ -2276,8 +2344,7 @@ function ConversasPage() {
       if (sectorFilter && (card as any)?.department_id !== sectorFilter) return false;
 
 
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
+      if (!q) return true;
       const nome = cards[c.numero]?.nome ?? c.last.contato_nome ?? "";
       return nome.toLowerCase().includes(q) || c.numero.includes(q);
     });
@@ -2300,7 +2367,20 @@ function ConversasPage() {
       if (resolvida) c.resolvidas++;
     }
     return { tabs: c, byOwner };
-  }, [msgs, search, sectorFilter, mySectorIds, unread, cards, pauses, stages, userId, ctx, grupos, operationalMode, restrictChatsToMine]);
+  }, [
+    conversationIndex,
+    search,
+    sectorFilter,
+    mySectorIds,
+    unread,
+    cards,
+    pauses,
+    stages,
+    userId,
+    grupos,
+    operationalMode,
+    restrictChatsToMine,
+  ]);
 
   const tabCounts = inboxCounts.tabs;
   const memberChatCounts = inboxCounts.byOwner;
@@ -3518,30 +3598,7 @@ function ConversasPage() {
           </div>
 
           <div className="cc-list-filters px-4 pb-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-              <Input
-                placeholder={t("chat.search_conversation", undefined, "Buscar conversas e mensagens...")}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label={t(
-                  "chat.search_conversation",
-                  undefined,
-                  "Buscar conversas e mensagens",
-                )}
-                className="pl-9 pr-8 h-10 rounded-full bg-muted shadow-none border-transparent focus-visible:border-primary/50 text-base lg:text-[13px]"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 transition-colors"
-                  title="Limpar busca"
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </div>
+            <InboxSearchInput onSearch={applySearch} />
 
             <div
               className="cc-channel-filters mt-2.5"
@@ -4011,20 +4068,43 @@ function ConversasPage() {
      
             };
 
-            return search.trim() ? (
+            const conversationRows = (
+              <>
+                {visibleConversations.map(renderConversationRow)}
+                {conversations.length > visibleConversations.length && (
+                  <li className="p-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        (search ? setSearchLimit : setConversationFeedLimit)((prev) => prev + 50)
+                      }
+                      className="w-full text-xs font-semibold text-primary hover:underline px-4 py-2.5 rounded-lg bg-accent/60 hover:bg-accent transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <span>
+                        {t("chat.load_more_conversations", undefined, "Cargar más conversaciones")}{" "}
+                        ({visibleConversations.length} {t("common.of", undefined, "de")}{" "}
+                        {conversations.length})
+                      </span>
+                    </button>
+                  </li>
+                )}
+              </>
+            );
+
+            return search ? (
               <div className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
                 {/* 1. Coincidencias de Contatos / Leads na base completa */}
                 <div className="border-b border-[color:var(--hairline)]">
                   <div className="px-4 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/40 sticky top-0 z-10 border-b border-[color:var(--hairline)] flex items-center justify-between">
                     <span>Contatos ({globalContactResults.length})</span>
-                    {isSearchingContacts && (
+                    {searching && (
                       <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
                         <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
                         buscando...
                       </span>
                     )}
                   </div>
-                  {isSearchingContacts && globalContactResults.length === 0 ? (
+                  {searching && globalContactResults.length === 0 ? (
                     <div className="p-4 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
                       <Loader2 className="size-4 animate-spin text-[color:var(--brand)]" />
                       <span>Buscando contatos na base...</span>
@@ -4057,7 +4137,9 @@ function ConversasPage() {
                             <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                               <div className="flex items-baseline justify-between gap-2">
                                 <span className="font-semibold text-[13px] truncate text-foreground">
-                                  {contact.nome ? highlightMatchedTextInSnippet(contact.nome, search.trim()) : contact.numero}
+                                  {contact.nome
+                                    ? highlightMatchedTextInSnippet(contact.nome, search)
+                                    : contact.numero}
                                 </span>
                                 {contact.ultima_em && (
                                   <span className="text-[10px] text-muted-foreground whitespace-nowrap">
@@ -4078,7 +4160,7 @@ function ConversasPage() {
                         </li>
                       ))}
                     </ul>
-                  ) : !isSearchingContacts && conversations.length === 0 && globalMessageResults.length === 0 ? (
+                  ) : !searching && conversations.length === 0 && globalMessageResults.length === 0 ? (
                     null
                   ) : (
                     <div className="px-4 py-3 text-xs text-muted-foreground italic text-center">
@@ -4093,7 +4175,7 @@ function ConversasPage() {
                       Conversas Ativas ({conversations.length})
                     </div>
                     <ul>
-                      {conversations.map(renderConversationRow)}
+                      {conversationRows}
                     </ul>
                   </div>
                 )}
@@ -4101,7 +4183,7 @@ function ConversasPage() {
                 <div className="mt-1">
                   <div className="px-4 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/40 sticky top-0 z-10 border-b border-[color:var(--hairline)] flex items-center justify-between">
                     <span>Mensagens ({globalMessageResults.length})</span>
-                    {isSearchingMessages && (
+                    {searching && (
                       <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
                         <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
                         buscando...
@@ -4109,18 +4191,18 @@ function ConversasPage() {
                     )}
                   </div>
 
-                  {isSearchingMessages && globalMessageResults.length === 0 ? (
+                  {searching && globalMessageResults.length === 0 ? (
                     <div className="p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
                       <Loader2 className="size-5 animate-spin text-[color:var(--brand)]" />
                       <span>Buscando no histórico de mensagens...</span>
                     </div>
                   ) : globalMessageResults.length === 0 && conversations.length === 0 ? (
                     <div className="p-8 text-center text-sm text-muted-foreground">
-                      Nenhuma conversa ou mensagem encontrada para "{search.trim()}".
+                      Nenhuma conversa ou mensagem encontrada para "{search}".
                     </div>
                   ) : globalMessageResults.length === 0 ? (
                     <div className="px-4 py-6 text-xs text-muted-foreground italic text-center">
-                      Nenhuma mensagem contendo "{search.trim()}"
+                      Nenhuma mensagem contendo "{search}"
                     </div>
                   ) : (
                     <ul className="divide-y divide-border/50">
@@ -4160,7 +4242,7 @@ function ConversasPage() {
                                 {msg.direcao === "saida" && (
                                   <span className="font-semibold text-foreground/80 mr-1">{t("chat.you", undefined, "Tú:")}</span>
                                 )}
-                                {highlightMatchedTextInSnippet(msg.texto, search.trim())}
+                                {highlightMatchedTextInSnippet(msg.texto, search)}
                               </p>
                             </div>
                           </div>
@@ -4175,18 +4257,7 @@ function ConversasPage() {
                 {conversations.length === 0 && (
                   <li className="p-8 text-sm text-muted-foreground text-center">{t("chat.no_conversations_in_filter", undefined, "Ninguna conversación en este filtro.")}</li>
                 )}
-                {visibleConversations.map(renderConversationRow)}
-                {conversations.length > visibleConversations.length && (
-                  <li className="p-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setConversationFeedLimit((prev) => prev + 50)}
-                      className="w-full text-xs font-semibold text-primary hover:underline px-4 py-2.5 rounded-lg bg-accent/60 hover:bg-accent transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <span>{t("chat.load_more_conversations", undefined, "Cargar más conversaciones")} ({visibleConversations.length} {t("common.of", undefined, "de")} {conversations.length})</span>
-                    </button>
-                  </li>
-                )}
+                {conversationRows}
               </ul>
             );
           })()}
