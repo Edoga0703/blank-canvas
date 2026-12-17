@@ -156,6 +156,7 @@ const CANAL_CHAT = {
   telegram: { label: "Telegram", color: "#229ED9", Icon: TelegramGlyph },
 } as const;
 type CanalChat = keyof typeof CANAL_CHAT;
+const INBOX_CHANNELS = [null, "whatsapp", "instagram", "messenger", "telegram"] as const;
 
 function ChannelBadge({ canal, size = 20 }: { canal?: string | null; size?: number; parentSize?: number }) {
   const key = (canal && canal in CANAL_CHAT ? canal : "whatsapp") as CanalChat;
@@ -623,7 +624,7 @@ function ConversasPage() {
     return localStorage.getItem("conv:setor") || null;
   });
   const [agentFilter, setAgentFilter] = useState<string | null>(null);
-  const [channelFilter, setChannelFilter] = useState<string | null>(null);
+  const [channelFilter, setChannelFilter] = useState<CanalChat | null>(null);
   const loadSectorsFn = useServerFn(getInboxSectors);
   const setoresOn = useFeatureEnabled("feature.setores");
   useEffect(() => {
@@ -1156,7 +1157,7 @@ function ConversasPage() {
       if (
         el.clientHeight < height &&
         wasAtBottom &&
-        window.matchMedia("(max-width: 1023.98px)").matches
+        (window.matchMedia("(max-width: 1023.98px)").matches || el.closest("[data-inbox-resized]"))
       ) {
         el.scrollTop = el.scrollHeight;
       }
@@ -1272,7 +1273,7 @@ function ConversasPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && active) {
+      if (e.key === "Escape" && active && !e.defaultPrevented) {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
         setActive(null);
@@ -2314,18 +2315,28 @@ function ConversasPage() {
         map.set(m.numero, { numero: m.numero, last: m, fallbackMsgs });
       }
     }
-    const counts = { todos: 0, whatsapp: 0, instagram: 0, messenger: 0 };
+    const counts = { todos: 0, whatsapp: 0, instagram: 0, messenger: 0, telegram: 0 };
     for (const c of map.values()) {
       if (isGrupo(c.numero)) continue;
       const card = cards[c.numero];
       const canal = getChannel(card, c.last, c.fallbackMsgs);
       counts.todos++;
-      if (canal === "instagram") counts.instagram++;
-      else if (canal === "messenger") counts.messenger++;
-      else counts.whatsapp++;
+      counts[canal]++;
     }
     return counts;
   }, [msgs, cards]);
+
+  const channelOptions = INBOX_CHANNELS.map((channel) => ({
+    channel,
+    Icon: channel ? CANAL_CHAT[channel].Icon : Inbox,
+    label:
+      channel === "instagram"
+        ? "Instagram"
+        : channel
+          ? CANAL_CHAT[channel].label
+          : t("chat.quick_all", undefined, "Todas"),
+    count: channelCounts[channel ?? "todos"],
+  }));
 
   const filteredStages = useMemo(() => {
     if (!pipelineFilter) return stages;
@@ -2382,7 +2393,7 @@ function ConversasPage() {
       parts.push(translateDefaultStageName(currentStageObj.nome, t));
     }
     if (channelFilter) {
-      parts.push(channelFilter === "whatsapp" ? "WhatsApp" : channelFilter === "instagram" ? "Instagram" : "Messenger");
+      parts.push(CANAL_CHAT[channelFilter].label);
     }
     return parts.join(" • ");
   }, [filter, currentPipelineObj, stageFilter, currentStageObj, channelFilter, t]);
@@ -3299,73 +3310,38 @@ function ConversasPage() {
                     {/* Seção 3: Canal / Aplicativo */}
                     <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                        <span>Canal de mensaje</span>
+                        <span>{t("dashboard.channels", undefined, "Canais")}</span>
                         {channelFilter && (
                           <button
                             type="button"
                             onClick={() => setChannelFilter(null)}
                             className="text-[10px] lowercase text-primary hover:underline font-normal"
                           >
-                            todos
+                            {t("chat.quick_all", undefined, "Todas")}
                           </button>
                         )}
                       </div>
 
                       <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setChannelFilter(null)}
-                          className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                            !channelFilter
-                              ? "bg-primary text-primary-foreground border-transparent font-semibold shadow-sm"
-                              : "bg-muted/40 border-[color:var(--hairline)] text-foreground hover:bg-muted"
-                          }`}
-                        >
-                          <span>Todos</span>
-                          <span className="text-[10px] opacity-75 font-bold">({channelCounts.todos})</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setChannelFilter("whatsapp")}
-                          className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                            channelFilter === "whatsapp"
-                              ? "bg-[#25D366] text-white border-transparent font-semibold shadow-sm"
-                              : "bg-muted/40 border-[color:var(--hairline)] text-foreground hover:bg-muted"
-                          }`}
-                        >
-                          <WhatsAppGlyph className="size-3.5 shrink-0" />
-                          <span>WhatsApp</span>
-                          <span className="text-[10px] opacity-75 font-bold">({channelCounts.whatsapp})</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setChannelFilter("instagram")}
-                          className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                            channelFilter === "instagram"
-                              ? "bg-gradient-to-r from-[#833AB4] via-[#FD1D1D] to-[#F77737] text-white border-transparent font-semibold shadow-sm"
-                              : "bg-muted/40 border-[color:var(--hairline)] text-foreground hover:bg-muted"
-                          }`}
-                        >
-                          <InstagramGlyph className="size-3.5 shrink-0" />
-                          <span>Instagram</span>
-                          <span className="text-[10px] opacity-75 font-bold">({channelCounts.instagram})</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setChannelFilter("messenger")}
-                          className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                            channelFilter === "messenger"
-                              ? "bg-[#0084FF] text-white border-transparent font-semibold shadow-sm"
-                              : "bg-muted/40 border-[color:var(--hairline)] text-foreground hover:bg-muted"
-                          }`}
-                        >
-                          <MessengerGlyph className="size-3.5 shrink-0" />
-                          <span>Messenger</span>
-                          <span className="text-[10px] opacity-75 font-bold">({channelCounts.messenger})</span>
-                        </button>
+                        {channelOptions.map(({ channel, Icon, label, count }) => (
+                          <button
+                            key={channel ?? "todos"}
+                            type="button"
+                            aria-pressed={channelFilter === channel}
+                            onClick={() => setChannelFilter(channel)}
+                            className={cn(
+                              "flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border transition-colors",
+                              !channel && "col-span-2",
+                              channelFilter === channel
+                                ? "bg-primary text-primary-foreground border-transparent font-semibold shadow-sm"
+                                : "bg-muted/40 border-[color:var(--hairline)] text-foreground hover:bg-muted",
+                            )}
+                          >
+                            <Icon className="size-3.5 shrink-0" />
+                            <span>{label}</span>
+                            <span className="text-[10px] opacity-75 font-bold">({count})</span>
+                          </button>
+                        ))}
                       </div>
                     </div>
 
@@ -3567,26 +3543,30 @@ function ConversasPage() {
               )}
             </div>
 
-            <div className="cc-channel-filters flex items-center gap-1 mt-2.5">
-              {([null, "whatsapp", "instagram", "messenger"] as const).map((channel) => {
-                const meta = channel && CANAL_CHAT[channel];
-                const label = meta?.label ?? t("chat.quick_all", undefined, "Todas");
-                const count = channelCounts[channel ?? "todos"];
-                return (
-                  <button
-                    key={channel ?? "todos"}
-                    type="button"
-                    onClick={() => setChannelFilter(channel)}
-                    aria-label={`${label} (${count})`}
-                    title={`${label} (${count})`}
-                    aria-pressed={channelFilter === channel}
-                  >
-                    {meta && <meta.Icon className="size-4 shrink-0" />}
-                    {(!channel || channel === "whatsapp") && <span>{label}</span>}
-                    <span className="tabular-nums">{count}</span>
-                  </button>
-                );
-              })}
+            <div
+              className="cc-channel-filters mt-2.5"
+              role="group"
+              aria-label={t("dashboard.channels", undefined, "Canais")}
+            >
+              {channelOptions.map(({ channel, Icon, label, count }) => (
+                <button
+                  key={channel ?? "todos"}
+                  type="button"
+                  data-channel={channel ?? "todos"}
+                  onClick={() => setChannelFilter(channel)}
+                  aria-label={`${label} (${count})`}
+                  title={`${label} (${count})`}
+                  aria-pressed={channelFilter === channel}
+                >
+                  <Icon />
+                  <span className="cc-channel-label">{label}</span>
+                  {(count > 0 || channelFilter === channel) && (
+                    <span className="cc-channel-count">
+                      {channelFilter !== channel && count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </button>
+              ))}
             </div>
 
             {/* Filtros rápidos do dia a dia */}
@@ -5140,7 +5120,7 @@ const Bubble = memo(function Bubble({
   canDeleteMessage?: boolean;
 }) {
   const instanceMeta = getInstanceVisualMeta(m.instance_id, m.provider, instances);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const isOut = m.direcao === "saida";
   const ia = m.autor === "ia";
   const automacao = m.autor === "automacao";
@@ -5149,10 +5129,10 @@ const Bubble = memo(function Bubble({
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
   const [busy, setBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const [showActions, setShowActions] = useState(false);
   const [forwardOpen, setForwardOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
+  const reactAfterMenu = useRef(false);
   const [showAllReactions, setShowAllReactions] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(m.texto);
@@ -5177,7 +5157,6 @@ const Bubble = memo(function Bubble({
       toast.error(e?.message ?? t("common.delete_error", undefined, "Não foi possível apagar"));
     } finally {
       setBusy(false);
-      setShowActions(false);
     }
   }
 
@@ -5200,7 +5179,8 @@ const Bubble = memo(function Bubble({
   }
 
   async function react(emoji: string) {
-    setShowReactions(false); setShowActions(false);
+    setShowReactions(false);
+    setShowAllReactions(false);
     const next = m.reacao === emoji ? null : emoji;
     try { await reactFn({ data: { messageId: m.id, emoji: next } }); } catch (e: any) { toast.error(e?.message ?? "Falha"); }
   }
@@ -5228,8 +5208,6 @@ const Bubble = memo(function Bubble({
       id={`msg-${m.id}`}
       data-side={isOut ? "out" : "in"}
       className={`cc-message flex ${isOut ? "justify-end" : "justify-start"} group relative scroll-my-16`}
-      onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => { if (!showReactions && !menuOpen) setShowActions(false); }}
       onDoubleClick={() => onReply?.(m)}
     >
       <ForwardMessageDialog open={forwardOpen} onOpenChange={setForwardOpen} messageId={m.id} />
@@ -5250,10 +5228,27 @@ const Bubble = memo(function Bubble({
                   <ChevronDown className="size-4" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align={isOut ? "end" : "start"} className="z-50">
+              <DropdownMenuContent
+                align={isOut ? "end" : "start"}
+                className="z-50"
+                onCloseAutoFocus={(event) => {
+                  // Hand focus to the picker after the menu releases its focus trap.
+                  if (!reactAfterMenu.current) return;
+                  event.preventDefault();
+                  reactAfterMenu.current = false;
+                  setShowReactions(true);
+                }}
+              >
                 <DropdownMenuItem onClick={() => onReply?.(m)}><Reply className="mr-2 size-4" />{t("chat.reply", undefined, "Responder")}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setForwardOpen(true)}><Forward className="mr-2 size-4" />{t("chat.forward", undefined, "Encaminhar")}</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setShowReactions(true)}><Smile className="mr-2 size-4" />{t("chat.react", undefined, "Reagir")}</DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    reactAfterMenu.current = true;
+                  }}
+                >
+                  <Smile className="mr-2 size-4" />
+                  {t("chat.react", undefined, "Reagir")}
+                </DropdownMenuItem>
                 {media?.url && <DropdownMenuItem onClick={() => { const a = document.createElement("a"); a.href = media.url; a.download = media.nome || "arquivo"; a.target = "_blank"; a.click(); }}><Download className="mr-2 size-4" />{t("chat.download", undefined, "Baixar")}</DropdownMenuItem>}
                 {canEdit && <DropdownMenuItem onClick={() => { setEditText(m.texto); setEditing(true); }}><Pencil className="mr-2 size-4" />{t("common.edit", undefined, "Editar")}</DropdownMenuItem>}
                 {canDelete && (
@@ -5561,10 +5556,68 @@ const Bubble = memo(function Bubble({
             {m.reacao}
           </button>
         )}
-
-        {/* The visible shortcut uses the same action as the message menu. */}
-        {!editing && !isDeleted && onReply && (
-          <div className="cc-message-actions">
+      </div>
+      {!editing && (
+        <div className="cc-message-actions" onDoubleClick={(event) => event.stopPropagation()}>
+          <Popover
+            open={showReactions}
+            onOpenChange={(open) => {
+              setShowReactions(open);
+              if (!open) setShowAllReactions(false);
+            }}
+          >
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title={t("chat.react", undefined, "Reagir")}
+                aria-label={t("chat.react", undefined, "Reagir")}
+              >
+                <Smile className="size-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              side="top"
+              collisionPadding={8}
+              aria-label={t("chat.react", undefined, "Reagir")}
+              className="cc-reactions w-fit max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-2xl p-1.5"
+            >
+              <div className="flex gap-1">
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-pressed={m.reacao === emoji}
+                    onClick={() => void react(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-expanded={showAllReactions}
+                  onClick={() => setShowAllReactions((v) => !v)}
+                  aria-label={{ pt: "Mais emojis", es: "Más emojis", en: "More emojis" }[language]}
+                >
+                  <Plus className="size-4" />
+                </button>
+              </div>
+              {showAllReactions && (
+                <div className="mt-1 grid grid-cols-6 justify-items-center gap-1">
+                  {MORE_REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-pressed={m.reacao === emoji}
+                      onClick={() => void react(emoji)}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </PopoverContent>
+          </Popover>
+          {!isDeleted && onReply && (
             <button
               type="button"
               onClick={() => onReply(m)}
@@ -5573,40 +5626,9 @@ const Bubble = memo(function Bubble({
             >
               <Reply className="size-4" />
             </button>
-          </div>
-        )}
-        {showActions && !editing && (
-          <div
-            className={`cc-emoji absolute top-1/2 -translate-y-1/2 ${isOut ? "-left-9" : "-right-9"} flex items-center z-10`}
-          >
-            <button
-              type="button"
-              onClick={() => setShowReactions((v) => !v)}
-              className="size-7 grid place-items-center rounded-full bg-[color:var(--panel)] border border-[color:var(--hairline)] shadow-sm hover:bg-[color:var(--panel-2)]"
-              title="Reagir"
-            >
-              <Smile className="size-3.5" />
-            </button>
-          </div>
-        )}
-
-        {showReactions && (
-          <div
-            className={`absolute -top-11 ${isOut ? "right-2" : "left-2"} z-20 flex items-center gap-1 p-1.5 rounded-full bg-[color:var(--panel)] border border-[color:var(--hairline)] shadow-lg`}
-            onMouseEnter={() => setShowActions(true)}
-            onMouseLeave={() => { setShowReactions(false); setShowActions(false); }}
-          >
-            {QUICK_REACTIONS.map((e) => (
-              <button key={e} onClick={() => void react(e)}
-                className={`size-7 grid place-items-center rounded-full hover:bg-[color:var(--panel-2)] text-[16px] ${m.reacao === e ? "bg-[color:var(--brand-soft)]" : ""}`}>
-                {e}
-              </button>
-            ))}
-            <button type="button" onClick={() => setShowAllReactions((v) => !v)} className="size-7 grid place-items-center rounded-full hover:bg-[color:var(--panel-2)]" title="Mais emojis"><Plus className="size-4" /></button>
-            {showAllReactions && <div className={`absolute top-10 ${isOut ? "right-0" : "left-0"} grid grid-cols-6 gap-1 rounded-lg border border-[color:var(--hairline)] bg-[color:var(--panel)] p-2 shadow-lg`}>{MORE_REACTIONS.map((e) => <button key={e} onClick={() => void react(e)} className="size-7 rounded hover:bg-[color:var(--panel-2)] text-base">{e}</button>)}</div>}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 });

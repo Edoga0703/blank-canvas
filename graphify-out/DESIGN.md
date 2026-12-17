@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-16T22:00:38.456801+00:00
+Generated: 2026-12-17T02:17:11.122907+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)

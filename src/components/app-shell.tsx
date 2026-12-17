@@ -373,6 +373,7 @@ export function AppShell({
       if (viewport.scale !== 1) return;
       shell.style.setProperty("--inbox-height", viewport.height + "px");
       shell.style.setProperty("--inbox-top", viewport.offsetTop + "px");
+      shell.toggleAttribute("data-inbox-resized", viewport.height < window.innerHeight - 1);
     };
     fitInbox();
     viewport.addEventListener("resize", fitInbox);
@@ -382,6 +383,7 @@ export function AppShell({
       viewport.removeEventListener("scroll", fitInbox);
       shell.style.removeProperty("--inbox-height");
       shell.style.removeProperty("--inbox-top");
+      shell.removeAttribute("data-inbox-resized");
     };
   }, [isConversasPath]);
 
