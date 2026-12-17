@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T03:28:15.054857+00:00",
+  "generated_at": "2026-12-17T15:13:32.496199+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -162,6 +162,10 @@
       "bytes": 557
     },
     {
+      "path": "supabase/migrations/20261217010000_phase1_security_queues_and_credits.sql",
+      "bytes": 5225
+    },
+    {
       "path": "supabase/migrations/20261126150000_unified_plans_and_master_storage.sql",
       "bytes": 3363
     },
@@ -176,6 +180,10 @@
     {
       "path": "supabase/migrations/20261111030000_content_assets_and_durable_targets.sql",
       "bytes": 4804
+    },
+    {
+      "path": "supabase/migrations/20261217020000_phase2_rag_indexes_kpis_and_cleanup.sql",
+      "bytes": 10809
     },
     {
       "path": "supabase/migrations/20261009060000_full_modules.sql",
@@ -378,6 +386,10 @@
       "bytes": 557
     },
     {
+      "path": "docs/sql/20261217010000_phase1_security_queues_and_credits.sql",
+      "bytes": 5225
+    },
+    {
       "path": "docs/sql/20261126150000_unified_plans_and_master_storage.sql",
       "bytes": 3363
     },
@@ -392,6 +404,10 @@
     {
       "path": "docs/sql/20261111030000_content_assets_and_durable_targets.sql",
       "bytes": 4804
+    },
+    {
+      "path": "docs/sql/20261217020000_phase2_rag_indexes_kpis_and_cleanup.sql",
+      "bytes": 10809
     },
     {
       "path": "docs/sql/20261201000000_security_p1_views_rls_and_storage_columns.sql",
@@ -927,11 +943,11 @@
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
-      "bytes": 16644
+      "bytes": 18257
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 78058
+      "bytes": 78114
     },
     {
       "path": "src/lib/permissions.server.ts",
@@ -959,7 +975,7 @@
     },
     {
       "path": "src/lib/agent-sandbox.server.ts",
-      "bytes": 4339
+      "bytes": 4661
     },
     {
       "path": "src/lib/crm-copilot.functions.ts",
@@ -971,7 +987,7 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 25593
+      "bytes": 26586
     },
     {
       "path": "src/lib/sectors.functions.ts",
@@ -983,7 +999,7 @@
     },
     {
       "path": "src/lib/credits.functions.ts",
-      "bytes": 2633
+      "bytes": 2233
     },
     {
       "path": "src/lib/meta-lead-deliveries.server.ts",
@@ -1031,7 +1047,7 @@
     },
     {
       "path": "src/lib/master.functions.ts",
-      "bytes": 67337
+      "bytes": 67989
     },
     {
       "path": "src/lib/plugin-gate.server.ts",
@@ -1223,7 +1239,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 12019
+      "bytes": 12177
     },
     {
       "path": "src/lib/olist-ai.server.ts",
@@ -1399,7 +1415,7 @@
     },
     {
       "path": "src/lib/chat-media.functions.ts",
-      "bytes": 10553
+      "bytes": 10609
     },
     {
       "path": "src/lib/prospeccao.functions.ts",
@@ -1431,7 +1447,7 @@
     },
     {
       "path": "src/lib/transcribe.functions.ts",
-      "bytes": 10163
+      "bytes": 11677
     },
     {
       "path": "src/lib/plan-admin.server.ts",
@@ -2739,7 +2755,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 37688
+      "bytes": 37740
     },
     {
       "path": "src/lib/messaging/lovable-whatsapp.generated.server.ts",
@@ -2755,7 +2771,7 @@
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
-      "bytes": 1409
+      "bytes": 1475
     },
     {
       "path": "src/lib/automations/functions.ts",
@@ -3035,11 +3051,11 @@
     },
     {
       "path": "src/routes/app/parceiro.tsx",
-      "bytes": 13570
+      "bytes": 13820
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 364761
+      "bytes": 363931
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -3091,7 +3107,7 @@
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
-      "bytes": 1915
+      "bytes": 2298
     },
     {
       "path": "src/routes/api/public/track-click.ts",
@@ -3099,7 +3115,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 22066
+      "bytes": 23751
     },
     {
       "path": "src/routes/api/public/google-marketing-callback.ts",
@@ -3111,7 +3127,7 @@
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
-      "bytes": 30422
+      "bytes": 30450
     },
     {
       "path": "src/routes/api/public/lead-photo.ts",
@@ -3187,7 +3203,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/whatsapp-watchdog.ts",
-      "bytes": 4994
+      "bytes": 6208
     },
     {
       "path": "src/routes/api/public/hooks/maintenance-cleanup.ts",
@@ -3207,7 +3223,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-relatorio-ia.ts",
-      "bytes": 2052
+      "bytes": 2281
     },
     {
       "path": "src/routes/api/public/hooks/meta-stories.ts",
@@ -3231,7 +3247,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
-      "bytes": 21309
+      "bytes": 18450
     },
     {
       "path": "src/routes/api/public/hooks/secretary-briefing.ts",
@@ -3239,7 +3255,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-ai-debounce.ts",
-      "bytes": 5514
+      "bytes": 6492
     },
     {
       "path": "src/routes/api/public/hooks/process-kanban-reguas.ts",
@@ -5710,6 +5726,10 @@
     {
       "source": "src/lib/chat-notes.functions.ts",
       "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/chat-notes.functions.ts",
@@ -8817,6 +8837,10 @@
     },
     {
       "source": "src/lib/transcribe.functions.ts",
+      "target": "@/lib/plugin-gate.server"
+    },
+    {
+      "source": "src/lib/transcribe.functions.ts",
       "target": "./ai-pool.server"
     },
     {
@@ -8838,6 +8862,10 @@
     {
       "source": "src/lib/transcribe.functions.ts",
       "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/transcribe.functions.ts",
+      "target": "@/lib/agent-sandbox.server"
     },
     {
       "source": "src/lib/transcribe.functions.ts",
@@ -21321,7 +21349,7 @@
     },
     {
       "source": "src/routes/api/public/meta-health.ts",
-      "target": "@/lib/public-security.server"
+      "target": "@/lib/cron-auth.server"
     },
     {
       "source": "src/routes/api/public/meta-health.ts",
@@ -22086,10 +22114,6 @@
     {
       "source": "src/routes/api/public/hooks/process-campaigns.ts",
       "target": "@/lib/wa-dispatch.server"
-    },
-    {
-      "source": "src/routes/api/public/hooks/process-campaigns.ts",
-      "target": "@/lib/atendimento-live-analysis.server"
     },
     {
       "source": "src/routes/api/public/hooks/secretary-briefing.ts",
