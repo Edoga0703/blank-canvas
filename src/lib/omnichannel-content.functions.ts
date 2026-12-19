@@ -1124,7 +1124,7 @@ export const suggestCommentReplyFn = createServerFn({ method: "POST" })
               `Comentario: ${data.commentText}`,
           },
         ],
-        { temperature: 0.5, maxTokens: 220 },
+        { temperature: 0.5, maxTokens: 220, telemetry: { companyId, feature: "omnichannel_content_ai", priority: 2 } },
       );
 
       if (suggestion && suggestion.trim()) {

@@ -69,6 +69,7 @@ export async function preencherDadosLead(
         { role: "user", content: transcricao },
       ],
       "google/gemini-2.5-flash",
+      { companyId: params.companyId, feature: "lead_extract", priority: 3 },
     );
 
     const match = raw.match(/\{[\s\S]*\}/);

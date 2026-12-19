@@ -73,6 +73,7 @@ export async function triageTicket(
         { role: "user", content: `Assunto: ${assunto}\nMensagem: ${message}`.slice(0, 2000) },
       ],
       "google/gemini-2.5-flash",
+      { feature: "support_automation", priority: 2 },
     );
     const json = JSON.parse(out.replace(/```json|```/g, "").trim());
     const categoria = SUPPORT_CATEGORIAS.includes(json?.categoria) ? json.categoria : "Geral";

@@ -67,6 +67,7 @@ export async function gerarResumoHandoff(
           },
         ],
         "google/gemini-2.5-flash",
+        { companyId: params.companyId, feature: "handoff_summary", priority: 2 },
       )
     ).trim();
     if (!texto) return null;

@@ -277,7 +277,7 @@ Responda APENAS JSON válido neste formato:
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      { provider: "gemini", model: "gemini-3.5-flash-lite" },
+      { provider: "gemini", model: "gemini-3.5-flash-lite", telemetry: { companyId, feature: "agent_ai_tools", priority: 2 } },
     );
 
     const parsed = extractJson(raw);
@@ -407,7 +407,7 @@ Retorne SÓ o JSON.`;
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      { provider: "gemini", model: "gemini-3.5-flash-lite" },
+      { provider: "gemini", model: "gemini-3.5-flash-lite", telemetry: { companyId, feature: "agent_ai_tools", priority: 2 } },
     );
 
     const parsed = extractJson(raw) as Partial<GeneratedAgentConfig>;
@@ -1268,6 +1268,7 @@ async function executeSuggestionSimulation(
       provider: cfg.ai_provider || "gemini",
       model: cfg.ai_model || undefined,
       jsonMode: true,
+      telemetry: { companyId, feature: "agent_ai_tools", priority: 2 },
     }
   );
 

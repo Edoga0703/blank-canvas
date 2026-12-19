@@ -2,7 +2,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchAllPagedRows } from "./ai-admin.server";
 import { lovableAiChat, type ChatMsg } from "@/lib/lovable-ai.server";
-import { globalAiLimiter } from "./ai-limiter.server";
 import { moveCardToStage, pickLeadOwner } from "@/lib/crm-engine.server";
 import {
   resolveStageAiMeta,
@@ -32,17 +31,18 @@ const PAUSED_ANALYZER_SETTING_KEY = "crm_analyzer_paused_companies";
 const PAUSED_CACHE_TTL_MS = 15_000;
 let pausedCompaniesCache: { ids: Set<string>; expiresAt: number } | null = null;
 
-async function getPausedCrmAnalyzerCompanies(): Promise<Set<string>> {
+async function getPausedCrmAnalyzerCompanies(): Promise<Set<string> | "FAIL_CLOSED"> {
   const now = Date.now();
   if (pausedCompaniesCache && pausedCompaniesCache.expiresAt > now) {
     return pausedCompaniesCache.ids;
   }
   try {
-    const { data } = await (supabaseAdmin as any)
+    const { data, error } = await (supabaseAdmin as any)
       .from("master_settings")
       .select("value")
       .eq("key", PAUSED_ANALYZER_SETTING_KEY)
       .maybeSingle();
+    if (error) throw error;
     const rawVal = data?.value;
     const rawList = Array.isArray(rawVal)
       ? rawVal
@@ -54,14 +54,16 @@ async function getPausedCrmAnalyzerCompanies(): Promise<Set<string>> {
     );
     pausedCompaniesCache = { ids, expiresAt: now + PAUSED_CACHE_TTL_MS };
     return ids;
-  } catch {
-    return pausedCompaniesCache?.ids ?? new Set<string>();
+  } catch (err: any) {
+    console.warn("[crm-lead-analyzer] Fail-closed: error leyendo crm_analyzer_paused_companies:", err?.message);
+    return pausedCompaniesCache?.ids ?? "FAIL_CLOSED";
   }
 }
 
 export async function isCrmAnalyzerPaused(companyId: string): Promise<boolean> {
   if (!companyId) return false;
   const paused = await getPausedCrmAnalyzerCompanies();
+  if (paused === "FAIL_CLOSED") return true;
   return paused.has(companyId);
 }
 
@@ -580,6 +582,9 @@ export async function analyzePendingCompanyLeads(
 ): Promise<{ scanned: number; analyzed: number }> {
   try {
     const pausedSet = await getPausedCrmAnalyzerCompanies();
+    if (pausedSet === "FAIL_CLOSED") {
+      return { scanned: 0, analyzed: 0 };
+    }
     if (companyId && pausedSet.has(companyId)) {
       return { scanned: 0, analyzed: 0 };
     }

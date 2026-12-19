@@ -105,11 +105,14 @@ export const Route = createFileRoute("/api/public/hooks/whatsapp-watchdog")({
 
                   results.push({ name, provider: "dapi", state: dStatus.status, status: newStatus, permanentIssue });
                 } catch (e: any) {
-                  await (supabaseAdmin as any)
-                    .from("whatsapp_instances")
-                    .update({ last_checked_at: nowIso } as any)
-                    .eq("id", row.id)
-                    .catch(() => null);
+                  try {
+                    await (supabaseAdmin as any)
+                      .from("whatsapp_instances")
+                      .update({ last_checked_at: nowIso } as any)
+                      .eq("id", row.id);
+                  } catch {
+                    /* noop */
+                  }
                   results.push({ name, provider: "dapi", error: e?.message });
                 }
               }),

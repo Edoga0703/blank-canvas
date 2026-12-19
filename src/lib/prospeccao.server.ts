@@ -313,6 +313,7 @@ Regras: "problema" para erro HTTP (4xx/5xx), página em construção/suspensa ou
     const resp = await lovableAiChat(
       [{ role: "user", content: prompt }],
       "google/gemini-3.8-flash",
+      { feature: "prospeccao_ai", priority: 3 },
     );
     const json = JSON.parse(resp.replace(/```json|```/g, "").match(/\{[\s\S]*\}/)?.[0] ?? "{}");
     const status = ["ativo", "lento", "problema", "desatualizado"].includes(json.status)

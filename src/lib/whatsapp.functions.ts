@@ -1414,54 +1414,6 @@ export const getWhatsappProfilePic = createServerFn({ method: "POST" })
     return { url: null as string | null };
   });
 
-export const testEvolutionConnection = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async () => {
-    const started = Date.now();
-    let url = "";
-    let key = "";
-    try {
-      const { getDapiEnvConfig } = await import("./dapi.server");
-      const cfg = getDapiEnvConfig();
-      url = cfg.baseUrl;
-      key = cfg.apiKey;
-    } catch {
-      return {
-        ok: false,
-        status: 0,
-        durationMs: Date.now() - started,
-        endpoint: "",
-        error: "DAPI_API_KEY não configurada nos segredos do backend.",
-        details: "",
-      };
-    }
-    const endpoint = `${url}/sessions`;
-    try {
-      const res = await fetch(endpoint, {
-        method: "GET",
-        headers: { Authorization: key, "Content-Type": "application/json" },
-      });
-      const text = await res.text();
-      return {
-        ok: res.ok,
-        status: res.status,
-        durationMs: Date.now() - started,
-        endpoint,
-        error: res.ok ? "" : `HTTP ${res.status}`,
-        details: text,
-      };
-    } catch (e: any) {
-      return {
-        ok: false,
-        status: 0,
-        durationMs: Date.now() - started,
-        endpoint,
-        error: e?.message || "Falha de rede ao contactar a D-API.",
-        details: "",
-      };
-    }
-  });
-
 export const testAiReply = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: {

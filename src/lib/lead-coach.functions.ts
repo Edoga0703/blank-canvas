@@ -77,6 +77,7 @@ export const analyzeLeadConversation = createServerFn({ method: "POST" })
           },
         ],
         "google/gemini-2.5-flash",
+        { companyId, feature: "lead_coach", priority: 2 },
       )
     ).trim();
 

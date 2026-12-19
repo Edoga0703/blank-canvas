@@ -1073,7 +1073,7 @@ export const testGlobalAiConfig = createServerFn({ method: "POST" })
       const txt = await lovableAiChat([
         { role: "system", content: "Responda apenas: OK" },
         { role: "user", content: "teste de conexão" },
-      ]);
+      ], "drael-v1", { userId: context.userId, feature: "master_ai_tool", priority: 2 });
       return { ok: true, ms: Date.now() - t0, sample: txt.slice(0, 120) };
     } catch (e: any) {
       return { ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300) };

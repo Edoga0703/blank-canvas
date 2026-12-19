@@ -15,7 +15,7 @@ export const analyzeLeadNow = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    return analyzeLeadInternal(companyId, data.cardId);
+    return analyzeLeadInternal(companyId, data.cardId, 2);
   });
 
 export const applyStageMovement = createServerFn({ method: "POST" })

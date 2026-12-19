@@ -61,6 +61,9 @@ const migrationPairs = [
   "20261217010000_phase1_security_queues_and_credits.sql",
   "20261217020000_phase2_rag_indexes_kpis_and_cleanup.sql",
   "20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
+  "20261219010000_fix_maintenance_cleanup_and_purge_indexes.sql",
+  "20261219020000_dedupe_indexes_and_crm_cards_gin.sql",
+  "20261219030000_fix_email_rpcs_search_path.sql",
 ];
 
 let migrationsOk = true;

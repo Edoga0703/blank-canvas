@@ -38,7 +38,7 @@ export const Route = createFileRoute("/api/public/ai-health")({
           const reply = await lovableAiChat([
             { role: "system", content: "Responda apenas: PONG" },
             { role: "user", content: "ping" },
-          ]);
+          ], "drael-v1", { feature: "ai_health_check", priority: 2 });
 
           return Response.json({
             ok: true,

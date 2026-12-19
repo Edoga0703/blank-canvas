@@ -6,12 +6,11 @@
  * 2. Cerrojo Distribuido (Distributed Mutex Lock) en PostgreSQL con TTL de 75s para evitar ejecuciones concurrentes.
  * 3. Optimistic Timestamp Guard: Si un cliente escribe en WhatsApp mientras la IA piensa, aborta el movimiento de inmediato.
  * 4. Stage Version Lock: Si un asesor humano arrastra la tarjeta, la IA cede el paso y cancela su sugerencia.
- * 5. Concurrencia gobernada por globalAiLimiter (Prioridad 3 - Baja, máx 2 slots) protegiendo a Drael de errores 429.
+ * 5. Concurrencia gobernada por el semáforo global en PostgreSQL (Prioridad 3 - Rojo, solo entra cuando la clave está libre) protegiendo a Drael de errores 429.
  */
 
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchAllPagedRows } from "./ai-admin.server";
-import { globalAiLimiter } from "./ai-limiter.server";
 import {
   analyzeLeadInternal,
   isLeadEligibleForInactivityAnalysis,

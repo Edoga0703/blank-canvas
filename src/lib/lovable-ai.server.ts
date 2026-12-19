@@ -154,7 +154,7 @@ export async function lovableAiChat(
     typeof modelOrConfig === "string"
       ? { provider: "drael", model: modelOrConfig }
       : modelOrConfig;
-  const feature = telemetryArg?.feature ?? cfg.telemetry?.feature ?? "chat_agent";
+  const feature = telemetryArg?.feature ?? cfg.telemetry?.feature ?? "unknown";
   const effectivePriority: 1 | 2 | 3 =
     telemetryArg?.priority ??
     cfg.telemetry?.priority ??
@@ -263,7 +263,7 @@ export async function lovableAiChat(
         : "drael-v1";
 
     const isInteractive = effectivePriority === 1;
-    const isBackground = effectivePriority >= 3;
+    const isBackground = effectivePriority >= 3 || feature === "crm_lead_analyzer";
     const perAttemptTimeoutMs = cfg.timeoutMs ?? 300_000;
     const maxOpenAiAttempts = isInteractive ? 1 : 2;
     const hasFallbackProvider = !isBackground && Boolean(
