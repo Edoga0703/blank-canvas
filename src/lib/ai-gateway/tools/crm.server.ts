@@ -280,4 +280,309 @@ export const crmTools: ToolDefinition[] = [
       return { ok: true, lead: data };
     },
   },
+  {
+    name: "get_lead_timeline",
+    title: "Línea de tiempo del lead",
+    description:
+      "Devuelve notas, eventos, cambios de etapa y ventas asociadas a un lead ordenados cronológicamente descendente.",
+    category: "crm",
+    scope: "crm:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lead_id: { type: "string", description: "UUID del lead en crm_cards." },
+        limit: { type: "number", description: "Máximo de ítems (default 30)." },
+      },
+      required: ["lead_id"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const leadId = String(args.lead_id || "").trim();
+      if (!leadId) throw new Error("lead_id es obligatorio.");
+      const limit = Math.max(1, Math.min(100, Math.floor(Number(args.limit ?? 30) || 30)));
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: card } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id")
+        .eq("company_id", ctx.companyId)
+        .eq("id", leadId)
+        .maybeSingle();
+      if (!card) throw new Error("Lead no encontrado en esta empresa.");
+
+      const [{ data: notas }, { data: eventos }, { data: stageHist }, { data: vendas }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("lead_nota")
+          .select("id, texto, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("card_id", leadId)
+          .order("created_at", { ascending: false })
+          .limit(limit),
+        (supabaseAdmin as any)
+          .from("lead_evento")
+          .select("id, tipo, descricao, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("card_id", leadId)
+          .order("created_at", { ascending: false })
+          .limit(limit),
+        (supabaseAdmin as any)
+          .from("crm_card_stage_history")
+          .select("id, stage_from_nome, stage_to_nome, tempo_na_etapa_seg, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("card_id", leadId)
+          .order("created_at", { ascending: false })
+          .limit(limit),
+        (supabaseAdmin as any)
+          .from("crm_venda")
+          .select("id, descricao, valor_cents, vendido_em, canal")
+          .eq("company_id", ctx.companyId)
+          .eq("card_id", leadId)
+          .order("vendido_em", { ascending: false })
+          .limit(limit),
+      ]);
+
+      const timeline = [
+        ...(notas ?? []).map((n: any) => ({ kind: "note", at: n.created_at, data: n })),
+        ...(eventos ?? []).map((e: any) => ({ kind: "event", at: e.created_at, data: e })),
+        ...(stageHist ?? []).map((h: any) => ({ kind: "stage_change", at: h.created_at, data: h })),
+        ...(vendas ?? []).map((v: any) => ({ kind: "sale", at: v.vendido_em, data: v })),
+      ]
+        .sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime())
+        .slice(0, limit);
+
+      return { ok: true, lead_id: leadId, count: timeline.length, timeline };
+    },
+  },
+  {
+    name: "add_lead_note",
+    title: "Agregar nota a lead",
+    description: "Registra una nota interna en lead_nota para un lead de la empresa.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lead_id: { type: "string", description: "UUID del lead." },
+        texto: { type: "string", description: "Contenido de la nota." },
+      },
+      required: ["lead_id", "texto"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const leadId = String(args.lead_id || "").trim();
+      const texto = String(args.texto || "").trim();
+      if (!leadId || !texto) throw new Error("lead_id y texto son obligatorios.");
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: card } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id")
+        .eq("company_id", ctx.companyId)
+        .eq("id", leadId)
+        .maybeSingle();
+      if (!card) throw new Error("Lead no encontrado en esta empresa.");
+
+      const { data, error } = await (supabaseAdmin as any)
+        .from("lead_nota")
+        .insert({
+          company_id: ctx.companyId,
+          card_id: leadId,
+          autor_id: ctx.userId,
+          texto: texto.slice(0, 4000),
+        })
+        .select("id, card_id, texto, created_at")
+        .single();
+
+      if (error) throw new Error(`Error al agregar nota: ${error.message}`);
+      return { ok: true, note: data };
+    },
+  },
+  {
+    name: "record_sale",
+    title: "Registrar venta",
+    description: "Registra una venta cerrada en crm_venda asociada a un lead de la empresa.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lead_id: { type: "string", description: "UUID del lead." },
+        valor_cents: { type: "number", description: "Monto en centavos." },
+        descricao: { type: "string" },
+        canal: { type: "string" },
+        metodo_pagamento: { type: "string" },
+        item_nome: { type: "string" },
+        observacao: { type: "string" },
+      },
+      required: ["lead_id", "valor_cents", "descricao"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const leadId = String(args.lead_id || "").trim();
+      const valorCents = Math.round(Number(args.valor_cents));
+      const descricao = String(args.descricao || "").trim();
+      if (!leadId || !Number.isFinite(valorCents) || valorCents < 0 || !descricao) {
+        throw new Error("lead_id, valor_cents (>=0) y descricao son obligatorios.");
+      }
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: card } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, pipeline_id, stage_id, owner_id, numero, nome")
+        .eq("company_id", ctx.companyId)
+        .eq("id", leadId)
+        .maybeSingle();
+      if (!card) throw new Error("Lead no encontrado en esta empresa.");
+
+      const { data, error } = await (supabaseAdmin as any)
+        .from("crm_venda")
+        .insert({
+          company_id: ctx.companyId,
+          card_id: card.id,
+          pipeline_id: card.pipeline_id ?? null,
+          stage_id: card.stage_id ?? null,
+          owner_id: card.owner_id ?? ctx.userId,
+          contato_nome: card.nome ?? null,
+          contato_numero: card.numero ?? null,
+          descricao,
+          valor_cents: valorCents,
+          canal: args.canal ? String(args.canal).trim() : null,
+          metodo_pagamento: args.metodo_pagamento ? String(args.metodo_pagamento).trim() : null,
+          item_nome: args.item_nome ? String(args.item_nome).trim() : null,
+          observacao: args.observacao ? String(args.observacao).trim() : null,
+          vendido_em: new Date().toISOString(),
+          created_by: ctx.userId,
+        })
+        .select("id, card_id, descricao, valor_cents, vendido_em, canal")
+        .single();
+
+      if (error) throw new Error(`Error al registrar venta: ${error.message}`);
+      return { ok: true, sale: data };
+    },
+  },
+  {
+    name: "list_team_and_tags",
+    title: "Listar equipo, departamentos y etiquetas",
+    description: "Lista usuarios de la empresa (company_user + profiles), departamentos y etiquetas (company_tag).",
+    category: "crm",
+    scope: "crm:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    handler: async (ctx) => {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const [{ data: members }, { data: departments }, { data: tags }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("company_user")
+          .select("user_id, role, ativo, is_in_distribution")
+          .eq("company_id", ctx.companyId)
+          .limit(200),
+        (supabaseAdmin as any)
+          .from("department")
+          .select("id, nome, cor, ativo, pipeline_id")
+          .eq("company_id", ctx.companyId)
+          .limit(100),
+        (supabaseAdmin as any)
+          .from("company_tag")
+          .select("id, nome, cor")
+          .eq("company_id", ctx.companyId)
+          .limit(200),
+      ]);
+
+      const userIds = Array.from(new Set(((members ?? []) as any[]).map((m) => m.user_id).filter(Boolean)));
+      let profileMap = new Map<string, any>();
+      if (userIds.length > 0) {
+        const { data: profiles } = await (supabaseAdmin as any)
+          .from("profiles")
+          .select("user_id, nome, nome_completo, email")
+          .in("user_id", userIds);
+        profileMap = new Map(((profiles ?? []) as any[]).map((p) => [p.user_id, p]));
+      }
+
+      const team = ((members ?? []) as any[]).map((m) => {
+        const p = profileMap.get(m.user_id);
+        return {
+          ...m,
+          nome: p?.nome_completo || p?.nome || null,
+          email: p?.email || null,
+        };
+      });
+
+      return {
+        ok: true,
+        team,
+        departments: departments ?? [],
+        tags: tags ?? [],
+      };
+    },
+  },
+  {
+    name: "assign_lead",
+    title: "Asignar responsable, departamento o etiquetas",
+    description: "Actualiza owner_id, department_id y/o agrega/quita tags en un lead con merge seguro.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lead_id: { type: "string", description: "UUID del lead." },
+        owner_id: { type: ["string", "null"] },
+        department_id: { type: ["string", "null"] },
+        add_tags: { type: "array", items: { type: "string" } },
+        remove_tags: { type: "array", items: { type: "string" } },
+      },
+      required: ["lead_id"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const leadId = String(args.lead_id || "").trim();
+      if (!leadId) throw new Error("lead_id es obligatorio.");
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: card } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, tags")
+        .eq("company_id", ctx.companyId)
+        .eq("id", leadId)
+        .maybeSingle();
+      if (!card) throw new Error("Lead no encontrado en esta empresa.");
+
+      const patch: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (args.owner_id !== undefined) patch.owner_id = args.owner_id ? String(args.owner_id).trim() : null;
+      if (args.department_id !== undefined) {
+        patch.department_id = args.department_id ? String(args.department_id).trim() : null;
+      }
+
+      if (Array.isArray(args.add_tags) || Array.isArray(args.remove_tags)) {
+        const currentTags = new Set<string>(Array.isArray(card.tags) ? card.tags.map(String) : []);
+        for (const t of args.add_tags ?? []) {
+          const clean = String(t || "").trim();
+          if (clean) currentTags.add(clean);
+        }
+        for (const t of args.remove_tags ?? []) {
+          const clean = String(t || "").trim();
+          if (clean) currentTags.delete(clean);
+        }
+        patch.tags = Array.from(currentTags);
+      }
+
+      const { data, error } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .update(patch)
+        .eq("company_id", ctx.companyId)
+        .eq("id", leadId)
+        .select("id, numero, nome, owner_id, department_id, tags, updated_at")
+        .maybeSingle();
+
+      if (error) throw new Error(`Error al asignar lead: ${error.message}`);
+      return { ok: true, lead: data };
+    },
+  },
 ];

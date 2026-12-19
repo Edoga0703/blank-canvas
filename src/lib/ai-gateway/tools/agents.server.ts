@@ -960,4 +960,79 @@ export const agentTools: ToolDefinition[] = [
       };
     },
   },
+  {
+    name: "list_agent_traces_and_feedback",
+    title: "Listar trazas, feedback y aprobaciones del agente",
+    description:
+      "Consulta trazas recientes de ai_turn_traces, feedback en agent_feedback y solicitudes de aprobación HITL en agent_approval_requests.",
+    category: "agents",
+    scope: "agents:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent_id: { type: "string", description: "UUID opcional del agente." },
+        days: { type: "number", description: "Ventana de días (default 7, máx 30)." },
+        errors_or_handoffs_only: { type: "boolean", description: "Si true, filtra trazas con handoff o error." },
+        limit: { type: "number", description: "Máximo 60 (default 30)." },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const agentId = args.agent_id ? String(args.agent_id).trim() : null;
+      const days = Math.max(1, Math.min(30, Math.floor(Number(args.days ?? 7) || 7)));
+      const limit = Math.max(1, Math.min(60, Math.floor(Number(args.limit ?? 30) || 30)));
+      const sinceIso = new Date(Date.now() - days * 86_400_000).toISOString();
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      let tracesQ = (supabaseAdmin as any)
+        .from("ai_turn_traces")
+        .select(
+          "id, agent_id, numero, channel, provider, model, route, chunks_used, tools_used, latency_ms, prompt_chars, handoff, error, created_at",
+        )
+        .eq("company_id", ctx.companyId)
+        .gte("created_at", sinceIso)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      if (agentId) tracesQ = tracesQ.eq("agent_id", agentId);
+      if (args.errors_or_handoffs_only === true) {
+        tracesQ = tracesQ.or("handoff.eq.true,error.not.is.null");
+      }
+
+      let fbQ = (supabaseAdmin as any)
+        .from("agent_feedback")
+        .select("id, agent_id, numero, rating, nota, mensagem_texto, created_at")
+        .eq("company_id", ctx.companyId)
+        .order("created_at", { ascending: false })
+        .limit(30);
+      if (agentId) fbQ = fbQ.eq("agent_id", agentId);
+
+      let approvalsQ = (supabaseAdmin as any)
+        .from("agent_approval_requests")
+        .select("id, agent_id, short_code, kind, lead_numero, lead_nome, summary, status, created_at")
+        .eq("company_id", ctx.companyId)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (agentId) approvalsQ = approvalsQ.eq("agent_id", agentId);
+
+      const [{ data: traces, error: tErr }, { data: feedback }, { data: approvals }] = await Promise.all([
+        tracesQ,
+        fbQ,
+        approvalsQ,
+      ]);
+
+      if (tErr) throw new Error(`Error al consultar trazas: ${tErr.message}`);
+
+      return {
+        ok: true,
+        days,
+        agent_id: agentId,
+        traces: traces ?? [],
+        feedback: feedback ?? [],
+        approvals: approvals ?? [],
+      };
+    },
+  },
 ];

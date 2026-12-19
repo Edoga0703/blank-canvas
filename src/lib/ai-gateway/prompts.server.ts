@@ -1,0 +1,75 @@
+export interface McpPromptMeta {
+  name: string;
+  description: string;
+  arguments?: Array<{ name: string; description: string; required?: boolean }>;
+}
+
+const PROMPTS: Array<{
+  meta: McpPromptMeta;
+  render: (args: Record<string, any>) => string;
+}> = [
+  {
+    meta: {
+      name: "resumen_diario_negocio",
+      description: "Genera un parte ejecutivo 360° del negocio (leads, ventas, citas, salud de canales y alertas).",
+      arguments: [{ name: "days", description: "Ventana de días (default 7)", required: false }],
+    },
+    render: (args) =>
+      `Usa get_company_overview(days=${Number(args.days) || 7}), get_sales_and_goals_summary(days=${Number(args.days) || 7}) y list_appointments para entregarme un resumen ejecutivo claro con 3 prioridades accionables para hoy.`,
+  },
+  {
+    meta: {
+      name: "auditar_bot_con_trazas",
+      description: "Audita trazas reales y feedback de un agente IA y propone mejoras seguras en borrador.",
+      arguments: [{ name: "agent_id", description: "UUID opcional del agente", required: false }],
+    },
+    render: (args) =>
+      `Llama list_agents${args.agent_id ? ` y get_agent_config(agent_id="${args.agent_id}")` : ""}, revisa list_agent_traces_and_feedback(errors_or_handoffs_only=true) y 3 conversaciones reales con get_conversation_messages. Dame un diagnóstico y, si lo apruebo, prepara los ajustes en update_agent_draft + test_agent_reply sin publicar todavía.`,
+  },
+  {
+    meta: {
+      name: "rescatar_chats_y_leads_frios",
+      description: "Identifica conversaciones sin responder y clientes con CSAT bajo para armar un plan de rescate.",
+    },
+    render: () =>
+      `Revisa list_conversations(unread_only=true), get_quality_and_csat_summary(days=14) y search_leads. Prioriza los 10 casos más urgentes y sugiere respuestas concretas para el equipo.`,
+  },
+  {
+    meta: {
+      name: "plan_contenido_desde_preguntas_reales",
+      description: "Crea borradores de contenido social basados en las preguntas reales de clientes y el catálogo.",
+      arguments: [{ name: "topic", description: "Tema o palabra clave a buscar en chats", required: false }],
+    },
+    render: (args) =>
+      `Consulta ${args.topic ? `search_messages(query="${args.topic}")` : "list_conversations"}, list_products, list_services y get_social_performance_summary. Propón 5 ideas de contenido y crea borradores en create_content_post_draft listos para aprobación humana.`,
+  },
+  {
+    meta: {
+      name: "diagnostico_embudo_y_ads",
+      description: "Cruza embudos CRM, ventas cerradas y rendimiento de Meta Ads para detectar fugas de conversión.",
+    },
+    render: () =>
+      `Usa list_pipelines_and_stages, get_sales_and_goals_summary(days=30) y get_ads_performance_summary(days=30). Identifica en qué etapa se pierden más leads y recomienda 3 mejoras de seguimiento o automatización.`,
+  },
+];
+
+export function listMcpPrompts(): McpPromptMeta[] {
+  return PROMPTS.map((p) => p.meta);
+}
+
+export function getMcpPrompt(name: string, args: Record<string, any> = {}) {
+  const found = PROMPTS.find((p) => p.meta.name === name);
+  if (!found) return null;
+  return {
+    description: found.meta.description,
+    messages: [
+      {
+        role: "user",
+        content: {
+          type: "text",
+          text: found.render(args),
+        },
+      },
+    ],
+  };
+}

@@ -74,7 +74,7 @@ export const chatTools: ToolDefinition[] = [
       const [{ data: msgs, error: msgErr }, { data: pauseRow }, { data: notes }] = await Promise.all([
         (supabaseAdmin as any)
           .from("mensagens")
-          .select("id, numero, direcao, autor, texto, media_url, media_tipo, status_envio, created_at")
+          .select("id, numero, direcao, autor, texto, midia_url, midia_tipo, status_envio, created_at")
           .eq("company_id", ctx.companyId)
           .eq("numero", numero)
           .order("created_at", { ascending: false })
@@ -241,6 +241,148 @@ export const chatTools: ToolDefinition[] = [
 
       if (error) throw new Error(`Error al crear nota interna: ${error.message}`);
       return { ok: true, note: data };
+    },
+  },
+  {
+    name: "search_messages",
+    title: "Buscar mensajes en conversaciones",
+    description: "Busca texto (mínimo 3 caracteres) en mensagens de la empresa dentro de una ventana de días.",
+    category: "chats",
+    scope: "chats:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Texto a buscar (mínimo 3 caracteres)." },
+        days: { type: "number", description: "Ventana de días hacia atrás (default 30, máx 90)." },
+        limit: { type: "number", description: "Máximo 30 (default 20)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const cleanQuery = String(args.query || "").trim();
+      if (cleanQuery.length < 3) throw new Error("query debe tener al menos 3 caracteres.");
+      const days = Math.max(1, Math.min(90, Math.floor(Number(args.days ?? 30) || 30)));
+      const limit = Math.max(1, Math.min(30, Math.floor(Number(args.limit ?? 20) || 20)));
+      const sinceIso = new Date(Date.now() - days * 86_400_000).toISOString();
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data, error } = await (supabaseAdmin as any)
+        .from("mensagens")
+        .select("id, numero, contato_nome, direcao, autor, texto, midia_tipo, created_at")
+        .eq("company_id", ctx.companyId)
+        .gte("created_at", sinceIso)
+        .ilike("texto", `%${cleanQuery}%`)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      if (error) throw new Error(`Error al buscar mensajes: ${error.message}`);
+      return { ok: true, query: cleanQuery, days, count: (data ?? []).length, messages: data ?? [] };
+    },
+  },
+  {
+    name: "list_quick_replies_and_templates",
+    title: "Listar respuestas rápidas y plantillas",
+    description:
+      "Lista quick_reply, message_template y message_hsm_template configuradas en la empresa.",
+    category: "chats",
+    scope: "chats:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    handler: async (ctx) => {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const [{ data: quickReplies }, { data: messageTemplates }, { data: hsmTemplates }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("quick_reply")
+          .select("id, atalho, titulo, categoria, tipo, texto, favorito")
+          .eq("company_id", ctx.companyId)
+          .limit(50),
+        (supabaseAdmin as any)
+          .from("message_template")
+          .select("id, atalho, texto")
+          .eq("company_id", ctx.companyId)
+          .limit(50),
+        (supabaseAdmin as any)
+          .from("message_hsm_template")
+          .select("id, nome, categoria, idioma, corpo, status")
+          .eq("company_id", ctx.companyId)
+          .limit(50),
+      ]);
+
+      return {
+        ok: true,
+        quick_replies: quickReplies ?? [],
+        message_templates: messageTemplates ?? [],
+        hsm_templates: hsmTemplates ?? [],
+      };
+    },
+  },
+  {
+    name: "upsert_quick_reply",
+    title: "Crear o actualizar respuesta rápida",
+    description: "Crea o actualiza un registro en quick_reply restringido a la empresa.",
+    category: "chats",
+    scope: "chats:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID opcional para actualizar." },
+        atalho: { type: "string", description: "Atajo corto (ej: /precio)." },
+        titulo: { type: "string", description: "Título visible." },
+        texto: { type: "string", description: "Contenido del mensaje." },
+        categoria: { type: "string" },
+        favorito: { type: "boolean" },
+      },
+      required: ["atalho", "titulo", "texto"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const id = args.id ? String(args.id).trim() : null;
+      const atalho = String(args.atalho || "").trim();
+      const titulo = String(args.titulo || "").trim();
+      const texto = String(args.texto || "").trim();
+      if (!atalho || !titulo || !texto) throw new Error("atalho, titulo y texto son obligatorios.");
+
+      const payload: Record<string, any> = {
+        atalho,
+        titulo,
+        texto,
+      };
+      if (args.categoria !== undefined) payload.categoria = args.categoria ? String(args.categoria).trim() : null;
+      if (typeof args.favorito === "boolean") payload.favorito = args.favorito;
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      if (id) {
+        const { data, error } = await (supabaseAdmin as any)
+          .from("quick_reply")
+          .update(payload)
+          .eq("id", id)
+          .eq("company_id", ctx.companyId)
+          .select("id, atalho, titulo, categoria, tipo, texto, favorito")
+          .maybeSingle();
+        if (error) throw new Error(`Error al actualizar respuesta rápida: ${error.message}`);
+        if (!data) throw new Error("Respuesta rápida no encontrada en esta empresa.");
+        return { ok: true, created: false, quick_reply: data };
+      }
+
+      const { data, error } = await (supabaseAdmin as any)
+        .from("quick_reply")
+        .insert({
+          company_id: ctx.companyId,
+          user_id: ctx.userId,
+          ...payload,
+        })
+        .select("id, atalho, titulo, categoria, tipo, texto, favorito")
+        .single();
+      if (error) throw new Error(`Error al crear respuesta rápida: ${error.message}`);
+      return { ok: true, created: true, quick_reply: data };
     },
   },
 ];

@@ -15,7 +15,7 @@ const SERVER_INFO = {
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, X-API-Key, Content-Type, Accept, Mcp-Session-Id",
+  "Access-Control-Allow-Headers": "Authorization, X-API-Key, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version",
   "Access-Control-Expose-Headers": "X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After",
 };
 
@@ -58,19 +58,23 @@ async function handleSingleRpc(
 
   const { id, method, params } = payload;
 
-  if (method === "notifications/initialized" || method.startsWith("notifications/")) {
+  if (payload.id === undefined || method === "notifications/initialized" || method.startsWith("notifications/")) {
     return { response: null, isNotification: true };
   }
 
   if (method === "initialize") {
+    const negotiatedVersion = ["2025-03-26", "2024-11-05"].includes(params?.protocolVersion)
+      ? params.protocolVersion
+      : PROTOCOL_VERSION;
     return {
       response: {
         jsonrpc: "2.0",
         id,
         result: {
-          protocolVersion: PROTOCOL_VERSION,
+          protocolVersion: negotiatedVersion,
           capabilities: {
             tools: { listChanged: false },
+            prompts: { listChanged: false },
           },
           serverInfo: SERVER_INFO,
           instructions:
@@ -78,6 +82,26 @@ async function handleSingleRpc(
         },
       },
     };
+  }
+
+  if (method === "resources/list") {
+    return { response: { jsonrpc: "2.0", id, result: { resources: [] } } };
+  }
+
+  if (method === "prompts/list") {
+    const { listMcpPrompts } = await import("./prompts.server");
+    return { response: { jsonrpc: "2.0", id, result: { prompts: listMcpPrompts() } } };
+  }
+
+  if (method === "prompts/get") {
+    const { getMcpPrompt } = await import("./prompts.server");
+    const promptName = String(params?.name || "").trim();
+    const promptArgs = params?.arguments && typeof params.arguments === "object" ? params.arguments : {};
+    const prompt = getMcpPrompt(promptName, promptArgs);
+    if (!prompt) {
+      return { response: rpcError(id, -32602, `Unknown prompt: ${promptName}`) };
+    }
+    return { response: { jsonrpc: "2.0", id, result: prompt } };
   }
 
   if (method === "ping") {
@@ -161,6 +185,13 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   }
 
   if (method === "GET") {
+    const accept = (request.headers.get("accept") || "").toLowerCase();
+    if (accept.includes("text/event-stream") && !accept.includes("application/json")) {
+      return new Response(null, {
+        status: 405,
+        headers: { Allow: "POST, OPTIONS, DELETE", ...CORS_HEADERS },
+      });
+    }
     return jsonResponse({
       name: SERVER_INFO.name,
       version: SERVER_INFO.version,

@@ -145,4 +145,95 @@ export const catalogTools: ToolDefinition[] = [
       return { ok: true, product: data };
     },
   },
+  {
+    name: "list_services",
+    title: "Listar servicios",
+    description: "Lista los servicios configurados en public.servico para la empresa.",
+    category: "catalog",
+    scope: "catalog:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        active_only: { type: "boolean", description: "Si true, devuelve solo servicios activos." },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      let q = (supabaseAdmin as any)
+        .from("servico")
+        .select("id, nome, duracao_min, valor_cents, cor, ativo, updated_at")
+        .eq("company_id", ctx.companyId)
+        .order("nome", { ascending: true })
+        .limit(200);
+      if (args.active_only === true) q = q.eq("ativo", true);
+
+      const { data, error } = await q;
+      if (error) throw new Error(`Error al listar servicios: ${error.message}`);
+      return { ok: true, count: (data ?? []).length, services: data ?? [] };
+    },
+  },
+  {
+    name: "upsert_service",
+    title: "Crear o actualizar servicio",
+    description: "Crea (sin id) o actualiza (con id) un servicio en public.servico restringido a la empresa.",
+    category: "catalog",
+    scope: "catalog:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "UUID opcional para actualizar." },
+        nome: { type: "string" },
+        duracao_min: { type: "number" },
+        valor_cents: { type: "number" },
+        cor: { type: "string" },
+        ativo: { type: "boolean" },
+      },
+      required: ["nome"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const id = args.id ? String(args.id).trim() : null;
+      const nome = String(args.nome || "").trim();
+      if (!nome) throw new Error("nome es obligatorio.");
+
+      const payload: Record<string, any> = {
+        nome,
+        updated_at: new Date().toISOString(),
+      };
+      if (args.duracao_min !== undefined) payload.duracao_min = Number(args.duracao_min);
+      if (args.valor_cents !== undefined) payload.valor_cents = Number(args.valor_cents);
+      if (args.cor !== undefined) payload.cor = args.cor ? String(args.cor).trim() : null;
+      if (typeof args.ativo === "boolean") payload.ativo = args.ativo;
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      if (id) {
+        const { data, error } = await (supabaseAdmin as any)
+          .from("servico")
+          .update(payload)
+          .eq("id", id)
+          .eq("company_id", ctx.companyId)
+          .select("id, nome, duracao_min, valor_cents, cor, ativo, updated_at")
+          .maybeSingle();
+        if (error) throw new Error(`Error al actualizar servicio: ${error.message}`);
+        if (!data) throw new Error("Servicio no encontrado en esta empresa.");
+        return { ok: true, created: false, service: data };
+      }
+
+      const { data, error } = await (supabaseAdmin as any)
+        .from("servico")
+        .insert({
+          company_id: ctx.companyId,
+          ativo: true,
+          ...payload,
+        })
+        .select("id, nome, duracao_min, valor_cents, cor, ativo, updated_at")
+        .single();
+      if (error) throw new Error(`Error al crear servicio: ${error.message}`);
+      return { ok: true, created: true, service: data };
+    },
+  },
 ];

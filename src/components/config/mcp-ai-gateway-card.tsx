@@ -187,7 +187,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
               Conectar tu IA (MCP y API REST)
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm">
-              Conecta Claude, Cursor, Antigravity, ChatGPT Actions o n8n a bots, CRM, redes sociales y automatizaciones (46 tools). Disponible en todos los planes.
+              Conecta Claude, Cursor, Antigravity, ChatGPT Actions o n8n a bots, CRM, redes sociales, automatizaciones, agenda, analíticas 360° y finanzas solo lectura (67 tools + 5 prompts). Disponible en todos los planes.
             </CardDescription>
           </div>
           <Badge variant={activeToken ? "default" : "secondary"} className="shrink-0">

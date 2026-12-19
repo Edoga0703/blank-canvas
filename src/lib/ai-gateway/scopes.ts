@@ -1,4 +1,4 @@
-// Client-safe definitions for Gateway MCP + REST scopes and presets (Fase 1 + Fase 2).
+// Client-safe definitions for Gateway MCP + REST scopes and presets (Fase 1 + Fase 2 + Fase 3).
 
 export const MCP_SCOPES = [
   "agents:read",
@@ -18,6 +18,10 @@ export const MCP_SCOPES = [
   "automations:read",
   "automations:write",
   "automations:publish",
+  "analytics:read",
+  "agenda:read",
+  "agenda:write",
+  "finance:read",
 ] as const;
 
 export type McpScope = (typeof MCP_SCOPES)[number];
@@ -31,7 +35,8 @@ export const MCP_SCOPE_PRESETS: Record<
   readonly: {
     key: "readonly",
     label: "Solo lectura / Analista",
-    description: "Consulta agentes, catálogo, conversaciones, CRM, redes y automatizaciones sin modificar nada.",
+    description:
+      "Consulta agentes, catálogo, conversaciones, CRM, redes, automatizaciones, agenda, analíticas y finanzas sin modificar nada.",
     scopes: [
       "agents:read",
       "catalog:read",
@@ -39,13 +44,16 @@ export const MCP_SCOPE_PRESETS: Record<
       "crm:read",
       "social:read",
       "automations:read",
+      "analytics:read",
+      "agenda:read",
+      "finance:read",
     ],
   },
   trainer: {
     key: "trainer",
     label: "Entrenador de Bots + Borradores",
     description:
-      "Recomendado: edita borradores de bots, posts y flujos, prueba agentes y gestiona CRM/catálogo. No envía mensajes ni publica en vivo.",
+      "Recomendado: edita borradores de bots, posts y flujos, prueba agentes, consulta analíticas/agenda y gestiona CRM/catálogo. No envía mensajes, no publica ni modifica citas/finanzas.",
     scopes: [
       "agents:read",
       "agents:write",
@@ -61,13 +69,15 @@ export const MCP_SCOPE_PRESETS: Record<
       "social:write",
       "automations:read",
       "automations:write",
+      "analytics:read",
+      "agenda:read",
     ],
   },
   full: {
     key: "full",
     label: "Acceso completo",
     description:
-      "Incluye todos los permisos anteriores más envío real de mensajes (chats:send), publicación en redes (social:publish) y activación de flujos (automations:publish).",
+      "Incluye todos los permisos anteriores más envío real de mensajes (chats:send), publicación en redes (social:publish), activación de flujos (automations:publish), edición de agenda (agenda:write) y lectura financiera (finance:read).",
     scopes: [...MCP_SCOPES],
   },
 };
