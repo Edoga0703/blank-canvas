@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-19T04:39:08.636701+00:00",
+  "generated_at": "2026-12-19T05:55:11.013007+00:00",
   "files": [
     {
       "path": "package.json",
-      "bytes": 4230
+      "bytes": 4192
     },
     {
       "path": "tsconfig.json",
@@ -31,7 +31,7 @@
     },
     {
       "path": "package-lock.json",
-      "bytes": 550836
+      "bytes": 521159
     },
     {
       "path": "reference.html",
@@ -47,7 +47,7 @@
     },
     {
       "path": "vite.config.ts",
-      "bytes": 3832
+      "bytes": 3360
     },
     {
       "path": "webhooks.html",
@@ -95,7 +95,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 127553
+      "bytes": 126281
     },
     {
       "path": ".lovable/project.json",
@@ -232,6 +232,10 @@
     {
       "path": "docs/sql/20261219030000_fix_email_rpcs_search_path.sql",
       "bytes": 647
+    },
+    {
+      "path": "docs/sql/20261219070000_mcp_gateway_api_tokens_and_rate_limit.sql",
+      "bytes": 11683
     },
     {
       "path": "docs/sql/20261218010000_ai_semaphore_priority_and_long_leases.sql",
@@ -678,10 +682,6 @@
       "bytes": 1824
     },
     {
-      "path": ".lovable/mcp/manifest.json",
-      "bytes": 3200
-    },
-    {
       "path": "src/components/mobile-bottom-nav.tsx",
       "bytes": 3052
     },
@@ -843,7 +843,7 @@
     },
     {
       "path": "src/routes/mcp.ts",
-      "bytes": 673
+      "bytes": 596
     },
     {
       "path": "src/routes/comparativo.capiconversa-vs-kommo.tsx",
@@ -904,10 +904,6 @@
     {
       "path": "src/routes/csat.$token.tsx",
       "bytes": 8863
-    },
-    {
-      "path": "src/routes/[.]lovable.oauth.consent.tsx",
-      "bytes": 3438
     },
     {
       "path": "src/routes/entrar.tsx",
@@ -1355,7 +1351,7 @@
     },
     {
       "path": "src/lib/integrations.functions.ts",
-      "bytes": 5288
+      "bytes": 10102
     },
     {
       "path": "src/lib/session-middleware.ts",
@@ -1871,7 +1867,7 @@
     },
     {
       "path": "src/lib/plan-features.ts",
-      "bytes": 10282
+      "bytes": 10565
     },
     {
       "path": "src/lib/whatsapp-helpers.ts",
@@ -1996,6 +1992,26 @@
     {
       "path": "src/integrations/lovable/appUserConnector.ts",
       "bytes": 4185
+    },
+    {
+      "path": "src/lib/ai-gateway/registry.server.ts",
+      "bytes": 2884
+    },
+    {
+      "path": "src/lib/ai-gateway/openapi.server.ts",
+      "bytes": 3792
+    },
+    {
+      "path": "src/lib/ai-gateway/scopes.ts",
+      "bytes": 2431
+    },
+    {
+      "path": "src/lib/ai-gateway/auth.server.ts",
+      "bytes": 8047
+    },
+    {
+      "path": "src/lib/ai-gateway/mcp-protocol.server.ts",
+      "bytes": 6358
     },
     {
       "path": "src/lib/content/queue.server.ts",
@@ -2150,10 +2166,6 @@
       "bytes": 2769
     },
     {
-      "path": "src/lib/mcp/index.ts",
-      "bytes": 968
-    },
-    {
       "path": "src/lib/storage/r2.functions.ts",
       "bytes": 3978
     },
@@ -2182,18 +2194,6 @@
       "bytes": 19962
     },
     {
-      "path": "src/lib/mcp/tools/list-conversations.ts",
-      "bytes": 2199
-    },
-    {
-      "path": "src/lib/mcp/tools/send-whatsapp.ts",
-      "bytes": 4236
-    },
-    {
-      "path": "src/lib/mcp/tools/list-leads.ts",
-      "bytes": 2131
-    },
-    {
       "path": "src/lib/messaging/providers/dapi.server.ts",
       "bytes": 16322
     },
@@ -2220,6 +2220,26 @@
     {
       "path": "src/lib/content/providers/telegram.server.ts",
       "bytes": 8927
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/agents.server.ts",
+      "bytes": 34643
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "bytes": 6038
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/crm.server.ts",
+      "bytes": 11111
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/knowledge.server.ts",
+      "bytes": 8125
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/chats.server.ts",
+      "bytes": 9810
     },
     {
       "path": "src/assets/avatars/av-m2.png.asset.json",
@@ -2254,16 +2274,12 @@
       "bytes": 433
     },
     {
-      "path": "src/routes/[.well-known]/oauth-protected-resource.ts",
-      "bytes": 1034
-    },
-    {
       "path": "src/routes/app/usuarios.tsx",
       "bytes": 763
     },
     {
       "path": "src/routes/app/integracoes.tsx",
-      "bytes": 16911
+      "bytes": 17525
     },
     {
       "path": "src/routes/app/conteudo.tsx",
@@ -2478,10 +2494,6 @@
       "bytes": 202
     },
     {
-      "path": "src/routes/[.mcp]/list-tools.ts",
-      "bytes": 819
-    },
-    {
       "path": "src/routes/api/public/lead-photo.ts",
       "bytes": 1463
     },
@@ -2527,7 +2539,7 @@
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
-      "bytes": 8681
+      "bytes": 8800
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
@@ -2551,11 +2563,11 @@
     },
     {
       "path": "src/routes/api/public/content/status.ts",
-      "bytes": 3463
+      "bytes": 3438
     },
     {
       "path": "src/routes/api/public/content/drafts.ts",
-      "bytes": 11680
+      "bytes": 11643
     },
     {
       "path": "src/routes/api/public/hooks/meta-sync.ts",
@@ -2654,16 +2666,24 @@
       "bytes": 2747
     },
     {
+      "path": "src/routes/api/public/v1/tools.ts",
+      "bytes": 2215
+    },
+    {
+      "path": "src/routes/api/public/v1/tools.$name.ts",
+      "bytes": 3914
+    },
+    {
+      "path": "src/routes/api/public/v1/openapi[.]json.ts",
+      "bytes": 923
+    },
+    {
       "path": "src/routes/api/public/v1/$.ts",
-      "bytes": 4339
+      "bytes": 4379
     },
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
       "bytes": 5337
-    },
-    {
-      "path": "src/routes/[.mcp]/invoke-tool/$tool.ts",
-      "bytes": 845
     },
     {
       "path": "src/routes/oauth/sheets/return.tsx",
@@ -2934,6 +2954,10 @@
       "bytes": 6163
     },
     {
+      "path": "src/components/config/mcp-ai-gateway-card.tsx",
+      "bytes": 15621
+    },
+    {
       "path": "src/components/config/funcoes-tab.tsx",
       "bytes": 18089
     },
@@ -2967,7 +2991,7 @@
     },
     {
       "path": "src/components/config/integracoes-tab.tsx",
-      "bytes": 14530
+      "bytes": 14985
     },
     {
       "path": "src/components/config/horarios-tab.tsx",
@@ -3658,6 +3682,10 @@
       "bytes": 647
     },
     {
+      "path": "supabase/migrations/20261219070000_mcp_gateway_api_tokens_and_rate_limit.sql",
+      "bytes": 11683
+    },
+    {
       "path": "supabase/migrations/20261111000000_multichannel_content_and_social_hub.sql",
       "bytes": 5739
     },
@@ -3825,10 +3853,6 @@
     },
     {
       "source": "vite.config.ts",
-      "target": "@lovable.dev/mcp-js/stacks/tanstack/vite"
-    },
-    {
-      "source": "vite.config.ts",
       "target": "./vite-serverfn-warmup"
     },
     {
@@ -3974,14 +3998,6 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/whatsapp-api-oficial-coexistencia"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/[.mcp]/list-tools"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/[.well-known]/oauth-protected-resource"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -4217,14 +4233,6 @@
     },
     {
       "source": "src/routeTree.gen.ts",
-      "target": "./routes/[.]lovable.oauth.consent"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/[.mcp]/invoke-tool/$tool"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/ai-health"
     },
     {
@@ -4425,6 +4433,14 @@
     },
     {
       "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/v1/openapi[.]json"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/v1/tools"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
       "target": "./routes/lovable/email/auth/preview"
     },
     {
@@ -4438,6 +4454,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/automations/webhook/$token"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/v1/tools.$name"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -5133,11 +5153,7 @@
     },
     {
       "source": "src/routes/mcp.ts",
-      "target": "@lovable.dev/mcp-js/stacks/tanstack"
-    },
-    {
-      "source": "src/routes/mcp.ts",
-      "target": "../lib/mcp/index"
+      "target": "@/lib/ai-gateway/mcp-protocol.server"
     },
     {
       "source": "src/routes/comparativo.capiconversa-vs-kommo.tsx",
@@ -5386,22 +5402,6 @@
     {
       "source": "src/routes/csat.$token.tsx",
       "target": "@/components/ui/textarea"
-    },
-    {
-      "source": "src/routes/[.]lovable.oauth.consent.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/[.]lovable.oauth.consent.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/routes/[.]lovable.oauth.consent.tsx",
-      "target": "@/integrations/supabase/client"
-    },
-    {
-      "source": "src/routes/[.]lovable.oauth.consent.tsx",
-      "target": "@/components/ui/button"
     },
     {
       "source": "src/routes/entrar.tsx",
@@ -7658,6 +7658,22 @@
     {
       "source": "src/lib/integrations.functions.ts",
       "target": "@/lib/plugin-gate.server"
+    },
+    {
+      "source": "src/lib/integrations.functions.ts",
+      "target": "@/lib/ai-gateway/auth.server"
+    },
+    {
+      "source": "src/lib/integrations.functions.ts",
+      "target": "@/lib/ai-gateway/scopes"
+    },
+    {
+      "source": "src/lib/integrations.functions.ts",
+      "target": "@/lib/ai-gateway/auth.server"
+    },
+    {
+      "source": "src/lib/integrations.functions.ts",
+      "target": "@/lib/ai-gateway/scopes"
     },
     {
       "source": "src/lib/integrations.functions.ts",
@@ -11236,6 +11252,74 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./auth.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./scopes"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/agents.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/knowledge.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/catalog.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/chats.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/crm.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/openapi.server.ts",
+      "target": "./registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "./scopes"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/auth.server.ts",
+      "target": "@/lib/audit.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
+      "target": "./auth.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
+      "target": "./registry.server"
+    },
+    {
       "source": "src/lib/content/queue.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
@@ -11804,22 +11888,6 @@
       "target": "@/lib/storage/r2.server"
     },
     {
-      "source": "src/lib/mcp/index.ts",
-      "target": "@lovable.dev/mcp-js"
-    },
-    {
-      "source": "src/lib/mcp/index.ts",
-      "target": "./tools/list-leads"
-    },
-    {
-      "source": "src/lib/mcp/index.ts",
-      "target": "./tools/list-conversations"
-    },
-    {
-      "source": "src/lib/mcp/index.ts",
-      "target": "./tools/send-whatsapp"
-    },
-    {
       "source": "src/lib/storage/r2.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -11972,58 +12040,6 @@
       "target": "./contracts"
     },
     {
-      "source": "src/lib/mcp/tools/list-conversations.ts",
-      "target": "@supabase/supabase-js"
-    },
-    {
-      "source": "src/lib/mcp/tools/list-conversations.ts",
-      "target": "@lovable.dev/mcp-js"
-    },
-    {
-      "source": "src/lib/mcp/tools/list-conversations.ts",
-      "target": "zod"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "@supabase/supabase-js"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "@lovable.dev/mcp-js"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "zod"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "@/lib/wa-dispatch.server"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "@/lib/wa-dispatch.server"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "@/lib/whatsapp-helpers"
-    },
-    {
-      "source": "src/lib/mcp/tools/send-whatsapp.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/mcp/tools/list-leads.ts",
-      "target": "@supabase/supabase-js"
-    },
-    {
-      "source": "src/lib/mcp/tools/list-leads.ts",
-      "target": "@lovable.dev/mcp-js"
-    },
-    {
-      "source": "src/lib/mcp/tools/list-leads.ts",
-      "target": "zod"
-    },
-    {
       "source": "src/lib/messaging/providers/dapi.server.ts",
       "target": "@/lib/messaging/contracts"
     },
@@ -12124,16 +12140,188 @@
       "target": "@/lib/automations/events.server"
     },
     {
-      "source": "src/routes/[.well-known]/oauth-protected-resource.ts",
-      "target": "@tanstack/react-router"
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "../registry.server"
     },
     {
-      "source": "src/routes/[.well-known]/oauth-protected-resource.ts",
-      "target": "@lovable.dev/mcp-js/stacks/tanstack"
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
-      "source": "src/routes/[.well-known]/oauth-protected-resource.ts",
-      "target": "../../lib/mcp/index"
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/ai-prompt"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/ai-router.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/knowledge-rag.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-tools.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/plan-limits.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/plan-features"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-async-jobs.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-async-jobs.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-versions.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/knowledge.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/knowledge.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/knowledge.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/knowledge.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/whatsapp-helpers"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/routes/app/usuarios.tsx",
@@ -12210,6 +12398,10 @@
     {
       "source": "src/routes/app/integracoes.tsx",
       "target": "@/components/config/integracao-guias"
+    },
+    {
+      "source": "src/routes/app/integracoes.tsx",
+      "target": "@/components/config/mcp-ai-gateway-card"
     },
     {
       "source": "src/routes/app/integracoes.tsx",
@@ -15572,18 +15764,6 @@
       "target": "@tanstack/react-router"
     },
     {
-      "source": "src/routes/[.mcp]/list-tools.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/[.mcp]/list-tools.ts",
-      "target": "@lovable.dev/mcp-js/stacks/tanstack"
-    },
-    {
-      "source": "src/routes/[.mcp]/list-tools.ts",
-      "target": "../../lib/mcp/index"
-    },
-    {
       "source": "src/routes/api/public/lead-photo.ts",
       "target": "@tanstack/react-router"
     },
@@ -15877,6 +16057,10 @@
     },
     {
       "source": "src/routes/api/public/lead-capture.ts",
+      "target": "@/lib/ai-gateway/auth.server"
+    },
+    {
+      "source": "src/routes/api/public/lead-capture.ts",
       "target": "@/lib/lead-intake.server"
     },
     {
@@ -16060,12 +16244,20 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/routes/api/public/content/status.ts",
+      "target": "@/lib/ai-gateway/auth.server"
+    },
+    {
       "source": "src/routes/api/public/content/drafts.ts",
       "target": "@tanstack/react-router"
     },
     {
       "source": "src/routes/api/public/content/drafts.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/content/drafts.ts",
+      "target": "@/lib/ai-gateway/auth.server"
     },
     {
       "source": "src/routes/api/public/hooks/meta-sync.ts",
@@ -16480,8 +16672,44 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/routes/api/public/v1/tools.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/v1/tools.ts",
+      "target": "@/lib/ai-gateway/auth.server"
+    },
+    {
+      "source": "src/routes/api/public/v1/tools.ts",
+      "target": "@/lib/ai-gateway/registry.server"
+    },
+    {
+      "source": "src/routes/api/public/v1/tools.$name.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/v1/tools.$name.ts",
+      "target": "@/lib/ai-gateway/auth.server"
+    },
+    {
+      "source": "src/routes/api/public/v1/tools.$name.ts",
+      "target": "@/lib/ai-gateway/registry.server"
+    },
+    {
+      "source": "src/routes/api/public/v1/openapi[.]json.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/v1/openapi[.]json.ts",
+      "target": "@/lib/ai-gateway/openapi.server"
+    },
+    {
       "source": "src/routes/api/public/v1/$.ts",
       "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/v1/$.ts",
+      "target": "@/lib/ai-gateway/auth.server"
     },
     {
       "source": "src/routes/api/public/v1/$.ts",
@@ -16518,18 +16746,6 @@
     {
       "source": "src/routes/api/public/automations/webhook/$token.ts",
       "target": "@/lib/automations/events.server"
-    },
-    {
-      "source": "src/routes/[.mcp]/invoke-tool/$tool.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/[.mcp]/invoke-tool/$tool.ts",
-      "target": "@lovable.dev/mcp-js/stacks/tanstack"
-    },
-    {
-      "source": "src/routes/[.mcp]/invoke-tool/$tool.ts",
-      "target": "../../../lib/mcp/index"
     },
     {
       "source": "src/routes/oauth/sheets/return.tsx",
@@ -19036,6 +19252,54 @@
       "target": "@/lib/i18n/context"
     },
     {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/lib/integrations.functions"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/lib/ai-gateway/scopes"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/card"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/tabs"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "lucide-react"
+    },
+    {
       "source": "src/components/config/funcoes-tab.tsx",
       "target": "react"
     },
@@ -19470,6 +19734,10 @@
     {
       "source": "src/components/config/integracoes-tab.tsx",
       "target": "./meta-capi-card"
+    },
+    {
+      "source": "src/components/config/integracoes-tab.tsx",
+      "target": "./mcp-ai-gateway-card"
     },
     {
       "source": "src/components/config/integracoes-tab.tsx",

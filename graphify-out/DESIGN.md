@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-19T04:39:08.636701+00:00
+Generated: 2026-12-19T05:55:11.013007+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -349,6 +349,7 @@ Generated: 2026-12-19T04:39:08.636701+00:00
 - src/components/config/integracao-guias.tsx
 - src/components/config/integracoes-tab.tsx
 - src/components/config/logs-tab.tsx
+- src/components/config/mcp-ai-gateway-card.tsx
 - src/components/config/meta-capi-card.tsx
 - src/components/config/metas-panel.tsx
 - src/components/config/storage-vaults-tab.tsx
