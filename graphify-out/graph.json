@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T00:10:25.523886+00:00",
+  "generated_at": "2026-12-19T03:37:12.990668+00:00",
   "files": [
     {
       "path": "package.json",
@@ -150,6 +150,10 @@
       "bytes": 6395
     },
     {
+      "path": "docs/sql/20261219010000_fix_maintenance_cleanup_and_purge_indexes.sql",
+      "bytes": 7157
+    },
+    {
       "path": "docs/sql/20261127050000_agent_secretary_and_hitl_approvals.sql",
       "bytes": 3266
     },
@@ -222,6 +226,10 @@
       "bytes": 14040
     },
     {
+      "path": "docs/sql/20261219030000_fix_email_rpcs_search_path.sql",
+      "bytes": 647
+    },
+    {
       "path": "docs/sql/20261218010000_ai_semaphore_priority_and_long_leases.sql",
       "bytes": 2802
     },
@@ -268,6 +276,10 @@
     {
       "path": "docs/sql/MASTER_V1.3.01_CONSOLIDATED_DATABASE_MIGRATION.sql",
       "bytes": 37978
+    },
+    {
+      "path": "docs/sql/20261219020000_dedupe_indexes_and_crm_cards_gin.sql",
+      "bytes": 790
     },
     {
       "path": "docs/sql/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
@@ -1043,7 +1055,7 @@
     },
     {
       "path": "src/lib/handoff-summary.server.ts",
-      "bytes": 3349
+      "bytes": 3431
     },
     {
       "path": "src/lib/admin-crm.server.ts",
@@ -1079,7 +1091,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.functions.ts",
-      "bytes": 7165
+      "bytes": 7168
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
@@ -1111,7 +1123,7 @@
     },
     {
       "path": "src/lib/lead-coach.functions.ts",
-      "bytes": 3652
+      "bytes": 3711
     },
     {
       "path": "src/lib/comercial-stats.functions.ts",
@@ -1311,11 +1323,11 @@
     },
     {
       "path": "src/lib/atendimento-live-analysis.server.ts",
-      "bytes": 2099
+      "bytes": 2165
     },
     {
       "path": "src/lib/support-automation.server.ts",
-      "bytes": 4733
+      "bytes": 4787
     },
     {
       "path": "src/lib/agent-versions.server.ts",
@@ -1375,7 +1387,7 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 27122
+      "bytes": 27154
     },
     {
       "path": "src/lib/company-reset.functions.ts",
@@ -1419,7 +1431,7 @@
     },
     {
       "path": "src/lib/crm-analysis-worker.server.ts",
-      "bytes": 17677
+      "bytes": 17666
     },
     {
       "path": "src/lib/cron-auth.server.ts",
@@ -1431,7 +1443,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.server.ts",
-      "bytes": 34632
+      "bytes": 34880
     },
     {
       "path": "src/lib/comercial-range.ts",
@@ -1443,7 +1455,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 78085
+      "bytes": 76786
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1471,7 +1483,7 @@
     },
     {
       "path": "src/lib/omnichannel-content.functions.ts",
-      "bytes": 49756
+      "bytes": 49830
     },
     {
       "path": "src/lib/lead-intake.server.ts",
@@ -1599,7 +1611,7 @@
     },
     {
       "path": "src/lib/lead-extract.server.ts",
-      "bytes": 3668
+      "bytes": 3745
     },
     {
       "path": "src/lib/support-kb.ts",
@@ -1707,7 +1719,7 @@
     },
     {
       "path": "src/lib/master.functions.ts",
-      "bytes": 67989
+      "bytes": 68069
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -1803,7 +1815,7 @@
     },
     {
       "path": "src/lib/agent-ai.functions.ts",
-      "bytes": 70427
+      "bytes": 70631
     },
     {
       "path": "src/lib/tenant.ts",
@@ -1903,7 +1915,7 @@
     },
     {
       "path": "src/lib/prospeccao.server.ts",
-      "bytes": 13933
+      "bytes": 13982
     },
     {
       "path": "src/lib/plan-admin.server.ts",
@@ -2511,7 +2523,7 @@
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
-      "bytes": 2149
+      "bytes": 2206
     },
     {
       "path": "src/routes/api/public/content/status.ts",
@@ -2607,7 +2619,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/whatsapp-watchdog.ts",
-      "bytes": 6208
+      "bytes": 6280
     },
     {
       "path": "src/routes/api/public/billing/webhook.ts",
@@ -3502,6 +3514,10 @@
       "bytes": 6395
     },
     {
+      "path": "supabase/migrations/20261219010000_fix_maintenance_cleanup_and_purge_indexes.sql",
+      "bytes": 7157
+    },
+    {
       "path": "supabase/migrations/20261127050000_agent_secretary_and_hitl_approvals.sql",
       "bytes": 3266
     },
@@ -3606,6 +3622,10 @@
       "bytes": 8651
     },
     {
+      "path": "supabase/migrations/20261219030000_fix_email_rpcs_search_path.sql",
+      "bytes": 647
+    },
+    {
       "path": "supabase/migrations/20261111000000_multichannel_content_and_social_hub.sql",
       "bytes": 5739
     },
@@ -3656,6 +3676,10 @@
     {
       "path": "supabase/migrations/20261022190000_storage_buckets_and_cron_parity.sql",
       "bytes": 2342
+    },
+    {
+      "path": "supabase/migrations/20261219020000_dedupe_indexes_and_crm_cards_gin.sql",
+      "bytes": 790
     },
     {
       "path": "supabase/migrations/20261009030000_capiversa_v1_1_core.sql",
@@ -7937,10 +7961,6 @@
     },
     {
       "source": "src/lib/crm-analysis-worker.server.ts",
-      "target": "./ai-limiter.server"
-    },
-    {
-      "source": "src/lib/crm-analysis-worker.server.ts",
       "target": "./crm-lead-analyzer.server"
     },
     {
@@ -7974,10 +7994,6 @@
     {
       "source": "src/lib/crm-lead-analyzer.server.ts",
       "target": "@/lib/lovable-ai.server"
-    },
-    {
-      "source": "src/lib/crm-lead-analyzer.server.ts",
-      "target": "./ai-limiter.server"
     },
     {
       "source": "src/lib/crm-lead-analyzer.server.ts",
@@ -8238,10 +8254,6 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./crm-lead-analyzer.server"
-    },
-    {
-      "source": "src/lib/whatsapp.functions.ts",
-      "target": "./dapi.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
