@@ -41,7 +41,7 @@ export const Route = createFileRoute("/api/public/content/status")({
 
         const { data: post, error: postErr } = await (supabaseAdmin as any)
           .from("content_posts")
-          .select("id, status, approval_state, source, scheduled_at, published_at, created_at, updated_at")
+          .select("id, status, approval_state, source, scheduled_at, created_at, updated_at")
           .eq("id", postId)
           .eq("company_id", auth.companyId)
           .maybeSingle();
@@ -68,7 +68,6 @@ export const Route = createFileRoute("/api/public/content/status")({
               approvalState: post.approval_state,
               source: post.source,
               scheduledAt: post.scheduled_at,
-              publishedAt: post.published_at,
               createdAt: post.created_at,
               updatedAt: post.updated_at,
             },

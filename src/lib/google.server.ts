@@ -49,6 +49,7 @@ export async function createCalendarEventForCompany(
         refresh_token: gi.refresh_token as string,
         grant_type: "refresh_token",
       }),
+      signal: AbortSignal.timeout(15_000),
     });
     const tok = await tokRes.json();
     if (tok.access_token) {
@@ -70,6 +71,7 @@ export async function createCalendarEventForCompany(
       start: { dateTime: data.inicio },
       end: { dateTime: data.fim },
     }),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`Google API: ${res.status}`);
   const ev = await res.json();
@@ -101,6 +103,7 @@ export async function getValidAccessToken(admin: any, companyId: string): Promis
         refresh_token: gi.refresh_token as string,
         grant_type: "refresh_token",
       }),
+      signal: AbortSignal.timeout(15_000),
     });
     const tok = await tokRes.json();
     if (tok.access_token) {
@@ -122,6 +125,7 @@ async function gcalFetch(token: string, path: string, init?: RequestInit) {
   const res = await fetch(`${GCAL}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers || {}) },
+    signal: init?.signal ?? AbortSignal.timeout(15_000),
   });
   return res;
 }
@@ -449,6 +453,7 @@ export async function fetchGoogleContacts(
           Authorization: `Bearer ${auth.token}`,
           Accept: "application/json",
         },
+        signal: AbortSignal.timeout(15_000),
       });
 
       if (!res.ok) {

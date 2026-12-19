@@ -26,7 +26,14 @@ export const Route = createFileRoute("/api/public/hooks/google-calendar-renew")(
           .limit(200);
 
         const results: any[] = [];
+        const startedAt = Date.now();
+        const TIME_BUDGET_MS = 18_000;
+        let timedOutBudget = false;
         for (const gi of rows ?? []) {
+          if (Date.now() - startedAt >= TIME_BUDGET_MS) {
+            timedOutBudget = true;
+            break;
+          }
           try {
             const exp = gi.channel_expira_em ? new Date(gi.channel_expira_em).getTime() : 0;
             if (!exp || exp < Date.now() + 24 * 3600_000) {
@@ -38,7 +45,7 @@ export const Route = createFileRoute("/api/public/hooks/google-calendar-renew")(
             results.push({ company: gi.company_id, error: e?.message || String(e) });
           }
         }
-        return Response.json({ ok: true, processados: (rows ?? []).length, results });
+        return Response.json({ ok: true, processados: results.length, total: (rows ?? []).length, timedOutBudget, results });
       },
     },
   },

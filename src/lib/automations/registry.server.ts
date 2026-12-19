@@ -2471,13 +2471,13 @@ registerNode({
         });
       } catch (bellErr) {
         try {
-          await (supabaseAdmin as any).from("notificacoes").insert({
+          await (supabaseAdmin as any).from("notificacao").insert({
             company_id: ctx.companyId,
             tipo: "automacao_alerta",
             titulo: title,
-            mensagem: message,
+            descricao: message,
             link: "/app/conversas",
-            lida: false,
+            ref_id: `auto_notify:${ctx.executionId}:${ctx.nodeId}`,
             created_at: new Date().toISOString(),
           });
         } catch {}

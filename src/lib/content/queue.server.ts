@@ -73,7 +73,6 @@ export async function reconcileMasterPostStatus(postId: string, companyId: strin
     .from("content_posts")
     .update({
       status: aggregateStatus,
-      published_at: aggregateStatus === "published" || (aggregateStatus === "partial" && hasPublished) ? new Date().toISOString() : null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", postId)
