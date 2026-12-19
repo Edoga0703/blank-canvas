@@ -500,13 +500,20 @@ export async function claimAndProcessTarget(
  */
 export async function processContentTargetsBatch(
   workerId: string,
-  maxItems = 5,
+  maxItems = 3,
   companyIdFilter?: string | null,
-  postIdFilter?: string | null
-): Promise<{ processedCount: number; results: ProcessedTargetOutcome[] }> {
+  postIdFilter?: string | null,
+  timeBudgetMs = 18_000,
+): Promise<{ processedCount: number; results: ProcessedTargetOutcome[]; timedOutBudget: boolean }> {
   const results: ProcessedTargetOutcome[] = [];
+  const startedAt = Date.now();
+  let timedOutBudget = false;
 
   for (let i = 0; i < maxItems; i++) {
+    if (i > 0 && Date.now() - startedAt >= timeBudgetMs) {
+      timedOutBudget = true;
+      break;
+    }
     const step = await claimAndProcessTarget(workerId, companyIdFilter, postIdFilter);
     if (!step.claimed) {
       break; // Não há mais itens prontos para claim
@@ -519,5 +526,6 @@ export async function processContentTargetsBatch(
   return {
     processedCount: results.length,
     results,
+    timedOutBudget,
   };
 }

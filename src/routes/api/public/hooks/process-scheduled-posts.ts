@@ -17,13 +17,14 @@ export const Route = createFileRoute("/api/public/hooks/process-scheduled-posts"
 
         try {
           const workerId = `sched-${crypto.randomUUID().slice(0, 8)}`;
-          const { processedCount, results } = await processContentTargetsBatch(workerId, 10);
+          const { processedCount, results, timedOutBudget } = await processContentTargetsBatch(workerId, 3);
 
           return new Response(
             JSON.stringify({
               ok: true,
               workerId,
               processed: processedCount,
+              timedOutBudget,
               results,
             }),
             {

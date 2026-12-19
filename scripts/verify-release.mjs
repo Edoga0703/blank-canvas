@@ -68,6 +68,7 @@ const migrationPairs = [
   "20261219050000_debit_credits_ledger_and_search_messages.sql",
   "20261219060000_maintenance_cleanup_inbound_fallback_jobs.sql",
   "20261219070000_mcp_gateway_api_tokens_and_rate_limit.sql",
+  "20261219080000_fix_claim_content_target_and_comments_index.sql",
 ];
 
 let migrationsOk = true;

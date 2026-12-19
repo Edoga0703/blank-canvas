@@ -751,26 +751,30 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
             >
               <FacebookGlyph className="size-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setPlatformFilter("tiktok")}
-              className={`p-1.5 rounded-lg transition ${
-                platformFilter === "tiktok" ? "bg-foreground text-background shadow-xs" : "hover:bg-muted text-muted-foreground"
-              }`}
-              title="TikTok"
-            >
-              <TikTokGlyph className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPlatformFilter("youtube")}
-              className={`p-1.5 rounded-lg transition ${
-                platformFilter === "youtube" ? "bg-[#FF0000] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
-              }`}
-              title="YouTube"
-            >
-              <YouTubeGlyph className="size-3.5" />
-            </button>
+            {comments.some((c) => c.platform === "tiktok") && (
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("tiktok")}
+                className={`p-1.5 rounded-lg transition ${
+                  platformFilter === "tiktok" ? "bg-foreground text-background shadow-xs" : "hover:bg-muted text-muted-foreground"
+                }`}
+                title="TikTok"
+              >
+                <TikTokGlyph className="size-3.5" />
+              </button>
+            )}
+            {comments.some((c) => c.platform === "youtube") && (
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("youtube")}
+                className={`p-1.5 rounded-lg transition ${
+                  platformFilter === "youtube" ? "bg-[#FF0000] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
+                }`}
+                title="YouTube"
+              >
+                <YouTubeGlyph className="size-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

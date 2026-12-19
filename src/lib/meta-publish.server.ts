@@ -91,6 +91,27 @@ async function publishContainer(igUserId: string, containerId: string, token: st
   throw new Error("A mídia não pôde ser publicada após várias tentativas.");
 }
 
+/** Consulta el permalink real de una publicación de Instagram (timeout corto, nunca rompe el publish). */
+export async function metaFetchInstagramPermalink(token: string, mediaId: string): Promise<string | null> {
+  try {
+    const t = cleanToken(token);
+    const url = new URL(`${GRAPH}/${encodeURIComponent(mediaId)}`);
+    url.searchParams.set("fields", "permalink");
+    url.searchParams.set("access_token", t);
+    const res = await fetch(url.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => ({}));
+    return typeof json?.permalink === "string" && json.permalink.startsWith("http")
+      ? json.permalink
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Publica uma imagem no feed do Instagram. */
 export async function metaPublishInstagramPhoto(
   token: string,
@@ -106,17 +127,19 @@ export async function metaPublishInstagramPhoto(
 
   await waitForContainer(container.id, token, 15, 2000);
   const publishResp = await publishContainer(igUserId, container.id, token);
-  return { id: publishResp?.id || container.id, success: true };
+  const id = String(publishResp?.id || container.id);
+  const permalink = await metaFetchInstagramPermalink(token, id);
+  return { id, permalink, success: true };
 }
 
-/** Publica um vídeo ou Reels no Instagram em qualidade máxima. */
-export async function metaPublishInstagramVideo(
+/** Crea un contenedor Reels en Instagram sin bloquear esperando el procesamiento completo. */
+export async function metaCreateInstagramVideoContainer(
   token: string,
   igUserId: string,
   videoUrl: string,
   caption?: string,
   coverUrl?: string,
-) {
+): Promise<{ containerId: string }> {
   const container = await graphPost(`${igUserId}/media`, token, {
     media_type: "REELS",
     video_url: videoUrl,
@@ -124,11 +147,56 @@ export async function metaPublishInstagramVideo(
     cover_url: coverUrl || undefined,
   });
   if (!container?.id) throw new Error("A Meta não retornou o identificador do container do vídeo.");
+  return { containerId: String(container.id) };
+}
+
+/** Chequea el estado de un contenedor Reels; publica si ya está FINISHED o devuelve processing. */
+export async function metaCheckAndPublishInstagramContainer(
+  token: string,
+  igUserId: string,
+  containerId: string,
+): Promise<
+  | { state: "processing" }
+  | { state: "published"; id: string; permalink: string | null }
+> {
+  const statusResp = await graphGet(containerId, token, { fields: "status_code,status" });
+  const code = String(statusResp?.status_code || "").toUpperCase();
+
+  if (code === "ERROR" || code === "EXPIRED") {
+    throw new Error(`Falha no processamento da mídia pela Meta: ${statusResp?.status || code}`);
+  }
+
+  if (code === "PUBLISHED") {
+    const permalink = await metaFetchInstagramPermalink(token, containerId);
+    return { state: "published", id: containerId, permalink };
+  }
+
+  if (code !== "FINISHED") {
+    return { state: "processing" };
+  }
+
+  const publishResp = await publishContainer(igUserId, containerId, token);
+  const id = String(publishResp?.id || containerId);
+  const permalink = await metaFetchInstagramPermalink(token, id);
+  return { state: "published", id, permalink };
+}
+
+/** Publica um vídeo ou Reels no Instagram (wrapper síncrono legado). */
+export async function metaPublishInstagramVideo(
+  token: string,
+  igUserId: string,
+  videoUrl: string,
+  caption?: string,
+  coverUrl?: string,
+) {
+  const { containerId } = await metaCreateInstagramVideoContainer(token, igUserId, videoUrl, caption, coverUrl);
 
   // Aguarda até 150 segundos para processamento de vídeos pesados em Full HD / 4K
-  await waitForContainer(container.id, token, 50, 3000);
-  const publishResp = await publishContainer(igUserId, container.id, token);
-  return { id: publishResp?.id || container.id, success: true };
+  await waitForContainer(containerId, token, 50, 3000);
+  const publishResp = await publishContainer(igUserId, containerId, token);
+  const id = String(publishResp?.id || containerId);
+  const permalink = await metaFetchInstagramPermalink(token, id);
+  return { id, permalink, success: true };
 }
 
 /** Publica uma postagem de texto, imagem ou vídeo nativo em alta resolução na Página do Facebook. */

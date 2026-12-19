@@ -519,14 +519,40 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               }
 
               if (isComment) {
-                // 1. Filtrar acciones que no sean comentarios nuevos únicamente para Facebook (field === 'feed')
+                const commentId = String(value?.comment_id ?? value?.id ?? "");
+                // 1. Acciones no-alta en Facebook (remove, edited, hide, unhide): sincroniza bandeja sin disparar IA/automatizaciones
                 // En Instagram (field === 'comments'), Meta no envía campo 'verb'.
                 if (field === "feed" && value?.verb && value.verb !== "add") {
-                  console.log(`[meta-webhook] Verbo de comentario FB no procesable: "${value.verb}". Ignorando.`);
+                  const verb = String(value.verb).toLowerCase();
+                  if (commentId) {
+                    const nowIso = new Date().toISOString();
+                    if (verb === "remove") {
+                      await (supabaseAdmin as any)
+                        .from("meta_content_comments")
+                        .update({ status: "deleted", updated_at: nowIso })
+                        .eq("company_id", inst.company_id)
+                        .eq("external_comment_id", commentId);
+                    } else if (verb === "edited") {
+                      const editedText = compactText(value?.message ?? value?.text ?? "", 2000);
+                      if (editedText) {
+                        await (supabaseAdmin as any)
+                          .from("meta_content_comments")
+                          .update({ text: editedText, updated_at: nowIso })
+                          .eq("company_id", inst.company_id)
+                          .eq("external_comment_id", commentId);
+                      }
+                    } else if (verb === "hide" || verb === "unhide") {
+                      await (supabaseAdmin as any)
+                        .from("meta_content_comments")
+                        .update({ is_hidden: verb === "hide", updated_at: nowIso })
+                        .eq("company_id", inst.company_id)
+                        .eq("external_comment_id", commentId);
+                    }
+                  }
+                  console.log(`[meta-webhook] Verbo de comentario FB sincronizado sin IA: "${value.verb}".`);
                   continue;
                 }
 
-                const commentId = String(value?.comment_id ?? value?.id ?? "");
                 if (!commentId) {
                   continue;
                 }

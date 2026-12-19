@@ -1,8 +1,9 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
+  metaCheckAndPublishInstagramContainer,
+  metaCreateInstagramVideoContainer,
   metaPublishFacebookPost,
   metaPublishInstagramPhoto,
-  metaPublishInstagramVideo,
 } from "@/lib/meta-publish.server";
 import {
   PermanentProviderError,
@@ -87,12 +88,20 @@ export class MetaPublisherAdapter implements SocialPublisherAdapter {
         }
 
         if (mediaType === "video" && mediaUrl) {
-          const res = await metaPublishInstagramVideo(token, acc.ig_user_id, mediaUrl, caption);
-          const postId = String(res?.id || "ig_published");
+          const { containerId } = await metaCreateInstagramVideoContainer(token, acc.ig_user_id, mediaUrl, caption);
+          // Chequeo rápido (~2.5s): si el video es ligero publica de inmediato; si sigue procesando delega a reconcile()
+          await new Promise((r) => setTimeout(r, 2_500));
+          const check = await metaCheckAndPublishInstagramContainer(token, acc.ig_user_id, containerId);
+          if (check.state === "published") {
+            return {
+              state: "published",
+              externalPostId: check.id,
+              externalUrl: check.permalink ?? undefined,
+            };
+          }
           return {
-            state: "published",
-            externalPostId: postId,
-            externalUrl: `https://www.instagram.com/p/${postId}/`,
+            state: "processing",
+            providerJobId: containerId,
           };
         } else if (mediaUrl) {
           const res = await metaPublishInstagramPhoto(token, acc.ig_user_id, mediaUrl, caption);
@@ -100,7 +109,7 @@ export class MetaPublisherAdapter implements SocialPublisherAdapter {
           return {
             state: "published",
             externalPostId: postId,
-            externalUrl: `https://www.instagram.com/p/${postId}/`,
+            externalUrl: res?.permalink ?? undefined,
           };
         } else {
           throw new PermanentProviderError("Instagram requer URL de mídia válida.", "MEDIA_REQUIRED");
@@ -146,6 +155,73 @@ export class MetaPublisherAdapter implements SocialPublisherAdapter {
 
       // Default para erro permanente para evitar loops infinitos em bugs de validação
       throw new PermanentProviderError(msg, "META_API_ERROR");
+    }
+  }
+
+  async reconcile(
+    providerJobId: string,
+    companyId: string,
+    socialAccountId?: string | null,
+  ): Promise<ProviderResult> {
+    if (this.platform !== "instagram") {
+      throw new PermanentProviderError("Reconciliação assíncrona disponível apenas para containers Instagram.", "UNSUPPORTED_RECONCILE");
+    }
+    if (!socialAccountId) {
+      throw new PermanentProviderError("Conta Meta não informada para reconciliação.", "MISSING_ACCOUNT");
+    }
+
+    const { data: acc, error: accErr } = await (supabaseAdmin as any)
+      .from("meta_social_accounts")
+      .select("id, instance_id, ig_user_id, company_id")
+      .eq("id", socialAccountId)
+      .eq("company_id", companyId)
+      .maybeSingle();
+
+    if (accErr || !acc || !acc.instance_id || !acc.ig_user_id) {
+      throw new PermanentProviderError("Conta Instagram não encontrada para reconciliação.", "ACCOUNT_NOT_FOUND");
+    }
+
+    const { data: inst, error: instErr } = await (supabaseAdmin as any)
+      .from("whatsapp_instances")
+      .select("id, instance_token, company_id")
+      .eq("id", acc.instance_id)
+      .eq("company_id", companyId)
+      .maybeSingle();
+
+    if (instErr || !inst?.instance_token) {
+      throw new PermanentProviderError("Token Instagram revogado ou ausente.", "TOKEN_NOT_FOUND");
+    }
+
+    try {
+      const check = await metaCheckAndPublishInstagramContainer(
+        inst.instance_token,
+        acc.ig_user_id,
+        providerJobId,
+      );
+      if (check.state === "published") {
+        return {
+          state: "published",
+          externalPostId: check.id,
+          externalUrl: check.permalink ?? undefined,
+        };
+      }
+      return {
+        state: "processing",
+        providerJobId,
+      };
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      if (
+        msg.includes("rate limit") ||
+        msg.includes("ECONNRESET") ||
+        msg.includes("ETIMEDOUT") ||
+        msg.includes("timeout") ||
+        msg.includes("500") ||
+        msg.includes("503")
+      ) {
+        throw new RetryableProviderError(msg, "META_RATE_LIMIT_OR_NETWORK");
+      }
+      throw new PermanentProviderError(msg, "META_CONTAINER_ERROR");
     }
   }
 }
