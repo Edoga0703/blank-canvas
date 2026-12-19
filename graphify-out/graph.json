@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T13:45:02.343775+00:00",
+  "generated_at": "2026-12-19T15:20:24.174960+00:00",
   "files": [
     {
       "path": "package.json",
@@ -232,6 +232,10 @@
     {
       "path": "docs/sql/20261219030000_fix_email_rpcs_search_path.sql",
       "bytes": 647
+    },
+    {
+      "path": "docs/sql/20261219080000_fix_claim_content_target_and_comments_index.sql",
+      "bytes": 3751
     },
     {
       "path": "docs/sql/20261219070000_mcp_gateway_api_tokens_and_rate_limit.sql",
@@ -1603,7 +1607,7 @@
     },
     {
       "path": "src/lib/meta-publish.server.ts",
-      "bytes": 7306
+      "bytes": 9866
     },
     {
       "path": "src/lib/dapi-test.functions.ts",
@@ -2015,7 +2019,7 @@
     },
     {
       "path": "src/lib/content/queue.server.ts",
-      "bytes": 17239
+      "bytes": 17479
     },
     {
       "path": "src/lib/content/assets.server.ts",
@@ -2199,7 +2203,7 @@
     },
     {
       "path": "src/lib/content/providers/meta.server.ts",
-      "bytes": 5531
+      "bytes": 8182
     },
     {
       "path": "src/lib/content/providers/index.ts",
@@ -2511,7 +2515,7 @@
     },
     {
       "path": "src/routes/api/public/meta-webhook.ts",
-      "bytes": 54339
+      "bytes": 55813
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
@@ -2587,7 +2591,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-content-posts.ts",
-      "bytes": 1708
+      "bytes": 1753
     },
     {
       "path": "src/routes/api/public/hooks/process-relatorio-ia.ts",
@@ -2635,7 +2639,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-scheduled-posts.ts",
-      "bytes": 1698
+      "bytes": 1743
     },
     {
       "path": "src/routes/api/public/hooks/google-calendar.ts",
@@ -2819,7 +2823,7 @@
     },
     {
       "path": "src/components/content/omnichannel-comments-inbox.tsx",
-      "bytes": 66676
+      "bytes": 66875
     },
     {
       "path": "src/components/content/meta-content-history.tsx",
@@ -3688,6 +3692,10 @@
     {
       "path": "supabase/migrations/20261219030000_fix_email_rpcs_search_path.sql",
       "bytes": 647
+    },
+    {
+      "path": "supabase/migrations/20261219080000_fix_claim_content_target_and_comments_index.sql",
+      "bytes": 3751
     },
     {
       "path": "supabase/migrations/20261219070000_mcp_gateway_api_tokens_and_rate_limit.sql",
