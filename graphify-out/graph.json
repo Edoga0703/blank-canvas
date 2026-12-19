@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T15:20:24.174960+00:00",
+  "generated_at": "2026-12-19T20:37:47.361157+00:00",
   "files": [
     {
       "path": "package.json",
@@ -276,6 +276,10 @@
     {
       "path": "docs/sql/20261126180000_granular_user_permissions.sql",
       "bytes": 447
+    },
+    {
+      "path": "docs/sql/20261219090000_harden_security_definer_rpcs_and_notificacao_tipo.sql",
+      "bytes": 3725
     },
     {
       "path": "docs/sql/20261029110000_automation_legacy_preflight.sql",
@@ -1623,7 +1627,7 @@
     },
     {
       "path": "src/lib/google.server.ts",
-      "bytes": 18915
+      "bytes": 19144
     },
     {
       "path": "src/lib/agent-async-jobs.functions.ts",
@@ -2019,7 +2023,7 @@
     },
     {
       "path": "src/lib/content/queue.server.ts",
-      "bytes": 17479
+      "bytes": 17341
     },
     {
       "path": "src/lib/content/assets.server.ts",
@@ -2087,7 +2091,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 101608
+      "bytes": 101651
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2575,7 +2579,7 @@
     },
     {
       "path": "src/routes/api/public/content/status.ts",
-      "bytes": 3438
+      "bytes": 3378
     },
     {
       "path": "src/routes/api/public/content/drafts.ts",
@@ -2647,7 +2651,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/google-calendar-renew.ts",
-      "bytes": 1881
+      "bytes": 2157
     },
     {
       "path": "src/routes/api/public/hooks/process-inbound-fallbacks.ts",
@@ -3740,6 +3744,10 @@
     {
       "path": "supabase/migrations/20261126180000_granular_user_permissions.sql",
       "bytes": 447
+    },
+    {
+      "path": "supabase/migrations/20261219090000_harden_security_definer_rpcs_and_notificacao_tipo.sql",
+      "bytes": 3725
     },
     {
       "path": "supabase/migrations/20261029110000_automation_legacy_preflight.sql",
