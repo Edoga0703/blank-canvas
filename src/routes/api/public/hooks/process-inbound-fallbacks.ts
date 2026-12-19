@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/public/hooks/process-inbound-fallback
         const denied = assertCronRequest(request);
         if (denied) return denied;
         try {
-          const processed = await processInboundFallbackJobs(1);
+          const processed = await processInboundFallbackJobs(5);
           return Response.json({ ok: true, processed });
         } catch (error: any) {
           console.error("[process-inbound-fallbacks]", error?.message);

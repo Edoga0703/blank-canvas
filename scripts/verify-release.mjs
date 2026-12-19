@@ -66,6 +66,7 @@ const migrationPairs = [
   "20261219030000_fix_email_rpcs_search_path.sql",
   "20261219040000_agent_async_jobs_and_lease_observability.sql",
   "20261219050000_debit_credits_ledger_and_search_messages.sql",
+  "20261219060000_maintenance_cleanup_inbound_fallback_jobs.sql",
 ];
 
 let migrationsOk = true;
