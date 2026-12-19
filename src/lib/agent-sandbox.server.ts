@@ -42,6 +42,9 @@ export function isSafeUrl(rawUrl: string, opts?: { allowHttp?: boolean }): boole
       host.endsWith(".local") ||
       host.startsWith("10.") ||
       host.startsWith("192.168.") ||
+      /^\d+$/.test(host) ||
+      /^0x[0-9a-f]+$/i.test(host) ||
+      /^0\d+\./.test(host) ||
       /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
       /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
     ) {

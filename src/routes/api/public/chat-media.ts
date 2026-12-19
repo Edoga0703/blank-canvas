@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+const allowLegacyV1 = () => process.env.MEDIA_ALLOW_LEGACY_V1 === "true";
+
 function getMediaSigningSecret(): string {
   const dedicated = (
     process.env.MEDIA_SIGNING_SECRET ||
@@ -8,19 +10,7 @@ function getMediaSigningSecret(): string {
     ""
   ).trim();
   if (dedicated) return dedicated;
-
-  // Fallback transitorio hasta que MEDIA_SIGNING_SECRET sea configurado en el entorno
-  const legacy = (
-    process.env.EXTERNAL_SERVICE_ROLE_KEY ||
-    process.env.APP_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    ""
-  ).trim();
-  if (legacy) {
-    console.warn("[chat-media] MEDIA_SIGNING_SECRET no está definido; usando clave de respaldo transitoria.");
-    return legacy;
-  }
-  throw new Error("MEDIA_SIGNING_SECRET não configurado no servidor.");
+  throw new Error("MEDIA_SIGNING_SECRET no está configurado en el servidor.");
 }
 
 function getVerificationSecrets(): string[] {
@@ -30,12 +20,8 @@ function getVerificationSecrets(): string[] {
     if (t) set.add(t);
   };
   add(process.env.MEDIA_SIGNING_SECRET || (process.env as any)?.["MEDIA_SIGNING_SECRET"]);
-  // Durante la ventana de transición (cuando MEDIA_ALLOW_LEGACY_V1 !== "false"), también aceptamos
-  // firmas previas mientras se rota hacia MEDIA_SIGNING_SECRET dedicada.
-  if (process.env.MEDIA_ALLOW_LEGACY_V1 !== "false") {
-    add(process.env.EXTERNAL_SERVICE_ROLE_KEY);
-    add(process.env.APP_SERVICE_ROLE_KEY);
-    add(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (allowLegacyV1()) {
+    add(process.env.MEDIA_SIGNING_SECRET_PREVIOUS);
   }
   return Array.from(set);
 }
@@ -79,8 +65,8 @@ function verifyMediaToken(
     }
   }
 
-  // Ventana de transición: aceptar v1 (sin cid) mientras MEDIA_ALLOW_LEGACY_V1 !== "false"
-  if (!companyId && process.env.MEDIA_ALLOW_LEGACY_V1 !== "false") {
+  // Ventana de transición explícita (fail-closed): solo aceptar v1 si MEDIA_ALLOW_LEGACY_V1 === "true"
+  if (!companyId && allowLegacyV1()) {
     for (const sec of candidateSecrets) {
       const expectedV1 = createHmac("sha256", sec)
         .update(`${messageId}:${exp}`)
@@ -170,6 +156,9 @@ async function proxyStream(
         redirect: "manual",
         signal: AbortSignal.timeout(25_000),
       }).catch(() => null);
+      if (upstream && upstream.status >= 300 && upstream.status < 400) {
+        return new Response("Redirect blocked", { status: 403 });
+      }
     }
   }
 
@@ -251,16 +240,22 @@ export const Route = createFileRoute("/api/public/chat-media")({
           }
           const jwtToken = authHeader.replace("Bearer ", "").trim();
           const { createClient } = await import("@supabase/supabase-js");
-          const sbUrl =
+          const sbUrl = (
             process.env.EXTERNAL_SUPABASE_URL ||
             (process.env.SUPABASE_URL && !process.env.SUPABASE_URL.includes("llnfjhqdeeuscyqzoqfz")
               ? process.env.SUPABASE_URL
-              : "https://supabase.cuentastupana.com");
-          const sbKey =
+              : "")
+          ).trim();
+          const sbKey = (
             process.env.EXTERNAL_SUPABASE_ANON_KEY ||
             (process.env.SUPABASE_PUBLISHABLE_KEY && !process.env.SUPABASE_PUBLISHABLE_KEY.startsWith("sb_publishable_AWtQzPmKl")
               ? process.env.SUPABASE_PUBLISHABLE_KEY
-              : "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzE5NzkyMDAwLCJleHAiOjIwMzUxNTIwMDB9.zM3xq1Bkafe4-jNNpKDuB4HOpHvVskFxoldZds6raPs");
+              : "")
+          ).trim();
+          if (!sbUrl || !sbKey) {
+            console.error("[chat-media] Missing EXTERNAL_SUPABASE_URL or EXTERNAL_SUPABASE_ANON_KEY");
+            return new Response("Server misconfigured", { status: 500 });
+          }
           const sbAuth = createClient(sbUrl, sbKey, {
             auth: { persistSession: false, autoRefreshToken: false },
             global: {
@@ -279,6 +274,10 @@ export const Route = createFileRoute("/api/public/chat-media")({
           if (!authorizedCompanyId) {
             return new Response("Forbidden", { status: 403 });
           }
+        }
+
+        if (!authorizedCompanyId && !allowLegacyV1()) {
+          return new Response("Unauthorized", { status: 401 });
         }
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

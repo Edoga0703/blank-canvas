@@ -67,16 +67,18 @@ export async function assignCardToSector(
     const memberIds = ((members ?? []) as Array<{ user_id: string }>).map((member) => member.user_id);
 
     if (memberIds.length) {
-      const { data: openCards } = await admin
-        .from("crm_cards")
-        .select("owner_id")
-        .eq("company_id", companyId)
-        .in("owner_id", memberIds);
-      const counts = new Map(memberIds.map((id) => [id, 0]));
-      for (const openCard of (openCards ?? []) as Array<{ owner_id: string | null }>) {
-        if (openCard.owner_id) counts.set(openCard.owner_id, (counts.get(openCard.owner_id) ?? 0) + 1);
-      }
-      ownerId = memberIds.sort((a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0))[0] ?? null;
+      const countEntries = await Promise.all(
+        memberIds.map(async (memberId) => {
+          const { count } = await admin
+            .from("crm_cards")
+            .select("id", { count: "exact", head: true })
+            .eq("company_id", companyId)
+            .eq("owner_id", memberId);
+          return [memberId, count ?? 0] as const;
+        }),
+      );
+      const counts = new Map<string, number>(countEntries);
+      ownerId = [...memberIds].sort((a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0))[0] ?? null;
     }
   }
 

@@ -1337,7 +1337,7 @@ function HistTab({ cardId }: { cardId: string }) {
   const [evs, setEvs] = useState<any[]>([]);
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from("lead_evento").select("*").eq("card_id", cardId).order("created_at", { ascending: false });
+      const { data } = await supabase.from("lead_evento").select("*").eq("card_id", cardId).order("created_at", { ascending: false }).limit(100);
       setEvs(data ?? []);
     })();
   }, [cardId]);

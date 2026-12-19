@@ -711,7 +711,7 @@ function ConversasPage() {
 
   // Paginação por scroll infinito da lista lateral de conversas (servidor + memória)
   const [conversationFeedLimit, setConversationFeedLimit] = useState(50);
-  const [inboxServerOffset, setInboxServerOffset] = useState(0);
+  const [inboxCursor, setInboxCursor] = useState<{ beforeUltimaEm: string; beforeId: string } | null>(null);
   const [inboxHasMore, setInboxHasMore] = useState(false);
   const [loadingMoreInbox, setLoadingMoreInbox] = useState(false);
   const [serverWaitingCount, setServerWaitingCount] = useState<number | null>(null);
@@ -1823,7 +1823,7 @@ function ConversasPage() {
       const tipo = card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.tipo : null;
       const resolvida = tipo === "ganho" || tipo === "perda";
       switch (filter) {
-        case "nao_lidas": return (unread[c.numero] ?? 0) > 0;
+        case "nao_lidas": return (unread[c.numero] ?? 0) > 0 || (card as any)?.ultima_direcao === "entrada";
         case "minhas": return card?.owner_id === userId || ((card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId);
         case "equipe": return Boolean(card?.owner_id && card.owner_id !== userId);
         case "sem_responsavel": return !card?.owner_id;
@@ -1862,7 +1862,7 @@ function ConversasPage() {
     if (!companyId || search || filter === "grupos") return;
     let cancelled = false;
     setConversationFeedLimit(50);
-    setInboxServerOffset(0);
+    setInboxCursor(null);
     setInboxHasMore(false);
     loadingMoreInboxRef.current = false;
 
@@ -1890,8 +1890,8 @@ function ConversasPage() {
             return next;
           });
         }
-        setInboxServerOffset(pageCards.length);
-        setInboxHasMore(Boolean(res?.hasMore));
+        setInboxCursor(res?.nextCursor ?? null);
+        setInboxHasMore(Boolean(res?.hasMore && res?.nextCursor));
         if (typeof res?.totalWaiting === "number") {
           setServerWaitingCount(res.totalWaiting);
         }
@@ -1924,7 +1924,7 @@ function ConversasPage() {
       if (conversations.length - visibleConversations.length > 60) return;
     }
     // 2. Traer siguiente página desde Postgres si aún hay más en el servidor
-    if (!companyId || filter === "grupos" || !inboxHasMore || loadingMoreInboxRef.current) return;
+    if (!companyId || filter === "grupos" || !inboxHasMore || !inboxCursor || loadingMoreInboxRef.current) return;
     loadingMoreInboxRef.current = true;
     setLoadingMoreInbox(true);
     try {
@@ -1936,7 +1936,8 @@ function ConversasPage() {
           channelFilter,
           pipelineFilter,
           stageFilter,
-          offset: inboxServerOffset,
+          beforeUltimaEm: inboxCursor.beforeUltimaEm,
+          beforeId: inboxCursor.beforeId,
           limit: 50,
         },
       });
@@ -1949,10 +1950,10 @@ function ConversasPage() {
           }
           return next;
         });
-        setInboxServerOffset((prev) => prev + pageCards.length);
         setConversationFeedLimit((prev) => prev + 50);
       }
-      setInboxHasMore(Boolean(res?.hasMore) && pageCards.length > 0);
+      setInboxCursor(res?.nextCursor ?? null);
+      setInboxHasMore(Boolean(res?.hasMore && res?.nextCursor) && pageCards.length > 0);
     } catch {
       // silent
     } finally {
@@ -1971,7 +1972,7 @@ function ConversasPage() {
     pipelineFilter,
     stageFilter,
     inboxHasMore,
-    inboxServerOffset,
+    inboxCursor,
     fetchInboxCardsPageFn,
   ]);
 
@@ -2540,7 +2541,7 @@ function ConversasPage() {
       const resolvida = tipo === "ganho" || tipo === "perda";
       // Grupos têm aba própria: não entram no contador de "Não lidas".
       if (isGrupo(it.numero)) continue;
-      if ((unread[it.numero] ?? 0) > 0) c.nao_lidas++;
+      if ((unread[it.numero] ?? 0) > 0 || (card as any)?.ultima_direcao === "entrada") c.nao_lidas++;
       if (card?.owner_id === userId || ((card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId)) c.minhas++;
       if (card?.owner_id && card.owner_id !== userId) c.equipe++;
       if (card?.owner_id) byOwner[card.owner_id] = (byOwner[card.owner_id] ?? 0) + 1;
@@ -4995,6 +4996,16 @@ function ConversasPage() {
                 canManageConnection={canManageConnection}
                 onNotifyAdmin={handleNotifyDisconnectedAdmin}
                 onSelectInstance={(id) => setOverrideInstanceId(id)}
+                lastIncomingAt={(() => {
+                  const activeInstId = activeSendInstance?.id ?? null;
+                  for (let i = msgs.length - 1; i >= 0; i--) {
+                    const m = msgs[i];
+                    if (m.direcao === "entrada" && (!activeInstId || !m.instance_id || m.instance_id === activeInstId)) {
+                      return m.created_at;
+                    }
+                  }
+                  return null;
+                })()}
               />
 
 
@@ -6030,7 +6041,7 @@ function Composer({
   active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, loadingCard = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
-  members = [], onSendInternalNote, onTypingChange, onRefreshRecent,
+  members = [], onSendInternalNote, onTypingChange, onRefreshRecent, lastIncomingAt = null,
 }: {
   active: string;
   activeName: string | null;
@@ -6075,6 +6086,7 @@ function Composer({
   onSendInternalNote?: (body: string, mentionedUserIds: string[]) => Promise<void>;
   onTypingChange?: (isTyping: boolean) => void;
   onRefreshRecent?: () => void;
+  lastIncomingAt?: string | null;
 }) {
   const connectedInstances = (instances || []).filter((i) => (i.status === "connected" || i.status === "open" || i.provider?.startsWith("meta_") || i.provider === "telegram") && !i.paused);
   const waInstances = (instances || []).filter((i) => {
@@ -7435,28 +7447,33 @@ function Composer({
             </div>
           )}
 
-          {isAlternativeLine && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-[11.5px] text-sky-900 dark:text-sky-200">
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                <AlertTriangle className="size-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span>
-                  Enviando por <strong>{altLineName}</strong> (número diferente do original)
-                </span>
-                {activeSendInstance?.provider === "dapi_official" && (
-                  <span className="text-[11px] text-sky-800/85 dark:text-sky-200/85">
-                    · API Oficial Meta: fora da janela de 24h neste número, use um template aprovado
+          {isAlternativeLine && (() => {
+            const isOutside24hWindow = !lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 60 * 60 * 1000;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-[11.5px] text-sky-900 dark:text-sky-200">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <AlertTriangle className="size-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span>
+                    {tr("chat.alt_line_sending", "Enviando por")}{" "}
+                    <strong>{altLineName}</strong>{" "}
+                    {tr("chat.alt_line_diff", "(número diferente del original)")}
                   </span>
-                )}
+                  {activeSendInstance?.provider === "dapi_official" && isOutside24hWindow && (
+                    <span className="text-[11px] text-sky-800/85 dark:text-sky-200/85">
+                      · {tr("chat.alt_line_meta_24h", "API Oficial Meta: fuera de la ventana de 24 h en este número, usa una plantilla aprobada")}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectInstance?.(null)}
+                  className="text-[11px] font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                >
+                  {tr("chat.alt_line_back", "Volver")}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => onSelectInstance?.(null)}
-                className="text-[11px] font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
-              >
-                Voltar
-              </button>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="cc-compose-input flex gap-1 items-end w-full">
             <input

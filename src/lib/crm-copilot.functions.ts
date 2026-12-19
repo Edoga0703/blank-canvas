@@ -570,13 +570,13 @@ export async function executeCrmCopilotActionInternal(
     if (!stage) throw new Error(`Etapa a eliminar no encontrada (${rawStageId || stageName}).`);
 
     // Comprobar si hay leads en esa etapa y reubicarlos a la primera etapa disponible
-    const { data: cardsOnStage } = await adminSupabase
+    const { count: cardsOnStageCount } = await adminSupabase
       .from("crm_cards")
-      .select("id")
+      .select("id", { count: "exact", head: true })
       .eq("stage_id", stage.id)
       .eq("company_id", companyId);
 
-    if (cardsOnStage && cardsOnStage.length > 0) {
+    if ((cardsOnStageCount ?? 0) > 0) {
       const { data: fallbackStage } = await adminSupabase
         .from("crm_stage")
         .select("id, nome")
@@ -783,15 +783,15 @@ export async function executeCrmCopilotActionInternal(
 
     const stageIds = (stagesOfPipe || []).map((s: any) => s.id);
     if (stageIds.length > 0) {
-      const { data: cardsInPipe } = await adminSupabase
+      const { count: cardsInPipeCount } = await adminSupabase
         .from("crm_cards")
-        .select("id")
+        .select("id", { count: "exact", head: true })
         .in("stage_id", stageIds)
         .eq("company_id", companyId);
 
-      if (cardsInPipe && cardsInPipe.length > 0) {
+      if ((cardsInPipeCount ?? 0) > 0) {
         throw new Error(
-          `No se puede eliminar el embudo "${targetPipe.nome}" porque contiene ${cardsInPipe.length} tarjetas activas. Mueve primero los leads a otro embudo.`
+          `No se puede eliminar el embudo "${targetPipe.nome}" porque contiene ${cardsInPipeCount} tarjetas activas. Mueve primero los leads a otro embudo.`
         );
       }
 

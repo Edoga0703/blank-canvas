@@ -389,7 +389,7 @@ export async function waSendMedia(
   inst: WaInstance,
   numero: string,
   media: { url: string; type: "image" | "video" | "document" | "audio"; caption?: string; fileName?: string; mime?: string },
-  options?: { allowHumanAgentTag?: boolean },
+  options?: { allowHumanAgentTag?: boolean; replyToExternalMessageId?: string | null },
 ) {
   numero = assertSendableNumber(numero, inst.provider);
   const deliveryUrl = await resolveDeliveryMediaUrl(media.url);
@@ -436,7 +436,7 @@ export async function waSendAudio(
   inst: WaInstance,
   numero: string,
   audioBase64OrUrl: string,
-  options?: { allowHumanAgentTag?: boolean },
+  options?: { allowHumanAgentTag?: boolean; replyToExternalMessageId?: string | null },
 ) {
   numero = assertSendableNumber(numero, inst.provider);
   if (isMetaProvider(inst.provider)) {

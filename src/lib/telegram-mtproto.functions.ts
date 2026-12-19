@@ -479,7 +479,7 @@ export const disconnectTelegramQrAccount = createServerFn({ method: "POST" })
  */
 export const syncTelegramChannelHistory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { socialAccountId: string; full?: boolean }) => d)
+  .inputValidator((d: { socialAccountId: string; full?: boolean }) => d)
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);

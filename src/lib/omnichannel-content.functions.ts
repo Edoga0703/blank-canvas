@@ -120,7 +120,7 @@ export const listSocialAccounts = createServerFn({ method: "POST" })
  */
 export const createOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
+  .inputValidator(
     (d: {
       assetId?: string | null;
       mediaUrl?: string | null;
@@ -316,7 +316,7 @@ export const listOmnichannelPosts = createServerFn({ method: "POST" })
  */
 export const approveOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { postId: string }) => d)
+  .inputValidator((d: { postId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -351,7 +351,7 @@ export const approveOmnichannelPost = createServerFn({ method: "POST" })
  */
 export const rejectOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { postId: string; reason?: string }) => d)
+  .inputValidator((d: { postId: string; reason?: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -388,7 +388,7 @@ export const rejectOmnichannelPost = createServerFn({ method: "POST" })
  */
 export const cancelOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { postId: string }) => d)
+  .inputValidator((d: { postId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -426,7 +426,7 @@ export const cancelOmnichannelPost = createServerFn({ method: "POST" })
  */
 export const retryOmnichannelTarget = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { targetId: string }) => d)
+  .inputValidator((d: { targetId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -476,7 +476,7 @@ export const retryOmnichannelTarget = createServerFn({ method: "POST" })
  */
 export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { socialAccountId?: string | null }) => ({
+  .inputValidator((d: { socialAccountId?: string | null }) => ({
     socialAccountId: d?.socialAccountId || null,
   }))
   .handler(async ({ context, data }) => {
@@ -803,7 +803,8 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
         .eq("company_id", companyId)
         .eq("event_name", "meta.comment_received.v1")
         .in("entity_id", externalCommentIds)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(500);
 
       const evtIds = (evts ?? []).map((e: any) => e.id).filter(Boolean);
       const execByEventId = new Map<string, any>();
@@ -1072,7 +1073,7 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
  */
 export const suggestCommentReplyFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: {
+  .inputValidator((d: {
     commentText: string;
     authorName?: string;
     platform?: string;
@@ -1146,7 +1147,7 @@ export const suggestCommentReplyFn = createServerFn({ method: "POST" })
  */
 export const recordContentAttributionEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
+  .inputValidator(
     (d: {
       contentPostId?: string;
       campaignId?: string;
@@ -1201,7 +1202,7 @@ export const recordContentAttributionEvent = createServerFn({ method: "POST" })
  */
 export const getContentAttributionSummary = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { contentPostId?: string }) => ({
+  .inputValidator((d: { contentPostId?: string }) => ({
     contentPostId: d?.contentPostId || undefined,
   }))
   .handler(async ({ context, data }) => {
@@ -1255,7 +1256,7 @@ export const getContentAttributionSummary = createServerFn({ method: "POST" })
  */
 export const prepareContentAssetFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
+  .inputValidator(
     (d: {
       originalName: string;
       mimeType: string;
@@ -1286,7 +1287,7 @@ export const prepareContentAssetFn = createServerFn({ method: "POST" })
  */
 export const completeContentAssetFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { assetId: string; sha256?: string | null }) => d)
+  .inputValidator((d: { assetId: string; sha256?: string | null }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { completeContentAsset } = await import("./content/assets.server");

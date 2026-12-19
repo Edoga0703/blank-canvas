@@ -24,9 +24,10 @@ export async function getMetaWebhookVerifyToken() {
 }
 
 export async function isMetaAllowUnsigned(): Promise<boolean> {
-  if (process.env["META_ALLOW_UNSIGNED_WEBHOOKS"] === "true") return true;
-  const value = await readStoredConfig();
-  return value?.allow_unsigned_webhooks === true || value?.allow_unsigned_webhooks === "true";
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env["META_ALLOW_UNSIGNED_WEBHOOKS"] === "true"
+  );
 }
 
 export async function getMetaAppSecrets() {

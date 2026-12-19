@@ -11,20 +11,32 @@ function nextDelayMs(tentativas: number) {
 async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: string; waId?: string | null; permanent?: boolean }> {
   const rawNumero = String((item as any)?.payload?.numero ?? "");
 
-  const { getInstanceForContact } = await import("@/lib/whatsapp-helpers");
-  const inst = await getInstanceForContact(
-    admin,
-    item.company_id,
-    rawNumero,
-    "id,company_id,instance_name,instance_token,status,updated_at,provider,provider_type,phone_number_id,waba_id",
-  );
+  const p = item.payload || {};
+  let inst: any = null;
+  if (p.instanceId) {
+    const { data: pinned } = await admin
+      .from("whatsapp_instances")
+      .select("id,company_id,instance_name,instance_token,status,updated_at,provider,provider_type,phone_number_id,waba_id,external_connection_id")
+      .eq("company_id", item.company_id)
+      .eq("id", String(p.instanceId))
+      .maybeSingle();
+    inst = pinned ?? null;
+  }
+  if (!inst) {
+    const { getInstanceForContact } = await import("@/lib/whatsapp-helpers");
+    inst = await getInstanceForContact(
+      admin,
+      item.company_id,
+      rawNumero,
+      "id,company_id,instance_name,instance_token,status,updated_at,provider,provider_type,phone_number_id,waba_id,external_connection_id",
+    );
+  }
   if (!inst?.instance_name) return { ok: false, erro: "Sem conexão ativa" };
   if (inst.status && !["open", "connected"].includes(String(inst.status).toLowerCase())) {
     return { ok: false, erro: `Conexão não conectada (${inst.status})` };
   }
 
   const provider = String((inst as any).provider || (inst as any).provider_type || "dapi");
-  const p = item.payload || {};
   if (p.storageKey && (item.kind === "media" || item.kind === "audio")) {
     let storageAccountId: string | null = p.storageAccountId ?? null;
     if (!storageAccountId && item.mensagem_id) {
@@ -76,21 +88,32 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
       phone_number_id: (inst as any).phone_number_id ?? null,
       waba_id: (inst as any).waba_id ?? null,
     };
+    const replyExtId = p.replyToExternalMessageId ?? p.quoted?.key?.id ?? null;
     let resp: any;
     if (item.kind === "text") {
       resp = await waSendText(waInst, p.numero, p.texto, {
-        replyToExternalMessageId: p.quoted?.key?.id ?? null,
+        replyToExternalMessageId: replyExtId,
       });
     } else if (item.kind === "media") {
-      resp = await waSendMedia(waInst, p.numero, {
-        type: p.mediatype,
-        url: p.media,
-        mime: p.mimetype,
-        fileName: p.fileName,
-        caption: p.caption,
-      });
+      resp = await waSendMedia(
+        waInst,
+        p.numero,
+        {
+          type: p.mediatype,
+          url: p.media,
+          mime: p.mimetype,
+          fileName: p.fileName,
+          caption: p.caption,
+        },
+        replyExtId ? { replyToExternalMessageId: replyExtId } : undefined,
+      );
     } else if (item.kind === "audio") {
-      resp = await waSendAudio(waInst, p.numero, p.audio);
+      resp = await waSendAudio(
+        waInst,
+        p.numero,
+        p.audio,
+        replyExtId ? { replyToExternalMessageId: replyExtId } : undefined,
+      );
     } else {
       return { ok: false, erro: `Tipo desconhecido: ${item.kind}`, permanent: true };
     }

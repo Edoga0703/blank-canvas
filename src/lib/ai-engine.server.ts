@@ -404,15 +404,17 @@ export async function processAiResponse(
 
     const lastReplyTime = lastOutgoing?.created_at || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-    // Busca todas as mensagens de entrada do cliente desde a última resposta
-    const { data: unrepliedMsgs } = await (supabaseAdmin as any)
+    // Busca las últimas 30 mensajes de entrada del cliente desde la última respuesta
+    const { data: unrepliedDesc } = await (supabaseAdmin as any)
       .from("mensagens")
       .select("id, texto, created_at, midia_tipo, midia_url, midia_mime, raw_payload")
       .eq("company_id", companyId)
       .eq("numero", number)
       .eq("direcao", "entrada")
       .gt("created_at", lastReplyTime)
-      .order("created_at", { ascending: true });
+      .order("created_at", { ascending: false })
+      .limit(30);
+    const unrepliedMsgs = (unrepliedDesc ?? []).slice().reverse();
 
     const { getOrAnalyzeMessageMedia } = await import("@/lib/media-understanding.server");
     const unrepliedRawList = unrepliedMsgs ?? [];

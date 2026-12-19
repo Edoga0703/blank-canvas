@@ -36,8 +36,14 @@ async function fetchMetaBinaryAsDataUri(
   fallbackMime: string | null,
 ): Promise<{ mediaUrl: string | null; mimeType: string | null }> {
   try {
+    const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
+    if (!isSafeUrl(dlUrl)) {
+      console.warn("[dapi-webhook] Blocked unsafe media URL");
+      return { mediaUrl: null, mimeType: fallbackMime };
+    }
     const binRes = await fetch(dlUrl, {
       headers: { Authorization: `Bearer ${metaToken.trim()}` },
+      redirect: "manual",
       signal: AbortSignal.timeout(15_000),
     });
     if (!binRes.ok) return { mediaUrl: null, mimeType: fallbackMime };
@@ -794,11 +800,13 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       const targetMsgId = String(m.reaction.message_id).trim();
                       const emoji = m.reaction.emoji ? String(m.reaction.emoji) : null;
                       if (targetMsgId) {
+                        const targetClean = targetMsgId.replace(/^wamid\./i, "");
+                        const candidates = Array.from(new Set([targetMsgId, targetClean])).filter(Boolean);
                         await supabaseAdmin
                           .from("mensagens")
                           .update({ reacao: emoji } as any)
                           .eq("company_id", inst.company_id)
-                          .eq("whatsapp_message_id", targetMsgId);
+                          .in("whatsapp_message_id", candidates);
                         processedMetaCount++;
                       }
                       continue;
@@ -852,7 +860,10 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       },
                     );
                     let finalText = parsedMsg.text;
-                    if (parsedMsg.type === "audio" && resolvedMedia.mediaUrl) {
+                    const metaMsgTsNum = m?.timestamp ? Number(m.timestamp) : NaN;
+                    const metaMsgTsMs = Number.isFinite(metaMsgTsNum) ? (metaMsgTsNum > 1e12 ? metaMsgTsNum : metaMsgTsNum * 1000) : NaN;
+                    const isHistoricalMsg = Number.isFinite(metaMsgTsMs) && Date.now() - metaMsgTsMs > 10 * 60 * 1000;
+                    if (!isHistoricalMsg && parsedMsg.type === "audio" && resolvedMedia.mediaUrl) {
                       const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
                       if (await capacidadeAtiva(supabaseAdmin as any, inst.company_id, "ia-voz")) {
                         const transcribed = await transcribeIncomingAudio(resolvedMedia.mediaUrl, resolvedMedia.mimeType).catch(() => null);
@@ -860,7 +871,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       }
                     }
                     await ingestMessagingEvent({
-                      provider: "dapi",
+                      provider: inst.provider === "dapi_official" ? "dapi_official" : "dapi",
                       externalConnectionId: sessionId || inst.instance_name,
                       externalEventId: `dapi_meta_msg_${msgId}`,
                       raw: {
@@ -1790,7 +1801,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
           });
         } catch (err: any) {
           console.error("[dapi-webhook] Fatal error:", err);
-          return new Response(JSON.stringify({ error: err?.message || "Internal server error" }), {
+          return new Response(JSON.stringify({ error: "Internal server error" }), {
             status: 500,
             headers: { "Content-Type": "application/json" },
           });

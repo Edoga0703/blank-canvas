@@ -63,7 +63,7 @@ export async function requireConversationAccess(
 
 export const searchMessagesGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { query: string; limit?: number; offset?: number }) => ({
+  .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
     query: (d?.query || "").trim(),
     limit: Math.min(Math.max(d?.limit ?? 35, 5), 100),
     offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
@@ -239,7 +239,7 @@ export interface ContactSearchResult {
 
 export const searchContactsGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { query: string; limit?: number; offset?: number }) => ({
+  .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
     query: (d?.query || "").trim(),
     limit: Math.min(Math.max(d?.limit ?? 35, 5), 100),
     offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
@@ -308,7 +308,7 @@ const INBOX_CARD_COLS =
  */
 export const fetchInboxCardsPage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator(
+  .inputValidator(
     (d: {
       filter?: string;
       agentFilter?: string | null;
@@ -317,6 +317,8 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       pipelineFilter?: string | null;
       stageFilter?: string | null;
       offset?: number;
+      beforeUltimaEm?: string | null;
+      beforeId?: string | null;
       limit?: number;
     }) => ({
       filter: String(d?.filter || "todas"),
@@ -326,6 +328,8 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       pipelineFilter: d?.pipelineFilter ? String(d.pipelineFilter) : null,
       stageFilter: d?.stageFilter ? String(d.stageFilter) : null,
       offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
+      beforeUltimaEm: d?.beforeUltimaEm ? String(d.beforeUltimaEm) : null,
+      beforeId: d?.beforeId ? String(d.beforeId) : null,
       limit: Math.min(Math.max(Number(d?.limit ?? 50) || 50, 10), 100),
     }),
   )
@@ -390,22 +394,33 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
         break;
     }
 
-    const { data: rows, error } = await q
+    const useCursor = Boolean(data.beforeUltimaEm && data.beforeId);
+    if (useCursor) {
+      q = q.or(`ultima_em.lt.${data.beforeUltimaEm},and(ultima_em.eq.${data.beforeUltimaEm},id.lt.${data.beforeId})`);
+    }
+    const orderedQ = q
       .order("ultima_em", { ascending: false, nullsFirst: false })
-      .order("id", { ascending: false })
-      .range(data.offset, data.offset + data.limit);
+      .order("id", { ascending: false });
+    const { data: rows, error } = useCursor
+      ? await orderedQ.limit(data.limit + 1)
+      : await orderedQ.range(data.offset, data.offset + data.limit);
 
     if (error) {
       console.error("[fetchInboxCardsPage] Erro:", error.message);
-      return { cards: [] as any[], hasMore: false, totalWaiting: null as number | null };
+      return { cards: [] as any[], hasMore: false, nextCursor: null as { beforeUltimaEm: string; beforeId: string } | null, totalWaiting: null as number | null };
     }
 
     const list = (rows || []) as any[];
     const hasMore = list.length > data.limit;
     const pageCards = hasMore ? list.slice(0, data.limit) : list;
+    const lastCard = pageCards.length > 0 ? pageCards[pageCards.length - 1] : null;
+    const nextCursor =
+      hasMore && lastCard?.ultima_em && lastCard?.id
+        ? { beforeUltimaEm: String(lastCard.ultima_em), beforeId: String(lastCard.id) }
+        : null;
 
     let totalWaiting: number | null = null;
-    if (data.offset === 0) {
+    if (!useCursor && data.offset === 0) {
       let countQ: any = supabaseAdmin
         .from("crm_cards")
         .select("id", { count: "exact", head: true })
@@ -423,12 +438,12 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       if (typeof count === "number") totalWaiting = count;
     }
 
-    return { cards: pageCards, hasMore, totalWaiting };
+    return { cards: pageCards, hasMore, nextCursor, totalWaiting };
   });
 
 export const fetchMessagesForContact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { numero: string; limit?: number; before?: string | null }) => ({
+  .inputValidator((d: { numero: string; limit?: number; before?: string | null }) => ({
     numero: (d?.numero || "").trim(),
     limit: Math.min(Math.max(d?.limit ?? 50, 10), 200),
     before: d?.before ? String(d.before).trim() : null,

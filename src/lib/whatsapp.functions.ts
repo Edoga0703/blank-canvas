@@ -674,8 +674,10 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
     const permanentFailure = isPermanentMetaSendError(inst.provider, sendError) || sessionDead;
     const senderName = await resolveSenderDisplayName(sbAdmin, userId);
     let insertedId: string | null = null;
+    const isGroupText = data.numero.includes("@g.us");
     const { data: inserted, error } = await supabase.from("mensagens").insert({
       company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
+      ...(isGroupText ? { grupo_jid: data.numero } : {}),
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano", texto: data.texto,
@@ -722,15 +724,33 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
       const { enqueueOutbound } = await import("./outbound-queue.server");
       await enqueueOutbound({
         companyId, mensagemId: insertedId, kind: "text",
-        payload: { numero: data.numero, texto: data.texto, quoted },
+        payload: {
+          numero: data.numero,
+          texto: data.texto,
+          quoted,
+          instanceId: inst.id ?? null,
+          replyToExternalMessageId: resolvedReply.whatsappMessageId ?? quoted?.key?.id ?? null,
+        },
         erro: sendError ?? "D-API não retornou ID da mensagem; reenfileirando.",
       });
     }
 
-    await supabase.from("contact_pause").upsert(
-      { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
-      { onConflict: "company_id,numero" },
-    );
+    if (isGroupText) {
+      void (async () => {
+        try {
+          await (sbAdmin as any)
+            .from("whatsapp_grupo")
+            .update({ ultima_em: new Date().toISOString(), instance_id: inst.id ?? null })
+            .eq("company_id", companyId)
+            .eq("jid", data.numero);
+        } catch { /* best-effort */ }
+      })();
+    } else {
+      await supabase.from("contact_pause").upsert(
+        { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
+        { onConflict: "company_id,numero" },
+      );
+    }
     let finalError = sendError;
     if (sessionDead) {
       finalError = "Seu WhatsApp foi desconectado. Vá em Conexões e leia o QR Code novamente para voltar a enviar mensagens.";
@@ -993,13 +1013,14 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     media: string; mimetype: string; fileName?: string; caption?: string;
     midiaUrl?: string | null; storageKey?: string | null;
     instanceId?: string | null;
+    replyToMessageId?: string | null;
   }) => d)
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
     await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
-    let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token", userId, (data as any).instanceId);
+    let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id", userId, (data as any).instanceId);
     {
       const { canonicalOutboundNumero } = await import("./phone-thread.server");
       const canon = await canonicalOutboundNumero(sbAdmin, companyId, data.numero, inst as any);
@@ -1015,6 +1036,31 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
 
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
     await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
+
+    const isGroupMedia = data.numero.includes("@g.us");
+    if (!data.instanceId && !isGroupMedia && inst.provider === "dapi_official") {
+      try {
+        const { getMetaResponseWindow } = await import("./meta-response-window.server");
+        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: "dapi_official", contactId: data.numero });
+        if (!win.open) {
+          const { data: fallbackRows } = await sbAdmin
+            .from("whatsapp_instances")
+            .select("id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id")
+            .eq("company_id", companyId)
+            .eq("provider", "dapi")
+            .eq("status", "connected")
+            .or("paused.is.null,paused.eq.false")
+            .limit(1);
+          if (fallbackRows && fallbackRows.length > 0) inst = fallbackRows[0];
+        }
+      } catch (winErr) {
+        console.warn("[sendWhatsappMedia] Verificación de ventana Meta:", winErr);
+      }
+    }
+
+    const resolvedReplyMedia = data.replyToMessageId
+      ? await resolveReplyTargetForOutbound(sbAdmin, companyId, data.numero, data.replyToMessageId, isGroupMedia)
+      : { validReplyId: null, whatsappMessageId: null, quotedText: null, quoted: null };
 
     if (data.caption) {
       const { assinaturaPrefixo, comAssinatura } = await import("./user-scope");
@@ -1034,7 +1080,9 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
           provider: inst.provider as any,
           status: inst.status,
           paused: false,
-        },
+          phone_number_id: (inst as any).phone_number_id ?? null,
+          external_connection_id: (inst as any).external_connection_id ?? null,
+        } as any,
         data.numero,
         {
           type: data.mediatype,
@@ -1043,7 +1091,10 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
           fileName: data.fileName,
           caption: data.caption,
         },
-        { allowHumanAgentTag: true },
+        {
+          allowHumanAgentTag: true,
+          ...(resolvedReplyMedia.whatsappMessageId ? { replyToExternalMessageId: resolvedReplyMedia.whatsappMessageId } : {}),
+        },
       );
       waId = extractWhatsappMessageId(resp);
     } catch (e: any) {
@@ -1065,12 +1116,13 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
       company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
-      ...(data.numero.includes("@g.us") ? { grupo_jid: data.numero } : {}),
+      ...(isGroupMedia ? { grupo_jid: data.numero } : {}),
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano",
       texto: data.caption ?? (data.mediatype === "image" ? "📷 Foto" : data.mediatype === "video" ? "🎥 Vídeo" : `📎 ${data.fileName ?? "Documento"}`),
       whatsapp_message_id: waId,
+      reply_to_id: resolvedReplyMedia.validReplyId ?? null,
       midia_url: data.storageKey ? null : data.midiaUrl ?? null, midia_tipo: data.mediatype, midia_mime: data.mimetype, midia_nome: data.fileName ?? null,
       status_envio: permanentFailure ? "falha" : sendError ? "pendente" : waId ? "enviado" : "pendente",
     } as any).select("id").single();
@@ -1161,6 +1213,8 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
           numero: data.numero, mediatype: data.mediatype, media: data.media,
           mimetype: data.mimetype, fileName: data.fileName, caption: data.caption,
           storageKey: data.storageKey ?? null,
+          instanceId: inst.id ?? null,
+          replyToExternalMessageId: resolvedReplyMedia.whatsappMessageId ?? null,
         },
         erro: sendError ?? "D-API não retornou ID da mensagem; reenfileirando.",
       });
@@ -1203,13 +1257,13 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
 
 export const sendWhatsappAudio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; contatoNome?: string | null; audio: string; midiaUrl?: string | null; storageKey?: string | null; mimetype?: string | null; instanceId?: string | null }) => d)
+  .inputValidator((d: { numero: string; contatoNome?: string | null; audio: string; midiaUrl?: string | null; storageKey?: string | null; mimetype?: string | null; instanceId?: string | null; replyToMessageId?: string | null }) => d)
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
     await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
-    let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token", userId, (data as any).instanceId);
+    let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id", userId, (data as any).instanceId);
     {
       const { canonicalOutboundNumero } = await import("./phone-thread.server");
       const canon = await canonicalOutboundNumero(sbAdmin, companyId, data.numero, inst as any);
@@ -1225,6 +1279,31 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
 
     assertNotSendingToOwnConnectedNumber(data.numero, inst);
     await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
+
+    const isGroupAudio = data.numero.includes("@g.us");
+    if (!data.instanceId && !isGroupAudio && inst.provider === "dapi_official") {
+      try {
+        const { getMetaResponseWindow } = await import("./meta-response-window.server");
+        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: "dapi_official", contactId: data.numero });
+        if (!win.open) {
+          const { data: fallbackRows } = await sbAdmin
+            .from("whatsapp_instances")
+            .select("id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id")
+            .eq("company_id", companyId)
+            .eq("provider", "dapi")
+            .eq("status", "connected")
+            .or("paused.is.null,paused.eq.false")
+            .limit(1);
+          if (fallbackRows && fallbackRows.length > 0) inst = fallbackRows[0];
+        }
+      } catch (winErr) {
+        console.warn("[sendWhatsappAudio] Verificación de ventana Meta:", winErr);
+      }
+    }
+
+    const resolvedReplyAudio = data.replyToMessageId
+      ? await resolveReplyTargetForOutbound(sbAdmin, companyId, data.numero, data.replyToMessageId, isGroupAudio)
+      : { validReplyId: null, whatsappMessageId: null, quotedText: null, quoted: null };
 
     let waId: string | null = null;
     let sendError: string | null = null;
@@ -1271,8 +1350,13 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
         provider: inst.provider as any,
         status: inst.status,
         paused: false,
-      };
-      const resp: any = await waSendAudio(waInst, data.numero, finalAudio, { allowHumanAgentTag: true });
+        phone_number_id: (inst as any).phone_number_id ?? null,
+        external_connection_id: (inst as any).external_connection_id ?? null,
+      } as any;
+      const resp: any = await waSendAudio(waInst, data.numero, finalAudio, {
+        allowHumanAgentTag: true,
+        ...(resolvedReplyAudio.whatsappMessageId ? { replyToExternalMessageId: resolvedReplyAudio.whatsappMessageId } : {}),
+      });
       waId = extractWhatsappMessageId(resp);
     } catch (e: any) {
       sendError = e?.message ?? String(e);
@@ -1293,12 +1377,13 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
     let insertedId: string | null = null;
     const { data: inserted, error } = await supabase.from("mensagens").insert({
       company_id: companyId, user_id: userId, remetente_nome: senderName, numero: data.numero,
-      ...(data.numero.includes("@g.us") ? { grupo_jid: data.numero } : {}),
+      ...(isGroupAudio ? { grupo_jid: data.numero } : {}),
       instance_id: inst.id ?? null, provider: inst.provider,
       contato_nome: data.contatoNome ?? null,
       direcao: "saida", autor: "humano",
       texto: "🎤 Áudio",
       whatsapp_message_id: waId,
+      reply_to_id: resolvedReplyAudio.validReplyId ?? null,
       midia_url: data.storageKey ? null : data.midiaUrl ?? null, midia_tipo: "audio", midia_mime: finalMime, midia_nome: null,
       status_envio: permanentFailure ? "falha" : sendError ? "pendente" : waId ? "enviado" : "pendente",
     } as any).select("id").single();
@@ -1367,7 +1452,13 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
       const { enqueueOutbound } = await import("./outbound-queue.server");
       await enqueueOutbound({
         companyId, mensagemId: insertedId, kind: "audio",
-        payload: { numero: data.numero, audio: data.audio, storageKey: data.storageKey ?? null },
+        payload: {
+          numero: data.numero,
+          audio: data.audio,
+          storageKey: data.storageKey ?? null,
+          instanceId: inst.id ?? null,
+          replyToExternalMessageId: resolvedReplyAudio.whatsappMessageId ?? null,
+        },
         erro: sendError ?? "D-API não retornou ID da mensagem; reenfileirando.",
       });
     }
