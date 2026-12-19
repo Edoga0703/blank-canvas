@@ -87,6 +87,7 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
       paused: false,
       phone_number_id: (inst as any).phone_number_id ?? null,
       waba_id: (inst as any).waba_id ?? null,
+      external_connection_id: (inst as any).external_connection_id ?? null,
     };
     const replyExtId = p.replyToExternalMessageId ?? p.quoted?.key?.id ?? null;
     let resp: any;

@@ -13,10 +13,27 @@ export async function pollAgentAsyncJob<T = any>(
   const intervalMs = options?.intervalMs ?? 2_000;
   const maxWaitMs = options?.maxWaitMs ?? 6 * 60_000;
   const deadline = Date.now() + maxWaitMs;
+  let consecutiveErrors = 0;
 
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, intervalMs));
-    const res = await fetchJob({ data: { jobId } });
+    let res: {
+      status: "pending" | "processing" | "completed" | "failed";
+      result: any;
+      error: string | null;
+    };
+    try {
+      res = await fetchJob({ data: { jobId } });
+      consecutiveErrors = 0;
+    } catch (err) {
+      consecutiveErrors += 1;
+      if (consecutiveErrors >= 3) {
+        throw err instanceof Error
+          ? err
+          : new Error("No se pudo consultar el estado de la respuesta por un error de red.");
+      }
+      continue;
+    }
     if (res.status === "completed" && res.result) {
       return res.result as T;
     }

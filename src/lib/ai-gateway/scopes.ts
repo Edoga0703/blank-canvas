@@ -1,4 +1,4 @@
-// Client-safe definitions for Gateway MCP + REST scopes and presets.
+// Client-safe definitions for Gateway MCP + REST scopes and presets (Fase 1 + Fase 2).
 
 export const MCP_SCOPES = [
   "agents:read",
@@ -12,6 +12,12 @@ export const MCP_SCOPES = [
   "chats:send",
   "crm:read",
   "crm:write",
+  "social:read",
+  "social:write",
+  "social:publish",
+  "automations:read",
+  "automations:write",
+  "automations:publish",
 ] as const;
 
 export type McpScope = (typeof MCP_SCOPES)[number];
@@ -25,13 +31,21 @@ export const MCP_SCOPE_PRESETS: Record<
   readonly: {
     key: "readonly",
     label: "Solo lectura / Analista",
-    description: "Consulta agentes, catálogo, conversaciones y CRM sin modificar nada.",
-    scopes: ["agents:read", "catalog:read", "chats:read", "crm:read"],
+    description: "Consulta agentes, catálogo, conversaciones, CRM, redes y automatizaciones sin modificar nada.",
+    scopes: [
+      "agents:read",
+      "catalog:read",
+      "chats:read",
+      "crm:read",
+      "social:read",
+      "automations:read",
+    ],
   },
   trainer: {
     key: "trainer",
-    label: "Entrenador de Bots",
-    description: "Recomendado: edita borradores, prueba agentes, gestiona catálogo, notas y CRM. No envía mensajes reales.",
+    label: "Entrenador de Bots + Borradores",
+    description:
+      "Recomendado: edita borradores de bots, posts y flujos, prueba agentes y gestiona CRM/catálogo. No envía mensajes ni publica en vivo.",
     scopes: [
       "agents:read",
       "agents:write",
@@ -43,12 +57,17 @@ export const MCP_SCOPE_PRESETS: Record<
       "chats:write",
       "crm:read",
       "crm:write",
+      "social:read",
+      "social:write",
+      "automations:read",
+      "automations:write",
     ],
   },
   full: {
     key: "full",
     label: "Acceso completo",
-    description: "Incluye todos los permisos anteriores más envío real de mensajes (chats:send).",
+    description:
+      "Incluye todos los permisos anteriores más envío real de mensajes (chats:send), publicación en redes (social:publish) y activación de flujos (automations:publish).",
     scopes: [...MCP_SCOPES],
   },
 };

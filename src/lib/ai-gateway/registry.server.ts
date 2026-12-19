@@ -12,6 +12,8 @@ import { knowledgeTools } from "./tools/knowledge.server";
 import { catalogTools } from "./tools/catalog.server";
 import { chatTools } from "./tools/chats.server";
 import { crmTools } from "./tools/crm.server";
+import { socialTools } from "./tools/social.server";
+import { automationTools } from "./tools/automations.server";
 
 export type ToolRisk = "read" | "write" | "live_action";
 
@@ -26,7 +28,7 @@ export interface ToolDefinition {
   name: string;
   title: string;
   description: string;
-  category: "agents" | "knowledge" | "catalog" | "chats" | "crm";
+  category: "agents" | "knowledge" | "catalog" | "chats" | "crm" | "social" | "automations";
   scope: McpScope;
   risk: ToolRisk;
   rateBucket?: "ai_test";
@@ -40,6 +42,8 @@ const ALL_TOOLS: ToolDefinition[] = [
   ...catalogTools,
   ...chatTools,
   ...crmTools,
+  ...socialTools,
+  ...automationTools,
 ];
 
 const TOOL_MAP = new Map<string, ToolDefinition>(ALL_TOOLS.map((t) => [t.name, t]));

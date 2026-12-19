@@ -328,8 +328,16 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       pipelineFilter: d?.pipelineFilter ? String(d.pipelineFilter) : null,
       stageFilter: d?.stageFilter ? String(d.stageFilter) : null,
       offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
-      beforeUltimaEm: d?.beforeUltimaEm ? String(d.beforeUltimaEm) : null,
-      beforeId: d?.beforeId ? String(d.beforeId) : null,
+      beforeUltimaEm: (() => {
+        const raw = typeof d?.beforeUltimaEm === "string" ? d.beforeUltimaEm.trim() : "";
+        if (!raw) return null;
+        const parsed = Date.parse(raw);
+        return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+      })(),
+      beforeId: (() => {
+        const raw = typeof d?.beforeId === "string" ? d.beforeId.trim() : "";
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw) ? raw : null;
+      })(),
       limit: Math.min(Math.max(Number(d?.limit ?? 50) || 50, 10), 100),
     }),
   )

@@ -63,6 +63,7 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
     };
   }
 
+  try {
   const rawOutput = String(claimed.raw_output || "");
   const input = (claimed.input_json || {}) as Record<string, any>;
   const meta = (input.meta || {}) as Record<string, any>;
@@ -219,4 +220,16 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
     .eq("id", jobId);
 
   return { ok: true, status: "completed", result: resultJson };
+  } catch (err: any) {
+    const errMsg = String(err?.message || "Error inesperado al finalizar el job de IA.").slice(0, 400);
+    await (supabaseAdmin as any)
+      .from("agent_async_jobs")
+      .update({
+        status: "failed",
+        error_message: errMsg,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", jobId);
+    return { ok: false, status: "failed", error: errMsg };
+  }
 }
