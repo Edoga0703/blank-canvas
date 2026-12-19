@@ -697,6 +697,164 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
   });
 
 /**
+ * Encola un turno del Copilot en agent_async_jobs (ejecución en PM2 VPS sin corte HTTP 524).
+ * Nunca almacena API keys en input_json.
+ */
+export const enqueueAgentCopilotJob = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    messages: { role: "user" | "assistant"; content: string }[];
+    agentId?: string | null;
+    tipo?: string;
+    sessionId?: string | null;
+    attachments?: CopilotAttachmentRef[];
+  }) => {
+    if (!Array.isArray(d?.messages) || d.messages.length === 0) {
+      throw new Error("El historial de mensajes es obligatorio.");
+    }
+    const rawAttachments = Array.isArray(d?.attachments) ? d.attachments.slice(0, 2) : [];
+    const attachments: CopilotAttachmentRef[] = rawAttachments
+      .filter((a) => a && typeof a === "object" && a.bucket && a.path)
+      .map((a) => {
+        const path = String(a.path).trim();
+        if (path.startsWith("data:") || path.length > 500) {
+          throw new Error("Los adjuntos deben subirse a Storage (no se permite base64).");
+        }
+        return {
+          bucket: String(a.bucket).trim(),
+          path,
+          mimeType: String(a.mimeType || "application/octet-stream").trim().slice(0, 120),
+          fileName: String(a.fileName || "archivo").trim().slice(0, 180),
+        };
+      });
+    return {
+      messages: d.messages,
+      agentId: d.agentId || null,
+      tipo: d.tipo || "qualificacao",
+      sessionId: d.sessionId ? String(d.sessionId).trim() : null,
+      attachments,
+    };
+  })
+  .handler(async ({ context, data }): Promise<{ jobId: string; sessionId?: string }> => {
+    const { supabase, userId } = context;
+    const companyId = await requireAdminCompany(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const agentCtx = await getAgentCopilotContext(supabase, companyId, data.agentId, data.tipo);
+    const systemPrompt = buildCopilotSystemPrompt(agentCtx);
+    const resolvedAgentId = (agentCtx.agent as any)?.id || data.agentId;
+
+    let sessionId: string | null = data.sessionId || null;
+    let currentTitle: string | null = null;
+
+    if (sessionId && resolvedAgentId) {
+      try {
+        const { data: existingSession } = await (supabaseAdmin as any)
+          .from("agent_copilot_sessions")
+          .select("id, title")
+          .eq("id", sessionId)
+          .eq("company_id", companyId)
+          .eq("agent_id", resolvedAgentId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (existingSession?.id) {
+          currentTitle = existingSession.title ?? null;
+        } else {
+          sessionId = null;
+        }
+      } catch {
+        sessionId = null;
+      }
+    } else {
+      sessionId = null;
+    }
+
+    if (!sessionId && resolvedAgentId) {
+      try {
+        const { data: createdSession } = await (supabaseAdmin as any)
+          .from("agent_copilot_sessions")
+          .insert({
+            company_id: companyId,
+            agent_id: resolvedAgentId,
+            user_id: userId,
+            title: "Nueva sesión",
+          })
+          .select("id, title")
+          .single();
+        if (createdSession?.id) {
+          sessionId = createdSession.id;
+          currentTitle = createdSession.title ?? null;
+        }
+      } catch {
+        // best-effort
+      }
+    }
+
+    const extractedAttachments = data.attachments.length > 0
+      ? await Promise.all(
+          data.attachments.map(async (att) => ({
+            fileName: att.fileName,
+            text: await extractCopilotAttachmentText(supabaseAdmin, companyId, att),
+          })),
+        )
+      : [];
+
+    const windowedMessages = data.messages.slice(-16);
+    const historyMsgs: ChatMsg[] = windowedMessages.map((m, idx) => {
+      if (
+        idx === windowedMessages.length - 1 &&
+        m.role === "user" &&
+        extractedAttachments.length > 0
+      ) {
+        const attachmentBlock = extractedAttachments
+          .map(
+            (att) =>
+              `[Adjunto analizado: ${att.fileName}]\n${att.text || "(Sin texto legible extraído)"}`,
+          )
+          .join("\n\n");
+        return { role: m.role, content: `${m.content}\n\n${attachmentBlock}` };
+      }
+      return { role: m.role, content: m.content };
+    });
+
+    const { provider, model } = await resolveCopilotModelConfig(supabaseAdmin, agentCtx.agent);
+    const latestMsg = data.messages[data.messages.length - 1];
+
+    const { data: jobRow, error: jobErr } = await (supabaseAdmin as any)
+      .from("agent_async_jobs")
+      .insert({
+        company_id: companyId,
+        user_id: userId,
+        agent_id: resolvedAgentId || null,
+        kind: "agent_copilot",
+        priority: 2,
+        status: "pending",
+        input_json: {
+          provider,
+          model,
+          temperature: 0.2,
+          maxTokens: 8192,
+          jsonMode: false,
+          messages: [{ role: "system", content: systemPrompt }, ...historyMsgs],
+          meta: {
+            sessionId,
+            currentTitle,
+            latestUserContent: latestMsg?.role === "user" ? latestMsg.content : null,
+            extractedAttachments,
+          },
+        },
+      })
+      .select("id")
+      .single();
+
+    if (jobErr || !jobRow?.id) {
+      throw new Error(jobErr?.message || "No se pudo encolar la consulta del Copilot.");
+    }
+
+    return { jobId: jobRow.id, sessionId: sessionId || undefined };
+  });
+
+/**
  * Ejecuta una prueba segura de webhook en el Sandbox
  */
 export const testWebhookInSandbox = createServerFn({ method: "POST" })

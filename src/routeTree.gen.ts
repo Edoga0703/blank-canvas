@@ -121,6 +121,7 @@ import { Route as ApiPublicHooksTokenRouteImport } from './routes/api/public/hoo
 import { Route as ApiPublicHooksAdminCrmTickRouteImport } from './routes/api/public/hooks/admin-crm-tick'
 import { Route as ApiPublicHooksAgendamentosDispatchRouteImport } from './routes/api/public/hooks/agendamentos-dispatch'
 import { Route as ApiPublicHooksBillingRenewRouteImport } from './routes/api/public/hooks/billing-renew'
+import { Route as ApiPublicHooksFinalizeAgentAsyncJobRouteImport } from './routes/api/public/hooks/finalize-agent-async-job'
 import { Route as ApiPublicHooksGoogleCalendarRouteImport } from './routes/api/public/hooks/google-calendar'
 import { Route as ApiPublicHooksGoogleCalendarRenewRouteImport } from './routes/api/public/hooks/google-calendar-renew'
 import { Route as ApiPublicHooksMaintenanceCleanupRouteImport } from './routes/api/public/hooks/maintenance-cleanup'
@@ -725,6 +726,12 @@ const ApiPublicHooksBillingRenewRoute =
     path: '/api/public/hooks/billing-renew',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksFinalizeAgentAsyncJobRoute =
+  ApiPublicHooksFinalizeAgentAsyncJobRouteImport.update({
+    id: '/api/public/hooks/finalize-agent-async-job',
+    path: '/api/public/hooks/finalize-agent-async-job',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicHooksGoogleCalendarRoute =
   ApiPublicHooksGoogleCalendarRouteImport.update({
     id: '/api/public/hooks/google-calendar',
@@ -979,6 +986,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/admin-crm-tick': typeof ApiPublicHooksAdminCrmTickRoute
   '/api/public/hooks/agendamentos-dispatch': typeof ApiPublicHooksAgendamentosDispatchRoute
   '/api/public/hooks/billing-renew': typeof ApiPublicHooksBillingRenewRoute
+  '/api/public/hooks/finalize-agent-async-job': typeof ApiPublicHooksFinalizeAgentAsyncJobRoute
   '/api/public/hooks/google-calendar': typeof ApiPublicHooksGoogleCalendarRoute
   '/api/public/hooks/google-calendar-renew': typeof ApiPublicHooksGoogleCalendarRenewRoute
   '/api/public/hooks/maintenance-cleanup': typeof ApiPublicHooksMaintenanceCleanupRoute
@@ -1114,6 +1122,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/admin-crm-tick': typeof ApiPublicHooksAdminCrmTickRoute
   '/api/public/hooks/agendamentos-dispatch': typeof ApiPublicHooksAgendamentosDispatchRoute
   '/api/public/hooks/billing-renew': typeof ApiPublicHooksBillingRenewRoute
+  '/api/public/hooks/finalize-agent-async-job': typeof ApiPublicHooksFinalizeAgentAsyncJobRoute
   '/api/public/hooks/google-calendar': typeof ApiPublicHooksGoogleCalendarRoute
   '/api/public/hooks/google-calendar-renew': typeof ApiPublicHooksGoogleCalendarRenewRoute
   '/api/public/hooks/maintenance-cleanup': typeof ApiPublicHooksMaintenanceCleanupRoute
@@ -1253,6 +1262,7 @@ export interface FileRoutesById {
   '/api/public/hooks/admin-crm-tick': typeof ApiPublicHooksAdminCrmTickRoute
   '/api/public/hooks/agendamentos-dispatch': typeof ApiPublicHooksAgendamentosDispatchRoute
   '/api/public/hooks/billing-renew': typeof ApiPublicHooksBillingRenewRoute
+  '/api/public/hooks/finalize-agent-async-job': typeof ApiPublicHooksFinalizeAgentAsyncJobRoute
   '/api/public/hooks/google-calendar': typeof ApiPublicHooksGoogleCalendarRoute
   '/api/public/hooks/google-calendar-renew': typeof ApiPublicHooksGoogleCalendarRenewRoute
   '/api/public/hooks/maintenance-cleanup': typeof ApiPublicHooksMaintenanceCleanupRoute
@@ -1393,6 +1403,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/admin-crm-tick'
     | '/api/public/hooks/agendamentos-dispatch'
     | '/api/public/hooks/billing-renew'
+    | '/api/public/hooks/finalize-agent-async-job'
     | '/api/public/hooks/google-calendar'
     | '/api/public/hooks/google-calendar-renew'
     | '/api/public/hooks/maintenance-cleanup'
@@ -1528,6 +1539,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/admin-crm-tick'
     | '/api/public/hooks/agendamentos-dispatch'
     | '/api/public/hooks/billing-renew'
+    | '/api/public/hooks/finalize-agent-async-job'
     | '/api/public/hooks/google-calendar'
     | '/api/public/hooks/google-calendar-renew'
     | '/api/public/hooks/maintenance-cleanup'
@@ -1666,6 +1678,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/admin-crm-tick'
     | '/api/public/hooks/agendamentos-dispatch'
     | '/api/public/hooks/billing-renew'
+    | '/api/public/hooks/finalize-agent-async-job'
     | '/api/public/hooks/google-calendar'
     | '/api/public/hooks/google-calendar-renew'
     | '/api/public/hooks/maintenance-cleanup'
@@ -1750,6 +1763,7 @@ export interface RootRouteChildren {
   ApiPublicHooksAdminCrmTickRoute: typeof ApiPublicHooksAdminCrmTickRoute
   ApiPublicHooksAgendamentosDispatchRoute: typeof ApiPublicHooksAgendamentosDispatchRoute
   ApiPublicHooksBillingRenewRoute: typeof ApiPublicHooksBillingRenewRoute
+  ApiPublicHooksFinalizeAgentAsyncJobRoute: typeof ApiPublicHooksFinalizeAgentAsyncJobRoute
   ApiPublicHooksGoogleCalendarRoute: typeof ApiPublicHooksGoogleCalendarRoute
   ApiPublicHooksGoogleCalendarRenewRoute: typeof ApiPublicHooksGoogleCalendarRenewRoute
   ApiPublicHooksMaintenanceCleanupRoute: typeof ApiPublicHooksMaintenanceCleanupRoute
@@ -2562,6 +2576,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksBillingRenewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/finalize-agent-async-job': {
+      id: '/api/public/hooks/finalize-agent-async-job'
+      path: '/api/public/hooks/finalize-agent-async-job'
+      fullPath: '/api/public/hooks/finalize-agent-async-job'
+      preLoaderRoute: typeof ApiPublicHooksFinalizeAgentAsyncJobRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/hooks/google-calendar': {
       id: '/api/public/hooks/google-calendar'
       path: '/api/public/hooks/google-calendar'
@@ -2945,6 +2966,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksAgendamentosDispatchRoute:
     ApiPublicHooksAgendamentosDispatchRoute,
   ApiPublicHooksBillingRenewRoute: ApiPublicHooksBillingRenewRoute,
+  ApiPublicHooksFinalizeAgentAsyncJobRoute:
+    ApiPublicHooksFinalizeAgentAsyncJobRoute,
   ApiPublicHooksGoogleCalendarRoute: ApiPublicHooksGoogleCalendarRoute,
   ApiPublicHooksGoogleCalendarRenewRoute:
     ApiPublicHooksGoogleCalendarRenewRoute,

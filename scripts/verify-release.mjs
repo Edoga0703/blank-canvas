@@ -64,6 +64,7 @@ const migrationPairs = [
   "20261219010000_fix_maintenance_cleanup_and_purge_indexes.sql",
   "20261219020000_dedupe_indexes_and_crm_cards_gin.sql",
   "20261219030000_fix_email_rpcs_search_path.sql",
+  "20261219040000_agent_async_jobs_and_lease_observability.sql",
 ];
 
 let migrationsOk = true;

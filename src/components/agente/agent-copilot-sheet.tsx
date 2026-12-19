@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  askAgentCopilot,
+  enqueueAgentCopilotJob,
   executeCopilotAction,
   auditAgentRules,
   testWebhookInSandbox,
@@ -25,6 +25,8 @@ import {
   type CopilotChatMessage,
   type CopilotAttachmentRef,
 } from "@/lib/agent-copilot.functions";
+import { getAgentAsyncJobFn } from "@/lib/agent-async-jobs.functions";
+import { pollAgentAsyncJob } from "@/lib/agent-async-jobs-poll";
 import type { CopilotActionProposal } from "@/lib/agent-copilot.server";
 import {
   Sparkles,
@@ -104,7 +106,8 @@ export function AgentCopilotSheet({
   onRuleApplied,
   onCatalogUpdated,
 }: AgentCopilotSheetProps) {
-  const askCopilot = useServerFn(askAgentCopilot);
+  const enqueueCopilot = useServerFn(enqueueAgentCopilotJob);
+  const fetchAsyncJob = useServerFn(getAgentAsyncJobFn);
   const execAction = useServerFn(executeCopilotAction);
   const runAudit = useServerFn(auditAgentRules);
   const runSandbox = useServerFn(testWebhookInSandbox);
@@ -361,7 +364,7 @@ export function AgentCopilotSheet({
         setPendingAttachments([]);
       }
 
-      const res = await askCopilot({
+      const queued = await enqueueCopilot({
         data: {
           messages: requestMsgs,
           agentId,
@@ -370,6 +373,16 @@ export function AgentCopilotSheet({
           ...(uploadedRefs.length > 0 ? { attachments: uploadedRefs } : {}),
         },
       });
+      if (queued.sessionId) {
+        setSessionId(queued.sessionId);
+      }
+      const res = await pollAgentAsyncJob<{
+        sessionId?: string;
+        userMessageId?: string | null;
+        assistantMessageId?: string | null;
+        reply: string;
+        proposals: CopilotActionProposal[];
+      }>(fetchAsyncJob, queued.jobId);
 
       if (res.sessionId) {
         setSessionId(res.sessionId);

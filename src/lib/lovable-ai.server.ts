@@ -6,6 +6,7 @@ import {
   cooldownPoolKey,
   recordAiUsageEvent,
   releasePoolSlot,
+  startPoolLeaseHeartbeat,
 } from "./ai-pool.server";
 import { globalAiLimiter } from "./ai-limiter.server";
 
@@ -278,8 +279,9 @@ export async function lovableAiChat(
       const slot = await acquirePoolSlotWithWait("drael", {
         maxWaitMs: isBackground ? 25_000 : 180_000,
         excludeKeyIds,
-        leaseSeconds: 360,
+        leaseSeconds: 90,
         priority: effectivePriority,
+        feature: telemetry.feature ?? null,
       });
 
       // Fallback final a chave passada explicitamente em cfg se o pool e legacy estiverem vazios
@@ -289,6 +291,7 @@ export async function lovableAiChat(
       triedAnyKey = true;
       const t0 = Date.now();
       let retryWaitMs = 0;
+      const stopHeartbeat = startPoolLeaseHeartbeat(slot?.leaseId, 90, 30_000);
       try {
         const executeCall = () =>
           openAiChat(
@@ -357,6 +360,7 @@ export async function lovableAiChat(
         }
         throw err;
       } finally {
+        stopHeartbeat();
         await releasePoolSlot(slot?.leaseId);
         if (retryWaitMs > 0) {
           await sleep(retryWaitMs);

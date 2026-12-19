@@ -23,7 +23,9 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { brand } from "@/config/brand";
 import { buildSystemPrompt } from "@/lib/ai-prompt";
-import { testAiReply } from "@/lib/whatsapp.functions";
+import { enqueueAgentPlaygroundJob } from "@/lib/whatsapp.functions";
+import { getAgentAsyncJobFn } from "@/lib/agent-async-jobs.functions";
+import { pollAgentAsyncJob } from "@/lib/agent-async-jobs-poll";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 
@@ -118,7 +120,8 @@ function AgentePage() {
   const [connectingGoogle, setConnectingGoogle] = useState(false);
   const generate = useServerFn(generateAgentConfig);
   const analyze = useServerFn(analyzeBusinessBrief);
-  const test = useServerFn(testAiReply);
+  const enqueuePlayground = useServerFn(enqueueAgentPlaygroundJob);
+  const fetchAsyncJob = useServerFn(getAgentAsyncJobFn);
   const saveExample = useServerFn(addAgentExample);
   const generateAvatar = useServerFn(generateAgentAvatar);
   const persistAgent = useServerFn(saveAgentConfig);
@@ -957,7 +960,11 @@ function AgentePage() {
         olist_catalogo: olistCatalogo,
       };
       const activeSimCfg = testTarget === "live" && liveCfg ? liveCfg : liveDraft;
-      const r = await test({ data: { message: msg, tipo, agentId: activeAgentId, draftCfg: activeSimCfg, history } });
+      const queued = await enqueuePlayground({ data: { message: msg, tipo, agentId: activeAgentId, draftCfg: activeSimCfg, history } });
+      if ((queued as any)?.ok === false || !(queued as any)?.jobId) {
+        throw new Error((queued as any)?.error || "No se pudo encolar la simulación.");
+      }
+      const r = await pollAgentAsyncJob<any>(fetchAsyncJob, (queued as any).jobId);
       if ((r as any)?.ok === false || (r as any)?.error) {
         throw new Error((r as any)?.error || "No se pudo obtener respuesta de la IA.");
       }

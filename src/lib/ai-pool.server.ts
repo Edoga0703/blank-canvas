@@ -131,12 +131,14 @@ export async function acquirePoolSlotWithWait(
     excludeKeyIds?: string[];
     leaseSeconds?: number;
     priority?: 1 | 2 | 3;
+    feature?: string | null;
   },
 ): Promise<PoolSlotLease | null> {
   const maxWaitMs = options?.maxWaitMs ?? 120_000;
   const excludeKeyIds = options?.excludeKeyIds ?? [];
-  const leaseSeconds = options?.leaseSeconds ?? 360;
+  const leaseSeconds = options?.leaseSeconds ?? 90;
   const priority = options?.priority ?? 2;
+  const feature = options?.feature ?? null;
   const holderId = generateHolderId();
   const startedWaitAt = Date.now();
   const deadline = startedWaitAt + maxWaitMs;
@@ -189,6 +191,7 @@ export async function acquirePoolSlotWithWait(
         p_lease_seconds: leaseSeconds,
         p_exclude_key_ids: excludeKeyIds,
         p_priority: priority,
+        p_feature: feature,
       });
 
       if (!error) {
@@ -217,6 +220,33 @@ export async function acquirePoolSlotWithWait(
     const waitMs = baseWait + Math.floor(Math.random() * jitter);
     await sleep(Math.min(waitMs, Math.max(50, deadline - Date.now())));
   }
+}
+
+export function startPoolLeaseHeartbeat(
+  leaseId: string | null | undefined,
+  leaseSeconds = 90,
+  intervalMs = 30_000,
+): () => void {
+  if (!leaseId) return () => {};
+  let stopped = false;
+  const timer = setInterval(() => {
+    if (stopped) return;
+    void (async () => {
+      try {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        await (supabaseAdmin as any).rpc("renew_ai_pool_slot", {
+          p_lease_id: leaseId,
+          p_lease_seconds: leaseSeconds,
+        });
+      } catch {
+        // se recuperará al vencer el TTL de 90s
+      }
+    })();
+  }, intervalMs);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }
 
 export async function releasePoolSlot(leaseId: string | null | undefined): Promise<void> {

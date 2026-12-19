@@ -1596,6 +1596,167 @@ export const testAiReply = createServerFn({ method: "POST" })
     }
   });
 
+/**
+ * Encola una simulación de Probar Agente en agent_async_jobs (ejecución en PM2 VPS sin corte HTTP 524).
+ * Nunca almacena API keys en input_json.
+ */
+export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    message: string;
+    tipo?: "qualificacao" | "followup" | "posvenda";
+    agentId?: string | null;
+    draftCfg?: Record<string, any>;
+    history?: { role: "user" | "assistant"; content: string }[];
+  }) => d)
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyId(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { buildSystemPrompt } = await import("./ai-prompt");
+    const { planTurnContext } = await import("./ai-router.server");
+    const { retrieveKnowledgeChunks } = await import("./knowledge-rag.server");
+    const { listVerifiedToolsForAgent } = await import("./agent-tools.server");
+    const startedAtMs = Date.now();
+    const tipo = data.tipo || "qualificacao";
+
+    let agentQuery = supabase.from("agent_config").select("*");
+    if (data.agentId) agentQuery = agentQuery.eq("id", data.agentId);
+    else agentQuery = agentQuery.eq("company_id", companyId).eq("tipo", tipo);
+
+    const [{ data: dbCfg }, { data: stagesRows }, { data: prodRows }, { data: fbRows }] = await Promise.all([
+      agentQuery.maybeSingle(),
+      supabase.from("crm_stage").select("nome, tipo, ordem").eq("company_id", companyId).order("ordem", { ascending: true }),
+      supabase.from("produto").select("nome, preco, descricao, sku, tipo, duracao_min, agendavel, ordem").eq("company_id", companyId).eq("ativo", true).order("ordem", { ascending: true }),
+      supabase.from("agent_feedback").select("rating, mensagem_texto, nota").eq("company_id", companyId).order("created_at", { ascending: false }).limit(8),
+    ]);
+
+    const cfg = data.draftCfg ? { ...(dbCfg || {}), ...data.draftCfg } : dbCfg;
+    const resolvedAgentId = data.agentId || (cfg as any)?.id || null;
+    const stages = (stagesRows ?? []).map((s: any) => ({ nome: s.nome, tipo: s.tipo }));
+    const produtos = (prodRows ?? []).map((p: any) => ({ nome: p.nome, preco: p.preco, descricao: p.descricao, sku: p.sku, tipo: p.tipo, duracao_min: p.duracao_min, agendavel: p.agendavel }));
+    const feedback = (fbRows ?? []).map((f: any) => ({ rating: f.rating, texto: f.mensagem_texto || "", nota: f.nota })).filter((f: any) => f.texto);
+
+    const turnPlan = planTurnContext({
+      text: data.message,
+      activeTask: null,
+      catalogCount: produtos.length,
+    });
+
+    const [ragChunks, verifiedTools, chunksCountRes] = await Promise.all([
+      turnPlan.loadRag && resolvedAgentId
+        ? retrieveKnowledgeChunks(supabaseAdmin, {
+            companyId,
+            agentId: resolvedAgentId,
+            query: data.message,
+            limit: 5,
+          })
+        : Promise.resolve([]),
+      resolvedAgentId
+        ? listVerifiedToolsForAgent(supabaseAdmin, companyId, resolvedAgentId)
+        : Promise.resolve([]),
+      resolvedAgentId
+        ? (supabaseAdmin as any)
+            .from("agent_knowledge_chunks")
+            .select("id", { count: "exact", head: true })
+            .eq("company_id", companyId)
+            .eq("agent_id", resolvedAgentId)
+            .eq("active", true)
+        : Promise.resolve({ count: 0 }),
+    ]);
+
+    const hasIndexedRagChunks = Number((chunksCountRes as any)?.count || 0) > 0;
+    const ragChunksUsed = (ragChunks || []).map((c) => ({ id: c.id, source_name: c.source_name }));
+    const verifiedToolsAvailable = (verifiedTools || []).map((t) => t.name);
+
+    const system = buildSystemPrompt(cfg ?? {}, {
+      responderEmPartes: cfg?.responder_em_partes ?? true,
+      stages,
+      produtos,
+      feedbackHints: feedback,
+      ragChunks,
+      hasIndexedRagChunks,
+      receiptDetected: turnPlan.receiptDetected,
+      verifiedTools: verifiedTools.map((t) => ({
+        name: t.name,
+        display_name: t.display_name,
+        description: t.description,
+        kind: t.kind,
+        permission_level: t.permission_level,
+        input_schema: t.input_schema,
+      })),
+    });
+
+    const { getCompanyPlan } = await import("./plan-limits.server");
+    const { allowsProvider, PLAN_LABEL } = await import("./plan-features");
+    const plan = await getCompanyPlan(companyId, userId);
+    const provider = ((cfg as any)?.ai_provider || "drael") as string;
+    const model = ((cfg as any)?.ai_model || (provider === "drael" ? "drael-v1" : "gemini-3.5-flash-lite")) as string;
+    if (!allowsProvider(plan.slug, provider)) {
+      return {
+        ok: false as const,
+        error: `El proveedor ${provider.toUpperCase()} no está incluido en el plan ${PLAN_LABEL[plan.slug] || plan.slug}.`,
+      };
+    }
+
+    const history = Array.isArray(data.history)
+      ? data.history
+          .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+          .slice(-20)
+          .map((m) => ({ role: m.role, content: m.content }))
+      : [];
+
+    const { data: jobRow, error: jobErr } = await (supabaseAdmin as any)
+      .from("agent_async_jobs")
+      .insert({
+        company_id: companyId,
+        user_id: userId,
+        agent_id: resolvedAgentId || null,
+        kind: "agent_playground",
+        priority: 1,
+        status: "pending",
+        input_json: {
+          provider,
+          model,
+          temperature: 0.1,
+          maxTokens: 8192,
+          jsonMode: true,
+          reasoningEffort: "low",
+          messages: [
+            { role: "system", content: system },
+            ...history,
+            { role: "user", content: data.message },
+          ],
+          meta: {
+            startedAtMs,
+            stages,
+            inboundText: data.message,
+            historyTail: history.slice(-6),
+            systemPrompt: system,
+            xrayBase: {
+              route: turnPlan.route,
+              provider,
+              model,
+              ragChunksUsed,
+              verifiedToolsAvailable,
+              receiptDetected: turnPlan.receiptDetected,
+            },
+          },
+        },
+      })
+      .select("id")
+      .single();
+
+    if (jobErr || !jobRow?.id) {
+      return {
+        ok: false as const,
+        error: jobErr?.message || "No se pudo encolar la simulación del agente.",
+      };
+    }
+
+    return { ok: true as const, jobId: jobRow.id as string };
+  });
+
 export const handleChatAction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; action: "excluir" | "excluir_local" | "arquivar" | "desarquivar" | "bloquear" | "desbloquear" }) => d)
