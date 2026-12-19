@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T03:51:55.728905+00:00",
+  "generated_at": "2026-12-19T04:19:42.686488+00:00",
   "files": [
     {
       "path": "package.json",
@@ -172,6 +172,10 @@
     {
       "path": "docs/sql/20261111050000_social_accounts_queue_and_search_hardening.sql",
       "bytes": 4348
+    },
+    {
+      "path": "docs/sql/20261219050000_debit_credits_ledger_and_search_messages.sql",
+      "bytes": 2945
     },
     {
       "path": "docs/sql/20261122160000_automation_sprint1_core_fixes.sql",
@@ -1051,7 +1055,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 83526
+      "bytes": 83620
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1183,7 +1187,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 17903
+      "bytes": 18790
     },
     {
       "path": "src/lib/billing.functions.ts",
@@ -1311,7 +1315,7 @@
     },
     {
       "path": "src/lib/sector-assignment.server.ts",
-      "bytes": 3260
+      "bytes": 3259
     },
     {
       "path": "src/lib/user-scope.ts",
@@ -1371,7 +1375,7 @@
     },
     {
       "path": "src/lib/agent-sandbox.server.ts",
-      "bytes": 4661
+      "bytes": 4756
     },
     {
       "path": "src/lib/meta-sync.server.ts",
@@ -1387,7 +1391,7 @@
     },
     {
       "path": "src/lib/meta-config.server.ts",
-      "bytes": 2164
+      "bytes": 2072
     },
     {
       "path": "src/lib/sectors.functions.ts",
@@ -1467,7 +1471,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 83333
+      "bytes": 87661
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1495,7 +1499,7 @@
     },
     {
       "path": "src/lib/omnichannel-content.functions.ts",
-      "bytes": 49830
+      "bytes": 49905
     },
     {
       "path": "src/lib/lead-intake.server.ts",
@@ -1611,7 +1615,7 @@
     },
     {
       "path": "src/lib/crm-copilot.functions.ts",
-      "bytes": 31088
+      "bytes": 31141
     },
     {
       "path": "src/lib/google.server.ts",
@@ -1635,7 +1639,7 @@
     },
     {
       "path": "src/lib/telegram-mtproto.functions.ts",
-      "bytes": 17920
+      "bytes": 17925
     },
     {
       "path": "src/lib/addons.functions.ts",
@@ -1647,7 +1651,7 @@
     },
     {
       "path": "src/lib/wa-dispatch.server.ts",
-      "bytes": 23168
+      "bytes": 23252
     },
     {
       "path": "src/lib/hsm-templates.functions.ts",
@@ -1763,7 +1767,7 @@
     },
     {
       "path": "src/lib/credits.server.ts",
-      "bytes": 1855
+      "bytes": 999
     },
     {
       "path": "src/lib/webhooks.server.ts",
@@ -2271,7 +2275,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 372170
+      "bytes": 373351
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2523,7 +2527,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 82370
+      "bytes": 83208
     },
     {
       "path": "src/routes/api/public/track-click.ts",
@@ -2531,7 +2535,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 23751
+      "bytes": 23456
     },
     {
       "path": "src/routes/api/public/lovable-whatsapp.ts",
@@ -2575,7 +2579,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-retry-queue.ts",
-      "bytes": 12304
+      "bytes": 13048
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
@@ -2855,7 +2859,7 @@
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
-      "bytes": 88979
+      "bytes": 88990
     },
     {
       "path": "src/components/crm/crm-bulk-analyzer-dialog.tsx",
@@ -3556,6 +3560,10 @@
     {
       "path": "supabase/migrations/20261111050000_social_accounts_queue_and_search_hardening.sql",
       "bytes": 4348
+    },
+    {
+      "path": "supabase/migrations/20261219050000_debit_credits_ledger_and_search_messages.sql",
+      "bytes": 2945
     },
     {
       "path": "supabase/migrations/20261122160000_automation_sprint1_core_fixes.sql",
@@ -8237,6 +8245,10 @@
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
+      "target": "./meta-response-window.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
       "target": "./user-scope"
     },
     {
@@ -8270,6 +8282,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./phone-thread.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./meta-response-window.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -15902,6 +15918,10 @@
     {
       "source": "src/routes/api/public/dapi-webhook.ts",
       "target": "@/lib/br-phone"
+    },
+    {
+      "source": "src/routes/api/public/dapi-webhook.ts",
+      "target": "@/lib/agent-sandbox.server"
     },
     {
       "source": "src/routes/api/public/dapi-webhook.ts",
