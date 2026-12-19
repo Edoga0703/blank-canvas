@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T20:37:47.361157+00:00",
+  "generated_at": "2026-12-19T21:08:51.738777+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2002,8 +2002,12 @@
       "bytes": 4185
     },
     {
+      "path": "src/lib/ai-gateway/prompts.server.ts",
+      "bytes": 3334
+    },
+    {
       "path": "src/lib/ai-gateway/registry.server.ts",
-      "bytes": 3066
+      "bytes": 3370
     },
     {
       "path": "src/lib/ai-gateway/openapi.server.ts",
@@ -2011,7 +2015,7 @@
     },
     {
       "path": "src/lib/ai-gateway/scopes.ts",
-      "bytes": 2912
+      "bytes": 3262
     },
     {
       "path": "src/lib/ai-gateway/auth.server.ts",
@@ -2019,7 +2023,7 @@
     },
     {
       "path": "src/lib/ai-gateway/mcp-protocol.server.ts",
-      "bytes": 6358
+      "bytes": 7711
     },
     {
       "path": "src/lib/content/queue.server.ts",
@@ -2231,23 +2235,35 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/agents.server.ts",
-      "bytes": 34643
+      "bytes": 37635
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/finance.server.ts",
+      "bytes": 3894
     },
     {
       "path": "src/lib/ai-gateway/tools/catalog.server.ts",
-      "bytes": 6038
+      "bytes": 9497
     },
     {
       "path": "src/lib/ai-gateway/tools/social.server.ts",
       "bytes": 30661
     },
     {
+      "path": "src/lib/ai-gateway/tools/agenda.server.ts",
+      "bytes": 11102
+    },
+    {
       "path": "src/lib/ai-gateway/tools/automations.server.ts",
       "bytes": 28397
     },
     {
+      "path": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "bytes": 14914
+    },
+    {
       "path": "src/lib/ai-gateway/tools/crm.server.ts",
-      "bytes": 11111
+      "bytes": 22799
     },
     {
       "path": "src/lib/ai-gateway/tools/knowledge.server.ts",
@@ -2255,7 +2271,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/chats.server.ts",
-      "bytes": 9810
+      "bytes": 15514
     },
     {
       "path": "src/assets/avatars/av-m2.png.asset.json",
@@ -2971,7 +2987,7 @@
     },
     {
       "path": "src/components/config/mcp-ai-gateway-card.tsx",
-      "bytes": 15653
+      "bytes": 15715
     },
     {
       "path": "src/components/config/funcoes-tab.tsx",
@@ -11312,6 +11328,18 @@
       "target": "./tools/automations.server"
     },
     {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/analytics.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/agenda.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/finance.server"
+    },
+    {
       "source": "src/lib/ai-gateway/openapi.server.ts",
       "target": "./registry.server"
     },
@@ -11350,6 +11378,14 @@
     {
       "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
       "target": "./registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
+      "target": "./prompts.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
+      "target": "./prompts.server"
     },
     {
       "source": "src/lib/content/queue.server.ts",
@@ -12268,8 +12304,28 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/finance.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/finance.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
       "source": "src/lib/ai-gateway/tools/catalog.server.ts",
       "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/ai-gateway/tools/catalog.server.ts",
@@ -12352,6 +12408,26 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/ai-gateway/tools/agenda.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agenda.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agenda.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agenda.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agenda.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
       "source": "src/lib/ai-gateway/tools/automations.server.ts",
       "target": "node:crypto"
     },
@@ -12432,8 +12508,52 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/analytics.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
       "source": "src/lib/ai-gateway/tools/crm.server.ts",
       "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/ai-gateway/tools/crm.server.ts",
@@ -12494,6 +12614,18 @@
     {
       "source": "src/lib/ai-gateway/tools/chats.server.ts",
       "target": "@/lib/whatsapp-helpers"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/ai-gateway/tools/chats.server.ts",
