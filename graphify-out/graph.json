@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T05:55:11.013007+00:00",
+  "generated_at": "2026-12-19T13:45:02.343775+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1051,7 +1051,7 @@
     },
     {
       "path": "src/lib/agent-async-jobs-poll.ts",
-      "bytes": 1062
+      "bytes": 1521
     },
     {
       "path": "src/lib/ai-engine.server.ts",
@@ -1187,7 +1187,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 18790
+      "bytes": 19159
     },
     {
       "path": "src/lib/billing.functions.ts",
@@ -1403,7 +1403,7 @@
     },
     {
       "path": "src/lib/agent-async-jobs.server.ts",
-      "bytes": 7327
+      "bytes": 7742
     },
     {
       "path": "src/lib/company-reset.functions.ts",
@@ -1995,7 +1995,7 @@
     },
     {
       "path": "src/lib/ai-gateway/registry.server.ts",
-      "bytes": 2884
+      "bytes": 3066
     },
     {
       "path": "src/lib/ai-gateway/openapi.server.ts",
@@ -2003,7 +2003,7 @@
     },
     {
       "path": "src/lib/ai-gateway/scopes.ts",
-      "bytes": 2431
+      "bytes": 2912
     },
     {
       "path": "src/lib/ai-gateway/auth.server.ts",
@@ -2228,6 +2228,14 @@
     {
       "path": "src/lib/ai-gateway/tools/catalog.server.ts",
       "bytes": 6038
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/social.server.ts",
+      "bytes": 30661
+    },
+    {
+      "path": "src/lib/ai-gateway/tools/automations.server.ts",
+      "bytes": 28397
     },
     {
       "path": "src/lib/ai-gateway/tools/crm.server.ts",
@@ -2595,7 +2603,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-retry-queue.ts",
-      "bytes": 13048
+      "bytes": 13124
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
@@ -2955,7 +2963,7 @@
     },
     {
       "path": "src/components/config/mcp-ai-gateway-card.tsx",
-      "bytes": 15621
+      "bytes": 15653
     },
     {
       "path": "src/components/config/funcoes-tab.tsx",
@@ -11280,6 +11288,14 @@
       "target": "./tools/crm.server"
     },
     {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/social.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/registry.server.ts",
+      "target": "./tools/automations.server"
+    },
+    {
       "source": "src/lib/ai-gateway/openapi.server.ts",
       "target": "./registry.server"
     },
@@ -12249,6 +12265,154 @@
     },
     {
       "source": "src/lib/ai-gateway/tools/catalog.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/lib/content/queue.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/lib/content/queue.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/lib/telegram-comments.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/lib/meta.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/lib/meta-content-sync.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/lib/telegram-comments.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/schema"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/schema"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/schema"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/registry.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/schema"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/automations.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
