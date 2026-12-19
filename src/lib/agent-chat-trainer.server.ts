@@ -196,7 +196,6 @@ Reglas:
       reasoningEffort: "low",
       maxTokens: 1200,
       temperature: 0.2,
-      timeoutMs: 18_000,
       telemetry: {
         companyId: params.companyId,
         userId: params.userId || null,
@@ -288,7 +287,6 @@ Reglas:
       reasoningEffort: "low",
       maxTokens: 2000,
       temperature: 0.25,
-      timeoutMs: 22_000,
       telemetry: {
         companyId: params.companyId,
         userId: params.userId || null,

@@ -1581,7 +1581,6 @@ export const testAiReply = createServerFn({ method: "POST" })
           model,
           jsonMode: true,
           reasoningEffort: "low",
-          timeoutMs: 18_000,
           telemetry: {
             companyId,
             userId,

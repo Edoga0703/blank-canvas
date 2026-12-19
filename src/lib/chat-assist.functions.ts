@@ -345,7 +345,6 @@ export const sugerirProximaMensagem = createServerFn({ method: "POST" })
           temperature: 0.35,
           maxTokens: 320,
           reasoningEffort: "low",
-          timeoutMs: 16_000,
           telemetry: {
             companyId,
             userId: context.userId,
@@ -425,7 +424,6 @@ export const estruturarMensagem = createServerFn({ method: "POST" })
           temperature: 0.35,
           maxTokens: 320,
           reasoningEffort: "low",
-          timeoutMs: 16_000,
           telemetry: {
             companyId,
             userId: context.userId,

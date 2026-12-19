@@ -568,7 +568,6 @@ Reply ONLY with valid JSON:
       {
         provider: "gemini",
         model: "gemini-3.5-flash-lite",
-        timeoutMs: 18_000,
         telemetry: {
           companyId,
           userId: context.userId,

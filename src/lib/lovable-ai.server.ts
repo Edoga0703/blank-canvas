@@ -95,16 +95,16 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
   return Math.min(fallback, 10_000);
 }
 
-async function fetchJson(url: string, init: RequestInit, timeoutMs = 30_000) {
+async function fetchJson(url: string, init: RequestInit, timeoutMs = 300_000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     return await fetch(url, {
       ...init,
-      signal: combineAbortSignals(init.signal, controller.signal),
+      signal: timer ? combineAbortSignals(init.signal, controller.signal) : init.signal,
     });
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -158,7 +158,11 @@ export async function lovableAiChat(
   const effectivePriority: 1 | 2 | 3 =
     telemetryArg?.priority ??
     cfg.telemetry?.priority ??
-    (feature === "crm_lead_analyzer" ? 3 : feature === "chat_agent" ? 1 : 2);
+    (feature === "crm_lead_analyzer"
+      ? 3
+      : feature === "chat_agent" || feature === "chat_agent_tool_followup" || feature === "agent_playground"
+        ? 1
+        : 2);
   const telemetry: AiTelemetryContext = {
     companyId: telemetryArg?.companyId ?? cfg.telemetry?.companyId ?? null,
     userId: telemetryArg?.userId ?? cfg.telemetry?.userId ?? null,
@@ -259,9 +263,10 @@ export async function lovableAiChat(
         : "drael-v1";
 
     const isInteractive = effectivePriority === 1;
-    const perAttemptTimeoutMs = cfg.timeoutMs ?? (isInteractive ? 16_000 : 30_000);
+    const isBackground = effectivePriority >= 3;
+    const perAttemptTimeoutMs = cfg.timeoutMs ?? 300_000;
     const maxOpenAiAttempts = isInteractive ? 1 : 2;
-    const hasFallbackProvider = Boolean(
+    const hasFallbackProvider = !isBackground && Boolean(
       globalGeminiKey || (globalOpenAiKey && !globalOpenAiKey.startsWith("dk-")),
     );
 
@@ -271,9 +276,10 @@ export async function lovableAiChat(
 
     for (let keyAttempt = 1; keyAttempt <= 3; keyAttempt++) {
       const slot = await acquirePoolSlotWithWait("drael", {
-        maxWaitMs: isInteractive ? 5000 : 8000,
+        maxWaitMs: isBackground ? 25_000 : 180_000,
         excludeKeyIds,
-        leaseSeconds: 60,
+        leaseSeconds: 360,
+        priority: effectivePriority,
       });
 
       // Fallback final a chave passada explicitamente em cfg se o pool e legacy estiverem vazios
@@ -284,25 +290,25 @@ export async function lovableAiChat(
       const t0 = Date.now();
       let retryWaitMs = 0;
       try {
-        const res = await globalAiLimiter.schedule(
-          () =>
-            openAiChat(
-              activeKey,
-              model,
-              msgs,
-              cfg.temperature ?? 0.1,
-              baseUrl,
-              cfg.maxTokens ?? 8192,
-              cfg.jsonMode ?? false,
-              {
-                disable429InternalRetries: true,
-                reasoningEffort: cfg.reasoningEffort,
-                timeoutMs: perAttemptTimeoutMs,
-                maxAttempts: maxOpenAiAttempts,
-              },
-            ),
-          effectivePriority,
-        );
+        const executeCall = () =>
+          openAiChat(
+            activeKey,
+            model,
+            msgs,
+            cfg.temperature ?? 0.1,
+            baseUrl,
+            cfg.maxTokens ?? 8192,
+            cfg.jsonMode ?? false,
+            {
+              disable429InternalRetries: true,
+              reasoningEffort: cfg.reasoningEffort,
+              timeoutMs: perAttemptTimeoutMs,
+              maxAttempts: maxOpenAiAttempts,
+            },
+          );
+        const res = slot?.fromPool
+          ? await executeCall()
+          : await globalAiLimiter.schedule(executeCall, effectivePriority);
         await recordOk("drael", model, res, t0, {
           keyId: slot?.keyId ?? null,
           keyAlias: slot?.alias ?? null,
@@ -358,7 +364,12 @@ export async function lovableAiChat(
       }
     }
 
-    // Failover transparente para Gemini Direto se Drael falhou/indisponível/em cooldown
+    // Failover transparente para Gemini Direto se Drael falhou/indisponível/em cooldown (não aplicável a prioridade 3 para não saturar cota do Gemini)
+    if (isBackground) {
+      if (lastError) throw lastError;
+      throw new Error("Semáforo Drael ocupado en este momento; análisis de segundo plano pospuesto para priorizar atención activa.");
+    }
+
     if (globalGeminiKey) {
       console.warn("[ai-pool] Drael indisponível ou falhou. Acionando failover transparente para Gemini.");
       return runGeminiDirect(globalGeminiKey, "gemini-3.5-flash-lite", cfg.temperature ?? 0.2);
@@ -530,7 +541,7 @@ async function directGeminiChat(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         },
-        30_000,
+        300_000,
       );
 
       if ((res.status === 404 || res.status === 503) && cleanModel !== "gemini-3.5-flash-lite") {
@@ -543,7 +554,7 @@ async function directGeminiChat(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           },
-          30_000,
+          300_000,
         );
       }
 
@@ -614,7 +625,7 @@ async function openAiChat(
   }
 
   const MAX_RETRIES = opts?.maxAttempts ?? 3;
-  const reqTimeoutMs = opts?.timeoutMs ?? (isDrael ? 30_000 : 25_000);
+  const reqTimeoutMs = opts?.timeoutMs ?? 300_000;
   let lastError: Error | null = null;
   const providerName = isDrael ? "Drael" : "OpenAI";
 

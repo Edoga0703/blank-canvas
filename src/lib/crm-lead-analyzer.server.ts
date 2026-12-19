@@ -28,6 +28,43 @@ export { analyzeLeadNow, applyStageMovement } from "./crm-lead-analyzer.function
 const pendingCooldownTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const runningLeadLocks = new Set<string>();
 
+const PAUSED_ANALYZER_SETTING_KEY = "crm_analyzer_paused_companies";
+const PAUSED_CACHE_TTL_MS = 15_000;
+let pausedCompaniesCache: { ids: Set<string>; expiresAt: number } | null = null;
+
+async function getPausedCrmAnalyzerCompanies(): Promise<Set<string>> {
+  const now = Date.now();
+  if (pausedCompaniesCache && pausedCompaniesCache.expiresAt > now) {
+    return pausedCompaniesCache.ids;
+  }
+  try {
+    const { data } = await (supabaseAdmin as any)
+      .from("master_settings")
+      .select("value")
+      .eq("key", PAUSED_ANALYZER_SETTING_KEY)
+      .maybeSingle();
+    const rawVal = data?.value;
+    const rawList = Array.isArray(rawVal)
+      ? rawVal
+      : Array.isArray(rawVal?.company_ids)
+        ? rawVal.company_ids
+        : [];
+    const ids = new Set<string>(
+      rawList.map((id: any) => String(id || "").trim()).filter(Boolean),
+    );
+    pausedCompaniesCache = { ids, expiresAt: now + PAUSED_CACHE_TTL_MS };
+    return ids;
+  } catch {
+    return pausedCompaniesCache?.ids ?? new Set<string>();
+  }
+}
+
+export async function isCrmAnalyzerPaused(companyId: string): Promise<boolean> {
+  if (!companyId) return false;
+  const paused = await getPausedCrmAnalyzerCompanies();
+  return paused.has(companyId);
+}
+
 export const INACTIVITY_WINDOW_MS = 30 * 60 * 1000; // 30 minutos de inactividad de conversación
 
 export function isLeadEligibleForInactivityAnalysis(
@@ -414,8 +451,11 @@ Responde OBLIGATORIAMENTE con un único bloque JSON válido con el siguiente for
 async function executeAutoLeadAnalysisAndMove(
   companyId: string,
   cardId: string,
-  priority: 1 | 2 | 3 = 2,
+  priority: 1 | 2 | 3 = 3,
 ): Promise<{ triggered: boolean; reason?: string }> {
+  if (await isCrmAnalyzerPaused(companyId)) {
+    return { triggered: false, reason: "paused_by_setting" };
+  }
   const lockKey = `${companyId}:${cardId}`;
   if (runningLeadLocks.has(lockKey)) {
     return { triggered: false, reason: "already_running" };
@@ -496,6 +536,9 @@ export async function checkAndAnalyzeLeadCooldown(
   numero: string,
 ): Promise<{ triggered: boolean; scheduled?: boolean; reason?: string }> {
   try {
+    if (await isCrmAnalyzerPaused(companyId)) {
+      return { triggered: false, scheduled: false, reason: "paused_by_setting" };
+    }
     const cleanNum = String(numero || "").replace(/\D/g, "");
     const { data: card } = await (supabaseAdmin as any)
       .from("crm_cards")
@@ -520,7 +563,7 @@ export async function checkAndAnalyzeLeadCooldown(
       };
     }
 
-    return await executeAutoLeadAnalysisAndMove(companyId, card.id, 2);
+    return await executeAutoLeadAnalysisAndMove(companyId, card.id, 3);
   } catch (err: any) {
     console.warn("[crm-lead-analyzer] checkAndAnalyzeLeadCooldown failed:", err?.message);
     return { triggered: false, reason: err?.message };
@@ -536,6 +579,11 @@ export async function analyzePendingCompanyLeads(
   limit: number = 15,
 ): Promise<{ scanned: number; analyzed: number }> {
   try {
+    const pausedSet = await getPausedCrmAnalyzerCompanies();
+    if (companyId && pausedSet.has(companyId)) {
+      return { scanned: 0, analyzed: 0 };
+    }
+
     let query = (supabaseAdmin as any)
       .from("crm_cards")
       .select("id, company_id, numero, ultima_em, campos_extras, stage_id")
@@ -551,7 +599,9 @@ export async function analyzePendingCompanyLeads(
     if (error || !cards || cards.length === 0) return { scanned: 0, analyzed: 0 };
 
     const nowMs = Date.now();
-    const candidates = cards.filter((c: any) => isLeadEligibleForInactivityAnalysis(c, nowMs));
+    const candidates = cards.filter(
+      (c: any) => !pausedSet.has(c.company_id) && isLeadEligibleForInactivityAnalysis(c, nowMs),
+    );
 
     const batch = candidates.slice(0, Math.max(1, Math.min(limit, 25)));
     let analyzedCount = 0;
@@ -560,7 +610,7 @@ export async function analyzePendingCompanyLeads(
     for (let i = 0; i < batch.length; i += CHUNK_SIZE) {
       const chunk = batch.slice(i, i + CHUNK_SIZE);
       const results = await Promise.allSettled(
-        chunk.map((item: any) => executeAutoLeadAnalysisAndMove(item.company_id, item.id, 2))
+        chunk.map((item: any) => executeAutoLeadAnalysisAndMove(item.company_id, item.id, 3))
       );
 
       for (const res of results) {
@@ -584,6 +634,7 @@ export async function analyzePendingCompanyLeads(
  */
 export async function sweepOpportunisticInactiveLeads(companyId: string, limit: number = 2): Promise<void> {
   try {
+    if (await isCrmAnalyzerPaused(companyId)) return;
     const thirtyMinAgo = new Date(Date.now() - INACTIVITY_WINDOW_MS).toISOString();
     const { data: candidates } = await (supabaseAdmin as any)
       .from("crm_cards")
@@ -599,7 +650,7 @@ export async function sweepOpportunisticInactiveLeads(companyId: string, limit: 
     const eligible = candidates.filter((c: any) => isLeadEligibleForInactivityAnalysis(c, nowMs)).slice(0, limit);
 
     for (const item of eligible) {
-      void executeAutoLeadAnalysisAndMove(item.company_id, item.id, 2).catch(() => null);
+      void executeAutoLeadAnalysisAndMove(item.company_id, item.id, 3).catch(() => null);
     }
   } catch {
     // Best effort en segundo plano

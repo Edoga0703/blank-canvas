@@ -875,7 +875,6 @@ export const askCrmCopilot = createServerFn({ method: "POST" })
       {
         provider,
         model,
-        timeoutMs: 22_000,
         telemetry: {
           companyId,
           userId,

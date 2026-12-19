@@ -70,7 +70,6 @@ export const analisarSentimento = createServerFn({ method: "POST" })
       {
         provider: "openai",
         model: "gpt-4o-mini",
-        timeoutMs: 18_000,
         telemetry: {
           companyId: cid,
           userId: context.userId,

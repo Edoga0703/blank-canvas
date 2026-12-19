@@ -55,7 +55,6 @@ export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
       {
         provider: "openai",
         model: "gpt-4o-mini",
-        timeoutMs: 18_000,
         telemetry: {
           companyId,
           userId: context.userId,
