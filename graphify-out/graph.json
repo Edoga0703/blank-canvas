@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T03:37:12.990668+00:00",
+  "generated_at": "2026-12-19T03:51:55.728905+00:00",
   "files": [
     {
       "path": "package.json",
@@ -95,7 +95,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 126184
+      "bytes": 127553
     },
     {
       "path": ".lovable/project.json",
@@ -268,6 +268,10 @@
     {
       "path": "docs/sql/20261029110000_automation_legacy_preflight.sql",
       "bytes": 869
+    },
+    {
+      "path": "docs/sql/20261219040000_agent_async_jobs_and_lease_observability.sql",
+      "bytes": 14010
     },
     {
       "path": "docs/sql/20261127070000_grant_agent_v2_tables_and_rpcs.sql",
@@ -1042,6 +1046,10 @@
       "bytes": 8510
     },
     {
+      "path": "src/lib/agent-async-jobs-poll.ts",
+      "bytes": 1062
+    },
+    {
       "path": "src/lib/ai-engine.server.ts",
       "bytes": 83526
     },
@@ -1387,7 +1395,11 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 27154
+      "bytes": 27329
+    },
+    {
+      "path": "src/lib/agent-async-jobs.server.ts",
+      "bytes": 7327
     },
     {
       "path": "src/lib/company-reset.functions.ts",
@@ -1455,7 +1467,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 76786
+      "bytes": 83333
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1467,7 +1479,7 @@
     },
     {
       "path": "src/lib/ai-pool.server.ts",
-      "bytes": 9941
+      "bytes": 10744
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1495,7 +1507,7 @@
     },
     {
       "path": "src/lib/agent-copilot.functions.ts",
-      "bytes": 59045
+      "bytes": 64472
     },
     {
       "path": "src/lib/meta-capi.server.ts",
@@ -1604,6 +1616,10 @@
     {
       "path": "src/lib/google.server.ts",
       "bytes": 18915
+    },
+    {
+      "path": "src/lib/agent-async-jobs.functions.ts",
+      "bytes": 1907
     },
     {
       "path": "src/lib/meta-oauth.functions.ts",
@@ -2339,7 +2355,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 203153
+      "bytes": 203656
     },
     {
       "path": "src/routes/app/prospeccao.tsx",
@@ -2610,6 +2626,10 @@
       "bytes": 961
     },
     {
+      "path": "src/routes/api/public/hooks/finalize-agent-async-job.ts",
+      "bytes": 1156
+    },
+    {
       "path": "src/routes/api/public/hooks/secretary-briefing.ts",
       "bytes": 6157
     },
@@ -2791,7 +2811,7 @@
     },
     {
       "path": "src/components/agente/agent-copilot-sheet.tsx",
-      "bytes": 51344
+      "bytes": 51901
     },
     {
       "path": "src/components/agente/agent-chat-trainer-dialog.tsx",
@@ -3670,6 +3690,10 @@
       "bytes": 869
     },
     {
+      "path": "supabase/migrations/20261219040000_agent_async_jobs_and_lease_observability.sql",
+      "bytes": 14010
+    },
+    {
       "path": "supabase/migrations/20261127070000_grant_agent_v2_tables_and_rpcs.sql",
       "bytes": 560
     },
@@ -4298,6 +4322,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/hooks/billing-renew"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/hooks/finalize-agent-async-job"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -7784,6 +7812,18 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/agent-async-jobs.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.server.ts",
+      "target": "./agent-copilot.server"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.server.ts",
+      "target": "./ai-prompt"
+    },
+    {
       "source": "src/lib/company-reset.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -8289,6 +8329,34 @@
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./ai-prompt"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./ai-router.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./knowledge-rag.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./agent-tools.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./plan-limits.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./plan-features"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
       "target": "./permissions.server"
     },
     {
@@ -8337,6 +8405,10 @@
     },
     {
       "source": "src/lib/whatsapp-fleet.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-pool.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -8606,6 +8678,10 @@
     {
       "source": "src/lib/agent-copilot.functions.ts",
       "target": "./lovable-ai.server"
+    },
+    {
+      "source": "src/lib/agent-copilot.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/agent-copilot.functions.ts",
@@ -9118,6 +9194,26 @@
     {
       "source": "src/lib/google.server.ts",
       "target": "node:crypto"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.functions.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.functions.ts",
+      "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.functions.ts",
+      "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.functions.ts",
+      "target": "./agent-async-jobs.server"
     },
     {
       "source": "src/lib/meta-oauth.functions.ts",
@@ -14009,6 +14105,14 @@
     },
     {
       "source": "src/routes/app/agente.tsx",
+      "target": "@/lib/agent-async-jobs.functions"
+    },
+    {
+      "source": "src/routes/app/agente.tsx",
+      "target": "@/lib/agent-async-jobs-poll"
+    },
+    {
+      "source": "src/routes/app/agente.tsx",
       "target": "@/components/ui/badge"
     },
     {
@@ -16256,6 +16360,18 @@
       "target": "@/lib/agendamentos-dispatch.server"
     },
     {
+      "source": "src/routes/api/public/hooks/finalize-agent-async-job.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/hooks/finalize-agent-async-job.ts",
+      "target": "@/lib/cron-auth.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/finalize-agent-async-job.ts",
+      "target": "@/lib/agent-async-jobs.server"
+    },
+    {
       "source": "src/routes/api/public/hooks/secretary-briefing.ts",
       "target": "@tanstack/react-router"
     },
@@ -17798,6 +17914,14 @@
     {
       "source": "src/components/agente/agent-copilot-sheet.tsx",
       "target": "@/lib/agent-copilot.functions"
+    },
+    {
+      "source": "src/components/agente/agent-copilot-sheet.tsx",
+      "target": "@/lib/agent-async-jobs.functions"
+    },
+    {
+      "source": "src/components/agente/agent-copilot-sheet.tsx",
+      "target": "@/lib/agent-async-jobs-poll"
     },
     {
       "source": "src/components/agente/agent-copilot-sheet.tsx",
