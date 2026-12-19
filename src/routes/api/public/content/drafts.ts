@@ -2,18 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 async function authBearerToken(request: Request): Promise<{ companyId: string; userId: string | null } | null> {
-  const authHeader = request.headers.get("authorization") || "";
-  const match = authHeader.match(/^Bearer\s+([a-zA-Z0-9_-]+)$/i);
-  if (!match) return null;
+  const { extractRawTokenFromRequest, resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
+  const tokenStr = extractRawTokenFromRequest(request);
+  if (!tokenStr) return null;
 
-  const tokenStr = match[1];
-  const { data, error } = await (supabaseAdmin as any)
-    .from("api_token")
-    .select("id, company_id, criado_por, revogado")
-    .eq("token", tokenStr)
-    .maybeSingle();
-
-  if (error || !data || data.revogado) return null;
+  const data = await resolveApiTokenByRaw(tokenStr);
+  if (!data || data.revogado) return null;
+  if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return null;
 
   // Atualiza último uso
   await (supabaseAdmin as any)

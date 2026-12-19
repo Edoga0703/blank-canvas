@@ -5,14 +5,7 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
 import { serverFnWarmup } from "./vite-serverfn-warmup";
-
-// @lovable.dev/mcp-js 0.28.0 compara la raiz normalizada de Vite (con `/`)
-// contra rutas nativas de Windows (con `\\`) y aborta antes de compilar.
-// Lovable publica en Linux, donde el plugin sigue activo. Las rutas MCP ya
-// generadas permanecen disponibles durante la validacion local en Windows.
-const lovableMcpPlugins = process.platform === "win32" ? [] : [mcpPlugin()];
 
 const VPS_SUPABASE_URL = "https://supabase.cuentastupana.com";
 const VPS_SUPABASE_ANON_KEY =
@@ -39,7 +32,7 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [...lovableMcpPlugins, serverFnWarmup()],
+    plugins: [serverFnWarmup()],
     define: {
       "process.env.SUPABASE_URL": JSON.stringify(
         pickSupabaseUrl(process.env.EXTERNAL_SUPABASE_URL, process.env.SUPABASE_URL)

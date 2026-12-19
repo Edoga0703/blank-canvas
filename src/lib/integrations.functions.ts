@@ -58,25 +58,172 @@ export const listWebhookLogs = createServerFn({ method: "GET" })
     return data ?? [];
   });
 
-// ---------- API tokens ----------
+// ---------- API tokens (MCP Gateway + REST, 1 activo por empresa) ----------
+const SAFE_TOKEN_SELECT =
+  "id, label, token_prefix, scopes, rpm_limit, ultimo_uso_em, revogado, expires_at, created_at";
+
 export const listApiTokens = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const { data } = await context.supabase.from("api_token").select("*").eq("company_id", cid).order("created_at", { ascending: false });
+    const { data, error } = await (context.supabase as any)
+      .from("api_token")
+      .select(SAFE_TOKEN_SELECT)
+      .eq("company_id", cid)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
     return data ?? [];
   });
 
 export const createApiToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { label: string }) => d)
+  .inputValidator(
+    (d: {
+      label: string;
+      scopes?: string[];
+      expiresAt?: string | null;
+      rotateExisting?: boolean;
+    }) => ({
+      label: String(d?.label || "").trim().slice(0, 80),
+      scopes: Array.isArray(d?.scopes) ? d.scopes : undefined,
+      expiresAt: d?.expiresAt ? String(d.expiresAt).trim() : null,
+      rotateExisting: Boolean(d?.rotateExisting),
+    }),
+  )
+  .handler(async ({ context, data }) => {
+    if (!data.label) throw new Error("Debes indicar un nombre para el token.");
+    const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
+    const { sanitizeMcpScopes } = await import("@/lib/ai-gateway/scopes");
+
+    const scopes = sanitizeMcpScopes(data.scopes);
+    let expiresAtIso: string | null = null;
+    if (data.expiresAt) {
+      const parsed = new Date(data.expiresAt);
+      if (Number.isNaN(parsed.getTime())) throw new Error("Fecha de expiración inválida.");
+      expiresAtIso = parsed.toISOString();
+    }
+
+    const { data: activeRows } = await (context.supabase as any)
+      .from("api_token")
+      .select("id, label")
+      .eq("company_id", cid)
+      .eq("revogado", false);
+
+    if (Array.isArray(activeRows) && activeRows.length > 0) {
+      if (!data.rotateExisting) {
+        throw new Error(
+          "Ya existe 1 token activo en esta empresa. Usa 'Rotar token' o revócalo antes de crear uno nuevo.",
+        );
+      }
+      const { error: revErr } = await (context.supabase as any)
+        .from("api_token")
+        .update({ revogado: true, updated_at: new Date().toISOString() })
+        .eq("company_id", cid)
+        .eq("revogado", false);
+      if (revErr) throw new Error(revErr.message);
+    }
+
+    const { plainToken, tokenHash, tokenPrefix } = generateApiToken();
+
+    const { data: row, error } = await (context.supabase as any)
+      .from("api_token")
+      .insert({
+        company_id: cid,
+        label: data.label,
+        criado_por: context.userId,
+        token: null,
+        token_hash: tokenHash,
+        token_prefix: tokenPrefix,
+        scopes,
+        rpm_limit: 60,
+        expires_at: expiresAtIso,
+      })
+      .select(SAFE_TOKEN_SELECT)
+      .maybeSingle();
+
+    if (error || !row) {
+      if (error?.code === "23505") {
+        throw new Error("Ya existe 1 token activo en esta empresa. Usa 'Rotar token' para reemplazarlo.");
+      }
+      throw new Error(error?.message ?? "No se pudo crear el token.");
+    }
+
+    return {
+      ...row,
+      plainToken,
+    };
+  });
+
+export const rotateApiToken = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    (d?: {
+      label?: string;
+      scopes?: string[];
+      expiresAt?: string | null;
+    }) => ({
+      label: d?.label ? String(d.label).trim().slice(0, 80) : undefined,
+      scopes: Array.isArray(d?.scopes) ? d.scopes : undefined,
+      expiresAt: d?.expiresAt !== undefined ? (d.expiresAt ? String(d.expiresAt).trim() : null) : undefined,
+    }),
+  )
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const { data: row, error } = await context.supabase
-      .from("api_token").insert({ company_id: cid, label: data.label, criado_por: context.userId })
-      .select("*").maybeSingle();
-    if (error || !row) throw new Error(error?.message ?? "Falha.");
-    return row;
+    const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
+    const { sanitizeMcpScopes } = await import("@/lib/ai-gateway/scopes");
+
+    const { data: current } = await (context.supabase as any)
+      .from("api_token")
+      .select("id, label, scopes, expires_at")
+      .eq("company_id", cid)
+      .eq("revogado", false)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const nextLabel = data.label || current?.label || "MCP & IA Token";
+    const nextScopes = sanitizeMcpScopes(data.scopes ?? current?.scopes);
+    const nextExpires =
+      data.expiresAt !== undefined
+        ? data.expiresAt
+          ? new Date(data.expiresAt).toISOString()
+          : null
+        : (current?.expires_at ?? null);
+
+    if (current) {
+      const { error: revErr } = await (context.supabase as any)
+        .from("api_token")
+        .update({ revogado: true, updated_at: new Date().toISOString() })
+        .eq("company_id", cid)
+        .eq("revogado", false);
+      if (revErr) throw new Error(revErr.message);
+    }
+
+    const { plainToken, tokenHash, tokenPrefix } = generateApiToken();
+
+    const { data: row, error } = await (context.supabase as any)
+      .from("api_token")
+      .insert({
+        company_id: cid,
+        label: nextLabel,
+        criado_por: context.userId,
+        token: null,
+        token_hash: tokenHash,
+        token_prefix: tokenPrefix,
+        scopes: nextScopes,
+        rpm_limit: 60,
+        expires_at: nextExpires,
+      })
+      .select(SAFE_TOKEN_SELECT)
+      .maybeSingle();
+
+    if (error || !row) throw new Error(error?.message ?? "No se pudo rotar el token.");
+
+    return {
+      ...row,
+      plainToken,
+    };
   });
 
 export const revokeApiToken = createServerFn({ method: "POST" })
@@ -84,7 +231,11 @@ export const revokeApiToken = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const { error } = await context.supabase.from("api_token").update({ revogado: true }).eq("id", data.id).eq("company_id", cid);
+    const { error } = await (context.supabase as any)
+      .from("api_token")
+      .update({ revogado: true, updated_at: new Date().toISOString() })
+      .eq("id", data.id)
+      .eq("company_id", cid);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

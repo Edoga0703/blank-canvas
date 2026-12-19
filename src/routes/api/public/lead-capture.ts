@@ -40,12 +40,12 @@ export const Route = createFileRoute("/api/public/lead-capture")({
           const body = bodySchema.parse(json);
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-          const { data: tok } = await (supabaseAdmin as any)
-            .from("api_token")
-            .select("company_id, revogado")
-            .eq("token", body.company_token)
-            .maybeSingle();
+          const { resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
+          const tok = await resolveApiTokenByRaw(body.company_token);
           if (!tok || tok.revogado) return cors(new Response("invalid token", { status: 401 }));
+          if (tok.expires_at && new Date(tok.expires_at).getTime() <= Date.now()) {
+            return cors(new Response("expired token", { status: 401 }));
+          }
 
           const raw = String(
             body.numero ?? body.telefone ?? body.phone ?? body.phone_number ?? body.whatsapp ?? ""

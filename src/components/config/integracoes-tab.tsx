@@ -1,4 +1,5 @@
 import { MetaCapiCard } from "./meta-capi-card";
+import { McpAiGatewayCard } from "./mcp-ai-gateway-card";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { listApiTokens, createApiToken, revokeApiToken } from "@/lib/integrations.functions";
@@ -24,7 +25,7 @@ function Passos({ itens }: { itens: React.ReactNode[] }) {
 }
 
 
-type Token = { id: string; label: string; token: string; revogado: boolean; created_at: string };
+type Token = { id: string; label: string; token_prefix?: string | null; revogado: boolean; created_at: string };
 
 export function IntegracoesTab() {
   const list = useServerFn(listApiTokens);
@@ -32,6 +33,7 @@ export function IntegracoesTab() {
   const revoke = useServerFn(revokeApiToken);
   const [tokens, setTokens] = useState<Token[]>([]);
   const [label, setLabel] = useState("");
+  const [lastPlainToken, setLastPlainToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -41,7 +43,7 @@ export function IntegracoesTab() {
   }
   useEffect(() => { refresh(); }, []);
 
-  const activeToken = useMemo(() => tokens.find((t) => !t.revogado)?.token ?? "SEU_TOKEN", [tokens]);
+  const activeToken = useMemo(() => lastPlainToken ?? "SEU_TOKEN", [lastPlainToken]);
   const origin = typeof window !== "undefined" ? window.location.origin : "https://capiconversa.com";
   const endpoint = `${origin}/api/public/lead-capture`;
 
@@ -49,7 +51,8 @@ export function IntegracoesTab() {
     if (!label.trim()) { toast.error("Dê um nome ao token"); return; }
     setSaving(true);
     try {
-      await create({ data: { label: label.trim() } });
+      const created: any = await create({ data: { label: label.trim() } });
+      if (created?.plainToken) setLastPlainToken(created.plainToken);
       setLabel("");
       toast.success("Token criado");
       await refresh();
@@ -120,6 +123,7 @@ export function IntegracoesTab() {
 
   return (
     <div className="space-y-4 min-w-0">
+      <McpAiGatewayCard onTokenChange={() => void refresh()} />
       <div className="grid gap-4 xl:grid-cols-2 min-w-0">
 
       <Card className="min-w-0 overflow-hidden">
@@ -149,10 +153,12 @@ export function IntegracoesTab() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{t.label} {t.revogado && <span className="text-xs text-red-600">(revogado)</span>}</div>
-                      <div className="text-xs text-muted-foreground font-mono truncate">{t.token}</div>
+                      <div className="text-xs text-muted-foreground font-mono truncate">{t.token_prefix ? `${t.token_prefix}••••••••` : "azp_••••"}</div>
                     </div>
                     <div className="flex gap-1 shrink-0">
-                      <Button size="icon" variant="ghost" onClick={() => copy(t.token)} title="Copiar"><Copy className="size-4" /></Button>
+                      {!t.revogado && lastPlainToken && (
+                        <Button size="icon" variant="ghost" onClick={() => copy(lastPlainToken)} title="Copiar"><Copy className="size-4" /></Button>
+                      )}
                       {!t.revogado && (
                         <Button size="icon" variant="ghost" onClick={() => handleRevoke(t.id)} title="Revogar"><Trash2 className="size-4 text-red-600" /></Button>
                       )}

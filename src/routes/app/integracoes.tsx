@@ -14,8 +14,9 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2, Copy, Webhook, KeyRound, Link2, BookOpen } from "lucide-react";
+import { Loader2, Plus, Trash2, Copy, Webhook, KeyRound, Link2, BookOpen, Bot } from "lucide-react";
 import { IntegracaoGuias } from "@/components/config/integracao-guias";
+import { McpAiGatewayCard } from "@/components/config/mcp-ai-gateway-card";
 import { useCapacidadeAtiva } from "@/hooks/use-capacidades";
 import { Link } from "@tanstack/react-router";
 
@@ -50,14 +51,16 @@ export function IntegracoesContent({ company }: { company: any }) {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <Tabs defaultValue="guias">
+      <Tabs defaultValue="mcp">
         <TabsList>
+          <TabsTrigger value="mcp"><Bot className="size-4 mr-1.5" /> Conectar tu IA (MCP)</TabsTrigger>
           <TabsTrigger value="guias"><BookOpen className="size-4 mr-1.5" /> Guias</TabsTrigger>
           <TabsTrigger value="webhooks"><Webhook className="size-4 mr-1.5" /> Webhooks</TabsTrigger>
           <TabsTrigger value="api"><KeyRound className="size-4 mr-1.5" /> API pública</TabsTrigger>
           <TabsTrigger value="utm"><Link2 className="size-4 mr-1.5" /> Links UTM</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="mcp" className="mt-4"><McpAiGatewayCard /></TabsContent>
         <TabsContent value="guias" className="mt-4"><IntegracaoGuias /></TabsContent>
         <TabsContent value="webhooks" className="mt-4"><WebhooksTab /></TabsContent>
         <TabsContent value="api" className="mt-4"><ApiTab isBusiness={isBusiness} /></TabsContent>
@@ -259,14 +262,20 @@ function ApiTab({ isBusiness }: { isBusiness: boolean }) {
   const [rows, setRows] = useState<any[]>([]);
   const [label, setLabel] = useState("");
   const [loading, setLoading] = useState(true);
+  const [lastPlainToken, setLastPlainToken] = useState<string | null>(null);
 
   async function refresh() { setLoading(true); try { setRows(await list() as any); } finally { setLoading(false); } }
   useEffect(() => { void refresh(); }, []);
 
   async function handleCreate() {
     if (!label.trim()) return;
-    try { await create({ data: { label: label.trim() } }); setLabel(""); toast.success("Token criado"); await refresh(); }
-    catch (e: any) { toast.error(e?.message ?? "Erro"); }
+    try {
+      const created: any = await create({ data: { label: label.trim() } });
+      if (created?.plainToken) setLastPlainToken(created.plainToken);
+      setLabel("");
+      toast.success("Token criado");
+      await refresh();
+    } catch (e: any) { toast.error(e?.message ?? "Erro"); }
   }
 
   if (!isBusiness) {
@@ -301,11 +310,13 @@ function ApiTab({ isBusiness }: { isBusiness: boolean }) {
                   <strong>{t.label}</strong>
                   {t.revogado && <Badge variant="outline" className="text-red-600">revogado</Badge>}
                 </div>
-                <code className="text-xs text-muted-foreground break-all">{t.token}</code>
+                <code className="text-xs text-muted-foreground break-all">{t.token_prefix ? `${t.token_prefix}••••••••` : "azp_••••"}</code>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(t.token); toast.success("Copiado"); }}>
-                <Copy className="size-4" />
-              </Button>
+              {!t.revogado && lastPlainToken && (
+                <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard.writeText(lastPlainToken); toast.success("Copiado"); }}>
+                  <Copy className="size-4" />
+                </Button>
+              )}
               {!t.revogado && (
                 <Button size="sm" variant="ghost" onClick={async () => { if (confirm("Revogar token?")) { await revoke({ data: { id: t.id } }); await refresh(); } }}>
                   <Trash2 className="size-4" />

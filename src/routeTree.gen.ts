@@ -30,8 +30,6 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TrocarSenhaRouteImport } from './routes/trocar-senha'
 import { Route as WhatsappApiOficialCoexistenciaRouteImport } from './routes/whatsapp-api-oficial-coexistencia'
-import { Route as Char91DotmcpChar93ListToolsRouteImport } from './routes/[.mcp]/list-tools'
-import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AppAgendamentosRouteImport } from './routes/app/agendamentos'
 import { Route as AppAgenteRouteImport } from './routes/app/agente'
 import { Route as AppAgenteAvancadoRouteImport } from './routes/app/agente-avancado'
@@ -90,8 +88,6 @@ import { Route as MasterSugestoesRouteImport } from './routes/master/sugestoes'
 import { Route as MasterSuporteRouteImport } from './routes/master/suporte'
 import { Route as MasterTreinamentosRouteImport } from './routes/master/treinamentos'
 import { Route as WaCallbackRouteImport } from './routes/wa.callback'
-import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
-import { Route as Char91DotmcpChar93InvokeToolToolRouteImport } from './routes/[.mcp]/invoke-tool/$tool'
 import { Route as ApiPublicAiHealthRouteImport } from './routes/api/public/ai-health'
 import { Route as ApiPublicCatalogMediaRouteImport } from './routes/api/public/catalog-media'
 import { Route as ApiPublicChatMediaRouteImport } from './routes/api/public/chat-media'
@@ -142,10 +138,13 @@ import { Route as ApiPublicHooksSecretaryBriefingRouteImport } from './routes/ap
 import { Route as ApiPublicHooksWhatsappWatchdogRouteImport } from './routes/api/public/hooks/whatsapp-watchdog'
 import { Route as ApiPublicMetaOauthCallbackRouteImport } from './routes/api/public/meta-oauth.callback'
 import { Route as ApiPublicV1SplatRouteImport } from './routes/api/public/v1/$'
+import { Route as ApiPublicV1OpenapiDotjsonRouteImport } from './routes/api/public/v1/openapi[.]json'
+import { Route as ApiPublicV1ToolsRouteImport } from './routes/api/public/v1/tools'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 import { Route as LovableEmailQueueProcessRouteImport } from './routes/lovable/email/queue/process'
 import { Route as ApiPublicAutomationsWebhookTokenRouteImport } from './routes/api/public/automations/webhook/$token'
+import { Route as ApiPublicV1ToolsNameRouteImport } from './routes/api/public/v1/tools.$name'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -255,18 +254,6 @@ const WhatsappApiOficialCoexistenciaRoute =
   WhatsappApiOficialCoexistenciaRouteImport.update({
     id: '/whatsapp-api-oficial-coexistencia',
     path: '/whatsapp-api-oficial-coexistencia',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const Char91DotmcpChar93ListToolsRoute =
-  Char91DotmcpChar93ListToolsRouteImport.update({
-    id: '/.mcp/list-tools',
-    path: '/.mcp/list-tools',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const Char91DotwellKnownChar93OauthProtectedResourceRoute =
-  Char91DotwellKnownChar93OauthProtectedResourceRouteImport.update({
-    id: '/.well-known/oauth-protected-resource',
-    path: '/.well-known/oauth-protected-resource',
     getParentRoute: () => rootRouteImport,
   } as any)
 const AppAgendamentosRoute = AppAgendamentosRouteImport.update({
@@ -563,17 +550,6 @@ const WaCallbackRoute = WaCallbackRouteImport.update({
   path: '/wa/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
-  id: '/.lovable/oauth/consent',
-  path: '/.lovable/oauth/consent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Char91DotmcpChar93InvokeToolToolRoute =
-  Char91DotmcpChar93InvokeToolToolRouteImport.update({
-    id: '/.mcp/invoke-tool/$tool',
-    path: '/.mcp/invoke-tool/$tool',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPublicAiHealthRoute = ApiPublicAiHealthRouteImport.update({
   id: '/api/public/ai-health',
   path: '/api/public/ai-health',
@@ -850,6 +826,17 @@ const ApiPublicV1SplatRoute = ApiPublicV1SplatRouteImport.update({
   path: '/api/public/v1/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicV1OpenapiDotjsonRoute =
+  ApiPublicV1OpenapiDotjsonRouteImport.update({
+    id: '/api/public/v1/openapi.json',
+    path: '/api/public/v1/openapi.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicV1ToolsRoute = ApiPublicV1ToolsRouteImport.update({
+  id: '/api/public/v1/tools',
+  path: '/api/public/v1/tools',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -872,6 +859,11 @@ const ApiPublicAutomationsWebhookTokenRoute =
     path: '/api/public/automations/webhook/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicV1ToolsNameRoute = ApiPublicV1ToolsNameRouteImport.update({
+  id: '/$name',
+  path: '/$name',
+  getParentRoute: () => ApiPublicV1ToolsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -895,8 +887,6 @@ export interface FileRoutesByFullPath {
   '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
   '/app/agente': typeof AppAgenteRoute
   '/app/agente-avancado': typeof AppAgenteAvancadoRoute
@@ -955,8 +945,6 @@ export interface FileRoutesByFullPath {
   '/master/treinamentos': typeof MasterTreinamentosRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master/': typeof MasterIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
@@ -1007,10 +995,13 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/whatsapp-watchdog': typeof ApiPublicHooksWhatsappWatchdogRoute
   '/api/public/meta-oauth/callback': typeof ApiPublicMetaOauthCallbackRoute
   '/api/public/v1/$': typeof ApiPublicV1SplatRoute
+  '/api/public/v1/openapi.json': typeof ApiPublicV1OpenapiDotjsonRoute
+  '/api/public/v1/tools': typeof ApiPublicV1ToolsRouteWithChildren
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/api/public/automations/webhook/$token': typeof ApiPublicAutomationsWebhookTokenRoute
+  '/api/public/v1/tools/$name': typeof ApiPublicV1ToolsNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -1033,8 +1024,6 @@ export interface FileRoutesByTo {
   '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
   '/app/agente': typeof AppAgenteRoute
   '/app/agente-avancado': typeof AppAgenteAvancadoRoute
@@ -1091,8 +1080,6 @@ export interface FileRoutesByTo {
   '/master/treinamentos': typeof MasterTreinamentosRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master': typeof MasterIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
@@ -1143,10 +1130,13 @@ export interface FileRoutesByTo {
   '/api/public/hooks/whatsapp-watchdog': typeof ApiPublicHooksWhatsappWatchdogRoute
   '/api/public/meta-oauth/callback': typeof ApiPublicMetaOauthCallbackRoute
   '/api/public/v1/$': typeof ApiPublicV1SplatRoute
+  '/api/public/v1/openapi.json': typeof ApiPublicV1OpenapiDotjsonRoute
+  '/api/public/v1/tools': typeof ApiPublicV1ToolsRouteWithChildren
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/api/public/automations/webhook/$token': typeof ApiPublicAutomationsWebhookTokenRoute
+  '/api/public/v1/tools/$name': typeof ApiPublicV1ToolsNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1171,8 +1161,6 @@ export interface FileRoutesById {
   '/termos': typeof TermosRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
-  '/.mcp/list-tools': typeof Char91DotmcpChar93ListToolsRoute
-  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
   '/app/agente': typeof AppAgenteRoute
   '/app/agente-avancado': typeof AppAgenteAvancadoRoute
@@ -1231,8 +1219,6 @@ export interface FileRoutesById {
   '/master/treinamentos': typeof MasterTreinamentosRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master/': typeof MasterIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
-  '/.mcp/invoke-tool/$tool': typeof Char91DotmcpChar93InvokeToolToolRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
@@ -1283,10 +1269,13 @@ export interface FileRoutesById {
   '/api/public/hooks/whatsapp-watchdog': typeof ApiPublicHooksWhatsappWatchdogRoute
   '/api/public/meta-oauth/callback': typeof ApiPublicMetaOauthCallbackRoute
   '/api/public/v1/$': typeof ApiPublicV1SplatRoute
+  '/api/public/v1/openapi.json': typeof ApiPublicV1OpenapiDotjsonRoute
+  '/api/public/v1/tools': typeof ApiPublicV1ToolsRouteWithChildren
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/api/public/automations/webhook/$token': typeof ApiPublicAutomationsWebhookTokenRoute
+  '/api/public/v1/tools/$name': typeof ApiPublicV1ToolsNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1312,8 +1301,6 @@ export interface FileRouteTypes {
     | '/termos'
     | '/trocar-senha'
     | '/whatsapp-api-oficial-coexistencia'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/app/agendamentos'
     | '/app/agente'
     | '/app/agente-avancado'
@@ -1372,8 +1359,6 @@ export interface FileRouteTypes {
     | '/master/treinamentos'
     | '/wa/callback'
     | '/master/'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/api/public/ai-health'
     | '/api/public/catalog-media'
     | '/api/public/chat-media'
@@ -1424,10 +1409,13 @@ export interface FileRouteTypes {
     | '/api/public/hooks/whatsapp-watchdog'
     | '/api/public/meta-oauth/callback'
     | '/api/public/v1/$'
+    | '/api/public/v1/openapi.json'
+    | '/api/public/v1/tools'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/queue/process'
     | '/api/public/automations/webhook/$token'
+    | '/api/public/v1/tools/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1450,8 +1438,6 @@ export interface FileRouteTypes {
     | '/termos'
     | '/trocar-senha'
     | '/whatsapp-api-oficial-coexistencia'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/app/agendamentos'
     | '/app/agente'
     | '/app/agente-avancado'
@@ -1508,8 +1494,6 @@ export interface FileRouteTypes {
     | '/master/treinamentos'
     | '/wa/callback'
     | '/master'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/api/public/ai-health'
     | '/api/public/catalog-media'
     | '/api/public/chat-media'
@@ -1560,10 +1544,13 @@ export interface FileRouteTypes {
     | '/api/public/hooks/whatsapp-watchdog'
     | '/api/public/meta-oauth/callback'
     | '/api/public/v1/$'
+    | '/api/public/v1/openapi.json'
+    | '/api/public/v1/tools'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/queue/process'
     | '/api/public/automations/webhook/$token'
+    | '/api/public/v1/tools/$name'
   id:
     | '__root__'
     | '/'
@@ -1587,8 +1574,6 @@ export interface FileRouteTypes {
     | '/termos'
     | '/trocar-senha'
     | '/whatsapp-api-oficial-coexistencia'
-    | '/.mcp/list-tools'
-    | '/.well-known/oauth-protected-resource'
     | '/app/agendamentos'
     | '/app/agente'
     | '/app/agente-avancado'
@@ -1647,8 +1632,6 @@ export interface FileRouteTypes {
     | '/master/treinamentos'
     | '/wa/callback'
     | '/master/'
-    | '/.lovable/oauth/consent'
-    | '/.mcp/invoke-tool/$tool'
     | '/api/public/ai-health'
     | '/api/public/catalog-media'
     | '/api/public/chat-media'
@@ -1699,10 +1682,13 @@ export interface FileRouteTypes {
     | '/api/public/hooks/whatsapp-watchdog'
     | '/api/public/meta-oauth/callback'
     | '/api/public/v1/$'
+    | '/api/public/v1/openapi.json'
+    | '/api/public/v1/tools'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/queue/process'
     | '/api/public/automations/webhook/$token'
+    | '/api/public/v1/tools/$name'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1727,8 +1713,6 @@ export interface RootRouteChildren {
   TermosRoute: typeof TermosRoute
   TrocarSenhaRoute: typeof TrocarSenhaRoute
   WhatsappApiOficialCoexistenciaRoute: typeof WhatsappApiOficialCoexistenciaRoute
-  Char91DotmcpChar93ListToolsRoute: typeof Char91DotmcpChar93ListToolsRoute
-  Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ComparativoCapiconversaVsBotconversaRoute: typeof ComparativoCapiconversaVsBotconversaRoute
   ComparativoCapiconversaVsKommoRoute: typeof ComparativoCapiconversaVsKommoRoute
   ComparativoCapiconversaVsManychatRoute: typeof ComparativoCapiconversaVsManychatRoute
@@ -1736,8 +1720,6 @@ export interface RootRouteChildren {
   CsatTokenRoute: typeof CsatTokenRoute
   FSlugRoute: typeof FSlugRoute
   WaCallbackRoute: typeof WaCallbackRoute
-  DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
-  Char91DotmcpChar93InvokeToolToolRoute: typeof Char91DotmcpChar93InvokeToolToolRoute
   ApiPublicAiHealthRoute: typeof ApiPublicAiHealthRoute
   ApiPublicCatalogMediaRoute: typeof ApiPublicCatalogMediaRoute
   ApiPublicChatMediaRoute: typeof ApiPublicChatMediaRoute
@@ -1784,6 +1766,8 @@ export interface RootRouteChildren {
   ApiPublicHooksWhatsappWatchdogRoute: typeof ApiPublicHooksWhatsappWatchdogRoute
   ApiPublicMetaOauthCallbackRoute: typeof ApiPublicMetaOauthCallbackRoute
   ApiPublicV1SplatRoute: typeof ApiPublicV1SplatRoute
+  ApiPublicV1OpenapiDotjsonRoute: typeof ApiPublicV1OpenapiDotjsonRoute
+  ApiPublicV1ToolsRoute: typeof ApiPublicV1ToolsRouteWithChildren
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
   LovableEmailQueueProcessRoute: typeof LovableEmailQueueProcessRoute
@@ -1937,20 +1921,6 @@ declare module '@tanstack/react-router' {
       path: '/whatsapp-api-oficial-coexistencia'
       fullPath: '/whatsapp-api-oficial-coexistencia'
       preLoaderRoute: typeof WhatsappApiOficialCoexistenciaRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.mcp/list-tools': {
-      id: '/.mcp/list-tools'
-      path: '/.mcp/list-tools'
-      fullPath: '/.mcp/list-tools'
-      preLoaderRoute: typeof Char91DotmcpChar93ListToolsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.well-known/oauth-protected-resource': {
-      id: '/.well-known/oauth-protected-resource'
-      path: '/.well-known/oauth-protected-resource'
-      fullPath: '/.well-known/oauth-protected-resource'
-      preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/agendamentos': {
@@ -2359,20 +2329,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WaCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/.lovable/oauth/consent': {
-      id: '/.lovable/oauth/consent'
-      path: '/.lovable/oauth/consent'
-      fullPath: '/.lovable/oauth/consent'
-      preLoaderRoute: typeof DotlovableOauthConsentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.mcp/invoke-tool/$tool': {
-      id: '/.mcp/invoke-tool/$tool'
-      path: '/.mcp/invoke-tool/$tool'
-      fullPath: '/.mcp/invoke-tool/$tool'
-      preLoaderRoute: typeof Char91DotmcpChar93InvokeToolToolRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/ai-health': {
       id: '/api/public/ai-health'
       path: '/api/public/ai-health'
@@ -2723,6 +2679,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/v1/openapi.json': {
+      id: '/api/public/v1/openapi.json'
+      path: '/api/public/v1/openapi.json'
+      fullPath: '/api/public/v1/openapi.json'
+      preLoaderRoute: typeof ApiPublicV1OpenapiDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/tools': {
+      id: '/api/public/v1/tools'
+      path: '/api/public/v1/tools'
+      fullPath: '/api/public/v1/tools'
+      preLoaderRoute: typeof ApiPublicV1ToolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lovable/email/auth/preview': {
       id: '/lovable/email/auth/preview'
       path: '/lovable/email/auth/preview'
@@ -2750,6 +2720,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/public/automations/webhook/$token'
       preLoaderRoute: typeof ApiPublicAutomationsWebhookTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/tools/$name': {
+      id: '/api/public/v1/tools/$name'
+      path: '/$name'
+      fullPath: '/api/public/v1/tools/$name'
+      preLoaderRoute: typeof ApiPublicV1ToolsNameRouteImport
+      parentRoute: typeof ApiPublicV1ToolsRoute
     }
   }
 }
@@ -2901,6 +2878,17 @@ const MasterRouteChildren: MasterRouteChildren = {
 const MasterRouteWithChildren =
   MasterRoute._addFileChildren(MasterRouteChildren)
 
+interface ApiPublicV1ToolsRouteChildren {
+  ApiPublicV1ToolsNameRoute: typeof ApiPublicV1ToolsNameRoute
+}
+
+const ApiPublicV1ToolsRouteChildren: ApiPublicV1ToolsRouteChildren = {
+  ApiPublicV1ToolsNameRoute: ApiPublicV1ToolsNameRoute,
+}
+
+const ApiPublicV1ToolsRouteWithChildren =
+  ApiPublicV1ToolsRoute._addFileChildren(ApiPublicV1ToolsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgenteIaWhatsappRoute: AgenteIaWhatsappRoute,
@@ -2925,9 +2913,6 @@ const rootRouteChildren: RootRouteChildren = {
   TermosRoute: TermosRoute,
   TrocarSenhaRoute: TrocarSenhaRoute,
   WhatsappApiOficialCoexistenciaRoute: WhatsappApiOficialCoexistenciaRoute,
-  Char91DotmcpChar93ListToolsRoute: Char91DotmcpChar93ListToolsRoute,
-  Char91DotwellKnownChar93OauthProtectedResourceRoute:
-    Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ComparativoCapiconversaVsBotconversaRoute:
     ComparativoCapiconversaVsBotconversaRoute,
   ComparativoCapiconversaVsKommoRoute: ComparativoCapiconversaVsKommoRoute,
@@ -2938,8 +2923,6 @@ const rootRouteChildren: RootRouteChildren = {
   CsatTokenRoute: CsatTokenRoute,
   FSlugRoute: FSlugRoute,
   WaCallbackRoute: WaCallbackRoute,
-  DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
-  Char91DotmcpChar93InvokeToolToolRoute: Char91DotmcpChar93InvokeToolToolRoute,
   ApiPublicAiHealthRoute: ApiPublicAiHealthRoute,
   ApiPublicCatalogMediaRoute: ApiPublicCatalogMediaRoute,
   ApiPublicChatMediaRoute: ApiPublicChatMediaRoute,
@@ -2995,6 +2978,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksWhatsappWatchdogRoute: ApiPublicHooksWhatsappWatchdogRoute,
   ApiPublicMetaOauthCallbackRoute: ApiPublicMetaOauthCallbackRoute,
   ApiPublicV1SplatRoute: ApiPublicV1SplatRoute,
+  ApiPublicV1OpenapiDotjsonRoute: ApiPublicV1OpenapiDotjsonRoute,
+  ApiPublicV1ToolsRoute: ApiPublicV1ToolsRouteWithChildren,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
   LovableEmailQueueProcessRoute: LovableEmailQueueProcessRoute,

@@ -2,13 +2,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 async function authToken(request: Request): Promise<{ companyId: string; userId: string | null } | null> {
-  const h = request.headers.get("authorization") || "";
-  const m = h.match(/^Bearer\s+(azp_[a-z0-9]+)$/i);
-  if (!m) return null;
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await (supabaseAdmin as any)
-    .from("api_token").select("id, company_id, criado_por, revogado").eq("token", m[1]).maybeSingle();
+  const { extractRawTokenFromRequest, resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
+  const raw = extractRawTokenFromRequest(request);
+  if (!raw) return null;
+  const data = await resolveApiTokenByRaw(raw);
   if (!data || data.revogado) return null;
+  if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   await (supabaseAdmin as any).from("api_token").update({ ultimo_uso_em: new Date().toISOString() }).eq("id", data.id);
   return { companyId: data.company_id as string, userId: data.criado_por as string | null };
 }

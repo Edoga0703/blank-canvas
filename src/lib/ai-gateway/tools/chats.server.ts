@@ -1,0 +1,246 @@
+import type { ToolDefinition } from "../registry.server";
+
+export const chatTools: ToolDefinition[] = [
+  {
+    name: "list_conversations",
+    title: "Listar conversaciones",
+    description: "Lista conversaciones recientes ordenadas por ultima_em DESC con cursor opcional.",
+    category: "chats",
+    scope: "chats:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        unread_only: { type: "boolean", description: "Filtrar conversaciones cuya última dirección es 'entrada'." },
+        channel: { type: "string", description: "Filtro opcional por canal_chat." },
+        before_ultima_em: { type: "string", description: "Cursor ISO de paginación." },
+        limit: { type: "number", description: "Máximo 100 (default 30)." },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const limit = Math.max(1, Math.min(100, Math.floor(Number(args.limit ?? 30) || 30)));
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      let query = (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, numero, nome, ultima_mensagem, ultima_em, ultima_direcao, canal_chat, stage_id, owner_id, tags")
+        .eq("company_id", ctx.companyId)
+        .not("ultima_em", "is", null);
+
+      if (args.unread_only === true) query = query.eq("ultima_direcao", "entrada");
+      if (typeof args.channel === "string" && args.channel.trim()) {
+        query = query.eq("canal_chat", args.channel.trim());
+      }
+      if (typeof args.before_ultima_em === "string" && !Number.isNaN(Date.parse(args.before_ultima_em))) {
+        query = query.lt("ultima_em", new Date(args.before_ultima_em).toISOString());
+      }
+
+      const { data, error } = await query.order("ultima_em", { ascending: false }).limit(limit);
+      if (error) throw new Error(`Error al listar conversaciones: ${error.message}`);
+
+      const rows = data ?? [];
+      return {
+        ok: true,
+        count: rows.length,
+        next_cursor: rows.length === limit ? rows[rows.length - 1]?.ultima_em ?? null : null,
+        conversations: rows,
+      };
+    },
+  },
+  {
+    name: "get_conversation_messages",
+    title: "Obtener mensajes de conversación",
+    description: "Devuelve los últimos mensajes en orden cronológico, estado de pausa de IA y notas internas recientes.",
+    category: "chats",
+    scope: "chats:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        numero: { type: "string", description: "Número/identificador del contacto." },
+        limit: { type: "number", description: "Máximo 100 (default 50)." },
+      },
+      required: ["numero"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const numero = String(args.numero || "").trim();
+      if (!numero) throw new Error("numero es obligatorio.");
+      const limit = Math.max(1, Math.min(100, Math.floor(Number(args.limit ?? 50) || 50)));
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      const [{ data: msgs, error: msgErr }, { data: pauseRow }, { data: notes }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("mensagens")
+          .select("id, numero, direcao, autor, texto, media_url, media_tipo, status_envio, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("numero", numero)
+          .order("created_at", { ascending: false })
+          .limit(limit),
+        (supabaseAdmin as any)
+          .from("contact_pause")
+          .select("pausado, pausado_por, pausado_em, updated_at")
+          .eq("company_id", ctx.companyId)
+          .eq("numero", numero)
+          .maybeSingle(),
+        (supabaseAdmin as any)
+          .from("chat_internal_notes")
+          .select("id, author_id, author_name, body, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("numero", numero)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ]);
+
+      if (msgErr) throw new Error(`Error al leer mensajes: ${msgErr.message}`);
+
+      return {
+        ok: true,
+        numero,
+        ai_paused: Boolean(pauseRow?.pausado),
+        pause: pauseRow ?? null,
+        messages: [...(msgs ?? [])].reverse(),
+        internal_notes: notes ?? [],
+      };
+    },
+  },
+  {
+    name: "send_chat_message",
+    title: "Enviar mensaje al cliente",
+    description: "Envía un mensaje real por WhatsApp usando la instancia activa de la empresa. Requiere scope chats:send.",
+    category: "chats",
+    scope: "chats:send",
+    risk: "live_action",
+    inputSchema: {
+      type: "object",
+      properties: {
+        numero: { type: "string", description: "Número destino (formato internacional)." },
+        texto: { type: "string", description: "Texto a enviar." },
+      },
+      required: ["numero", "texto"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const numero = String(args.numero || "").replace(/\D/g, "");
+      const texto = String(args.texto || "").trim();
+      if (!numero || !texto) throw new Error("numero y texto son obligatorios.");
+      if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar mensajes.");
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { getActiveInstanceForContact, getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
+      const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+
+      const inst =
+        (await getActiveInstanceForContact(ctx.companyId, numero, ctx.userId)) ||
+        (await getActiveInstance(ctx.companyId));
+      if (!inst) throw new Error("No hay ninguna conexión de WhatsApp activa en esta empresa.");
+
+      const resp = await waSendText(inst, numero, texto);
+      const waId = extractWhatsappMessageId(resp);
+
+      const { error: insErr } = await (supabaseAdmin as any).from("mensagens").insert({
+        company_id: ctx.companyId,
+        user_id: ctx.userId,
+        instance_id: inst.id ?? null,
+        provider: inst.provider,
+        whatsapp_message_id: waId,
+        status_envio: waId ? "enviado" : "pendente",
+        numero,
+        direcao: "saida",
+        autor: "automacao",
+        texto,
+      });
+      if (insErr && insErr.code !== "23505") {
+        console.warn("[mcp send_chat_message] insert warning:", insErr.message);
+      }
+
+      return { ok: true, numero, whatsapp_message_id: waId, provider: inst.provider };
+    },
+  },
+  {
+    name: "toggle_conversation_ai",
+    title: "Pausar/reactivar IA en chat",
+    description: "Actualiza public.contact_pause para pausar o reactivar las respuestas automáticas de IA en un chat específico.",
+    category: "chats",
+    scope: "chats:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        numero: { type: "string", description: "Número del contacto." },
+        pausado: { type: "boolean", description: "true para pausar IA, false para reactivarla." },
+      },
+      required: ["numero", "pausado"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const numero = String(args.numero || "").trim();
+      if (!numero || typeof args.pausado !== "boolean") {
+        throw new Error("numero y pausado (boolean) son obligatorios.");
+      }
+      if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo.");
+
+      const nowIso = new Date().toISOString();
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { error } = await (supabaseAdmin as any)
+        .from("contact_pause")
+        .upsert(
+          {
+            company_id: ctx.companyId,
+            numero,
+            user_id: ctx.userId,
+            pausado: args.pausado,
+            pausado_por: "automacao",
+            pausado_em: args.pausado ? nowIso : null,
+            updated_at: nowIso,
+          },
+          { onConflict: "company_id,numero" },
+        );
+
+      if (error) throw new Error(`Error al actualizar pausa de IA: ${error.message}`);
+      return { ok: true, numero, pausado: args.pausado };
+    },
+  },
+  {
+    name: "add_internal_note",
+    title: "Agregar nota interna",
+    description: "Inserta una nota interna en chat_internal_notes visible solo para el equipo humano (nunca se envía al cliente).",
+    category: "chats",
+    scope: "chats:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        numero: { type: "string", description: "Número del contacto." },
+        body: { type: "string", description: "Contenido de la nota interna." },
+        author_name: { type: "string", description: "Nombre visible del autor (default: nombre del token)." },
+      },
+      required: ["numero", "body"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const numero = String(args.numero || "").trim();
+      const body = String(args.body || "").trim();
+      if (!numero || !body) throw new Error("numero y body son obligatorios.");
+
+      const authorName = String(args.author_name || ctx.tokenLabel || "MCP AI").trim().slice(0, 80);
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data, error } = await (supabaseAdmin as any)
+        .from("chat_internal_notes")
+        .insert({
+          company_id: ctx.companyId,
+          numero,
+          author_id: ctx.userId,
+          author_name: authorName,
+          body: body.slice(0, 2000),
+        })
+        .select("id, numero, author_name, body, created_at")
+        .single();
+
+      if (error) throw new Error(`Error al crear nota interna: ${error.message}`);
+      return { ok: true, note: data };
+    },
+  },
+];

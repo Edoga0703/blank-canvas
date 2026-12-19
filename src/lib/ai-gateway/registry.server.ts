@@ -1,0 +1,103 @@
+import {
+  auditGatewayTool,
+  buildRateLimitHeaders,
+  consumeRateLimit,
+  GatewayHttpError,
+  hasScope,
+  type GatewayAuthContext,
+} from "./auth.server";
+import type { McpScope } from "./scopes";
+import { agentTools } from "./tools/agents.server";
+import { knowledgeTools } from "./tools/knowledge.server";
+import { catalogTools } from "./tools/catalog.server";
+import { chatTools } from "./tools/chats.server";
+import { crmTools } from "./tools/crm.server";
+
+export type ToolRisk = "read" | "write" | "live_action";
+
+export interface JsonSchemaObject {
+  type: "object";
+  properties: Record<string, any>;
+  required?: string[];
+  additionalProperties?: boolean;
+}
+
+export interface ToolDefinition {
+  name: string;
+  title: string;
+  description: string;
+  category: "agents" | "knowledge" | "catalog" | "chats" | "crm";
+  scope: McpScope;
+  risk: ToolRisk;
+  rateBucket?: "ai_test";
+  inputSchema: JsonSchemaObject;
+  handler: (ctx: GatewayAuthContext, args: Record<string, any>) => Promise<any>;
+}
+
+const ALL_TOOLS: ToolDefinition[] = [
+  ...agentTools,
+  ...knowledgeTools,
+  ...catalogTools,
+  ...chatTools,
+  ...crmTools,
+];
+
+const TOOL_MAP = new Map<string, ToolDefinition>(ALL_TOOLS.map((t) => [t.name, t]));
+
+export function getAllTools(): readonly ToolDefinition[] {
+  return ALL_TOOLS;
+}
+
+export function getToolByName(name: string): ToolDefinition | undefined {
+  return TOOL_MAP.get(String(name || "").trim());
+}
+
+export function listToolsForScopes(scopes: string[]): ToolDefinition[] {
+  return ALL_TOOLS.filter((tool) => scopes.includes(tool.scope));
+}
+
+export async function executeGatewayTool(
+  auth: GatewayAuthContext,
+  toolName: string,
+  rawArgs: Record<string, any> | null | undefined,
+): Promise<any> {
+  const tool = getToolByName(toolName);
+  if (!tool) {
+    throw new GatewayHttpError(404, "tool_not_found", `Unknown tool: ${toolName}`);
+  }
+
+  if (!hasScope(auth, tool.scope)) {
+    throw new GatewayHttpError(
+      403,
+      "insufficient_scope",
+      `Token lacks required scope '${tool.scope}' to execute '${tool.name}'.`,
+    );
+  }
+
+  if (tool.rateBucket === "ai_test") {
+    const aiRl = await consumeRateLimit(auth.tokenId, "ai_test", 10);
+    if (!aiRl.allowed) {
+      throw new GatewayHttpError(
+        429,
+        "ai_test_rate_limit_exceeded",
+        `AI test rate limit exceeded (10 req/min). Retry in ${aiRl.retryAfterSeconds}s.`,
+        buildRateLimitHeaders(aiRl),
+      );
+    }
+  }
+
+  const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
+
+  try {
+    const result = await tool.handler(auth, args);
+    if (tool.risk !== "read") {
+      void auditGatewayTool(auth, tool.name, args, true);
+    }
+    return result;
+  } catch (err: any) {
+    if (tool.risk !== "read") {
+      void auditGatewayTool(auth, tool.name, args, false, err?.message || String(err));
+    }
+    throw err;
+  }
+}
