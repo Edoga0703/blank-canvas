@@ -1,7 +1,9 @@
 import { getMetaWhatsAppConfig } from "@/lib/meta-whatsapp-config.server";
 
 const FETCH_TIMEOUT_MS = 15_000;
-const ALLOWED_MEDIA_HOST_SUFFIXES = [".fbsbx.com", ".facebook.com", ".whatsapp.net"];
+const ALLOWED_MEDIA_HOST_SUFFIXES = [".fbsbx.com", ".facebook.com", ".whatsapp.net", ".fbcdn.net"];
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_MEDIA_REDIRECTS = 2;
 
 async function graphBase(): Promise<string> {
   const cfg = await getMetaWhatsAppConfig();
@@ -238,16 +240,80 @@ export async function metaWaDownloadMedia(mediaId: string, token: string): Promi
 }> {
   const meta = await graphRequest<{ url?: string; mime_type?: string }>(`/${encodeURIComponent(mediaId)}`, { token });
   if (!meta?.url) throw new Error(`Media URL ausente para ${mediaId}`);
-  const safeUrl = assertMetaMediaUrl(meta.url);
-  const binRes = await fetch(safeUrl, {
-    headers: { Authorization: `Bearer ${token}` },
-    redirect: "manual",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!binRes.ok) throw new Error(`Falha ao baixar mídia Meta HTTP ${binRes.status}`);
-  const buf = new Uint8Array(await binRes.arrayBuffer());
+
+  let currentUrl = assertMetaMediaUrl(meta.url);
+  const initialHost = new URL(currentUrl).hostname.toLowerCase();
+  let binRes: Response | null = null;
+
+  for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop++) {
+    const currentHost = new URL(currentUrl).hostname.toLowerCase();
+    const headers: Record<string, string> =
+      currentHost === initialHost ? { Authorization: `Bearer ${token}` } : {};
+
+    const res = await fetch(currentUrl, {
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+
+    if (res.status === 301 || res.status === 302 || res.status === 303 || res.status === 307 || res.status === 308) {
+      const location = res.headers.get("location");
+      if (!location || hop === MAX_MEDIA_REDIRECTS) {
+        throw new Error(`Redirecionamento inválido ou excessivo ao baixar mídia Meta (HTTP ${res.status})`);
+      }
+      currentUrl = assertMetaMediaUrl(new URL(location, currentUrl).toString());
+      continue;
+    }
+
+    binRes = res;
+    break;
+  }
+
+  if (!binRes || !binRes.ok) {
+    throw new Error(`Falha ao baixar mídia Meta HTTP ${binRes?.status ?? 0}`);
+  }
+
+  const contentLength = Number(binRes.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_MEDIA_BYTES) {
+    throw new Error(`Mídia Meta excede o limite de 25 MB (${contentLength} bytes)`);
+  }
+
+  let bytes: Uint8Array;
+  if (binRes.body) {
+    const reader = binRes.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > MAX_MEDIA_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error("Mídia Meta excede o limite de 25 MB durante o download");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    const rawBuf = new Uint8Array(await binRes.arrayBuffer());
+    if (rawBuf.byteLength > MAX_MEDIA_BYTES) {
+      throw new Error(`Mídia Meta excede o limite de 25 MB (${rawBuf.byteLength} bytes)`);
+    }
+    bytes = rawBuf;
+  }
+
   return {
-    bytes: buf,
+    bytes,
     mimeType: meta.mime_type ?? binRes.headers.get("content-type"),
     fileName: null,
   };
@@ -256,16 +322,18 @@ export async function metaWaDownloadMedia(mediaId: string, token: string): Promi
 export async function metaWaExchangeCode(code: string): Promise<{ accessToken: string; expiresIn?: number }> {
   const cfg = await getMetaWhatsAppConfig();
   if (!cfg.appId || !cfg.appSecret) {
-    throw new Error("App #2 de WhatsApp não configurada em master_settings.meta_whatsapp_config");
+    throw new Error("App de WhatsApp Oficial não configurada.");
   }
   const base = await graphBase();
-  const qs = new URLSearchParams({
+  const form = new URLSearchParams({
     client_id: cfg.appId,
     client_secret: cfg.appSecret,
     code,
   });
-  const res = await fetch(`${base}/oauth/access_token?${qs.toString()}`, {
-    method: "GET",
+  const res = await fetch(`${base}/oauth/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   const json: any = await res.json().catch(() => ({}));

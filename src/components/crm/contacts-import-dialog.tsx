@@ -109,6 +109,7 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
   // Listener para cuando se completa la ventana de Google OAuth
   useEffect(() => {
     function handleOAuthMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
       if (event.data?.type === "GOOGLE_AUTH_SUCCESS") {
         toast.success("Cuenta de Google conectada exitosamente.");
         checkGoogleConnection();

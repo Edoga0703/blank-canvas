@@ -78,8 +78,7 @@ export const analyticsTools: ToolDefinition[] = [
         (supabaseAdmin as any)
           .from("agent_config")
           .select("id", { count: "exact", head: true })
-          .eq("company_id", ctx.companyId)
-          .eq("ativo", true),
+          .eq("company_id", ctx.companyId),
       ]);
 
       const salesList = (sales ?? []) as Array<{ valor_cents: number | null; canal: string | null }>;

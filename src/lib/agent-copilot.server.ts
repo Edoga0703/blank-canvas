@@ -189,7 +189,7 @@ export async function resolveTargetAgent(
     .insert({
       company_id: companyId,
       user_id: ownerRow?.user_id ?? null,
-      nome_agente: "PanaBot",
+      nome_agente: "CapiBot",
       tipo: targetTipo,
       regras_rigidas: "",
       apresentacao: "¡Hola! ¿En qué puedo ayudarte hoy?",

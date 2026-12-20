@@ -427,7 +427,6 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
               midia_nome: storedAttachment?.fileName || mediaFileName,
               direcao,
               whatsapp_message_id: providerMessageId,
-              canal_chat: "telegram",
               autor,
               status_envio: statusEnvio,
               raw_payload: { telegram: msg, update_id: update?.update_id },

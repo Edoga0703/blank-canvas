@@ -337,6 +337,46 @@ try {
     return cols;
   };
 
+  // 6c-bis. Extrator de chaves top-level de objeto literal em .insert/.update/.upsert
+  const extractTopLevelKeys = (str, openBraceIdx) => {
+    const keys = [];
+    let depth = 0;
+    let i = openBraceIdx;
+    let inStr = null;
+    let inLineComment = false;
+    let inBlockComment = false;
+    let expectKey = true;
+
+    while (i < str.length) {
+      const ch = str[i];
+      const next = str[i + 1];
+
+      if (inLineComment) { if (ch === "\n") inLineComment = false; i++; continue; }
+      if (inBlockComment) { if (ch === "*" && next === "/") { inBlockComment = false; i += 2; continue; } i++; continue; }
+      if (inStr) { if (ch === "\\") { i += 2; continue; } if (ch === inStr) inStr = null; i++; continue; }
+
+      if (ch === "/" && next === "/") { inLineComment = true; i += 2; continue; }
+      if (ch === "/" && next === "*") { inBlockComment = true; i += 2; continue; }
+      if (ch === "'" || ch === '"' || ch === "`") { inStr = ch; i++; continue; }
+
+      if (ch === "{" || ch === "[" || ch === "(") { depth++; if (depth === 1 && ch === "{") expectKey = true; i++; continue; }
+      if (ch === "}" || ch === "]" || ch === ")") { depth--; if (depth === 0) break; i++; continue; }
+
+      if (depth === 1) {
+        if (ch === ",") { expectKey = true; i++; continue; }
+        if (expectKey && /\s/.test(ch)) { i++; continue; }
+        if (expectKey) {
+          if (ch === "." && next === "." && str[i + 2] === ".") { expectKey = false; i += 3; continue; }
+          const km = str.slice(i).match(/^([a-z_][a-z0-9_]*)\s*(?::|,|\})/i);
+          if (km) { keys.push(km[1].toLowerCase()); expectKey = false; i += km[1].length; continue; }
+          expectKey = false;
+        }
+      }
+      i++;
+    }
+    return keys;
+  };
+
   // 6d. Escanear src/**/*.{ts,tsx}
   const srcRoot = path.join(rootDir, "src");
   const allSrc = [];
@@ -355,6 +395,8 @@ try {
 
   const colErrors = [];
   let checkedQueries = 0;
+  let checkedWrites = 0;
+  let checkedFilters = 0;
   for (const file of allSrc) {
     const content = fs.readFileSync(file, "utf8");
     // Coleta constantes locais de string (ex: const CONTACT_LIST_COLS = "...")
@@ -365,6 +407,7 @@ try {
       constStrings.set(k[1], k[3]);
     }
 
+    // 1) .from("tbl").select(...)
     const fromSelectRe = /\.from\(\s*(["'])([a-z_][a-z0-9_]*)\1\s*\)\s*\.select\(\s*(?:(["'`])([^"'`$]*)\3|([A-Za-z_][A-Za-z0-9_]*))/g;
     let m;
     while ((m = fromSelectRe.exec(content)) !== null) {
@@ -378,17 +421,65 @@ try {
       const lineNo = content.slice(0, m.index).split(/\r?\n/).length;
       for (const col of cols) {
         if (!known.has(col)) {
-          colErrors.push(`${path.relative(rootDir, file)}:${lineNo} -> ${tbl}.${col}`);
+          colErrors.push(`${path.relative(rootDir, file)}:${lineNo} [select] -> ${tbl}.${col}`);
+        }
+      }
+    }
+
+    // 2) .from("tbl").insert/update/upsert({ ... }) ou [{ ... }]
+    const writeRe = /\.from\(\s*(["'])([a-z_][a-z0-9_]*)\1\s*\)\s*\.(insert|update|upsert)\(\s*(\[\s*)?\{/g;
+    let wm;
+    while ((wm = writeRe.exec(content)) !== null) {
+      const tbl = wm[2].toLowerCase();
+      const op = wm[3];
+      if (!tableCols.has(tbl)) continue;
+      const known = tableCols.get(tbl);
+      const openBraceIdx = writeRe.lastIndex - 1;
+      const keys = extractTopLevelKeys(content, openBraceIdx);
+      checkedWrites++;
+      const lineNo = content.slice(0, wm.index).split(/\r?\n/).length;
+      for (const key of keys) {
+        if (!known.has(key)) {
+          colErrors.push(`${path.relative(rootDir, file)}:${lineNo} [${op}] -> ${tbl}.${key}`);
+        }
+      }
+    }
+
+    // 3) .from("tbl")...eq/neq/gt/gte/lt/lte/is/in/order("col", ...)
+    const fromRe = /\.from\(\s*(["'])([a-z_][a-z0-9_]*)\1\s*\)/g;
+    let fm;
+    while ((fm = fromRe.exec(content)) !== null) {
+      if (content.slice(Math.max(0, fm.index - 20), fm.index).includes("storage")) continue;
+      const tbl = fm[2].toLowerCase();
+      if (!tableCols.has(tbl)) continue;
+      const known = tableCols.get(tbl);
+      const tailStart = fromRe.lastIndex;
+      const semiIdx = content.indexOf(";", tailStart);
+      const nextFromIdx = content.indexOf(".from(", tailStart);
+      let endIdx = Math.min(content.length, tailStart + 900);
+      if (semiIdx !== -1 && semiIdx < endIdx) endIdx = semiIdx;
+      if (nextFromIdx !== -1 && nextFromIdx < endIdx) endIdx = nextFromIdx;
+      const chain = content.slice(tailStart, endIdx);
+      const filterRe = /\.(eq|neq|gt|gte|lt|lte|is|in|order)\(\s*(["'])([a-z_][a-z0-9_]*)\2/g;
+      let flm;
+      while ((flm = filterRe.exec(chain)) !== null) {
+        if (/referencedTable|foreignTable/.test(chain.slice(flm.index, flm.index + 120))) continue;
+        const op = flm[1];
+        const col = flm[3].toLowerCase();
+        checkedFilters++;
+        if (!known.has(col)) {
+          const lineNo = content.slice(0, tailStart + flm.index).split(/\r?\n/).length;
+          colErrors.push(`${path.relative(rootDir, file)}:${lineNo} [.${op}] -> ${tbl}.${col}`);
         }
       }
     }
   }
 
   report(
-    "Validador Estático de Colunas PostgREST (types.ts + docs/sql)",
+    "Validador Estático de Colunas PostgREST (select + write + filter)",
     colErrors.length === 0,
     colErrors.length === 0
-      ? `0 colunas inexistentes em ${checkedQueries} consultas auditadas (${tableCols.size} tabelas)`
+      ? `0 colunas inexistentes em ${checkedQueries} selects, ${checkedWrites} escritas e ${checkedFilters} filtros (${tableCols.size} tabelas)`
       : `${colErrors.length} coluna(s) inexistente(s):\n      ${colErrors.slice(0, 20).join("\n      ")}`
   );
 } catch (e) {

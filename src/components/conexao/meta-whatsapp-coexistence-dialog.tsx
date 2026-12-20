@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   completeMetaWhatsAppCoexistenceFn,
   getMetaWhatsAppPublicConfigFn,
@@ -32,7 +33,132 @@ type Props = {
   onBack?: () => void;
 };
 
-function loadFacebookSdk(appId: string, version: string): Promise<void> {
+type CoexCopy = {
+  title: string;
+  subtitle: string;
+  lineNameLabel: string;
+  lineNamePlaceholder: string;
+  defaultDisplayName: string;
+  checklistTitle: string;
+  checklist: [string, string, string, string];
+  checkingConfig: string;
+  notConfigured: string;
+  back: string;
+  connecting: string;
+  connectBtn: string;
+  sdkLoadError: string;
+  cfgLoadError: string;
+  metaOnboardingError: string;
+  loadingSdk: string;
+  waitingPopup: string;
+  waitingMetaIds: string;
+  oauthCancelled: string;
+  missingIds: string;
+  linkingAccount: string;
+  completeError: string;
+  openPopupError: string;
+};
+
+const COEX_COPY: Record<"es" | "pt" | "en", CoexCopy> = {
+  es: {
+    title: "WhatsApp Oficial (Meta Coexistencia)",
+    subtitle: "Conexión directa con Meta Cloud API manteniendo la app de WhatsApp Business activa en tu teléfono.",
+    lineNameLabel: "Nombre de la línea (interno)",
+    lineNamePlaceholder: "Ej: Ventas Principal (Meta Oficial)",
+    defaultDisplayName: "WhatsApp Oficial (Meta)",
+    checklistTitle: "Checklist antes de conectar:",
+    checklist: [
+      "WhatsApp Business instalado y actualizado (versión ≥ 2.24.17) con Wi-Fi estable.",
+      "Acepta compartir el historial para importar hasta 6 meses de conversaciones.",
+      "Mantén la app abierta ~5 minutos después de escanear el código en tu teléfono.",
+      "Los dispositivos vinculados (Web/Desktop) se desconectarán una única vez por seguridad de Meta.",
+    ],
+    checkingConfig: "Verificando configuración oficial de Meta…",
+    notConfigured:
+      "La integración oficial de WhatsApp Cloud API aún no está habilitada en la plataforma. Contacta al administrador.",
+    back: "Volver",
+    connecting: "Conectando…",
+    connectBtn: "Conectar vía Meta Oficial",
+    sdkLoadError: "No se pudo cargar el SDK oficial de Meta.",
+    cfgLoadError: "Error al cargar la configuración de Meta.",
+    metaOnboardingError: "El onboarding de Meta devolvió un error.",
+    loadingSdk: "Cargando SDK oficial de Meta…",
+    waitingPopup: "Esperando confirmación en la ventana de Meta…",
+    waitingMetaIds: "Confirmando datos de tu cuenta con Meta…",
+    oauthCancelled: "Autenticación cancelada o Meta no devolvió el código de autorización.",
+    missingIds:
+      "Meta no devolvió el WABA ID / Phone Number ID. Completa todos los pasos dentro de la ventana emergente.",
+    linkingAccount: "Vinculando cuenta y solicitando sincronización de historial…",
+    completeError: "No se pudo finalizar el vínculo con Meta Cloud API.",
+    openPopupError: "No se pudo abrir la ventana oficial de Meta.",
+  },
+  pt: {
+    title: "WhatsApp Oficial (Meta Coexistência)",
+    subtitle: "Conexão direta com a Meta Cloud API mantendo o app WhatsApp Business ativo no celular.",
+    lineNameLabel: "Nome da linha (interno)",
+    lineNamePlaceholder: "Ex: Comercial Principal (Meta Oficial)",
+    defaultDisplayName: "WhatsApp Oficial (Meta)",
+    checklistTitle: "Checklist antes de conectar:",
+    checklist: [
+      "WhatsApp Business instalado e atualizado (versão ≥ 2.24.17) em Wi-Fi estável.",
+      "Aceite o compartilhamento de histórico para importar até 6 meses de conversas.",
+      "Mantenha o app aberto por ~5 minutos após concluir o QR/código no celular.",
+      "Dispositivos vinculados (Web/Desktop) serão desconectados uma única vez pela Meta.",
+    ],
+    checkingConfig: "Verificando configuração oficial da Meta…",
+    notConfigured:
+      "A integração oficial da WhatsApp Cloud API ainda não está habilitada na plataforma. Contate o administrador.",
+    back: "Voltar",
+    connecting: "Conectando…",
+    connectBtn: "Conectar via Meta Oficial",
+    sdkLoadError: "Não foi possível carregar o SDK oficial da Meta.",
+    cfgLoadError: "Erro ao carregar configuração da Meta.",
+    metaOnboardingError: "O onboarding da Meta retornou um erro.",
+    loadingSdk: "Carregando SDK oficial da Meta…",
+    waitingPopup: "Aguardando conclusão no popup da Meta…",
+    waitingMetaIds: "Confirmando dados da conta com a Meta…",
+    oauthCancelled: "Autenticação cancelada ou código OAuth não retornado pela Meta.",
+    missingIds:
+      "A Meta não retornou WABA ID / Phone Number ID. Conclua todo o fluxo dentro do popup.",
+    linkingAccount: "Vinculando conta e solicitando sincronização de histórico…",
+    completeError: "Falha ao finalizar vínculo com a Meta Cloud API.",
+    openPopupError: "Falha ao abrir o popup oficial da Meta.",
+  },
+  en: {
+    title: "Official WhatsApp (Meta Coexistence)",
+    subtitle: "Direct connection with Meta Cloud API while keeping the WhatsApp Business app active on your phone.",
+    lineNameLabel: "Line name (internal)",
+    lineNamePlaceholder: "e.g. Main Sales (Meta Official)",
+    defaultDisplayName: "Official WhatsApp (Meta)",
+    checklistTitle: "Checklist before connecting:",
+    checklist: [
+      "WhatsApp Business installed and updated (version ≥ 2.24.17) on stable Wi-Fi.",
+      "Accept chat history sharing to import up to 6 months of conversations.",
+      "Keep the app open for ~5 minutes after scanning the QR/code on your phone.",
+      "Linked devices (Web/Desktop) will be logged out once by Meta during onboarding.",
+    ],
+    checkingConfig: "Checking official Meta configuration…",
+    notConfigured:
+      "Official WhatsApp Cloud API integration is not enabled on this platform yet. Please contact the administrator.",
+    back: "Back",
+    connecting: "Connecting…",
+    connectBtn: "Connect via Meta Official",
+    sdkLoadError: "Could not load the official Meta SDK.",
+    cfgLoadError: "Failed to load Meta configuration.",
+    metaOnboardingError: "Meta onboarding returned an error.",
+    loadingSdk: "Loading official Meta SDK…",
+    waitingPopup: "Waiting for completion in the Meta popup…",
+    waitingMetaIds: "Confirming account details with Meta…",
+    oauthCancelled: "Authentication canceled or no OAuth code returned by Meta.",
+    missingIds:
+      "Meta did not return WABA ID / Phone Number ID. Please complete every step inside the popup.",
+    linkingAccount: "Linking account and requesting history synchronization…",
+    completeError: "Failed to finish linking with Meta Cloud API.",
+    openPopupError: "Failed to open the official Meta popup.",
+  },
+};
+
+function loadFacebookSdk(appId: string, version: string, loadErrorMsg: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (window.FB) {
       try {
@@ -62,7 +188,7 @@ function loadFacebookSdk(appId: string, version: string): Promise<void> {
       js.async = true;
       js.defer = true;
       js.crossOrigin = "anonymous";
-      js.onerror = () => reject(new Error("Não foi possível carregar o SDK oficial da Meta."));
+      js.onerror = () => reject(new Error(loadErrorMsg));
       document.body.appendChild(js);
     }
   });
@@ -74,6 +200,9 @@ export function MetaWhatsAppCoexistencePanel({
   onSuccess,
   onBack,
 }: Props) {
+  const { language } = useLanguage();
+  const copy = COEX_COPY[language === "en" || language === "pt" ? language : "es"];
+
   const getConfig = useServerFn(getMetaWhatsAppPublicConfigFn);
   const completeFn = useServerFn(completeMetaWhatsAppCoexistenceFn);
 
@@ -84,6 +213,7 @@ export function MetaWhatsAppCoexistencePanel({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const signupDataRef = useRef<{ wabaId?: string; phoneNumberId?: string }>({});
+  const signupWaiterRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -92,7 +222,7 @@ export function MetaWhatsAppCoexistencePanel({
         if (alive) setConfig(res as PublicConfig);
       })
       .catch((err: any) => {
-        if (alive) setError(err?.message || "Erro ao carregar configuração da Meta.");
+        if (alive) setError(err?.message || copy.cfgLoadError);
       })
       .finally(() => {
         if (alive) setLoadingCfg(false);
@@ -100,7 +230,7 @@ export function MetaWhatsAppCoexistencePanel({
     return () => {
       alive = false;
     };
-  }, [getConfig]);
+  }, [getConfig, copy.cfgLoadError]);
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
@@ -121,27 +251,52 @@ export function MetaWhatsAppCoexistencePanel({
           const phoneNumberId = String(parsed?.data?.phone_number_id || "").trim();
           if (wabaId) signupDataRef.current.wabaId = wabaId;
           if (phoneNumberId) signupDataRef.current.phoneNumberId = phoneNumberId;
+          if (signupDataRef.current.wabaId && signupDataRef.current.phoneNumberId && signupWaiterRef.current) {
+            const resolveWaiter = signupWaiterRef.current;
+            signupWaiterRef.current = null;
+            resolveWaiter();
+          }
         } else if (parsed?.event === "ERROR") {
-          setError(parsed?.data?.error_message || "O onboarding da Meta retornou um erro.");
+          setError(parsed?.data?.error_message || copy.metaOnboardingError);
         }
       } catch {
-        // Ignora mensagens não JSON
+        // Ignora mensajes no JSON
       }
     }
     window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, []);
+    return () => {
+      window.removeEventListener("message", handleMessage);
+      signupWaiterRef.current = null;
+    };
+  }, [copy.metaOnboardingError]);
+
+  function waitForSignupData(timeoutMs = 3000): Promise<void> {
+    if (signupDataRef.current.wabaId && signupDataRef.current.phoneNumberId) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        signupWaiterRef.current = null;
+        resolve();
+      }, timeoutMs);
+      signupWaiterRef.current = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+    });
+  }
 
   async function startEmbeddedSignup() {
     if (!config?.configured) return;
     setBusy(true);
     setError(null);
-    setStatusMsg("Carregando SDK oficial da Meta…");
+    setStatusMsg(copy.loadingSdk);
     signupDataRef.current = {};
+    signupWaiterRef.current = null;
 
     try {
-      await loadFacebookSdk(config.appId, config.graphVersion || "v25.0");
-      setStatusMsg("Aguardando conclusão no popup da Meta…");
+      await loadFacebookSdk(config.appId, config.graphVersion || "v25.0", copy.sdkLoadError);
+      setStatusMsg(copy.waitingPopup);
 
       const extras =
         config.embeddedSignupVersion === "v5"
@@ -153,43 +308,48 @@ export function MetaWhatsAppCoexistencePanel({
             };
 
       window.FB.login(
-        async (response: any) => {
-          const code = String(response?.authResponse?.code || "").trim();
-          if (!code) {
-            setBusy(false);
-            setStatusMsg(null);
-            setError("Autenticação cancelada ou código OAuth não retornado pela Meta.");
-            return;
-          }
+        (response: any) => {
+          void (async () => {
+            const code = String(response?.authResponse?.code || "").trim();
+            if (!code) {
+              setBusy(false);
+              setStatusMsg(null);
+              setError(copy.oauthCancelled);
+              return;
+            }
 
-          const { wabaId, phoneNumberId } = signupDataRef.current;
-          if (!wabaId || !phoneNumberId) {
-            setBusy(false);
-            setStatusMsg(null);
-            setError(
-              "A Meta não retornou WABA ID / Phone Number ID. Conclua todo o fluxo dentro do popup.",
-            );
-            return;
-          }
+            if (!signupDataRef.current.wabaId || !signupDataRef.current.phoneNumberId) {
+              setStatusMsg(copy.waitingMetaIds);
+              await waitForSignupData(3000);
+            }
 
-          try {
-            setStatusMsg("Vinculando conta e solicitando sincronização de histórico…");
-            await completeFn({
-              data: {
-                code,
-                wabaId,
-                phoneNumberId,
-                displayName: displayName.trim() || "WhatsApp Oficial (Meta)",
-              },
-            });
-            setStatusMsg(null);
-            await onSuccess();
-          } catch (err: any) {
-            setStatusMsg(null);
-            setError(err?.message || "Falha ao finalizar vínculo com a Meta Cloud API.");
-          } finally {
-            setBusy(false);
-          }
+            const { wabaId, phoneNumberId } = signupDataRef.current;
+            if (!wabaId || !phoneNumberId) {
+              setBusy(false);
+              setStatusMsg(null);
+              setError(copy.missingIds);
+              return;
+            }
+
+            try {
+              setStatusMsg(copy.linkingAccount);
+              await completeFn({
+                data: {
+                  code,
+                  wabaId,
+                  phoneNumberId,
+                  displayName: displayName.trim() || copy.defaultDisplayName,
+                },
+              });
+              setStatusMsg(null);
+              await onSuccess();
+            } catch (err: any) {
+              setStatusMsg(null);
+              setError(err?.message || copy.completeError);
+            } finally {
+              setBusy(false);
+            }
+          })();
         },
         {
           config_id: config.configId,
@@ -201,7 +361,7 @@ export function MetaWhatsAppCoexistencePanel({
     } catch (err: any) {
       setBusy(false);
       setStatusMsg(null);
-      setError(err?.message || "Falha ao abrir o popup oficial da Meta.");
+      setError(err?.message || copy.openPopupError);
     }
   }
 
@@ -213,18 +373,16 @@ export function MetaWhatsAppCoexistencePanel({
             <ShieldCheck className="size-5" />
           </div>
           <div>
-            <div className="font-semibold">WhatsApp Oficial (Meta Coexistência)</div>
-            <div className="text-xs text-muted-foreground">
-              Conexão direta com a App Meta Cloud API mantendo o app WhatsApp Business ativo no celular.
-            </div>
+            <div className="font-semibold">{copy.title}</div>
+            <div className="text-xs text-muted-foreground">{copy.subtitle}</div>
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="meta-coex-display-name">Nome da linha (interno)</Label>
+          <Label htmlFor="meta-coex-display-name">{copy.lineNameLabel}</Label>
           <Input
             id="meta-coex-display-name"
-            placeholder="Ex: Comercial Principal (Meta Direto)"
+            placeholder={copy.lineNamePlaceholder}
             value={displayName}
             onChange={(e) => onDisplayNameChange(e.target.value)}
             disabled={busy}
@@ -232,41 +390,27 @@ export function MetaWhatsAppCoexistencePanel({
         </div>
 
         <div className="rounded-lg border bg-background p-3 space-y-1.5 text-xs">
-          <div className="font-medium text-foreground">Checklist antes de conectar:</div>
+          <div className="font-medium text-foreground">{copy.checklistTitle}</div>
           <ul className="space-y-1 text-muted-foreground">
-            <li className="flex items-start gap-1.5">
-              <CheckCircle2 className="size-3.5 text-emerald-600 mt-0.5 shrink-0" />
-              WhatsApp Business instalado e atualizado (versão ≥ 2.24.17) em Wi-Fi estável.
-            </li>
-            <li className="flex items-start gap-1.5">
-              <CheckCircle2 className="size-3.5 text-emerald-600 mt-0.5 shrink-0" />
-              Aceite o compartilhamento de histórico para importar até 6 meses de conversas.
-            </li>
-            <li className="flex items-start gap-1.5">
-              <CheckCircle2 className="size-3.5 text-emerald-600 mt-0.5 shrink-0" />
-              Mantenha o app aberto por ~5 minutos após concluir o QR/código no celular.
-            </li>
-            <li className="flex items-start gap-1.5">
-              <CheckCircle2 className="size-3.5 text-emerald-600 mt-0.5 shrink-0" />
-              Dispositivos vinculados (Web/Desktop) serão desconectados uma única vez pela Meta.
-            </li>
+            {copy.checklist.map((item) => (
+              <li key={item} className="flex items-start gap-1.5">
+                <CheckCircle2 className="size-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                {item}
+              </li>
+            ))}
           </ul>
         </div>
 
         {loadingCfg && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" /> Verificando configuração da App Meta…
+            <Loader2 className="size-3.5 animate-spin" /> {copy.checkingConfig}
           </div>
         )}
 
         {!loadingCfg && !config?.configured && (
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
             <AlertCircle className="size-4 shrink-0 mt-0.5" />
-            <span>
-              App #2 de WhatsApp ainda não configurada. Cadastre <code>app_id</code>,{" "}
-              <code>app_secret</code>, <code>config_id</code> e <code>webhook_verify_token</code> em{" "}
-              <code>master_settings.meta_whatsapp_config</code>.
-            </span>
+            <span>{copy.notConfigured}</span>
           </div>
         )}
 
@@ -287,7 +431,7 @@ export function MetaWhatsAppCoexistencePanel({
       <div className="flex items-center justify-between gap-2">
         {onBack ? (
           <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>
-            Voltar
+            {copy.back}
           </Button>
         ) : (
           <span />
@@ -299,11 +443,11 @@ export function MetaWhatsAppCoexistencePanel({
         >
           {busy ? (
             <>
-              <Loader2 className="size-4 mr-1.5 animate-spin" /> Conectando…
+              <Loader2 className="size-4 mr-1.5 animate-spin" /> {copy.connecting}
             </>
           ) : (
             <>
-              Conectar via Meta Oficial <ExternalLink className="size-4 ml-1.5" />
+              {copy.connectBtn} <ExternalLink className="size-4 ml-1.5" />
             </>
           )}
         </Button>

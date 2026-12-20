@@ -1108,19 +1108,9 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             });
           }
 
-          // 1b. Actualización en vivo de QR Code por Webhook [Solo API No Oficial]
+          // 1b. Eventos de QR Code por Webhook [Solo API No Oficial]
+          // Nota: whatsapp_instances no persiste qr_code en BD; el QR en vivo se consulta directo desde D-API.
           if (eventName === "connection.qrcode" || eventName === "connection.paircode") {
-            const rawQr = data.qrCodeImage || data.qrcode || data.qrCode || data.qr || null;
-            if (rawQr) {
-              const { normalizeQrToDataUrl } = await import("@/lib/dapi.server");
-              const qrDataUrl = await normalizeQrToDataUrl(rawQr);
-              if (qrDataUrl) {
-                await supabaseAdmin
-                  .from("whatsapp_instances")
-                  .update({ qr_code: qrDataUrl, updated_at: new Date().toISOString() } as any)
-                  .eq("id", inst.id);
-              }
-            }
             return new Response(JSON.stringify({ ok: true, event: eventName }), {
               status: 200,
               headers: { "Content-Type": "application/json" },

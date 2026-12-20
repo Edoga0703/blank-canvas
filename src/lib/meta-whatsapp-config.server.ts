@@ -26,17 +26,26 @@ export async function getMetaWhatsAppConfig(forceRefresh = false): Promise<MetaW
   }
 
   let dbVal: Record<string, any> = {};
+  let dbFailed = false;
   try {
-    const { data } = await (supabaseAdmin as any)
+    const { data, error } = await (supabaseAdmin as any)
       .from("master_settings")
       .select("value")
       .eq("key", "meta_whatsapp_config")
       .maybeSingle();
-    if (data?.value && typeof data.value === "object") {
+    if (error) {
+      dbFailed = true;
+      console.warn("[meta-whatsapp-config] Erro ao ler master_settings:", error.message || error);
+    } else if (data?.value && typeof data.value === "object") {
       dbVal = data.value;
     }
   } catch (err: any) {
+    dbFailed = true;
     console.warn("[meta-whatsapp-config] Falha ao ler master_settings:", err?.message || err);
+  }
+
+  if (dbFailed && cached?.value) {
+    return cached.value;
   }
 
   const rawEsVer = cleanStr(
@@ -59,7 +68,9 @@ export async function getMetaWhatsAppConfig(forceRefresh = false): Promise<MetaW
     embeddedSignupVersion: rawEsVer === "v5" ? "v5" : "v4",
   };
 
-  cached = { value, expiresAt: Date.now() + CACHE_TTL_MS };
+  if (!dbFailed) {
+    cached = { value, expiresAt: Date.now() + CACHE_TTL_MS };
+  }
   return value;
 }
 

@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getMetaWhatsAppConfig } from "@/lib/meta-whatsapp-config.server";
 import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
+import { safeTokenEqual } from "@/lib/public-security.server";
 
 const TIME_BUDGET_MS = 14_000;
 
@@ -87,32 +88,49 @@ async function handleContactsSync(phoneNumberId: string, value: any, deadlineMs:
   if (!inst?.company_id || !inst?.user_id) return;
 
   const nowIso = new Date().toISOString();
+  const dedupMap = new Map<string, {
+    company_id: string;
+    user_id: string;
+    numero: string;
+    nome: string;
+    canal_chat: string;
+    updated_at: string;
+  }>();
+
   for (const item of items) {
-    if (Date.now() > deadlineMs) break;
     if (item?.type !== "contact" || item?.action === "remove") continue;
     const phone = String(item?.contact?.phone_number || "").replace(/\D/g, "");
     const fullName = String(item?.contact?.full_name || item?.contact?.first_name || "").trim();
     if (!phone || !fullName) continue;
+    dedupMap.set(phone, {
+      company_id: inst.company_id,
+      user_id: inst.user_id,
+      numero: phone,
+      nome: fullName,
+      canal_chat: "whatsapp",
+      updated_at: nowIso,
+    });
+  }
 
+  const rows = Array.from(dedupMap.values());
+  const BATCH_SIZE = 150;
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    if (Date.now() > deadlineMs) {
+      console.warn(
+        `[meta-whatsapp-webhook] crm_cards sync cortado por presupuesto de tiempo (${i}/${rows.length} enviados)`,
+      );
+      break;
+    }
+    const chunk = rows.slice(i, i + BATCH_SIZE);
     try {
       const { error } = await (supabaseAdmin as any)
         .from("crm_cards")
-        .upsert(
-          {
-            company_id: inst.company_id,
-            user_id: inst.user_id,
-            numero: phone,
-            nome: fullName,
-            canal_chat: "whatsapp",
-            updated_at: nowIso,
-          },
-          { onConflict: "company_id,numero", ignoreDuplicates: true },
-        );
+        .upsert(chunk, { onConflict: "company_id,numero", ignoreDuplicates: true });
       if (error) {
-        console.warn("[meta-whatsapp-webhook] crm_cards upsert aviso:", error.message);
+        console.warn("[meta-whatsapp-webhook] crm_cards batch upsert aviso:", error.message);
       }
     } catch (err: any) {
-      console.warn("[meta-whatsapp-webhook] crm_cards sync erro:", err?.message || err);
+      console.warn("[meta-whatsapp-webhook] crm_cards batch sync erro:", err?.message || err);
     }
   }
 }
@@ -127,7 +145,7 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
         const challenge = url.searchParams.get("hub.challenge") ?? "";
         const cfg = await getMetaWhatsAppConfig();
 
-        if (mode === "subscribe" && cfg.webhookVerifyToken && token === cfg.webhookVerifyToken) {
+        if (mode === "subscribe" && cfg.webhookVerifyToken && safeTokenEqual(token, cfg.webhookVerifyToken)) {
           return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
         }
         return new Response("Forbidden", { status: 403 });

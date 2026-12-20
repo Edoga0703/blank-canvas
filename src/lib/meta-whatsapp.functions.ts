@@ -56,21 +56,34 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
     const [{ data: byPhoneId }, { data: byInstName }] = await Promise.all([
       (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id, company_id")
+        .select("id, company_id, provider")
         .eq("phone_number_id", data.phoneNumberId)
         .limit(1)
         .maybeSingle(),
       (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id, company_id")
+        .select("id, company_id, provider")
         .eq("instance_name", instanceName)
         .limit(1)
         .maybeSingle(),
     ]);
 
-    const globalExisting = byPhoneId ?? byInstName ?? null;
-    if (globalExisting && globalExisting.company_id !== companyId) {
+    if (
+      (byPhoneId && byPhoneId.company_id !== companyId) ||
+      (byInstName && byInstName.company_id !== companyId)
+    ) {
       throw new Error("Este número do WhatsApp Oficial já está vinculado a outra empresa no Capiconversa.");
+    }
+
+    if (byPhoneId && byInstName && byPhoneId.id !== byInstName.id) {
+      throw new Error("Conflito de instâncias para este número. Remova a instância duplicada antes de reconectar.");
+    }
+
+    const globalExisting = byPhoneId ?? byInstName ?? null;
+    if (globalExisting && globalExisting.provider && globalExisting.provider !== "oficial_meta") {
+      throw new Error(
+        `Este número já está configurado com o provedor "${globalExisting.provider}". Desconecte a instância atual antes de migrar para WhatsApp Oficial (Meta).`,
+      );
     }
 
     if (!globalExisting) {

@@ -519,6 +519,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
                   .from("whatsapp_instances")
                   .select("instance_token")
                   .eq("id", (msg as any).instance_id)
+                  .eq("company_id", msg.company_id)
                   .eq("provider", "oficial_meta")
                   .maybeSingle();
                 if (exactInst?.instance_token) inst = exactInst;
