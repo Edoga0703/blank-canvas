@@ -1119,13 +1119,16 @@ export const simulateWorkflowDryRunFn = createServerFn({ method: "POST" })
     let sampleCard: any = null;
     if (data.sampleCardId) {
       try {
-        const { data: c } = await (supabaseAdmin as any)
+        const { data: c, error: cErr } = await (supabaseAdmin as any)
           .from("crm_cards")
-          .select("id, titulo, email, numero, valor, tags, campos_extras")
+          .select("id, nome, email, numero, valor, tags, campos_extras")
           .eq("id", data.sampleCardId)
           .eq("company_id", companyId)
           .maybeSingle();
-        if (c) sampleCard = c;
+        if (cErr) {
+          console.warn("[automations.simulate] Erro ao carregar lead real:", cErr.message);
+        }
+        if (c) sampleCard = { ...c, titulo: c.nome };
       } catch {}
     }
 

@@ -200,7 +200,7 @@ export const listMetaCapiLogsFn = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let query = (supabaseAdmin as any)
       .from("meta_capi_event_log")
-      .select("id, card_id, numero, event_name, action_source, messaging_channel, dataset_id, ctwa_clid, value, currency, status, fbtrace_id, error_message, created_at")
+      .select("id, card_id, event_name, action_source, messaging_channel, dataset_id, ctwa_clid, value, currency, status, fbtrace_id, error_message, created_at")
       .eq("company_id", companyId)
       .order("created_at", { ascending: false })
       .limit(Math.min(Number(data?.limit) || 30, 100));
@@ -209,6 +209,10 @@ export const listMetaCapiLogsFn = createServerFn({ method: "GET" })
       query = query.eq("card_id", data.cardId);
     }
 
-    const { data: logs } = await query;
+    const { data: logs, error: logsErr } = await query;
+    if (logsErr) {
+      console.error("[meta-capi] Erro ao listar meta_capi_event_log:", logsErr.message);
+      return [];
+    }
     return (logs || []) as any[];
   });

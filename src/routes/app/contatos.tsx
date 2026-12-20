@@ -119,7 +119,7 @@ function ContatosPage() {
     setLoading(true);
     try {
       const CONTACT_LIST_COLS =
-        "id,company_id,numero,nome,foto_url,origem,stage_id,pipeline_id,owner_id,department_id,tags,valor,email,status,ultima_em,ultima_mensagem,observacao,proxima_acao,tipo_contato,provider,transfer_para_user_id,transfer_de_user_id,transfer_status,created_at";
+        "id,company_id,numero,nome,foto_url,origem,canal_chat,stage_id,pipeline_id,owner_id,department_id,tags,valor,email,status,ultima_em,ultima_mensagem,observacao,proxima_acao,tipo_contato,transfer_para_user_id,transfer_de_user_id,transfer_status,created_at";
       let q = supabase.from("crm_cards").select(CONTACT_LIST_COLS, { count: "exact" }).eq("company_id", companyId);
 
       if (statusFilter === "internos") {
@@ -138,9 +138,15 @@ function ContatosPage() {
       q = q.order(sortKey, { ascending: sortDir === "asc", nullsFirst: false });
       const from = page * PAGE_SIZE;
       q = q.range(from, from + PAGE_SIZE - 1);
-      const { data, count } = await q;
-      setCards((data ?? []) as any);
-      setTotal(count ?? 0);
+      const { data, count, error } = await q;
+      if (error) {
+        console.error("[contatos] Falha ao carregar crm_cards:", error.message);
+        setCards([]);
+        setTotal(0);
+      } else {
+        setCards((data ?? []) as any);
+        setTotal(count ?? 0);
+      }
 
       // KPI: active = updated in last 30d
       const cutoff = new Date(Date.now() - 30 * 86400_000).toISOString();

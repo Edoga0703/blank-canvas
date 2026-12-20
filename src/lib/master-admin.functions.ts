@@ -121,29 +121,39 @@ export const listTenantHealth = createServerFn({ method: "POST" })
       .select("id, nome, status_cobranca, trial_ate, creditos_saldo, admin_bloqueado, created_at");
 
     const compIds = (companies ?? []).map((c: any) => c.id);
-    const { data: instances } = await supabaseAdmin
+    const safeCompIds = compIds.length ? compIds : ["00000000-0000-0000-0000-000000000000"];
+    const { data: instances, error: instErr } = await supabaseAdmin
       .from("whatsapp_instances")
-      .select("company_id, connection_state, updated_at")
-      .in("company_id", compIds.length ? compIds : ["00000000-0000-0000-0000-000000000000"]);
+      .select("company_id, status, updated_at")
+      .in("company_id", safeCompIds);
+    if (instErr) {
+      console.warn("[master-admin] Erro ao consultar whatsapp_instances:", instErr.message);
+    }
 
-    // Last message per company (best effort, 24h window)
+    // Last message per company (24h window, paginado para não truncar em PGRST_DB_MAX_ROWS=1000)
     const dayAgo = new Date(now - 24 * 3600 * 1000).toISOString();
-    const { data: recentMsgs } = await supabaseAdmin
-      .from("mensagens")
-      .select("company_id, created_at")
-      .gte("created_at", dayAgo)
-      .in("company_id", compIds.length ? compIds : ["00000000-0000-0000-0000-000000000000"])
-      .limit(2000);
+    const { fetchAllPagedRows } = await import("@/lib/ai-admin.server");
+    const recentMsgs = await fetchAllPagedRows<any>(
+      (from, to, withCount) =>
+        supabaseAdmin
+          .from("mensagens")
+          .select("company_id, created_at", withCount ? { count: "exact" } : undefined)
+          .gte("created_at", dayAgo)
+          .in("company_id", safeCompIds)
+          .order("created_at", { ascending: false })
+          .range(from, to),
+      { maxRows: 10_000, pageSize: 1000 },
+    );
 
     const activityByCompany = new Map<string, string>();
     for (const m of recentMsgs ?? []) {
       const cid = (m as any).company_id;
-      if (!activityByCompany.has(cid)) activityByCompany.set(cid, (m as any).created_at);
+      if (cid && !activityByCompany.has(cid)) activityByCompany.set(cid, (m as any).created_at);
     }
     const instByCompany = new Map<string, any>();
     for (const i of instances ?? []) {
       const cid = (i as any).company_id;
-      if (!instByCompany.has(cid)) instByCompany.set(cid, i);
+      if (cid && !instByCompany.has(cid)) instByCompany.set(cid, i);
     }
 
     const alerts: any[] = [];
@@ -151,9 +161,9 @@ export const listTenantHealth = createServerFn({ method: "POST" })
       const cid = (c as any).id;
       const flags: string[] = [];
       const inst = instByCompany.get(cid);
-      if (inst && inst.connection_state && inst.connection_state !== "open" && inst.connection_state !== "connected") {
+      if (inst && inst.status && inst.status !== "open" && inst.status !== "connected") {
         const hoursAgo = inst.updated_at ? Math.round((now - new Date(inst.updated_at).getTime()) / 3600000) : null;
-        flags.push(`WhatsApp ${inst.connection_state}${hoursAgo != null ? ` há ${hoursAgo}h` : ""}`);
+        flags.push(`WhatsApp ${inst.status}${hoursAgo != null ? ` há ${hoursAgo}h` : ""}`);
       }
       if ((c as any).creditos_saldo != null && (c as any).creditos_saldo <= 0 && (c as any).status_cobranca === "ativo") {
         flags.push("Sem créditos de IA");

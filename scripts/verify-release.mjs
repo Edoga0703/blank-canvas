@@ -204,6 +204,197 @@ try {
   report("Checagem de Tipos TypeScript (tsc)", false, "Erros encontrados na checagem estática de tipos");
 }
 
+// 6. Validador Estático de Colunas PostgREST (.from().select()) contra types.ts + docs/sql/*.sql
+try {
+  const tableCols = new Map();
+  const addCol = (tbl, col) => {
+    const t = String(tbl || "").toLowerCase().trim();
+    const c = String(col || "").toLowerCase().trim();
+    if (!t || !c || !/^[a-z_][a-z0-9_]*$/.test(t) || !/^[a-z_][a-z0-9_]*$/.test(c)) return;
+    if (!tableCols.has(t)) tableCols.set(t, new Set());
+    tableCols.get(t).add(c);
+  };
+
+  // 6a. Fonte 1: src/integrations/supabase/types.ts (Tables.<tabela>.Row)
+  const typesPath = path.join(rootDir, "src", "integrations", "supabase", "types.ts");
+  if (fs.existsSync(typesPath)) {
+    const typesContent = fs.readFileSync(typesPath, "utf8");
+    const tableLines = typesContent.split(/\r?\n/);
+    let inPublic = false;
+    let inTables = false;
+    let curTable = null;
+    let inRow = false;
+    for (const line of tableLines) {
+      if (!inPublic && /^\s{2}public:\s*\{/.test(line)) { inPublic = true; continue; }
+      if (inPublic && !inTables && /^\s{4}Tables:\s*\{/.test(line)) { inTables = true; continue; }
+      if (inTables && /^\s{4}\}/.test(line)) { inTables = false; break; }
+      if (!inTables) continue;
+      const tblMatch = line.match(/^\s{6}([a-z_][a-z0-9_]*):\s*\{/);
+      if (tblMatch) { curTable = tblMatch[1]; inRow = false; continue; }
+      if (curTable && /^\s{8}Row:\s*\{/.test(line)) { inRow = true; continue; }
+      if (inRow && /^\s{8}\}/.test(line)) { inRow = false; continue; }
+      if (inRow && curTable) {
+        const colMatch = line.match(/^\s{10}([a-z_][a-z0-9_]*)\??:/);
+        if (colMatch) addCol(curTable, colMatch[1]);
+      }
+    }
+  }
+
+  // 6b. Fonte 1b: scripts/schema-columns.json (snapshot real de information_schema.columns)
+  const liveSchemaPath = path.join(rootDir, "scripts", "schema-columns.json");
+  if (fs.existsSync(liveSchemaPath)) {
+    const liveJson = JSON.parse(fs.readFileSync(liveSchemaPath, "utf8"));
+    for (const [tbl, cols] of Object.entries(liveJson)) {
+      if (Array.isArray(cols)) {
+        for (const c of cols) addCol(tbl, c);
+      }
+    }
+  }
+
+  // 6c. Fonte 2: docs/sql/*.sql (CREATE TABLE / ALTER TABLE ADD COLUMN)
+  const SQL_SKIP = new Set([
+    "constraint", "primary", "unique", "foreign", "check", "exclude",
+    "like", "if", "not", "null", "default", "generated", "references", "column",
+  ]);
+  const docsSqlDir = path.join(rootDir, "docs", "sql");
+  if (fs.existsSync(docsSqlDir)) {
+    const sqlFiles = fs.readdirSync(docsSqlDir).filter((f) => f.endsWith(".sql")).sort();
+    for (const sf of sqlFiles) {
+      const sqlText = fs.readFileSync(path.join(docsSqlDir, sf), "utf8")
+        .replace(/--[^\n]*/g, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "");
+
+      const createRe = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?("?[a-z_][a-z0-9_]*"?)\s*\(/gi;
+      let cm;
+      while ((cm = createRe.exec(sqlText)) !== null) {
+        const tbl = cm[1].replace(/"/g, "");
+        let depth = 1;
+        let idx = createRe.lastIndex;
+        let body = "";
+        while (idx < sqlText.length && depth > 0) {
+          const ch = sqlText[idx++];
+          if (ch === "(") depth++;
+          else if (ch === ")") depth--;
+          if (depth > 0) body += ch;
+        }
+        // Divide apenas em vírgulas de nível 0
+        let cur = "";
+        let d = 0;
+        const defs = [];
+        for (const ch of body) {
+          if (ch === "(") d++;
+          else if (ch === ")") d--;
+          if (ch === "," && d === 0) { defs.push(cur); cur = ""; }
+          else cur += ch;
+        }
+        if (cur.trim()) defs.push(cur);
+        for (const def of defs) {
+          const colM = def.trim().match(/^("?[a-z_][a-z0-9_]*"?)\s+[a-z]/i);
+          if (colM) {
+            const cname = colM[1].replace(/"/g, "").toLowerCase();
+            if (!SQL_SKIP.has(cname)) addCol(tbl, cname);
+          }
+        }
+      }
+
+      const alterRe = /ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?("?[a-z_][a-z0-9_]*"?)\s+([\s\S]*?);/gi;
+      let am;
+      while ((am = alterRe.exec(sqlText)) !== null) {
+        const tbl = am[1].replace(/"/g, "");
+        const addRe = /ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?("?[a-z_][a-z0-9_]*"?)\s+[a-z]/gi;
+        let adm;
+        while ((adm = addRe.exec(am[2])) !== null) {
+          const cname = adm[1].replace(/"/g, "").toLowerCase();
+          if (!SQL_SKIP.has(cname)) addCol(tbl, cname);
+        }
+      }
+    }
+  }
+
+  // 6c. Parser de string de select PostgREST -> lista de colunas bare da tabela raiz
+  const extractSelectCols = (sel) => {
+    const out = [];
+    let cur = "";
+    let d = 0;
+    for (const ch of sel) {
+      if (ch === "(") d++;
+      else if (ch === ")") d--;
+      if (ch === "," && d === 0) { out.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+
+    const cols = [];
+    for (const tok of out) {
+      if (!tok || tok === "*" || tok.includes("(") || tok.includes(")")) continue;
+      if (tok.includes("!")) continue; // relação PostgREST
+      if (tok.includes("->")) continue; // caminho JSON
+      let col = tok.includes(":") ? tok.split(":").slice(1).join(":") : tok;
+      col = col.split("::")[0].trim(); // remove cast ::text
+      if (!col || col === "*" || col.includes(".")) continue;
+      if (/^[a-z_][a-z0-9_]*$/i.test(col)) cols.push(col.toLowerCase());
+    }
+    return cols;
+  };
+
+  // 6d. Escanear src/**/*.{ts,tsx}
+  const srcRoot = path.join(rootDir, "src");
+  const allSrc = [];
+  const walkSrc = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === "node_modules" || ent.name === ".output") continue;
+        walkSrc(full);
+      } else if (/\.(ts|tsx)$/.test(ent.name) && !full.includes(`${path.sep}integrations${path.sep}supabase${path.sep}types.ts`)) {
+        allSrc.push(full);
+      }
+    }
+  };
+  walkSrc(srcRoot);
+
+  const colErrors = [];
+  let checkedQueries = 0;
+  for (const file of allSrc) {
+    const content = fs.readFileSync(file, "utf8");
+    // Coleta constantes locais de string (ex: const CONTACT_LIST_COLS = "...")
+    const constStrings = new Map();
+    const constRe = /\bconst\s+([A-Z0-9_a-z]+)\s*=\s*(["'`])([^"'`$]+)\2/g;
+    let k;
+    while ((k = constRe.exec(content)) !== null) {
+      constStrings.set(k[1], k[3]);
+    }
+
+    const fromSelectRe = /\.from\(\s*(["'])([a-z_][a-z0-9_]*)\1\s*\)\s*\.select\(\s*(?:(["'`])([^"'`$]*)\3|([A-Za-z_][A-Za-z0-9_]*))/g;
+    let m;
+    while ((m = fromSelectRe.exec(content)) !== null) {
+      const tbl = m[2].toLowerCase();
+      if (!tableCols.has(tbl)) continue;
+      const selStr = m[4] !== undefined ? m[4] : constStrings.get(m[5]);
+      if (typeof selStr !== "string") continue;
+      checkedQueries++;
+      const known = tableCols.get(tbl);
+      const cols = extractSelectCols(selStr);
+      const lineNo = content.slice(0, m.index).split(/\r?\n/).length;
+      for (const col of cols) {
+        if (!known.has(col)) {
+          colErrors.push(`${path.relative(rootDir, file)}:${lineNo} -> ${tbl}.${col}`);
+        }
+      }
+    }
+  }
+
+  report(
+    "Validador Estático de Colunas PostgREST (types.ts + docs/sql)",
+    colErrors.length === 0,
+    colErrors.length === 0
+      ? `0 colunas inexistentes em ${checkedQueries} consultas auditadas (${tableCols.size} tabelas)`
+      : `${colErrors.length} coluna(s) inexistente(s):\n      ${colErrors.slice(0, 20).join("\n      ")}`
+  );
+} catch (e) {
+  report("Validador Estático de Colunas PostgREST", false, e.message);
+}
+
 console.log("==================================================================");
 if (hasErrors) {
   console.error(" STATUS: FALHA NA VERIFICAÇÃO PRÉ-DEPLOY ");

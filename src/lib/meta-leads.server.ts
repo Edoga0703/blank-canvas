@@ -92,29 +92,76 @@ export async function resolveMetaLeadPageCredentials(
   const cleanPageId = String(pageId || "").trim();
   if (!cleanPageId) return null;
 
-  // 1. Buscar primeiro em meta_social_accounts (donde se conectan las Páginas de Facebook/Instagram)
-  const { data: social } = await admin
+  // 1. Buscar primeiro em meta_social_accounts e resolver o token via instance_id -> whatsapp_instances
+  const { data: social, error: socialErr } = await admin
     .from("meta_social_accounts")
-    .select("company_id, page_access_token")
+    .select("id, company_id, instance_id, credentials")
     .eq("page_id", cleanPageId)
     .in("status", ["connected", "active"])
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (social?.company_id && social?.page_access_token) {
-    return { companyId: social.company_id, accessToken: social.page_access_token };
+  if (socialErr) {
+    console.warn("[meta-leads] Erro ao consultar meta_social_accounts:", socialErr.message);
   }
 
-  // 2. Fallback a whatsapp_instances (phone_number_id o instance_name)
-  const { data: inst } = await admin
-    .from("whatsapp_instances")
-    .select("company_id, instance_token")
-    .or(`phone_number_id.eq.${cleanPageId},instance_name.eq.${cleanPageId}`)
-    .not("instance_token", "is", null)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  if (social?.company_id) {
+    if (social.instance_id) {
+      const { data: boundInst, error: boundErr } = await admin
+        .from("whatsapp_instances")
+        .select("instance_token")
+        .eq("id", social.instance_id)
+        .eq("company_id", social.company_id)
+        .maybeSingle();
+      if (boundErr) {
+        console.warn("[meta-leads] Erro ao resolver token da instância:", boundErr.message);
+      }
+      if (boundInst?.instance_token) {
+        return { companyId: social.company_id, accessToken: boundInst.instance_token };
+      }
+    }
+
+    // Fallback no cofre social_account_credentials (FK real: account_id + company_id) ou JSON credentials
+    const { data: credRow, error: credErr } = await admin
+      .from("social_account_credentials")
+      .select("credentials")
+      .eq("account_id", social.id)
+      .eq("company_id", social.company_id)
+      .maybeSingle();
+    if (credErr) {
+      console.warn("[meta-leads] Erro ao consultar social_account_credentials:", credErr.message);
+    }
+    const tokenFromCreds =
+      credRow?.credentials?.page_access_token ||
+      credRow?.credentials?.access_token ||
+      (social as any)?.credentials?.page_access_token ||
+      (social as any)?.credentials?.access_token;
+    if (tokenFromCreds) {
+      return { companyId: social.company_id, accessToken: String(tokenFromCreds) };
+    }
+  }
+
+  // 2. Fallback a whatsapp_instances (consultas parametrizadas separadas, sem interpolar em .or())
+  const [{ data: instByPn }, { data: instByName }] = await Promise.all([
+    admin
+      .from("whatsapp_instances")
+      .select("company_id, instance_token")
+      .eq("phone_number_id", cleanPageId)
+      .not("instance_token", "is", null)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("whatsapp_instances")
+      .select("company_id, instance_token")
+      .eq("instance_name", cleanPageId)
+      .not("instance_token", "is", null)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  const inst = instByPn ?? instByName ?? null;
 
   if (inst?.company_id && inst?.instance_token) {
     return { companyId: inst.company_id, accessToken: inst.instance_token };

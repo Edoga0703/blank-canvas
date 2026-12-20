@@ -292,12 +292,12 @@ export const listOmnichannelPosts = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: posts } = await (supabaseAdmin as any)
+    const { data: posts, error: postsErr } = await (supabaseAdmin as any)
       .from("content_posts")
       .select(`
         id, company_id, user_id, source, approval_state, media_url, media_type,
         media_metadata, base_caption, scheduled_at, timezone, idempotency_key,
-        status, published_at, created_at, updated_at,
+        status, created_at, updated_at,
         targets:content_post_targets(
           id, platform, social_account_id, asset_id, custom_title, custom_caption,
           platform_settings, status, attempts, next_attempt_at, lease_until,
@@ -308,6 +308,9 @@ export const listOmnichannelPosts = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(50);
 
+    if (postsErr) {
+      console.error("[omnichannel-content] Erro ao listar content_posts:", postsErr.message);
+    }
     return { posts: posts ?? [] };
   });
 
@@ -809,14 +812,17 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       const evtIds = (evts ?? []).map((e: any) => e.id).filter(Boolean);
       const execByEventId = new Map<string, any>();
       if (evtIds.length > 0) {
-        const { data: execs } = await admin
+        const { data: execs, error: execErr } = await admin
           .from("automation_executions")
-          .select("id,trigger_event_id,workflow_id,status,error_message")
+          .select("id,event_id,workflow_id,status,error_summary")
           .eq("company_id", companyId)
-          .in("trigger_event_id", evtIds);
+          .in("event_id", evtIds);
+        if (execErr) {
+          console.warn("[omnichannel-content] Erro ao consultar automation_executions:", execErr.message);
+        }
         for (const ex of execs ?? []) {
-          if (ex.trigger_event_id && !execByEventId.has(ex.trigger_event_id)) {
-            execByEventId.set(ex.trigger_event_id, ex);
+          if (ex.event_id && !execByEventId.has(ex.event_id)) {
+            execByEventId.set(ex.event_id, ex);
           }
         }
       }
@@ -827,7 +833,7 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
         if (exec) {
           autoByCommentId.set(ev.entity_id, {
             status: exec.status || "triggered",
-            reason: exec.error_message || null,
+            reason: exec.error_summary || null,
             workflowId: exec.workflow_id || null,
           });
         } else if (ev.payload?.skippedReason) {
