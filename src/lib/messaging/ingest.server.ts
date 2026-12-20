@@ -102,23 +102,6 @@ async function resolveConnection(
     }
   }
 
-  // 3. Fallback controlado para beta de lovable_whatsapp si existe solo 1 instancia
-  if (!data && provider === "lovable_whatsapp") {
-    const fallback = await (supabaseAdmin as any)
-      .from("whatsapp_instances")
-      .select("id,company_id,user_id,instance_name,external_connection_id,provider")
-      .eq("provider", provider)
-      .order("updated_at", { ascending: false })
-      .limit(2);
-
-    if (fallback.error) {
-      throw new Error(`No se pudo resolver la conexión: ${fallback.error.message}`);
-    }
-    if ((fallback.data ?? []).length === 1) {
-      data = fallback.data[0];
-    }
-  }
-
   if (!data) throw new Error(`No existe una conexión ${provider} registrada para este evento.`);
 
   return {
@@ -851,35 +834,7 @@ export async function ingestMessagingEvent(request: IngestRequest) {
 
   try {
     let normalized = await getMessagingProvider(request.provider).normalizeEvent(request.raw);
-    if (request.provider === "lovable_whatsapp") {
-      const [{ archiveProviderAttachment }, { generatedDownloadMedia }] = await Promise.all([
-        import("@/lib/messaging/media-archive.server"),
-        import("@/lib/messaging/lovable-whatsapp.generated.server"),
-      ]);
-      normalized = await Promise.all(
-        normalized.map(async (event) => {
-          if (event.type !== "message" || !event.attachments.length) return event;
-          const attachments = await Promise.all(
-            event.attachments.map(async (attachment) => {
-              if (attachment.storageKey) return attachment;
-              return archiveProviderAttachment({
-                companyId: connection.company_id,
-                occurredAt: event.occurredAt,
-                attachment,
-                download: (item) =>
-                  generatedDownloadMedia({
-                    externalId: item.externalId,
-                    providerUrl: item.providerUrl,
-                    mimeType: item.mimeType,
-                    fileName: item.fileName,
-                  }),
-              });
-            }),
-          );
-          return { ...event, attachments };
-        }),
-      );
-    } else if (request.provider === "dapi" || request.provider === "dapi_official") {
+    if (request.provider === "dapi" || request.provider === "dapi_official") {
       const [{ archiveProviderAttachment }, { dapiDownloadMedia }] = await Promise.all([
         import("@/lib/messaging/media-archive.server"),
         import("@/lib/dapi.server"),
@@ -909,7 +864,14 @@ export async function ingestMessagingEvent(request: IngestRequest) {
                       };
                     }
                     if (url.startsWith("http")) {
-                      const res = await fetch(url);
+                      const { isSafeUrl } = await import("@/lib/public-security.server");
+                      if (!isSafeUrl(url)) {
+                        throw new Error("URL de adjunto D-API bloqueada por política SSRF");
+                      }
+                      const res = await fetch(url, {
+                        redirect: "manual",
+                        signal: AbortSignal.timeout(15_000),
+                      });
                       if (res.ok) {
                         return {
                           bytes: new Uint8Array(await res.arrayBuffer()),
@@ -974,17 +936,6 @@ export async function ingestMessagingEvent(request: IngestRequest) {
     }
 
     for (const event of normalized) await persistNormalized(event, connection);
-
-    if (request.provider === "lovable_whatsapp" && normalized.length) {
-      await (supabaseAdmin as any)
-        .from("whatsapp_instances")
-        .update({
-          status: "connected",
-          external_connection_id: request.externalConnectionId ?? connection.external_connection_id,
-          last_state_at: new Date().toISOString(),
-        })
-        .eq("id", connection.id);
-    }
 
     if (inboxEventId) {
       await (supabaseAdmin as any)

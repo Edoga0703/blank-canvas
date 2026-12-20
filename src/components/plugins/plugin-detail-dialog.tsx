@@ -8,8 +8,6 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { GoogleCalendarPanel } from "@/components/plugins/google-calendar-panel";
 import { GoogleMeetPanel } from "@/components/plugins/google-meet-panel";
-import { GoogleDrivePanel } from "@/components/plugins/google-drive-panel";
-import { GoogleSheetsPanel } from "@/components/plugins/google-sheets-panel";
 import { WebhooksOutPanel } from "@/components/plugins/webhooks-out-panel";
 import { IaResumoPanel } from "@/components/plugins/ia-resumo-panel";
 import { IaSentimentoPanel } from "@/components/plugins/ia-sentimento-panel";
@@ -25,8 +23,6 @@ import { Puzzle, Plus, Check, Trash2, ExternalLink, Loader2, ChevronLeft, Chevro
 const PAINEIS: Record<string, () => import("react").ReactNode> = {
   "google-calendar": () => <GoogleCalendarPanel />,
   "google-meet": () => <GoogleMeetPanel />,
-  "google-drive": () => <GoogleDrivePanel />,
-  "google-sheets": () => <GoogleSheetsPanel />,
   "webhooks-out": () => <WebhooksOutPanel />,
   "ia-resumo": () => <IaResumoPanel />,
   "ia-sentimento": () => <IaSentimentoPanel />,

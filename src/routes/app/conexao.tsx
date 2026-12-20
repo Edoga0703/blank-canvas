@@ -325,11 +325,18 @@ function ConexoesPage() {
   const FREE_KEYS = ["instagram", "messenger", "telegram"];
   const WA_KEYS = ["dapi", "dapi_official", "oficial_meta"];
   const waInstances = instances.filter((i) => WA_KEYS.includes((i.provider ?? "dapi") as string));
-  const waUsed = waInstances.length;
+  const waUsed = waInstances.filter((i) => (i.provider ?? "dapi") === "dapi").length;
+  const waOfficialUsed = waInstances.filter((i) => i.provider === "dapi_official" || i.provider === "oficial_meta").length;
   const waLimit = plan.limites.instancias;
+  const waOfficialLimit = (plan.limites as any).instancias_oficiais;
   const isUnlimited = waLimit >= 1000000;
   const canAddWa = isUnlimited || waUsed < waLimit;
-  const canAddChannel = (key: string) => (FREE_KEYS.includes(key) ? true : canAddWa);
+  const canAddOfficial = waOfficialLimit == null || waOfficialLimit >= 1000000 || waOfficialUsed < waOfficialLimit;
+  const canAddChannel = (key: string) => {
+    if (FREE_KEYS.includes(key)) return true;
+    if (key === "oficial_meta" || key === "dapi_official" || key === "meta_coexistence") return canAddOfficial;
+    return canAddWa;
+  };
   const canAdd = canAddWa;
 
   const pluginAtivo = (slug: string) =>

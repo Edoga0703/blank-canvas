@@ -93,7 +93,7 @@ export const getMyBillingSummary = createServerFn({ method: "GET" })
     return {
       companyId,
       company,
-      gateway: (cfgGateway?.gateway_padrao as string) ?? "abacatepay",
+      gateway: (cfgGateway?.gateway_padrao as string) ?? "manual",
       gatewayPortalUrl: (cfgGateway?.gateway_portal_url as string) ?? null,
       subscription: sub,
       plano,
@@ -140,17 +140,10 @@ export const createCheckoutCharge = createServerFn({ method: "POST" })
     incluirPlano: !!d.incluirPlano,
     metodo: d.metodo === "card" ? ("card" as const) : ("pix" as const),
   }))
-  .handler(async ({ context, data }) => {
+  .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdmin(context.supabase, companyId);
-    const { createCharge } = await import("@/lib/billing/charges.server");
-    return createCharge({
-      companyId,
-      items: data.items,
-      incluirPlano: data.incluirPlano,
-      metodo: data.metodo,
-      origem: "checkout",
-    });
+    throw new Error("Utilize o pagamento manual em USD (Zelle, Pago Móvil ou Binance USDT).");
   });
 
 /** Consulta o status da cobrança no gateway (usado enquanto o QR está na tela). */
@@ -289,21 +282,9 @@ export const generateRenewalMaster = createServerFn({ method: "POST" })
     companyId: String(d.companyId),
     metodo: d.metodo === "card" ? ("card" as const) : ("pix" as const),
   }))
-  .handler(async ({ context, data }) => {
+  .handler(async ({ context }) => {
     await assertSuperAdmin(context.supabase);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { createCharge, cicloAtualRef } = await import("@/lib/billing/charges.server");
-    const { data: addons } = await supabaseAdmin
-      .from("company_addon").select("addon_product_id, quantidade")
-      .eq("company_id", data.companyId).eq("status", "active");
-    return createCharge({
-      companyId: data.companyId,
-      items: (addons ?? []).map((a: any) => ({ tipo: "addon" as const, id: a.addon_product_id, quantidade: a.quantidade })),
-      incluirPlano: true,
-      metodo: data.metodo,
-      cicloRef: cicloAtualRef(),
-      origem: "manual",
-    });
+    throw new Error("Cobranças automáticas externas foram desativadas. Utilize cobrança manual em USD.");
   });
 
 /** Dados do recibo de uma cobrança paga da própria empresa. */
@@ -331,7 +312,7 @@ export const getChargeReceipt = createServerFn({ method: "POST" })
     return {
       invoice: {
         id: charge.id,
-        provider: charge.provider ?? "abacatepay",
+        provider: charge.provider ?? "manual",
         event_type: charge.origem ?? null,
         event_label: "Pagamento confirmado",
         amount_cents: charge.total_cents,
@@ -374,15 +355,7 @@ export const requestPaymentLink = createServerFn({ method: "POST" })
       (supabaseAdmin as any).from("subscription").select("plan_id").eq("company_id", companyId).maybeSingle(),
     ]);
 
-    const gateway = (cfg?.gateway_padrao as string) ?? "abacatepay";
-
-    if (gateway !== "kiwify") {
-      const { createCharge } = await import("@/lib/billing/charges.server");
-      const charge: any = await createCharge({
-        companyId, items: [], incluirPlano: true, metodo: "pix", origem: "checkout",
-      });
-      return { gateway, url: charge?.payment_url ?? null, charge };
-    }
+    const gateway = (cfg?.gateway_padrao as string) ?? "manual";
 
     let plano: any = null;
     if (sub?.plan_id) {

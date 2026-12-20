@@ -258,7 +258,7 @@ export async function verifyR2ObjectExists(
 ): Promise<{ exists: boolean; sizeBytes?: number; mimeType?: string }> {
   try {
     const downloadUrl = await resolveR2DownloadUrlAsync(storageKey, 300, storageAccountId);
-    const res = await fetch(downloadUrl, { method: "HEAD" });
+    const res = await fetch(downloadUrl, { method: "HEAD", signal: AbortSignal.timeout(30_000) });
     if (res.ok) {
       const lengthHeader = res.headers.get("content-length");
       const sizeBytes = lengthHeader ? parseInt(lengthHeader, 10) : undefined;

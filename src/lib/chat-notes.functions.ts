@@ -349,6 +349,7 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
         .from("crm_cards")
         .insert({
           company_id: companyId,
+          user_id: userId,
           numero: data.numero,
           nome: data.contatoNome ?? data.numero,
           owner_id: userId,

@@ -28,7 +28,7 @@ const STATUS: { id: string | null; label: string }[] = [
   { id: "canceled", label: "Canceladas" },
 ];
 
-/** Cobranças geradas pelo checkout próprio (Abacate Pay). */
+/** Cobranças geradas pelo checkout manual / USD. */
 export function ChargesPanel() {
   const { mt } = useMasterT();
   const listFn = useServerFn(listChargesMaster);
@@ -60,7 +60,7 @@ export function ChargesPanel() {
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <h2 className="text-sm font-semibold">{mt("Cobranças do checkout")}</h2>
-          <p className="text-[12px] text-muted-foreground">{mt("Geradas dentro do sistema (Abacate Pay).")}</p>
+          <p className="text-[12px] text-muted-foreground">{mt("Cobranças geradas dentro do sistema (Manual / USD).")}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {STATUS.map((s) => (

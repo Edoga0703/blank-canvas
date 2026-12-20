@@ -17,7 +17,7 @@ export const ALL_PERMISSION_KEYS = [
   "campanhas.manage",
   "conteudo.publish",
   "catalogo.manage",
-  "prospeccao.view",
+
   "conexao.manage",
   "integracoes.manage",
   "relatorios.view",
@@ -86,7 +86,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroupDef[] = [
       { key: "campanhas.manage", label: "Campanhas em massa", description: "Criar e disparar envios segmentados." },
       { key: "conteudo.publish", label: "Publicações e Comentários Sociais", description: "Publicar e moderar comentários no Meta/Telegram." },
       { key: "catalogo.manage", label: "Gerenciar Catálogo de produtos", description: "Criar, editar ou remover produtos e preços." },
-      { key: "prospeccao.view", label: "Radar de Prospecção B2B", description: "Consultar e captar leads B2B no radar." },
+    
     ],
   },
   {
@@ -293,7 +293,7 @@ const ROUTE_PERMISSION_RULES: ReadonlyArray<{ prefix: string; permission: Granul
   { prefix: "/app/publicacoes", permission: "conteudo.publish" },
   { prefix: "/app/conteudo", permission: "conteudo.publish" },
   { prefix: "/app/catalogo", permission: "catalogo.manage" },
-  { prefix: "/app/prospeccao", permission: "prospeccao.view" },
+
   { prefix: "/app/integracoes", permission: "integracoes.manage" },
   { prefix: "/app/plugins", permission: "integracoes.manage" },
   { prefix: "/app/usuarios", permission: "configuracoes.team" },

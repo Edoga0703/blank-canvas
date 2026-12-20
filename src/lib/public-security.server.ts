@@ -59,3 +59,35 @@ export function safeTokenEqual(a: string | null | undefined, b: string | null | 
   const hb = createHash("sha256").update(String(b), "utf8").digest();
   return timingSafeEqual(ha, hb);
 }
+
+/**
+ * Guardia anti-SSRF endurecida: bloquea localhost, rangos privados/link-local/CGNAT,
+ * IPv6 privados/mapeados y representaciones IPv4 decimal/octal/hexadecimal.
+ */
+export function isSafeUrl(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false;
+  if (host === "::" || host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("::ffff:")) {
+    return false;
+  }
+  // IPv4 decimal / octal / hex puro
+  if (/^(0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host)) return false;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const parts = host.split(".").map((p) => Number(p));
+    if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+  }
+  return true;
+}

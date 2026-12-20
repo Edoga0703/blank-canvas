@@ -201,8 +201,8 @@ function PluginsPage() {
               {editing.gratuito === false && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label>URL de checkout (Kiwify / Cakto / Perfectpay)</Label>
-                    <Input value={editing.checkout_url ?? ""} onChange={(e) => setEditing({ ...editing, checkout_url: e.target.value })} placeholder="https://pay.kiwify.com.br/xxxxxx" />
+                    <Label>URL de checkout (opcional)</Label>
+                    <Input value={editing.checkout_url ?? ""} onChange={(e) => setEditing({ ...editing, checkout_url: e.target.value })} placeholder="https://..." />
                   </div>
                   <div>
                     <Label>ID do produto na plataforma</Label>

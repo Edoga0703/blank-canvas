@@ -606,22 +606,24 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
       null;
 
     if (remote) {
-      await (supabaseAdmin as any)
-        .from("whatsapp_grupo")
-        .upsert(
-          {
-            company_id: companyId,
-            instance_id: primaryInstId,
-            jid: data.jid,
-            nome,
-            foto_url,
-            participantes,
-            ultima_em: row?.ultima_em ?? new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "company_id,jid" },
-        )
-        .catch(() => {});
+      try {
+        const { error: grpErr } = await (supabaseAdmin as any)
+          .from("whatsapp_grupo")
+          .upsert(
+            {
+              company_id: companyId,
+              instance_id: primaryInstId,
+              jid: data.jid,
+              nome,
+              foto_url,
+              participantes,
+              ultima_em: row?.ultima_em ?? new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "company_id,jid" },
+          );
+        if (grpErr) console.warn("[grupos] upsert whatsapp_grupo aviso:", grpErr.message);
+      } catch {}
     }
 
     const selfRole = String(remote?.self_role || "").toLowerCase();

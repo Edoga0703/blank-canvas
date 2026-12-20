@@ -40,7 +40,7 @@ export function BillingPanel() {
   return (
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <p className="text-sm text-muted-foreground">{mt("Eventos de webhook dos provedores (Kiwify, Cakto, PerfectPay)")}</p>
+        <p className="text-sm text-muted-foreground">{mt("Histórico de eventos de cobrança")}</p>
         <div className="flex gap-2">
           <Button variant={onlyFailed ? "default" : "outline"} size="sm" onClick={() => setOnlyFailed(true)}>{mt("Só falhas")}</Button>
           <Button variant={onlyFailed ? "outline" : "default"} size="sm" onClick={() => setOnlyFailed(false)}>{mt("Todos")}</Button>

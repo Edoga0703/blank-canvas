@@ -64,6 +64,7 @@ export type ClienteRow = {
 const PROVIDER_LABEL: Record<string, string> = {
   dapi: "WhatsApp (D-API)",
   dapi_official: "WhatsApp Oficial (D-API)",
+  oficial_meta: "WhatsApp Oficial (Meta)",
   official: "WhatsApp Oficial (D-API)",
   meta_instagram: "Instagram Direct",
   meta_messenger: "Facebook Messenger",

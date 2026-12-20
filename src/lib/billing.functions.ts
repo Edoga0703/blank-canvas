@@ -12,15 +12,10 @@ export const getBillingWebhookInfo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertSuperAdmin(context.supabase, context.userId);
-    return {
-      kiwify: process.env.KIWIFY_WEBHOOK_TOKEN ?? "",
-      cakto: process.env.CAKTO_WEBHOOK_TOKEN ?? "",
-      perfectpay: process.env.PERFECTPAY_WEBHOOK_TOKEN ?? "",
-      abacatepay: process.env.ABACATEPAY_WEBHOOK_TOKEN ?? "",
-    };
+    return {};
   });
 
-/** Gateway padrão usado pelos clientes (kiwify | abacatepay) + portal de assinatura. */
+/** Gateway padrão usado pelos clientes (manual) + portal de assinatura. */
 export const getBillingGateway = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -29,15 +24,15 @@ export const getBillingGateway = createServerFn({ method: "GET" })
     const { data } = await (supabaseAdmin as any)
       .from("app_config").select("gateway_padrao, gateway_portal_url").limit(1).maybeSingle();
     return {
-      gateway: (data?.gateway_padrao as string) ?? "abacatepay",
+      gateway: (data?.gateway_padrao as string) ?? "manual",
       portalUrl: (data?.gateway_portal_url as string) ?? "",
     };
   });
 
 export const setBillingGateway = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { gateway: string; portalUrl?: string | null }) => ({
-    gateway: d.gateway === "kiwify" ? "kiwify" : "abacatepay",
+  .inputValidator((d: { gateway?: string; portalUrl?: string | null }) => ({
+    gateway: "manual",
     portalUrl: (d.portalUrl ?? "").toString().trim() || null,
   }))
   .handler(async ({ context, data }) => {

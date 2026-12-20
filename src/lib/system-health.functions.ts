@@ -246,7 +246,7 @@ export const pingDapiApi = createServerFn({ method: "GET" })
     }
   });
 
-export const pingEvolutionApi = pingDapiApi;
+
 
 
 

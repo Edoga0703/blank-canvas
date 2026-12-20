@@ -28,7 +28,7 @@ const empty: Partial<AddonProduct> = {
   moeda: "BRL",
   intervalo: "month",
   checkout_url: "",
-  provider: "kiwify",
+  provider: "manual",
   external_product_id: "",
   ativo: true,
   ordem: 0,
@@ -195,30 +195,26 @@ function AddonsPage() {
               </Field>
               <Field label="Provider">
                 <select className="w-full h-10 px-3 rounded-md border bg-background text-sm"
-                  value={editing.provider ?? "kiwify"}
+                  value={editing.provider ?? "manual"}
                   onChange={(e) => setEditing({ ...editing, provider: e.target.value })}>
-                  <option value="kiwify">Kiwify</option>
-                  <option value="cakto">Cakto</option>
-                  <option value="perfectpay">Perfectpay</option>
-                  <option value="abacatepay">Abacate Pay</option>
+                  <option value="manual">Manual / Interno</option>
                 </select>
               </Field>
               <Field label="ID do produto no provider" full>
                 <Input
                   value={editing.external_product_id ?? ""}
                   onChange={(e) => setEditing({ ...editing, external_product_id: e.target.value })}
-                  placeholder="Ex.: abc123 (usado pelo webhook para casar a compra)"
+                  placeholder="Opcional — identificador interno"
                 />
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  Copie o <b>product_id</b> da oferta no Kiwify/Cakto/Perfectpay. É por ele que o webhook identifica que a compra
-                  é deste upgrade e ativa a conexão automaticamente.
+                  Identificador opcional para conciliação manual de cobranças.
                 </p>
               </Field>
               <Field label={mt("URL de checkout")} full>
                 <Input
                   value={editing.checkout_url ?? ""}
                   onChange={(e) => setEditing({ ...editing, checkout_url: e.target.value })}
-                  placeholder="https://pay.kiwify.com.br/xxxxxx"
+                  placeholder="Opcional — deixe vazio para usar checkout manual / USD"
                 />
                 <p className="text-[11px] text-muted-foreground mt-1">
                   Link para onde o cliente é enviado ao clicar em <b>{mt("Contratar")}</b>. O sistema adiciona o e-mail dele automaticamente.

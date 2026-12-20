@@ -3,31 +3,6 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "@/lib/company-cache";
 import { z } from "zod";
 
-export const createPlanCheckoutBrlFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) =>
-    z
-      .object({
-        planSlug: z.string().trim().min(1).max(60),
-        cycle: z.enum(["month", "annual"]).default("month"),
-        metodo: z.enum(["pix", "card"]).default("pix"),
-      })
-      .parse(data),
-  )
-  .handler(async ({ context, data }) => {
-    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    if (!companyId) throw new Error("Empresa não encontrada.");
-    const { assertPermission } = await import("./permissions.server");
-    await assertPermission(context.supabase, companyId, context.userId, "configuracoes.billing");
-    const { createPlanChargeBrl } = await import("./billing/charges.server");
-    return createPlanChargeBrl({
-      companyId,
-      planSlug: data.planSlug,
-      cycle: data.cycle,
-      metodo: data.metodo,
-    });
-  });
-
 export const requestManualUsdChargeFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>

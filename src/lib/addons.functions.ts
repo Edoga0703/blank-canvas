@@ -82,7 +82,7 @@ export const saveAddon = createServerFn({ method: "POST" })
       moeda: data.moeda || "BRL",
       intervalo: data.intervalo || "month",
       checkout_url: (data.checkout_url || "").trim() || null,
-      provider: data.provider || "kiwify",
+      provider: data.provider || "manual",
       external_product_id: (data.external_product_id || "").trim() || null,
       ativo: data.ativo ?? true,
       ordem: Number(data.ordem ?? 0),

@@ -99,6 +99,4 @@ export const testDapiConnection = createServerFn({ method: "POST" })
     };
   });
 
-// Aliases para retrocompatibilidade
-export const testUazapiConnection = testDapiConnection;
-export type UazapiTestResult = ProviderTestResult;
+

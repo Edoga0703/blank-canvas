@@ -174,11 +174,21 @@ export async function resolveTargetAgent(
     .maybeSingle();
   if (anyAgent) return anyAgent;
 
-  // 4. Auto-provisión si no existe ninguno
+  // 4. Auto-provisión si no existe ninguno (incluye user_id NOT NULL)
+  const { data: ownerRow } = await supabase
+    .from("company_user")
+    .select("user_id")
+    .eq("company_id", companyId)
+    .eq("ativo", true)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
   const { data: created, error: createErr } = await supabase
     .from("agent_config")
     .insert({
       company_id: companyId,
+      user_id: ownerRow?.user_id ?? null,
       nome_agente: "PanaBot",
       tipo: targetTipo,
       regras_rigidas: "",

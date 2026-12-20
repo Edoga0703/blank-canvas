@@ -72,13 +72,7 @@ export interface ComprehensiveLeadData {
     comentario: string | null;
     respondido_em: string | null;
   } | null;
-  prospeccao: {
-    razao_social: string | null;
-    cnpj: string | null;
-    categoria: string | null;
-    cidade: string | null;
-    avaliacoes: number | null;
-  } | null;
+
   campanha: {
     nome: string | null;
     status: string | null;
@@ -221,13 +215,8 @@ export async function gatherLeadComprehensiveContext(
           .limit(2)
       : Promise.resolve({ data: [] }),
 
-    // 10. Prospección B2B vinculada
-    client
-      .from("prospeccao_lead")
-      .select("nome, cnpj, categoria, cidade, avaliacoes")
-      .eq("company_id", companyId)
-      .eq("card_id", card.id)
-      .maybeSingle(),
+    // 10. Prospección B2B desactivada
+    Promise.resolve({ data: null }),
 
     // 11. Campañas de marketing dirigidas
     card.numero
@@ -276,7 +265,7 @@ export async function gatherLeadComprehensiveContext(
   const vendasPrevias = vendasRes.status === "fulfilled" && vendasRes.value?.data ? vendasRes.value.data : [];
   const formSubmissions = formsRes.status === "fulfilled" && formsRes.value?.data ? formsRes.value.data : [];
   const csatList = csatRes.status === "fulfilled" && csatRes.value?.data ? csatRes.value.data : [];
-  const prospeccao = prospRes.status === "fulfilled" && prospRes.value?.data ? prospRes.value.data : null;
+
   const campaignTargets = campRes.status === "fulfilled" && campRes.value?.data ? campRes.value.data : [];
   const ownerProfile = ownerRes.status === "fulfilled" && ownerRes.value?.data ? ownerRes.value.data : null;
   const agentRules = rulesRes.status === "fulfilled" && rulesRes.value?.data ? rulesRes.value.data : null;
@@ -356,7 +345,7 @@ export async function gatherLeadComprehensiveContext(
     totalVendidoAnteriorCents,
     formSubmissions,
     csat: csatList.length > 0 ? csatList[0] : null,
-    prospeccao,
+
     campanha: campanhaInfo,
     agentRules,
   };
@@ -396,8 +385,8 @@ export function formatComprehensiveContextForPrompt(
 
   let ficha = `FICHA COMERCIAL Y CONTEXTO DEL LEAD:
 - Contacto: "${card.nome || card.numero}" (Número: ${card.numero || "N/A"}, Canal: ${card.canal_chat || "whatsapp"})
-- Empresa / Razón Social: ${card.empresa || (ctx.prospeccao as any)?.nome || ctx.prospeccao?.razao_social || "No declarada"}
-- Email: ${card.email || "No declarado"} | CPF/CNPJ: ${card.cpf_cnpj || ctx.prospeccao?.cnpj || "No declarado"}
+- Empresa / Razón Social: ${card.empresa || "No declarada"}
+- Email: ${card.email || "No declarado"} | CPF/CNPJ: ${card.cpf_cnpj || "No declarado"}
 - Asesor Comercial Asignado: ${ctx.ownerName ? `"${ctx.ownerName}" (${ctx.ownerEmail || ""})` : "Sin asesor asignado (Turno general)"}
 - Estado de Atención: ${pauseAlert}
 - Etiquetas (Tags): [${tagsStr}]

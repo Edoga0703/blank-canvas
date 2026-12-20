@@ -1588,10 +1588,24 @@ registerNode({
     const defaultPrefix = config.defaultNamePrefix || (isFacebook ? "Facebook Lead" : "Instagram Lead");
     const safeName = senderName || `${defaultPrefix} ${senderId.slice(-4)}`;
 
+    let resolvedUserId: string | null = (ctx as any).actorUserId || null;
+    if (!resolvedUserId) {
+      const { data: ownerRow } = await (supabaseAdmin as any)
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", ctx.companyId)
+        .eq("ativo", true)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      resolvedUserId = ownerRow?.user_id ?? null;
+    }
+
     const { data: createdCard, error: insertErr } = await (supabaseAdmin as any)
       .from("crm_cards")
       .insert({
         company_id: ctx.companyId,
+        user_id: resolvedUserId,
         nome: safeName,
         numero: senderId,
         canal_chat: canalCrm,

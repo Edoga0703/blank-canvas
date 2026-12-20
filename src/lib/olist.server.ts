@@ -10,6 +10,7 @@ export async function olistCall(
   const body = new URLSearchParams({ token, formato: "json", ...params });
   const res = await fetch(`${API}/${endpoint}`, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body,
   });

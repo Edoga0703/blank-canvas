@@ -39,7 +39,12 @@ export async function storeLeadPhoto(
   remoteUrl: string,
 ): Promise<string | null> {
   try {
-    const res = await fetch(remoteUrl);
+    const { isSafeUrl } = await import("@/lib/public-security.server");
+    if (!isSafeUrl(remoteUrl)) return null;
+    const res = await fetch(remoteUrl, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) return null;
     const buf = new Uint8Array(await res.arrayBuffer());
     if (!buf.byteLength) return null;

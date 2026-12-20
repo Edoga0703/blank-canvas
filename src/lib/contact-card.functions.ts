@@ -83,7 +83,7 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
       supabaseAdmin,
       companyId,
       destino,
-      "instance_name,status,numero,provider,instance_token",
+      "instance_name,status,numero,provider,instance_token,phone_number_id,waba_id",
       userId,
     );
     if (!inst?.instance_name) throw new Error("Conexão não disponível para este contato.");
@@ -109,6 +109,8 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
           instance_name: inst.instance_name,
           instance_token: inst.instance_token ?? null,
           provider: provider as any,
+          phone_number_id: (inst as any).phone_number_id ?? null,
+          waba_id: (inst as any).waba_id ?? null,
           status: inst.status ?? "connected",
           paused: false,
         },

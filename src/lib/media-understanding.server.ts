@@ -55,7 +55,12 @@ async function download(url: string): Promise<{ bytes: Uint8Array; mime: string 
       ? url
       : `${process.env["PUBLIC_APP_URL"] || process.env["PUBLIC_BASE_URL"] || ""}${url}`;
     if (!absolute.startsWith("http")) return null;
-    const res = await fetch(absolute);
+    const { isSafeUrl } = await import("@/lib/public-security.server");
+    if (!isSafeUrl(absolute)) return null;
+    const res = await fetch(absolute, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!res.ok) return null;
     const buf = new Uint8Array(await res.arrayBuffer());
     return { bytes: buf, mime: res.headers.get("content-type") || "application/octet-stream" };
@@ -82,6 +87,7 @@ async function callGeminiMultimodal(params: {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({
           contents: [
             {
@@ -136,6 +142,7 @@ export async function transcribeIncomingAudio(url: string, mime?: string | null)
       const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
         method: "POST",
         headers: { Authorization: `Bearer ${openAiKey}` },
+        signal: AbortSignal.timeout(30_000),
         body: form,
       });
       if (res.ok) {
@@ -214,6 +221,7 @@ export async function describeIncomingFile(
           Authorization: `Bearer ${openAiKey}`,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({
           model: "gpt-4o-mini",
           messages: [{ role: "user", content }],
@@ -257,6 +265,7 @@ export async function textToSpeechBase64(texto: string): Promise<string | null> 
         Authorization: `Bearer ${openAiKey}`,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
         model: "tts-1",
         input: texto.slice(0, 1500),

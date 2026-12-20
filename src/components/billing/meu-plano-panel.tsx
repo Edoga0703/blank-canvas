@@ -130,18 +130,14 @@ export function MeuPlanoPanel() {
   const sub = data.subscription;
   const proxima = sub?.proxima_cobranca || sub?.current_period_end;
   const creditosIlimitados = !data.creditosIA?.total || data.creditosIA.total >= 1_000_000;
-  // Só quem tem assinatura externa ATIVA e paga (Kiwify, Cakto, PerfectPay)
-  // continua sendo cobrado por lá. Trial, inadimplente e novos usam o
-  // checkout interno (Abacate Pay).
   const provider = String(sub?.provider ?? "manual");
   const statusSub = String(sub?.status ?? "");
   const externo =
-    !["manual", "abacatepay", "interno"].includes(provider) &&
+    !["manual", "manual_usd", "interno"].includes(provider) &&
     ["active", "ativa", "paid", "authorized"].includes(statusSub) &&
     data.company?.status_cobranca !== "trial";
-  // Gateway padrão definido no Master (kiwify por enquanto).
-  const gateway = String(data.gateway ?? "kiwify");
-  const kiwifyMode = gateway === "kiwify";
+  const gateway = String(data.gateway ?? "manual");
+  const providerLabel = provider === "manual_usd" ? "USD Manual" : "Manual";
   const METODO_LABEL: Record<string, string> = {
     card: "Cartão de crédito", credit_card: "Cartão de crédito", cartao: "Cartão de crédito",
     pix: "PIX", boleto: "Boleto", manual: "Pagamento manual",
@@ -220,7 +216,7 @@ export function MeuPlanoPanel() {
               {proxima && <> · próxima cobrança em {new Date(proxima).toLocaleDateString("pt-BR")}</>}
             </p>
           </div>
-          <Badge variant="secondary" className="capitalize">{kiwifyMode ? "Kiwify" : provider}</Badge>
+          <Badge variant="secondary" className="capitalize">{providerLabel}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">
           Cartão sem limite, cartão vencido ou pagamento recusado? Troque o cartão e solicite a cobrança novamente —
@@ -244,10 +240,10 @@ export function MeuPlanoPanel() {
         </div>
       </Card>
 
-      {kiwifyMode || externo ? (
+      {externo ? (
         <Card className="p-5 text-sm text-muted-foreground">
-          Sua assinatura é processada pela <b className="capitalize text-foreground">{kiwifyMode ? "Kiwify" : provider}</b>.
-          Use os botões acima para pagar, trocar o cartão ou reenviar a cobrança. Para contratar adicionais, fale com o
+          Sua assinatura é processada via <b className="capitalize text-foreground">{providerLabel}</b>.
+          Use os botões acima para pagar ou gerenciar a cobrança. Para contratar adicionais, fale com o
           suporte.
         </Card>
       ) : charge && charge.status === "pending" ? (

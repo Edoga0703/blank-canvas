@@ -50,7 +50,6 @@ import { Route as AppMeuPlanoRouteImport } from './routes/app/meu-plano'
 import { Route as AppOnboardingRouteImport } from './routes/app/onboarding'
 import { Route as AppParceiroRouteImport } from './routes/app/parceiro'
 import { Route as AppPluginsRouteImport } from './routes/app/plugins'
-import { Route as AppProspeccaoRouteImport } from './routes/app/prospeccao'
 import { Route as AppPublicacoesRouteImport } from './routes/app/publicacoes'
 import { Route as AppRelatoriosRouteImport } from './routes/app/relatorios'
 import { Route as AppRespostasRapidasRouteImport } from './routes/app/respostas-rapidas'
@@ -97,7 +96,6 @@ import { Route as ApiPublicGoogleCallbackRouteImport } from './routes/api/public
 import { Route as ApiPublicGoogleMarketingCallbackRouteImport } from './routes/api/public/google-marketing-callback'
 import { Route as ApiPublicLeadCaptureRouteImport } from './routes/api/public/lead-capture'
 import { Route as ApiPublicLeadPhotoRouteImport } from './routes/api/public/lead-photo'
-import { Route as ApiPublicLovableWhatsappRouteImport } from './routes/api/public/lovable-whatsapp'
 import { Route as ApiPublicMetaCallbackRouteImport } from './routes/api/public/meta-callback'
 import { Route as ApiPublicMetaHealthRouteImport } from './routes/api/public/meta-health'
 import { Route as ApiPublicMetaLeadsWebhookRouteImport } from './routes/api/public/meta-leads-webhook'
@@ -109,9 +107,6 @@ import { Route as AppAutomacoesIndexRouteImport } from './routes/app/automacoes.
 import { Route as AppAutomacoesWorkflowIdRouteImport } from './routes/app/automacoes.$workflowId'
 import { Route as AppTreinamentosIndexRouteImport } from './routes/app/treinamentos.index'
 import { Route as AppTreinamentosCourseIdRouteImport } from './routes/app/treinamentos.$courseId'
-import { Route as OauthDriveReturnRouteImport } from './routes/oauth/drive/return'
-import { Route as OauthSheetsReturnRouteImport } from './routes/oauth/sheets/return'
-import { Route as ApiPublicBillingWebhookRouteImport } from './routes/api/public/billing/webhook'
 import { Route as ApiPublicContentDraftsRouteImport } from './routes/api/public/content/drafts'
 import { Route as ApiPublicContentStatusRouteImport } from './routes/api/public/content/status'
 import { Route as ApiPublicHooksTokenRouteImport } from './routes/api/public/hooks/$token'
@@ -141,9 +136,6 @@ import { Route as ApiPublicMetaOauthCallbackRouteImport } from './routes/api/pub
 import { Route as ApiPublicV1SplatRouteImport } from './routes/api/public/v1/$'
 import { Route as ApiPublicV1OpenapiDotjsonRouteImport } from './routes/api/public/v1/openapi[.]json'
 import { Route as ApiPublicV1ToolsRouteImport } from './routes/api/public/v1/tools'
-import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
-import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
-import { Route as LovableEmailQueueProcessRouteImport } from './routes/lovable/email/queue/process'
 import { Route as ApiPublicAutomationsWebhookTokenRouteImport } from './routes/api/public/automations/webhook/$token'
 import { Route as ApiPublicV1ToolsNameRouteImport } from './routes/api/public/v1/tools.$name'
 
@@ -355,11 +347,6 @@ const AppParceiroRoute = AppParceiroRouteImport.update({
 const AppPluginsRoute = AppPluginsRouteImport.update({
   id: '/plugins',
   path: '/plugins',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppProspeccaoRoute = AppProspeccaoRouteImport.update({
-  id: '/prospeccao',
-  path: '/prospeccao',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPublicacoesRoute = AppPublicacoesRouteImport.update({
@@ -597,12 +584,6 @@ const ApiPublicLeadPhotoRoute = ApiPublicLeadPhotoRouteImport.update({
   path: '/api/public/lead-photo',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicLovableWhatsappRoute =
-  ApiPublicLovableWhatsappRouteImport.update({
-    id: '/api/public/lovable-whatsapp',
-    path: '/api/public/lovable-whatsapp',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPublicMetaCallbackRoute = ApiPublicMetaCallbackRouteImport.update({
   id: '/api/public/meta-callback',
   path: '/api/public/meta-callback',
@@ -660,21 +641,6 @@ const AppTreinamentosCourseIdRoute = AppTreinamentosCourseIdRouteImport.update({
   id: '/$courseId',
   path: '/$courseId',
   getParentRoute: () => AppTreinamentosRoute,
-} as any)
-const OauthDriveReturnRoute = OauthDriveReturnRouteImport.update({
-  id: '/oauth/drive/return',
-  path: '/oauth/drive/return',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OauthSheetsReturnRoute = OauthSheetsReturnRouteImport.update({
-  id: '/oauth/sheets/return',
-  path: '/oauth/sheets/return',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublicBillingWebhookRoute = ApiPublicBillingWebhookRouteImport.update({
-  id: '/api/public/billing/webhook',
-  path: '/api/public/billing/webhook',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicContentDraftsRoute = ApiPublicContentDraftsRouteImport.update({
   id: '/api/public/content/drafts',
@@ -844,22 +810,6 @@ const ApiPublicV1ToolsRoute = ApiPublicV1ToolsRouteImport.update({
   path: '/api/public/v1/tools',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
-  id: '/lovable/email/auth/preview',
-  path: '/lovable/email/auth/preview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LovableEmailAuthWebhookRoute = LovableEmailAuthWebhookRouteImport.update({
-  id: '/lovable/email/auth/webhook',
-  path: '/lovable/email/auth/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LovableEmailQueueProcessRoute =
-  LovableEmailQueueProcessRouteImport.update({
-    id: '/lovable/email/queue/process',
-    path: '/lovable/email/queue/process',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPublicAutomationsWebhookTokenRoute =
   ApiPublicAutomationsWebhookTokenRouteImport.update({
     id: '/api/public/automations/webhook/$token',
@@ -914,7 +864,6 @@ export interface FileRoutesByFullPath {
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/parceiro': typeof AppParceiroRoute
   '/app/plugins': typeof AppPluginsRoute
-  '/app/prospeccao': typeof AppProspeccaoRoute
   '/app/publicacoes': typeof AppPublicacoesRoute
   '/app/relatorios': typeof AppRelatoriosRoute
   '/app/respostas-rapidas': typeof AppRespostasRapidasRoute
@@ -961,7 +910,6 @@ export interface FileRoutesByFullPath {
   '/api/public/google-marketing-callback': typeof ApiPublicGoogleMarketingCallbackRoute
   '/api/public/lead-capture': typeof ApiPublicLeadCaptureRoute
   '/api/public/lead-photo': typeof ApiPublicLeadPhotoRoute
-  '/api/public/lovable-whatsapp': typeof ApiPublicLovableWhatsappRoute
   '/api/public/meta-callback': typeof ApiPublicMetaCallbackRoute
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
@@ -971,11 +919,8 @@ export interface FileRoutesByFullPath {
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
   '/app/treinamentos/$courseId': typeof AppTreinamentosCourseIdRoute
-  '/oauth/drive/return': typeof OauthDriveReturnRoute
-  '/oauth/sheets/return': typeof OauthSheetsReturnRoute
   '/app/automacoes/': typeof AppAutomacoesIndexRoute
   '/app/treinamentos/': typeof AppTreinamentosIndexRoute
-  '/api/public/billing/webhook': typeof ApiPublicBillingWebhookRoute
   '/api/public/content/drafts': typeof ApiPublicContentDraftsRoute
   '/api/public/content/status': typeof ApiPublicContentStatusRoute
   '/api/public/hooks/$token': typeof ApiPublicHooksTokenRoute
@@ -1005,9 +950,6 @@ export interface FileRoutesByFullPath {
   '/api/public/v1/$': typeof ApiPublicV1SplatRoute
   '/api/public/v1/openapi.json': typeof ApiPublicV1OpenapiDotjsonRoute
   '/api/public/v1/tools': typeof ApiPublicV1ToolsRouteWithChildren
-  '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
-  '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
-  '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/api/public/automations/webhook/$token': typeof ApiPublicAutomationsWebhookTokenRoute
   '/api/public/v1/tools/$name': typeof ApiPublicV1ToolsNameRoute
 }
@@ -1051,7 +993,6 @@ export interface FileRoutesByTo {
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/parceiro': typeof AppParceiroRoute
   '/app/plugins': typeof AppPluginsRoute
-  '/app/prospeccao': typeof AppProspeccaoRoute
   '/app/publicacoes': typeof AppPublicacoesRoute
   '/app/relatorios': typeof AppRelatoriosRoute
   '/app/respostas-rapidas': typeof AppRespostasRapidasRoute
@@ -1097,7 +1038,6 @@ export interface FileRoutesByTo {
   '/api/public/google-marketing-callback': typeof ApiPublicGoogleMarketingCallbackRoute
   '/api/public/lead-capture': typeof ApiPublicLeadCaptureRoute
   '/api/public/lead-photo': typeof ApiPublicLeadPhotoRoute
-  '/api/public/lovable-whatsapp': typeof ApiPublicLovableWhatsappRoute
   '/api/public/meta-callback': typeof ApiPublicMetaCallbackRoute
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
@@ -1107,11 +1047,8 @@ export interface FileRoutesByTo {
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
   '/app/treinamentos/$courseId': typeof AppTreinamentosCourseIdRoute
-  '/oauth/drive/return': typeof OauthDriveReturnRoute
-  '/oauth/sheets/return': typeof OauthSheetsReturnRoute
   '/app/automacoes': typeof AppAutomacoesIndexRoute
   '/app/treinamentos': typeof AppTreinamentosIndexRoute
-  '/api/public/billing/webhook': typeof ApiPublicBillingWebhookRoute
   '/api/public/content/drafts': typeof ApiPublicContentDraftsRoute
   '/api/public/content/status': typeof ApiPublicContentStatusRoute
   '/api/public/hooks/$token': typeof ApiPublicHooksTokenRoute
@@ -1141,9 +1078,6 @@ export interface FileRoutesByTo {
   '/api/public/v1/$': typeof ApiPublicV1SplatRoute
   '/api/public/v1/openapi.json': typeof ApiPublicV1OpenapiDotjsonRoute
   '/api/public/v1/tools': typeof ApiPublicV1ToolsRouteWithChildren
-  '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
-  '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
-  '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/api/public/automations/webhook/$token': typeof ApiPublicAutomationsWebhookTokenRoute
   '/api/public/v1/tools/$name': typeof ApiPublicV1ToolsNameRoute
 }
@@ -1190,7 +1124,6 @@ export interface FileRoutesById {
   '/app/onboarding': typeof AppOnboardingRoute
   '/app/parceiro': typeof AppParceiroRoute
   '/app/plugins': typeof AppPluginsRoute
-  '/app/prospeccao': typeof AppProspeccaoRoute
   '/app/publicacoes': typeof AppPublicacoesRoute
   '/app/relatorios': typeof AppRelatoriosRoute
   '/app/respostas-rapidas': typeof AppRespostasRapidasRoute
@@ -1237,7 +1170,6 @@ export interface FileRoutesById {
   '/api/public/google-marketing-callback': typeof ApiPublicGoogleMarketingCallbackRoute
   '/api/public/lead-capture': typeof ApiPublicLeadCaptureRoute
   '/api/public/lead-photo': typeof ApiPublicLeadPhotoRoute
-  '/api/public/lovable-whatsapp': typeof ApiPublicLovableWhatsappRoute
   '/api/public/meta-callback': typeof ApiPublicMetaCallbackRoute
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
@@ -1247,11 +1179,8 @@ export interface FileRoutesById {
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
   '/app/treinamentos/$courseId': typeof AppTreinamentosCourseIdRoute
-  '/oauth/drive/return': typeof OauthDriveReturnRoute
-  '/oauth/sheets/return': typeof OauthSheetsReturnRoute
   '/app/automacoes/': typeof AppAutomacoesIndexRoute
   '/app/treinamentos/': typeof AppTreinamentosIndexRoute
-  '/api/public/billing/webhook': typeof ApiPublicBillingWebhookRoute
   '/api/public/content/drafts': typeof ApiPublicContentDraftsRoute
   '/api/public/content/status': typeof ApiPublicContentStatusRoute
   '/api/public/hooks/$token': typeof ApiPublicHooksTokenRoute
@@ -1281,9 +1210,6 @@ export interface FileRoutesById {
   '/api/public/v1/$': typeof ApiPublicV1SplatRoute
   '/api/public/v1/openapi.json': typeof ApiPublicV1OpenapiDotjsonRoute
   '/api/public/v1/tools': typeof ApiPublicV1ToolsRouteWithChildren
-  '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
-  '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
-  '/lovable/email/queue/process': typeof LovableEmailQueueProcessRoute
   '/api/public/automations/webhook/$token': typeof ApiPublicAutomationsWebhookTokenRoute
   '/api/public/v1/tools/$name': typeof ApiPublicV1ToolsNameRoute
 }
@@ -1331,7 +1257,6 @@ export interface FileRouteTypes {
     | '/app/onboarding'
     | '/app/parceiro'
     | '/app/plugins'
-    | '/app/prospeccao'
     | '/app/publicacoes'
     | '/app/relatorios'
     | '/app/respostas-rapidas'
@@ -1378,7 +1303,6 @@ export interface FileRouteTypes {
     | '/api/public/google-marketing-callback'
     | '/api/public/lead-capture'
     | '/api/public/lead-photo'
-    | '/api/public/lovable-whatsapp'
     | '/api/public/meta-callback'
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
@@ -1388,11 +1312,8 @@ export interface FileRouteTypes {
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
     | '/app/treinamentos/$courseId'
-    | '/oauth/drive/return'
-    | '/oauth/sheets/return'
     | '/app/automacoes/'
     | '/app/treinamentos/'
-    | '/api/public/billing/webhook'
     | '/api/public/content/drafts'
     | '/api/public/content/status'
     | '/api/public/hooks/$token'
@@ -1422,9 +1343,6 @@ export interface FileRouteTypes {
     | '/api/public/v1/$'
     | '/api/public/v1/openapi.json'
     | '/api/public/v1/tools'
-    | '/lovable/email/auth/preview'
-    | '/lovable/email/auth/webhook'
-    | '/lovable/email/queue/process'
     | '/api/public/automations/webhook/$token'
     | '/api/public/v1/tools/$name'
   fileRoutesByTo: FileRoutesByTo
@@ -1468,7 +1386,6 @@ export interface FileRouteTypes {
     | '/app/onboarding'
     | '/app/parceiro'
     | '/app/plugins'
-    | '/app/prospeccao'
     | '/app/publicacoes'
     | '/app/relatorios'
     | '/app/respostas-rapidas'
@@ -1514,7 +1431,6 @@ export interface FileRouteTypes {
     | '/api/public/google-marketing-callback'
     | '/api/public/lead-capture'
     | '/api/public/lead-photo'
-    | '/api/public/lovable-whatsapp'
     | '/api/public/meta-callback'
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
@@ -1524,11 +1440,8 @@ export interface FileRouteTypes {
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
     | '/app/treinamentos/$courseId'
-    | '/oauth/drive/return'
-    | '/oauth/sheets/return'
     | '/app/automacoes'
     | '/app/treinamentos'
-    | '/api/public/billing/webhook'
     | '/api/public/content/drafts'
     | '/api/public/content/status'
     | '/api/public/hooks/$token'
@@ -1558,9 +1471,6 @@ export interface FileRouteTypes {
     | '/api/public/v1/$'
     | '/api/public/v1/openapi.json'
     | '/api/public/v1/tools'
-    | '/lovable/email/auth/preview'
-    | '/lovable/email/auth/webhook'
-    | '/lovable/email/queue/process'
     | '/api/public/automations/webhook/$token'
     | '/api/public/v1/tools/$name'
   id:
@@ -1606,7 +1516,6 @@ export interface FileRouteTypes {
     | '/app/onboarding'
     | '/app/parceiro'
     | '/app/plugins'
-    | '/app/prospeccao'
     | '/app/publicacoes'
     | '/app/relatorios'
     | '/app/respostas-rapidas'
@@ -1653,7 +1562,6 @@ export interface FileRouteTypes {
     | '/api/public/google-marketing-callback'
     | '/api/public/lead-capture'
     | '/api/public/lead-photo'
-    | '/api/public/lovable-whatsapp'
     | '/api/public/meta-callback'
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
@@ -1663,11 +1571,8 @@ export interface FileRouteTypes {
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
     | '/app/treinamentos/$courseId'
-    | '/oauth/drive/return'
-    | '/oauth/sheets/return'
     | '/app/automacoes/'
     | '/app/treinamentos/'
-    | '/api/public/billing/webhook'
     | '/api/public/content/drafts'
     | '/api/public/content/status'
     | '/api/public/hooks/$token'
@@ -1697,9 +1602,6 @@ export interface FileRouteTypes {
     | '/api/public/v1/$'
     | '/api/public/v1/openapi.json'
     | '/api/public/v1/tools'
-    | '/lovable/email/auth/preview'
-    | '/lovable/email/auth/webhook'
-    | '/lovable/email/queue/process'
     | '/api/public/automations/webhook/$token'
     | '/api/public/v1/tools/$name'
   fileRoutesById: FileRoutesById
@@ -1742,7 +1644,6 @@ export interface RootRouteChildren {
   ApiPublicGoogleMarketingCallbackRoute: typeof ApiPublicGoogleMarketingCallbackRoute
   ApiPublicLeadCaptureRoute: typeof ApiPublicLeadCaptureRoute
   ApiPublicLeadPhotoRoute: typeof ApiPublicLeadPhotoRoute
-  ApiPublicLovableWhatsappRoute: typeof ApiPublicLovableWhatsappRoute
   ApiPublicMetaCallbackRoute: typeof ApiPublicMetaCallbackRoute
   ApiPublicMetaHealthRoute: typeof ApiPublicMetaHealthRoute
   ApiPublicMetaLeadsWebhookRoute: typeof ApiPublicMetaLeadsWebhookRoute
@@ -1750,9 +1651,6 @@ export interface RootRouteChildren {
   ApiPublicMetaWhatsappWebhookRoute: typeof ApiPublicMetaWhatsappWebhookRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
   ApiPublicTrackClickRoute: typeof ApiPublicTrackClickRoute
-  OauthDriveReturnRoute: typeof OauthDriveReturnRoute
-  OauthSheetsReturnRoute: typeof OauthSheetsReturnRoute
-  ApiPublicBillingWebhookRoute: typeof ApiPublicBillingWebhookRoute
   ApiPublicContentDraftsRoute: typeof ApiPublicContentDraftsRoute
   ApiPublicContentStatusRoute: typeof ApiPublicContentStatusRoute
   ApiPublicHooksTokenRoute: typeof ApiPublicHooksTokenRoute
@@ -1782,9 +1680,6 @@ export interface RootRouteChildren {
   ApiPublicV1SplatRoute: typeof ApiPublicV1SplatRoute
   ApiPublicV1OpenapiDotjsonRoute: typeof ApiPublicV1OpenapiDotjsonRoute
   ApiPublicV1ToolsRoute: typeof ApiPublicV1ToolsRouteWithChildren
-  LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
-  LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
-  LovableEmailQueueProcessRoute: typeof LovableEmailQueueProcessRoute
   ApiPublicAutomationsWebhookTokenRoute: typeof ApiPublicAutomationsWebhookTokenRoute
 }
 
@@ -2075,13 +1970,6 @@ declare module '@tanstack/react-router' {
       path: '/plugins'
       fullPath: '/app/plugins'
       preLoaderRoute: typeof AppPluginsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/prospeccao': {
-      id: '/app/prospeccao'
-      path: '/prospeccao'
-      fullPath: '/app/prospeccao'
-      preLoaderRoute: typeof AppProspeccaoRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/publicacoes': {
@@ -2406,13 +2294,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLeadPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/lovable-whatsapp': {
-      id: '/api/public/lovable-whatsapp'
-      path: '/api/public/lovable-whatsapp'
-      fullPath: '/api/public/lovable-whatsapp'
-      preLoaderRoute: typeof ApiPublicLovableWhatsappRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/meta-callback': {
       id: '/api/public/meta-callback'
       path: '/api/public/meta-callback'
@@ -2489,27 +2370,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/treinamentos/$courseId'
       preLoaderRoute: typeof AppTreinamentosCourseIdRouteImport
       parentRoute: typeof AppTreinamentosRoute
-    }
-    '/oauth/drive/return': {
-      id: '/oauth/drive/return'
-      path: '/oauth/drive/return'
-      fullPath: '/oauth/drive/return'
-      preLoaderRoute: typeof OauthDriveReturnRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oauth/sheets/return': {
-      id: '/oauth/sheets/return'
-      path: '/oauth/sheets/return'
-      fullPath: '/oauth/sheets/return'
-      preLoaderRoute: typeof OauthSheetsReturnRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/billing/webhook': {
-      id: '/api/public/billing/webhook'
-      path: '/api/public/billing/webhook'
-      fullPath: '/api/public/billing/webhook'
-      preLoaderRoute: typeof ApiPublicBillingWebhookRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/api/public/content/drafts': {
       id: '/api/public/content/drafts'
@@ -2714,27 +2574,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicV1ToolsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/lovable/email/auth/preview': {
-      id: '/lovable/email/auth/preview'
-      path: '/lovable/email/auth/preview'
-      fullPath: '/lovable/email/auth/preview'
-      preLoaderRoute: typeof LovableEmailAuthPreviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lovable/email/auth/webhook': {
-      id: '/lovable/email/auth/webhook'
-      path: '/lovable/email/auth/webhook'
-      fullPath: '/lovable/email/auth/webhook'
-      preLoaderRoute: typeof LovableEmailAuthWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lovable/email/queue/process': {
-      id: '/lovable/email/queue/process'
-      path: '/lovable/email/queue/process'
-      fullPath: '/lovable/email/queue/process'
-      preLoaderRoute: typeof LovableEmailQueueProcessRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/automations/webhook/$token': {
       id: '/api/public/automations/webhook/$token'
       path: '/api/public/automations/webhook/$token'
@@ -2801,7 +2640,6 @@ interface AppRouteChildren {
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppParceiroRoute: typeof AppParceiroRoute
   AppPluginsRoute: typeof AppPluginsRoute
-  AppProspeccaoRoute: typeof AppProspeccaoRoute
   AppPublicacoesRoute: typeof AppPublicacoesRoute
   AppRelatoriosRoute: typeof AppRelatoriosRoute
   AppRespostasRapidasRoute: typeof AppRespostasRapidasRoute
@@ -2831,7 +2669,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppOnboardingRoute: AppOnboardingRoute,
   AppParceiroRoute: AppParceiroRoute,
   AppPluginsRoute: AppPluginsRoute,
-  AppProspeccaoRoute: AppProspeccaoRoute,
   AppPublicacoesRoute: AppPublicacoesRoute,
   AppRelatoriosRoute: AppRelatoriosRoute,
   AppRespostasRapidasRoute: AppRespostasRapidasRoute,
@@ -2953,7 +2790,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicGoogleMarketingCallbackRoute: ApiPublicGoogleMarketingCallbackRoute,
   ApiPublicLeadCaptureRoute: ApiPublicLeadCaptureRoute,
   ApiPublicLeadPhotoRoute: ApiPublicLeadPhotoRoute,
-  ApiPublicLovableWhatsappRoute: ApiPublicLovableWhatsappRoute,
   ApiPublicMetaCallbackRoute: ApiPublicMetaCallbackRoute,
   ApiPublicMetaHealthRoute: ApiPublicMetaHealthRoute,
   ApiPublicMetaLeadsWebhookRoute: ApiPublicMetaLeadsWebhookRoute,
@@ -2961,9 +2797,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMetaWhatsappWebhookRoute: ApiPublicMetaWhatsappWebhookRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
   ApiPublicTrackClickRoute: ApiPublicTrackClickRoute,
-  OauthDriveReturnRoute: OauthDriveReturnRoute,
-  OauthSheetsReturnRoute: OauthSheetsReturnRoute,
-  ApiPublicBillingWebhookRoute: ApiPublicBillingWebhookRoute,
   ApiPublicContentDraftsRoute: ApiPublicContentDraftsRoute,
   ApiPublicContentStatusRoute: ApiPublicContentStatusRoute,
   ApiPublicHooksTokenRoute: ApiPublicHooksTokenRoute,
@@ -3002,9 +2835,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicV1SplatRoute: ApiPublicV1SplatRoute,
   ApiPublicV1OpenapiDotjsonRoute: ApiPublicV1OpenapiDotjsonRoute,
   ApiPublicV1ToolsRoute: ApiPublicV1ToolsRouteWithChildren,
-  LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
-  LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
-  LovableEmailQueueProcessRoute: LovableEmailQueueProcessRoute,
   ApiPublicAutomationsWebhookTokenRoute: ApiPublicAutomationsWebhookTokenRoute,
 }
 export const routeTree = rootRouteImport

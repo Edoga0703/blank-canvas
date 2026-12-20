@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getConversationMedia, type ConversationMediaItem } from "@/lib/chat-media.functions";
 import { openMediaLightbox } from "@/components/chat/media-lightbox";
-import { DrivePanel } from "@/components/chat/drive-panel";
-import { useCapacidadeAtiva } from "@/hooks/use-capacidades";
 
 const FILTERS = [
   { key: "tudo", label: "Tudo" },
@@ -78,9 +76,6 @@ export function ConversationMediaTab({
   const [items, setItems] = useState<ConversationMediaItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [filtro, setFiltro] = useState<(typeof FILTERS)[number]["key"]>("tudo");
-  const [fonteSel, setFonte] = useState<"conversa" | "drive">("conversa");
-  const temDrive = useCapacidadeAtiva("google-drive");
-  const fonte = temDrive ? fonteSel : ("conversa" as const);
 
   useEffect(() => {
     if (!numero) return;
@@ -111,32 +106,9 @@ export function ConversationMediaTab({
             <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
             <span className="truncate text-xs text-muted-foreground">{contatoNome || numero || "Mídia da conversa"}</span>
           </div>
-          {fonte === "conversa" && (
-            <span className="shrink-0 text-xs text-muted-foreground">{items.length} arquivo{items.length === 1 ? "" : "s"}</span>
-          )}
+          <span className="shrink-0 text-xs text-muted-foreground">{items.length} arquivo{items.length === 1 ? "" : "s"}</span>
         </div>
 
-        <div className={cn("mb-2 grid-cols-2 gap-1 rounded-lg bg-[color:var(--panel-2)] p-1", temDrive ? "grid" : "hidden")}>
-          {([["conversa", "Da conversa"], ["drive", "Drive"]] as const).map(([k, label]) => (
-            <Button
-              key={k}
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setFonte(k)}
-              className={cn(
-                "h-7 rounded-md text-[11.5px] font-medium",
-                fonte === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
-              )}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-
-        {fonte === "drive" ? (
-          <DrivePanel numero={numero} contatoNome={contatoNome} />
-        ) : (
         <>
 
 
@@ -186,7 +158,6 @@ export function ConversationMediaTab({
           )}
         </div>
         </>
-        )}
     </div>
   );
 }

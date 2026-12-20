@@ -29,10 +29,7 @@ import {
 } from "lucide-react";
 import { createCheckoutCompany } from "@/lib/checkout.functions";
 import { listPublicPlansFn } from "@/lib/plan-admin.functions";
-import {
-  createPlanCheckoutBrlFn,
-  requestManualUsdChargeFn,
-} from "@/lib/plan-checkout.functions";
+import { requestManualUsdChargeFn } from "@/lib/plan-checkout.functions";
 import { checkChargeStatus } from "@/lib/billing-checkout.functions";
 import { extractEnabledModuleLabels } from "@/lib/plan-features";
 import { trialDaysLeft } from "@/lib/tenant";
@@ -86,7 +83,6 @@ function CheckoutPage() {
 
   const createCompany = useServerFn(createCheckoutCompany);
   const fetchPublicPlans = useServerFn(listPublicPlansFn);
-  const createBrlCharge = useServerFn(createPlanCheckoutBrlFn);
   const submitManualUsd = useServerFn(requestManualUsdChargeFn);
   const pollCharge = useServerFn(checkChargeStatus);
 
@@ -224,26 +220,6 @@ function CheckoutPage() {
       toast.error(e?.message || "No se pudo iniciar la prueba");
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function pagarBrl(metodo: "pix" | "card") {
-    if (!plano) return;
-    setPayingMethod(metodo);
-    try {
-      const charge: any = await createBrlCharge({
-        data: { planSlug: plano.slug, cycle, metodo },
-      });
-      setActiveCharge(charge);
-      setWaiting(true);
-      if (metodo === "card" && charge?.payment_url) {
-        window.open(charge.payment_url, "_blank", "noopener,noreferrer");
-      }
-      toast.success(metodo === "pix" ? "¡Código QR PIX generado!" : "¡Enlace de pago generado!");
-    } catch (e: any) {
-      toast.error(e?.message || "Error al generar el cobro en AbacatePay");
-    } finally {
-      setPayingMethod(null);
     }
   }
 
@@ -591,41 +567,6 @@ function CheckoutPage() {
                 >
                   Elegir otra forma de pago
                 </Button>
-              </div>
-            ) : currency === "BRL" ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Button
-                    size="lg"
-                    className="gap-2"
-                    disabled={payingMethod !== null}
-                    onClick={() => pagarBrl("pix")}
-                  >
-                    {payingMethod === "pix" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <QrCode className="size-4" />
-                    )}
-                    Pagar con PIX (AbacatePay)
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    className="gap-2"
-                    disabled={payingMethod !== null}
-                    onClick={() => pagarBrl("card")}
-                  >
-                    {payingMethod === "card" ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <CreditCard className="size-4" />
-                    )}
-                    Pagar con Tarjeta (AbacatePay)
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground text-center">
-                  Activación instantánea tras la confirmación por PIX o Tarjeta.
-                </p>
               </div>
             ) : (
               <form onSubmit={enviarComprovanteUsd} className="space-y-4">

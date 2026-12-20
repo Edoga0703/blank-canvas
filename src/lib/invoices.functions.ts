@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
-import { normalize, type BillingEventType } from "./billing/normalize";
+import type { BillingEventType } from "./billing/normalize";
 
 export type InvoiceRow = {
   id: string;
@@ -114,15 +114,6 @@ function mapRow(r: any): InvoiceRow {
     tipo = p.eventType as BillingEventType;
     amount = typeof p.amountCents === "number" ? p.amountCents : null;
     periodo = p.periodEnd ?? null;
-  } else {
-    try {
-      const evt = normalize(r.provider, p);
-      tipo = evt.eventType;
-      amount = evt.amountCents;
-      periodo = evt.periodEnd;
-    } catch {
-      /* provedor desconhecido — segue com fallbacks */
-    }
   }
   if (!LABEL_POR_TIPO[tipo]) tipo = "unknown";
   if (tipo === "unknown" && r.event_type) {
@@ -182,7 +173,7 @@ export const listMyInvoices = createServerFn({ method: "GET" })
 
     const internas: InvoiceRow[] = (charges ?? []).map((c: any) => ({
       id: c.id,
-      provider: "abacatepay",
+      provider: "manual",
       event_type: c.status,
       event_label: c.descricao || (c.status === "paid" ? "Pagamento confirmado" : "Cobrança gerada"),
       amount_cents: c.total_cents ?? null,
@@ -199,8 +190,7 @@ export const listMyInvoices = createServerFn({ method: "GET" })
     );
 
     // Histórico mostra apenas pagamentos que deram certo (e estornos deles).
-    // Provedores como a Kiwify enviam 2 eventos para o mesmo pagamento
-    // (compra aprovada + renovação): contamos uma vez só.
+    // Deduplicação por dia/valor/status para evitar eventos duplicados.
     const vistos = new Set<string>();
     return todas.filter((r) => {
       if (r.status !== "pago" && r.status !== "reembolsado") return false;

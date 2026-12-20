@@ -388,8 +388,9 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
             .eq("id", existingCard.id)
             .eq("company_id", companyId);
         } else {
-          await admin.from("crm_cards").insert({
+          const { error: cardInsErr } = await admin.from("crm_cards").insert({
             company_id: companyId,
+            user_id: context.userId,
             numero: recipientId,
             nome: displayName,
             canal_chat: canalChat,
@@ -399,6 +400,9 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
             ultima_em: nowIso,
             status: "aberto",
           });
+          if (cardInsErr) {
+            console.warn("[meta-content] crm_cards insert aviso:", cardInsErr.message);
+          }
         }
 
         await admin.from("mensagens").insert({

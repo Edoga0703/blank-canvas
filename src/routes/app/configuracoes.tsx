@@ -1160,9 +1160,10 @@ function InvoicesCard() {
   async function baixarRecibo(id: string, provider?: string) {
     setBaixando(id);
     try {
-      const data = provider === "abacatepay"
-        ? await chargeReceiptFn({ data: { id } })
-        : await receiptFn({ data: { invoiceId: id } });
+      const data =
+        provider === "manual" || provider === "manual_usd" || provider === "interno"
+          ? await chargeReceiptFn({ data: { id } })
+          : await receiptFn({ data: { invoiceId: id } });
       const { gerarReciboPDF } = await import("@/lib/receipt-pdf");
       await gerarReciboPDF(data as any);
     } catch (e: any) {

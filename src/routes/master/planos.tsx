@@ -690,7 +690,7 @@ function MasterPlanosPage() {
                 <Input
                   value={form.checkout_url}
                   onChange={(e) => setForm((p) => ({ ...p, checkout_url: e.target.value }))}
-                  placeholder={mt("Deixe vazio para usar AbacatePay / USD interno")}
+                  placeholder={mt("Deixe vazio para usar checkout manual / USD")}
                 />
               </div>
               <div className="flex items-center gap-6 pt-5">

@@ -1,4 +1,4 @@
-import { normalize, type NormalizedBillingEvent } from "@/lib/billing/normalize";
+import type { NormalizedBillingEvent } from "@/lib/billing/normalize";
 
 async function getAdmin() {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -269,7 +269,7 @@ export async function applyBillingEvent(evt: NormalizedBillingEvent, opts?: { sk
   }
 
   // Proteção contra eventos atrasados/duplicados de uma assinatura ANTIGA:
-  // gateways (ex.: Kiwify) reenviam "order_rejected"/"payment_failed" da assinatura
+  // gateways externos podem reenviar "order_rejected"/"payment_failed" da assinatura
   // que falhou mesmo depois de o cliente trocar o cartão e gerar uma nova assinatura.
   if (subStatus === "past_due" || subStatus === "canceled") {
     // O estado atual pode já ter sido sobrescrito por uma tentativa antiga. Por isso,
@@ -379,4 +379,4 @@ export async function applyBillingEvent(evt: NormalizedBillingEvent, opts?: { sk
   return { ok: true, kind: "plan" as const, companyId };
 }
 
-export { normalize };
+

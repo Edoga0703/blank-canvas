@@ -120,19 +120,20 @@ export async function syncTelegramChannelContent(
     });
   } catch (err: any) {
     console.error("[syncTelegramChannelContent] Falha ao consultar pasarela MTProto:", err?.message || err);
-    // Registrar erro no social_backfill_state SEM apagar cursor nem marcar complete (P0-4)
-    await (supabaseAdmin as any).from("social_backfill_state").upsert(
+    // Registrar erro no social_backfill_state SEM apagar cursor nem marcar complete (DB-206)
+    const { error: stateErr } = await (supabaseAdmin as any).from("social_backfill_state").upsert(
       {
         company_id: companyId,
         platform: "telegram",
         account_id: socialAccountId,
         resource: "posts",
-        status: "failed",
+        status: previousImported > 0 ? "partial" : "blocked",
         last_error: String(err?.message || err).slice(0, 500),
         updated_at: new Date().toISOString(),
       },
       { onConflict: "company_id,platform,account_id,resource" },
     );
+    if (stateErr) console.warn("[syncTelegramChannelContent] social_backfill_state aviso:", stateErr.message);
     throw err;
   }
 

@@ -145,7 +145,7 @@ export async function getInstanceForContact(
   supabase: any,
   companyId: string,
   numero: string,
-  columns = "id,instance_name,status,numero,provider,instance_token",
+  columns = "id,instance_name,status,numero,provider,instance_token,phone_number_id,waba_id",
   userId?: string,
   explicitInstanceId?: string | null,
 ) {
