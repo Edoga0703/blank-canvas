@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T05:14:27.951325+00:00",
+  "generated_at": "2026-12-20T05:53:39.338093+00:00",
   "files": [
     {
       "path": "package.json",
@@ -207,7 +207,7 @@
     },
     {
       "path": "docs/sql/20261220020000_team_performance_rpc.sql",
-      "bytes": 21312
+      "bytes": 25073
     },
     {
       "path": "docs/sql/20261029100000_multichannel_automations.sql",
@@ -1107,7 +1107,7 @@
     },
     {
       "path": "src/lib/team-performance.functions.ts",
-      "bytes": 3762
+      "bytes": 3740
     },
     {
       "path": "src/lib/meta-content-sync.server.ts",
@@ -1251,7 +1251,7 @@
     },
     {
       "path": "src/lib/team-performance.types.ts",
-      "bytes": 3105
+      "bytes": 3270
     },
     {
       "path": "src/lib/integracoes.functions.ts",
@@ -1731,7 +1731,7 @@
     },
     {
       "path": "src/lib/team-performance.server.ts",
-      "bytes": 3887
+      "bytes": 4028
     },
     {
       "path": "src/lib/plan-limits.server.ts",
@@ -2979,11 +2979,11 @@
     },
     {
       "path": "src/components/config/equipe-desempenho-tab.tsx",
-      "bytes": 14878
+      "bytes": 14949
     },
     {
       "path": "src/components/config/agente-scorecard-drawer.tsx",
-      "bytes": 13295
+      "bytes": 14224
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
@@ -3643,7 +3643,7 @@
     },
     {
       "path": "supabase/migrations/20261220020000_team_performance_rpc.sql",
-      "bytes": 21312
+      "bytes": 25073
     },
     {
       "path": "supabase/migrations/20261029100000_multichannel_automations.sql",
@@ -19442,6 +19442,10 @@
     {
       "source": "src/components/config/agente-scorecard-drawer.tsx",
       "target": "react"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@tanstack/react-router"
     },
     {
       "source": "src/components/config/agente-scorecard-drawer.tsx",
