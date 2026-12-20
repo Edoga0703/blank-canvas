@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-20T04:48:20.736636+00:00
+Generated: 2026-12-20T05:14:27.951325+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -336,11 +336,13 @@ Generated: 2026-12-20T04:48:20.736636+00:00
 - src/components/conexao/nova-conexao-dialog.tsx
 - src/components/conexao/qr-code-dialog.tsx
 - src/components/conexao/telegram-connect-dialog.tsx
+- src/components/config/agente-scorecard-drawer.tsx
 - src/components/config/avatar-upload-dialog.tsx
 - src/components/config/company-logo-dialog.tsx
 - src/components/config/csat-respostas-tab.tsx
 - src/components/config/departamentos-tab.tsx
 - src/components/config/distribuicao-tab.tsx
+- src/components/config/equipe-desempenho-tab.tsx
 - src/components/config/equipe-tab.tsx
 - src/components/config/form-builder-dialog.tsx
 - src/components/config/formularios-tab.tsx

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T04:48:20.736636+00:00",
+  "generated_at": "2026-12-20T05:14:27.951325+00:00",
   "files": [
     {
       "path": "package.json",
@@ -204,6 +204,10 @@
     {
       "path": "docs/sql/20261201040000_chat_internal_notes_and_mention_notif.sql",
       "bytes": 3072
+    },
+    {
+      "path": "docs/sql/20261220020000_team_performance_rpc.sql",
+      "bytes": 21312
     },
     {
       "path": "docs/sql/20261029100000_multichannel_automations.sql",
@@ -1102,6 +1106,10 @@
       "bytes": 4598
     },
     {
+      "path": "src/lib/team-performance.functions.ts",
+      "bytes": 3762
+    },
+    {
       "path": "src/lib/meta-content-sync.server.ts",
       "bytes": 62789
     },
@@ -1240,6 +1248,10 @@
     {
       "path": "src/lib/phone-thread.server.ts",
       "bytes": 2015
+    },
+    {
+      "path": "src/lib/team-performance.types.ts",
+      "bytes": 3105
     },
     {
       "path": "src/lib/integracoes.functions.ts",
@@ -1716,6 +1728,10 @@
     {
       "path": "src/lib/telegram.server.ts",
       "bytes": 10882
+    },
+    {
+      "path": "src/lib/team-performance.server.ts",
+      "bytes": 3887
     },
     {
       "path": "src/lib/plan-limits.server.ts",
@@ -2962,8 +2978,16 @@
       "bytes": 4694
     },
     {
+      "path": "src/components/config/equipe-desempenho-tab.tsx",
+      "bytes": 14878
+    },
+    {
+      "path": "src/components/config/agente-scorecard-drawer.tsx",
+      "bytes": 13295
+    },
+    {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 58720
+      "bytes": 59107
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3616,6 +3640,10 @@
     {
       "path": "supabase/migrations/20261201040000_chat_internal_notes_and_mention_notif.sql",
       "bytes": 3072
+    },
+    {
+      "path": "supabase/migrations/20261220020000_team_performance_rpc.sql",
+      "bytes": 21312
     },
     {
       "path": "supabase/migrations/20261029100000_multichannel_automations.sql",
@@ -5878,6 +5906,34 @@
     {
       "source": "src/lib/automacao-ai.functions.ts",
       "target": "./ai-language.server"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "zod"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "./team-performance.server"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "./team-performance.server"
+    },
+    {
+      "source": "src/lib/team-performance.functions.ts",
+      "target": "./team-performance.server"
     },
     {
       "source": "src/lib/meta-content-sync.server.ts",
@@ -9606,6 +9662,22 @@
     {
       "source": "src/lib/telegram.server.ts",
       "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/team-performance.server.ts",
+      "target": "./team-performance.types"
+    },
+    {
+      "source": "src/lib/team-performance.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/team-performance.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/team-performance.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/plan-limits.server.ts",
@@ -19312,6 +19384,102 @@
       "target": "@/lib/templates.functions"
     },
     {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/components/ui/card"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/components/ui/avatar"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/lib/departments.functions"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/lib/team-performance.functions"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "@/lib/team-performance.types"
+    },
+    {
+      "source": "src/components/config/equipe-desempenho-tab.tsx",
+      "target": "./agente-scorecard-drawer"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/components/ui/sheet"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/components/ui/avatar"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/components/ui/card"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/lib/team-performance.functions"
+    },
+    {
+      "source": "src/components/config/agente-scorecard-drawer.tsx",
+      "target": "@/lib/team-performance.types"
+    },
+    {
       "source": "src/components/config/equipe-tab.tsx",
       "target": "react"
     },
@@ -19410,6 +19578,10 @@
     {
       "source": "src/components/config/equipe-tab.tsx",
       "target": "./distribuicao-tab"
+    },
+    {
+      "source": "src/components/config/equipe-tab.tsx",
+      "target": "./equipe-desempenho-tab"
     },
     {
       "source": "src/components/config/equipe-tab.tsx",
