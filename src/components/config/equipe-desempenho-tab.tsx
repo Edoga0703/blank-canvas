@@ -188,6 +188,7 @@ export function EquipeDesempenhoTab() {
               <SelectItem value="whatsapp">WhatsApp</SelectItem>
               <SelectItem value="instagram">Instagram</SelectItem>
               <SelectItem value="messenger">Messenger</SelectItem>
+              <SelectItem value="telegram">Telegram</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -328,7 +329,7 @@ export function EquipeDesempenhoTab() {
                       {formatDuration(agent.tmr_median_sec)}
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums">
-                      {agent.fcr_rate_pct !== null ? `${agent.fcr_rate_pct}%` : "—"}
+                      {agent.fcr_rate_pct != null ? `${agent.fcr_rate_pct}%` : "—"}
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums">
                       <Badge
@@ -339,9 +340,9 @@ export function EquipeDesempenhoTab() {
                       </Badge>
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums">
-                      {agent.csat_avg !== null ? (
+                      {agent.csat_avg != null ? (
                         <span className="inline-flex items-center gap-0.5">
-                          {agent.csat_avg.toFixed(1)}
+                          {Number(agent.csat_avg).toFixed(1)}
                           <Star className="size-3 text-amber-500 fill-amber-500" />
                         </span>
                       ) : (

@@ -1,4 +1,4 @@
--- Team Performance & Agent Scorecard RPCs (v1.0 — Netflix / Crunchyroll / Meta CX KPIs)
+-- Team Performance & Agent Scorecard RPCs (v1.1 — Normalized Channels + Weighted Summary + Aligned Contract)
 -- Twin migration #38: keep identical in supabase/migrations/ and docs/sql/
 
 CREATE INDEX IF NOT EXISTS idx_crm_cards_company_owner_ultima
@@ -28,6 +28,7 @@ AS $$
 DECLARE
   _year_month text := to_char(_to AT TIME ZONE 'UTC', 'YYYY-MM');
   _currency text := 'BRL';
+  _norm_channel text := lower(nullif(btrim(_channel), ''));
   _agents jsonb := '[]'::jsonb;
   _summary jsonb := '{}'::jsonb;
 BEGIN
@@ -74,13 +75,28 @@ BEGIN
       m.autor,
       m.user_id,
       m.created_at,
-      coalesce(m.provider, 'whatsapp') AS canal
+      CASE
+        WHEN lower(coalesce(m.provider, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+        WHEN lower(coalesce(m.provider, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+        WHEN lower(coalesce(m.provider, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+        ELSE lower(coalesce(m.provider, 'whatsapp'))
+      END AS canal
     FROM public.mensagens m
     WHERE m.company_id = _company_id
       AND m.created_at >= (_from - interval '24 hours')
       AND m.created_at <= _to
       AND m.numero IS NOT NULL
-      AND (_channel IS NULL OR coalesce(m.provider, 'whatsapp') = _channel)
+      AND (
+        _norm_channel IS NULL
+        OR (
+          CASE
+            WHEN lower(coalesce(m.provider, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+            WHEN lower(coalesce(m.provider, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+            WHEN lower(coalesce(m.provider, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+            ELSE lower(coalesce(m.provider, 'whatsapp'))
+          END
+        ) = _norm_channel
+      )
   ),
   ordered_msgs AS (
     SELECT
@@ -119,23 +135,23 @@ BEGIN
       extract(epoch FROM (sb.first_human_at - sb.first_in_at))::numeric AS frt_sec,
       (sb.first_human_at - sb.first_in_at) <= interval '24 hours' AS within_24h
     FROM session_bounds sb
+    JOIN roster r ON r.user_id = sb.first_human_user_id
     WHERE sb.first_in_at IS NOT NULL
       AND sb.first_in_at >= _from
       AND sb.first_in_at <= _to
       AND sb.first_human_at IS NOT NULL
       AND sb.first_human_at >= sb.first_in_at
-      AND sb.first_human_user_id IS NOT NULL
   ),
   tmr_rows AS (
     SELECT
       st.user_id,
       extract(epoch FROM (st.created_at - st.prev_at))::numeric AS tmr_sec
     FROM sessions_tagged st
+    JOIN roster r ON r.user_id = st.user_id
     WHERE st.created_at >= _from
       AND st.created_at <= _to
       AND st.direcao = 'saida'
       AND st.autor IN ('humano', 'atendente')
-      AND st.user_id IS NOT NULL
       AND st.prev_dir = 'entrada'
       AND st.prev_at IS NOT NULL
       AND (st.created_at - st.prev_at) BETWEEN interval '0 seconds' AND interval '24 hours'
@@ -145,11 +161,11 @@ BEGIN
       st.user_id,
       extract(epoch FROM (st.created_at - st.prev_at))::numeric AS handoff_sec
     FROM sessions_tagged st
+    JOIN roster r ON r.user_id = st.user_id
     WHERE st.created_at >= _from
       AND st.created_at <= _to
       AND st.direcao = 'saida'
       AND st.autor IN ('humano', 'atendente')
-      AND st.user_id IS NOT NULL
       AND st.prev_autor = 'ia'
       AND st.prev_at IS NOT NULL
       AND (st.created_at - st.prev_at) BETWEEN interval '0 seconds' AND interval '24 hours'
@@ -167,7 +183,17 @@ BEGIN
       AND m.direcao = 'saida'
       AND m.autor IN ('humano', 'atendente')
       AND m.user_id IS NOT NULL
-      AND (_channel IS NULL OR coalesce(m.provider, 'whatsapp') = _channel)
+      AND (
+        _norm_channel IS NULL
+        OR (
+          CASE
+            WHEN lower(coalesce(m.provider, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+            WHEN lower(coalesce(m.provider, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+            WHEN lower(coalesce(m.provider, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+            ELSE lower(coalesce(m.provider, 'whatsapp'))
+          END
+        ) = _norm_channel
+      )
     GROUP BY m.user_id
   ),
   frt_agg AS (
@@ -194,7 +220,7 @@ BEGIN
     SELECT
       user_id,
       count(*)::int AS handoff_n,
-      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY handoff_sec))::int AS ai_handoff_pickup_median_sec
+      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY handoff_sec))::int AS handoff_pickup_sec
     FROM handoff_rows
     GROUP BY user_id
   ),
@@ -226,7 +252,17 @@ BEGIN
     WHERE c.company_id = _company_id
       AND c.owner_id IS NOT NULL
       AND coalesce(s.tipo, 'aberto') NOT IN ('ganho', 'perda')
-      AND (_channel IS NULL OR coalesce(c.canal_chat, 'whatsapp') = _channel)
+      AND (
+        _norm_channel IS NULL
+        OR (
+          CASE
+            WHEN lower(coalesce(c.canal_chat, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+            WHEN lower(coalesce(c.canal_chat, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+            WHEN lower(coalesce(c.canal_chat, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+            ELSE lower(coalesce(c.canal_chat, 'whatsapp'))
+          END
+        ) = _norm_channel
+      )
     GROUP BY c.owner_id
   ),
   transfers_agg AS (
@@ -258,6 +294,7 @@ BEGIN
           AND m2.created_at <= ar.finalizado_em + interval '48 hours'
       ) AS reopened_48h
     FROM public.atendimento_relatorio ar
+    JOIN roster r ON r.user_id = ar.atendente_id
     WHERE ar.company_id = _company_id
       AND ar.atendente_id IS NOT NULL
       AND ar.finalizado_em >= _from
@@ -285,20 +322,27 @@ BEGIN
     FROM rel_base
     GROUP BY user_id
   ),
-  csat_agg AS (
+  csat_base AS (
     SELECT
       cr.enviado_por AS user_id,
-      count(*)::int AS csat_responses_count,
-      round(avg(cr.score)::numeric, 2) AS csat_avg,
-      round(100.0 * count(*) FILTER (WHERE cr.score >= 4) / nullif(count(*), 0), 1) AS csat_promoters_pct,
-      round(100.0 * count(*) FILTER (WHERE cr.score <= 2) / nullif(count(*), 0), 1) AS dsat_rate_pct
+      cr.score
     FROM public.csat_response cr
+    JOIN roster r ON r.user_id = cr.enviado_por
     WHERE cr.company_id = _company_id
       AND cr.enviado_por IS NOT NULL
       AND cr.score IS NOT NULL
       AND coalesce(cr.respondido_em, cr.created_at) >= _from
       AND coalesce(cr.respondido_em, cr.created_at) <= _to
-    GROUP BY cr.enviado_por
+  ),
+  csat_agg AS (
+    SELECT
+      user_id,
+      count(*)::int AS csat_responses_count,
+      round(avg(score)::numeric, 2) AS csat_avg,
+      round(100.0 * count(*) FILTER (WHERE score >= 4) / nullif(count(*), 0), 1) AS csat_promoters_pct,
+      round(100.0 * count(*) FILTER (WHERE score <= 2) / nullif(count(*), 0), 1) AS dsat_rate_pct
+    FROM csat_base
+    GROUP BY user_id
   ),
   stage_closures AS (
     SELECT
@@ -334,18 +378,29 @@ BEGIN
     WHERE g.company_id = _company_id
       AND g.year_month = _year_month
   ),
+  global_kpis AS (
+    SELECT
+      (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY frt_sec))::int FROM frt_rows) AS frt_median_sec,
+      (SELECT round(100.0 * count(*) FILTER (WHERE within_24h) / nullif(count(*), 0), 1) FROM frt_rows) AS meta_24h_compliance_pct,
+      (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY tmr_sec))::int FROM tmr_rows) AS tmr_median_sec,
+      (SELECT round(100.0 * count(*) FILTER (WHERE situacao = 'resolvido' AND NOT reopened_48h) / nullif(count(*) FILTER (WHERE situacao = 'resolvido'), 0), 1) FROM rel_base) AS fcr_rate_pct,
+      (SELECT round(avg(score)::numeric, 2) FROM csat_base) AS csat_avg,
+      (SELECT round(100.0 * count(*) FILTER (WHERE score <= 2) / nullif(count(*), 0), 1) FROM csat_base) AS dsat_rate_pct
+  ),
   assembled AS (
     SELECT
       r.user_id,
       r.nome,
       r.avatar_url,
       r.role,
+      r.ativo,
       r.department_name,
       r.max_chats,
       r.is_in_distribution,
+      r.last_seen_at,
       CASE
         WHEN greatest(coalesce(r.last_seen_at, 'epoch'::timestamptz), coalesce(ma.last_msg_at, 'epoch'::timestamptz)) >= now() - interval '10 minutes' THEN 'online'
-        WHEN greatest(coalesce(r.last_seen_at, 'epoch'::timestamptz), coalesce(ma.last_msg_at, 'epoch'::timestamptz)) >= now() - interval '2 hours' THEN 'active'
+        WHEN greatest(coalesce(r.last_seen_at, 'epoch'::timestamptz), coalesce(ma.last_msg_at, 'epoch'::timestamptz)) >= now() - interval '2 hours' THEN 'away'
         ELSE 'offline'
       END AS presence_status,
       coalesce(ma.chats_handled, 0) AS chats_handled_count,
@@ -364,7 +419,7 @@ BEGIN
       coalesce(ta.tmr_n, 0) AS tmr_sample_size,
       fa.meta_24h_compliance_pct,
       coalesce(lc.meta_24h_at_risk_count, 0) AS meta_24h_at_risk_count,
-      ha.ai_handoff_pickup_median_sec,
+      ha.handoff_pickup_sec,
       coalesce(ha.handoff_n, 0) AS ai_handoff_sample_size,
       coalesce(ra.resolved_count, 0) AS resolved_count,
       ra.aht_median_sec,
@@ -430,12 +485,12 @@ BEGIN
       'open_chats_total', coalesce(sum(a.open_chats_count), 0)::int,
       'unanswered_total', coalesce(sum(a.unanswered_count), 0)::int,
       'meta_24h_at_risk_total', coalesce(sum(a.meta_24h_at_risk_count), 0)::int,
-      'frt_median_sec', round(percentile_cont(0.5) WITHIN GROUP (ORDER BY a.frt_median_sec))::int,
-      'tmr_median_sec', round(percentile_cont(0.5) WITHIN GROUP (ORDER BY a.tmr_median_sec))::int,
-      'fcr_rate_pct', round(avg(a.fcr_rate_pct), 1),
-      'meta_24h_compliance_pct', round(avg(a.meta_24h_compliance_pct), 1),
-      'csat_avg', round(avg(a.csat_avg), 2),
-      'dsat_rate_pct', round(avg(a.dsat_rate_pct), 1),
+      'frt_median_sec', (SELECT frt_median_sec FROM global_kpis),
+      'tmr_median_sec', (SELECT tmr_median_sec FROM global_kpis),
+      'fcr_rate_pct', (SELECT fcr_rate_pct FROM global_kpis),
+      'meta_24h_compliance_pct', (SELECT meta_24h_compliance_pct FROM global_kpis),
+      'csat_avg', (SELECT csat_avg FROM global_kpis),
+      'dsat_rate_pct', (SELECT dsat_rate_pct FROM global_kpis),
       'occupancy_pct', CASE WHEN sum(a.max_chats) > 0 THEN round(100.0 * sum(a.open_chats_count) / sum(a.max_chats), 1) ELSE NULL END,
       'won_total', coalesce(sum(a.won_count), 0)::int,
       'lost_total', coalesce(sum(a.lost_count), 0)::int,
@@ -446,7 +501,7 @@ BEGIN
   FROM assembled a;
 
   RETURN jsonb_build_object(
-    'schema_version', '1.0',
+    'schema_version', '1.1',
     'meta', jsonb_build_object(
       'from_iso', _from,
       'to_iso', _to,
@@ -502,7 +557,12 @@ BEGIN
   INTO _channels
   FROM (
     SELECT
-      coalesce(m.provider, 'whatsapp') AS channel,
+      CASE
+        WHEN lower(coalesce(m.provider, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+        WHEN lower(coalesce(m.provider, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+        WHEN lower(coalesce(m.provider, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+        ELSE lower(coalesce(m.provider, 'whatsapp'))
+      END AS channel,
       count(DISTINCT m.numero)::int AS chats_handled,
       count(*)::int AS messages_sent
     FROM public.mensagens m
@@ -522,7 +582,12 @@ BEGIN
       c.id AS card_id,
       c.numero,
       coalesce(nullif(btrim(c.nome), ''), c.numero) AS contact_name,
-      coalesce(c.canal_chat, 'whatsapp') AS channel,
+      CASE
+        WHEN lower(coalesce(c.canal_chat, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+        WHEN lower(coalesce(c.canal_chat, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+        WHEN lower(coalesce(c.canal_chat, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+        ELSE lower(coalesce(c.canal_chat, 'whatsapp'))
+      END AS channel,
       s.nome AS stage_name,
       floor(extract(epoch FROM (now() - c.ultima_em)) / 60.0)::int AS wait_min,
       CASE
@@ -550,7 +615,12 @@ BEGIN
       coalesce(nullif(btrim(cr.contato_nome), ''), cr.numero) AS contact_name,
       cr.score,
       cr.comentario AS comment,
-      coalesce(cr.canal, 'whatsapp') AS channel,
+      CASE
+        WHEN lower(coalesce(cr.canal, 'whatsapp')) IN ('dapi', 'dapi_official', 'oficial_meta', 'whatsapp') THEN 'whatsapp'
+        WHEN lower(coalesce(cr.canal, '')) IN ('meta_instagram', 'instagram') THEN 'instagram'
+        WHEN lower(coalesce(cr.canal, '')) IN ('meta_messenger', 'messenger') THEN 'messenger'
+        ELSE lower(coalesce(cr.canal, 'whatsapp'))
+      END AS channel,
       coalesce(cr.respondido_em, cr.created_at) AS responded_at
     FROM public.csat_response cr
     WHERE cr.company_id = _company_id
@@ -564,7 +634,7 @@ BEGIN
   ) ds;
 
   RETURN jsonb_build_object(
-    'schema_version', '1.0',
+    'schema_version', '1.1',
     'user_id', _user_id,
     'daily_series', _daily,
     'channel_breakdown', _channels,

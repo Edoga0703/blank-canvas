@@ -127,14 +127,19 @@ export async function setAgentDistributionCore(args: {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin;
 
-  const { error } = await (admin as any)
+  const { data: updated, error } = await (admin as any)
     .from("company_user")
     .update({ is_in_distribution: args.isInDistribution })
     .eq("company_id", args.companyId)
-    .eq("user_id", args.targetUserId);
+    .eq("user_id", args.targetUserId)
+    .select("user_id")
+    .maybeSingle();
 
   if (error) {
     throw new Error(`setAgentDistribution failed: ${error.message}`);
+  }
+  if (!updated) {
+    throw new Error("Agente no encontrado en esta empresa.");
   }
 
   return {

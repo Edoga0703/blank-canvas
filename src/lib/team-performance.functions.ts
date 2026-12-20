@@ -36,7 +36,7 @@ async function resolveAuthorizedCompany(
 
   let isSuperAdmin = false;
   try {
-    const { data } = await supabase.rpc("is_super_admin", { _user_id: userId });
+    const { data } = await supabase.rpc("is_super_admin");
     isSuperAdmin = Boolean(data);
   } catch {
     isSuperAdmin = false;

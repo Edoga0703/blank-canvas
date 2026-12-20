@@ -13,12 +13,17 @@ export interface TeamPerformanceAgentRow {
   presence_status: "online" | "away" | "offline";
   chats_handled_count: number;
   messages_sent_count: number;
-  outbound_ratio_pct: number | null;
+  touches_per_resolution_avg: number | null;
   frt_median_sec: number | null;
   frt_p90_sec: number | null;
+  frt_avg_sec?: number | null;
+  frt_sample_size?: number;
   tmr_median_sec: number | null;
   tmr_p90_sec: number | null;
+  tmr_sample_size?: number;
   handoff_pickup_sec: number | null;
+  ai_handoff_sample_size?: number;
+  oldest_wait_min?: number | null;
   meta_24h_compliance_pct: number | null;
   meta_24h_at_risk_count: number;
   resolved_count: number;

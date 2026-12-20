@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Sheet,
@@ -11,7 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle, MessageSquare, Star, TrendingUp, RefreshCw } from "lucide-react";
+import { Loader2, AlertTriangle, MessageSquare, Star, TrendingUp, RefreshCw, ExternalLink } from "lucide-react";
 import { getAgentScorecard } from "@/lib/team-performance.functions";
 import type {
   AgentScorecardResponse,
@@ -124,7 +125,11 @@ export function AgenteScorecardDrawer({
                       }
                       className="text-[10px] capitalize"
                     >
-                      {agent.presence_status}
+                      {agent.presence_status === "online"
+                        ? "En línea"
+                        : agent.presence_status === "away"
+                          ? "Ausente"
+                          : "Desconectado"}
                     </Badge>
                   </SheetTitle>
                   <SheetDescription className="truncate">
@@ -156,14 +161,14 @@ export function AgenteScorecardDrawer({
                 <Card className="p-3">
                   <p className="text-[11px] text-muted-foreground">FCR 48h</p>
                   <p className="text-lg font-bold">
-                    {agent.fcr_rate_pct !== null ? `${agent.fcr_rate_pct}%` : "—"}
+                    {agent.fcr_rate_pct != null ? `${agent.fcr_rate_pct}%` : "—"}
                   </p>
                 </Card>
                 <Card className="p-3">
                   <p className="text-[11px] text-muted-foreground">CSAT</p>
                   <p className="text-lg font-bold flex items-center gap-1">
-                    {agent.csat_avg !== null ? agent.csat_avg.toFixed(2) : "—"}
-                    {agent.csat_avg !== null && <Star className="size-3.5 text-amber-500 fill-amber-500" />}
+                    {agent.csat_avg != null ? Number(agent.csat_avg).toFixed(2) : "—"}
+                    {agent.csat_avg != null && <Star className="size-3.5 text-amber-500 fill-amber-500" />}
                   </p>
                 </Card>
                 <Card className="p-3">
@@ -251,23 +256,34 @@ export function AgenteScorecardDrawer({
                           <Card key={rc.card_id} className="p-2.5 flex items-center justify-between gap-2 text-xs">
                             <div className="min-w-0">
                               <p className="font-medium truncate">{rc.contact_name}</p>
-                              <p className="text-muted-foreground truncate">
+                              <p className="text-muted-foreground truncate capitalize">
                                 {rc.channel}
                                 {rc.stage_name ? ` · ${rc.stage_name}` : ""}
                               </p>
                             </div>
-                            <div className="text-right shrink-0">
-                              <Badge
-                                variant={rc.risk_type === "meta_24h_risk" ? "destructive" : "secondary"}
-                                className="text-[10px]"
-                              >
-                                {rc.risk_type === "meta_24h_risk"
-                                  ? "Riesgo 24h"
-                                  : rc.risk_type === "sla_breached"
-                                    ? "SLA vencido"
-                                    : "Sin responder"}
-                              </Badge>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">{rc.wait_min} min</p>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="text-right">
+                                <Badge
+                                  variant={rc.risk_type === "meta_24h_risk" ? "destructive" : "secondary"}
+                                  className="text-[10px]"
+                                >
+                                  {rc.risk_type === "meta_24h_risk"
+                                    ? "Riesgo 24h"
+                                    : rc.risk_type === "sla_breached"
+                                      ? "SLA vencido"
+                                      : "Sin responder"}
+                                </Badge>
+                                <p className="text-[11px] text-muted-foreground mt-0.5">{rc.wait_min} min</p>
+                              </div>
+                              <Button asChild variant="ghost" size="icon" className="size-7" title="Abrir conversación">
+                                <Link
+                                  to="/app/conversas"
+                                  search={{ n: rc.numero }}
+                                  onClick={() => onOpenChange(false)}
+                                >
+                                  <ExternalLink className="size-3.5" />
+                                </Link>
+                              </Button>
                             </div>
                           </Card>
                         ))}
