@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-20T03:09:47.938655+00:00
+Generated: 2026-12-20T04:25:09.061720+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -315,7 +315,6 @@ Generated: 2026-12-20T03:09:47.938655+00:00
 - src/components/chat/chat-location.tsx
 - src/components/chat/chat-media.tsx
 - src/components/chat/conversation-media-panel.tsx
-- src/components/chat/drive-panel.tsx
 - src/components/chat/encaminhar-dialog.tsx
 - src/components/chat/formatted-message-text.tsx
 - src/components/chat/forward-message-dialog.tsx
@@ -416,10 +415,8 @@ Generated: 2026-12-20T03:09:47.938655+00:00
 - src/components/onboarding-tour.tsx
 - src/components/plan-usage-badge.tsx
 - src/components/plugins/google-calendar-panel.tsx
-- src/components/plugins/google-drive-panel.tsx
 - src/components/plugins/google-marketing-panel.tsx
 - src/components/plugins/google-meet-panel.tsx
-- src/components/plugins/google-sheets-panel.tsx
 - src/components/plugins/ia-resumo-panel.tsx
 - src/components/plugins/ia-sentimento-panel.tsx
 - src/components/plugins/ia-voz-panel.tsx

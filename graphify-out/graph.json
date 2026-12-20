@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-20T03:09:47.938655+00:00",
+  "generated_at": "2026-12-20T04:25:09.061720+00:00",
   "files": [
     {
       "path": "package.json",
-      "bytes": 4192
+      "bytes": 4112
     },
     {
       "path": "tsconfig.json",
@@ -87,7 +87,7 @@
     },
     {
       "path": "src/start.ts",
-      "bytes": 1642
+      "bytes": 1553
     },
     {
       "path": "src/styles.css",
@@ -99,7 +99,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 127452
+      "bytes": 119790
     },
     {
       "path": ".lovable/project.json",
@@ -751,7 +751,7 @@
     },
     {
       "path": "src/components/app-shell.tsx",
-      "bytes": 45428
+      "bytes": 45262
     },
     {
       "path": "src/components/onboarding-tour.tsx",
@@ -811,15 +811,11 @@
     },
     {
       "path": "src/config/beta.ts",
-      "bytes": 704
+      "bytes": 550
     },
     {
       "path": "src/config/brand.ts",
       "bytes": 412
-    },
-    {
-      "path": "src/server/appUserConnections.server.ts",
-      "bytes": 2756
     },
     {
       "path": "src/server/connectionKeyCrypto.ts",
@@ -1123,7 +1119,7 @@
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
-      "bytes": 18257
+      "bytes": 18284
     },
     {
       "path": "src/lib/agendamentos.functions.ts",
@@ -1163,7 +1159,7 @@
     },
     {
       "path": "src/lib/telegram-content-sync.server.ts",
-      "bytes": 9422
+      "bytes": 9599
     },
     {
       "path": "src/lib/whatsapp-logs.functions.ts",
@@ -1207,7 +1203,7 @@
     },
     {
       "path": "src/lib/billing.functions.ts",
-      "bytes": 2887
+      "bytes": 2596
     },
     {
       "path": "src/lib/subscription.functions.ts",
@@ -1223,7 +1219,7 @@
     },
     {
       "path": "src/lib/lead-photo.server.ts",
-      "bytes": 2752
+      "bytes": 2946
     },
     {
       "path": "src/lib/parceiros-client.functions.ts",
@@ -1235,7 +1231,7 @@
     },
     {
       "path": "src/lib/invoices.functions.ts",
-      "bytes": 11304
+      "bytes": 10996
     },
     {
       "path": "src/lib/crm-copilot.server.ts",
@@ -1259,7 +1255,7 @@
     },
     {
       "path": "src/lib/grupos.functions.ts",
-      "bytes": 44872
+      "bytes": 45023
     },
     {
       "path": "src/lib/dashboard-team.functions.ts",
@@ -1271,7 +1267,7 @@
     },
     {
       "path": "src/lib/meta-content.functions.ts",
-      "bytes": 32418
+      "bytes": 32613
     },
     {
       "path": "src/lib/openai-usage.functions.ts",
@@ -1387,7 +1383,7 @@
     },
     {
       "path": "src/lib/plugin-store.functions.ts",
-      "bytes": 10811
+      "bytes": 10844
     },
     {
       "path": "src/lib/agent-sandbox.server.ts",
@@ -1547,15 +1543,15 @@
     },
     {
       "path": "src/lib/system-health.functions.ts",
-      "bytes": 11571
+      "bytes": 11527
     },
     {
       "path": "src/lib/agent-copilot.server.ts",
-      "bytes": 27247
+      "bytes": 27546
     },
     {
       "path": "src/lib/billing-checkout.functions.ts",
-      "bytes": 19729
+      "bytes": 18683
     },
     {
       "path": "src/lib/ai-router.server.ts",
@@ -1623,7 +1619,7 @@
     },
     {
       "path": "src/lib/dapi-test.functions.ts",
-      "bytes": 2711
+      "bytes": 2568
     },
     {
       "path": "src/lib/announcements.functions.ts",
@@ -1691,7 +1687,7 @@
     },
     {
       "path": "src/lib/permissions.ts",
-      "bytes": 13910
+      "bytes": 13707
     },
     {
       "path": "src/lib/meta-whatsapp-config.server.ts",
@@ -1799,7 +1795,7 @@
     },
     {
       "path": "src/lib/media-understanding.server.ts",
-      "bytes": 13419
+      "bytes": 13790
     },
     {
       "path": "src/lib/tracking-utils.ts",
@@ -1811,7 +1807,7 @@
     },
     {
       "path": "src/lib/olist.server.ts",
-      "bytes": 3453
+      "bytes": 3494
     },
     {
       "path": "src/lib/master-alerts.functions.ts",
@@ -1820,10 +1816,6 @@
     {
       "path": "src/lib/google-marketing.functions.ts",
       "bytes": 6222
-    },
-    {
-      "path": "src/lib/drive.functions.ts",
-      "bytes": 14129
     },
     {
       "path": "src/lib/plugin-gate.server.ts",
@@ -1843,7 +1835,7 @@
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
-      "bytes": 17768
+      "bytes": 17236
     },
     {
       "path": "src/lib/agent-secretary.functions.ts",
@@ -1879,7 +1871,7 @@
     },
     {
       "path": "src/lib/plan-checkout.functions.ts",
-      "bytes": 4670
+      "bytes": 3710
     },
     {
       "path": "src/lib/master-alerts.server.ts",
@@ -1895,7 +1887,7 @@
     },
     {
       "path": "src/lib/whatsapp-helpers.ts",
-      "bytes": 16532
+      "bytes": 16556
     },
     {
       "path": "src/lib/agent-tools.server.ts",
@@ -1943,11 +1935,11 @@
     },
     {
       "path": "src/lib/contact-card.functions.ts",
-      "bytes": 4737
+      "bytes": 4877
     },
     {
       "path": "src/lib/public-security.server.ts",
-      "bytes": 1995
+      "bytes": 3300
     },
     {
       "path": "src/lib/agent-chat-trainer.functions.ts",
@@ -1958,20 +1950,8 @@
       "bytes": 4281
     },
     {
-      "path": "src/lib/prospeccao.functions.ts",
-      "bytes": 25666
-    },
-    {
-      "path": "src/lib/prospeccao.server.ts",
-      "bytes": 13982
-    },
-    {
       "path": "src/lib/plan-admin.server.ts",
       "bytes": 5180
-    },
-    {
-      "path": "src/lib/sheets.functions.ts",
-      "bytes": 8247
     },
     {
       "path": "src/lib/br-phone.ts",
@@ -2018,10 +1998,6 @@
       "bytes": 3380
     },
     {
-      "path": "src/integrations/lovable/appUserConnector.ts",
-      "bytes": 4185
-    },
-    {
       "path": "src/lib/ai-gateway/prompts.server.ts",
       "bytes": 3334
     },
@@ -2063,7 +2039,7 @@
     },
     {
       "path": "src/lib/i18n/master-translations.ts",
-      "bytes": 81095
+      "bytes": 81025
     },
     {
       "path": "src/lib/i18n/context.tsx",
@@ -2115,7 +2091,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 101651
+      "bytes": 102121
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2155,7 +2131,7 @@
     },
     {
       "path": "src/lib/billing/normalize.ts",
-      "bytes": 8750
+      "bytes": 509
     },
     {
       "path": "src/lib/billing/access.server.ts",
@@ -2163,27 +2139,19 @@
     },
     {
       "path": "src/lib/billing/apply.server.ts",
-      "bytes": 13462
-    },
-    {
-      "path": "src/lib/billing/abacatepay.server.ts",
-      "bytes": 4856
+      "bytes": 13431
     },
     {
       "path": "src/lib/billing/charges.server.ts",
-      "bytes": 25595
-    },
-    {
-      "path": "src/lib/messaging/lovable-connection.functions.ts",
-      "bytes": 2673
+      "bytes": 12994
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 40029
+      "bytes": 38216
     },
     {
       "path": "src/lib/messaging/contracts.ts",
-      "bytes": 2742
+      "bytes": 2720
     },
     {
       "path": "src/lib/messaging/provider-registry.server.ts",
@@ -2192,10 +2160,6 @@
     {
       "path": "src/lib/messaging/media-archive.server.ts",
       "bytes": 1239
-    },
-    {
-      "path": "src/lib/messaging/lovable-whatsapp.generated.server.ts",
-      "bytes": 2769
     },
     {
       "path": "src/lib/storage/r2.functions.ts",
@@ -2215,7 +2179,7 @@
     },
     {
       "path": "src/lib/storage/r2.server.ts",
-      "bytes": 21707
+      "bytes": 21744
     },
     {
       "path": "src/lib/telegram/contracts.ts",
@@ -2363,7 +2327,7 @@
     },
     {
       "path": "src/routes/app/checkout.tsx",
-      "bytes": 29400
+      "bytes": 27187
     },
     {
       "path": "src/routes/app/plugins.tsx",
@@ -2423,7 +2387,7 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 86338
+      "bytes": 86401
     },
     {
       "path": "src/routes/app/comercial.tsx",
@@ -2438,16 +2402,12 @@
       "bytes": 203656
     },
     {
-      "path": "src/routes/app/prospeccao.tsx",
-      "bytes": 35176
-    },
-    {
       "path": "src/routes/app/treinamentos.$courseId.tsx",
       "bytes": 11123
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 45475
+      "bytes": 45974
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2471,7 +2431,7 @@
     },
     {
       "path": "src/routes/master/plugins.tsx",
-      "bytes": 22697
+      "bytes": 22657
     },
     {
       "path": "src/routes/master/perfil.tsx",
@@ -2507,7 +2467,7 @@
     },
     {
       "path": "src/routes/master/configuracoes.tsx",
-      "bytes": 11151
+      "bytes": 4972
     },
     {
       "path": "src/routes/master/billing.tsx",
@@ -2515,7 +2475,7 @@
     },
     {
       "path": "src/routes/master/planos.tsx",
-      "bytes": 29349
+      "bytes": 29346
     },
     {
       "path": "src/routes/master/parceiros.tsx",
@@ -2543,7 +2503,7 @@
     },
     {
       "path": "src/routes/master/addons.tsx",
-      "bytes": 12353
+      "bytes": 12063
     },
     {
       "path": "src/routes/master/cadastros.tsx",
@@ -2612,10 +2572,6 @@
     {
       "path": "src/routes/api/public/chat-media.ts",
       "bytes": 27955
-    },
-    {
-      "path": "src/routes/api/public/lovable-whatsapp.ts",
-      "bytes": 387
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
@@ -2722,10 +2678,6 @@
       "bytes": 6280
     },
     {
-      "path": "src/routes/api/public/billing/webhook.ts",
-      "bytes": 2747
-    },
-    {
       "path": "src/routes/api/public/v1/tools.ts",
       "bytes": 2215
     },
@@ -2744,26 +2696,6 @@
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
       "bytes": 5337
-    },
-    {
-      "path": "src/routes/oauth/sheets/return.tsx",
-      "bytes": 1913
-    },
-    {
-      "path": "src/routes/oauth/drive/return.tsx",
-      "bytes": 1907
-    },
-    {
-      "path": "src/routes/lovable/email/queue/process.ts",
-      "bytes": 13116
-    },
-    {
-      "path": "src/routes/lovable/email/auth/preview.ts",
-      "bytes": 3459
-    },
-    {
-      "path": "src/routes/lovable/email/auth/webhook.ts",
-      "bytes": 7248
     },
     {
       "path": "src/components/agenda/appointment-form.tsx",
@@ -3115,7 +3047,7 @@
     },
     {
       "path": "src/components/billing/meu-plano-panel.tsx",
-      "bytes": 17996
+      "bytes": 17710
     },
     {
       "path": "src/components/chat/grupo-details-panel.tsx",
@@ -3139,7 +3071,7 @@
     },
     {
       "path": "src/components/chat/conversation-media-panel.tsx",
-      "bytes": 7391
+      "bytes": 6224
     },
     {
       "path": "src/components/chat/inbox.css",
@@ -3160,10 +3092,6 @@
     {
       "path": "src/components/chat/media-preview-dialog.tsx",
       "bytes": 6402
-    },
-    {
-      "path": "src/components/chat/drive-panel.tsx",
-      "bytes": 22798
     },
     {
       "path": "src/components/chat/whatsapp-audio.tsx",
@@ -3191,7 +3119,7 @@
     },
     {
       "path": "src/components/master/clientes-lista.tsx",
-      "bytes": 65221
+      "bytes": 65264
     },
     {
       "path": "src/components/master/openai-spend-panel.tsx",
@@ -3203,7 +3131,7 @@
     },
     {
       "path": "src/components/master/billing-panel.tsx",
-      "bytes": 4867
+      "bytes": 4840
     },
     {
       "path": "src/components/master/revenue-projection-panel.tsx",
@@ -3215,7 +3143,7 @@
     },
     {
       "path": "src/components/master/charges-panel.tsx",
-      "bytes": 7191
+      "bytes": 7193
     },
     {
       "path": "src/components/master/alerts-bell.tsx",
@@ -3426,10 +3354,6 @@
       "bytes": 751
     },
     {
-      "path": "src/components/plugins/google-sheets-panel.tsx",
-      "bytes": 6139
-    },
-    {
       "path": "src/components/plugins/google-calendar-panel.tsx",
       "bytes": 7248
     },
@@ -3446,16 +3370,12 @@
       "bytes": 1451
     },
     {
-      "path": "src/components/plugins/google-drive-panel.tsx",
-      "bytes": 4943
-    },
-    {
       "path": "src/components/plugins/plugin-banners.tsx",
       "bytes": 3347
     },
     {
       "path": "src/components/plugins/plugin-detail-dialog.tsx",
-      "bytes": 19348
+      "bytes": 19100
     },
     {
       "path": "src/components/plugins/google-marketing-panel.tsx",
@@ -4157,10 +4077,6 @@
     },
     {
       "source": "src/routeTree.gen.ts",
-      "target": "./routes/app/prospeccao"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
       "target": "./routes/app/publicacoes"
     },
     {
@@ -4345,10 +4261,6 @@
     },
     {
       "source": "src/routeTree.gen.ts",
-      "target": "./routes/api/public/lovable-whatsapp"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/meta-callback"
     },
     {
@@ -4390,18 +4302,6 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/app/treinamentos.$courseId"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/oauth/drive/return"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/oauth/sheets/return"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/api/public/billing/webhook"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -4518,18 +4418,6 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/v1/tools"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/lovable/email/auth/preview"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/lovable/email/auth/webhook"
-    },
-    {
-      "source": "src/routeTree.gen.ts",
-      "target": "./routes/lovable/email/queue/process"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -5078,26 +4966,6 @@
     {
       "source": "src/hooks/use-master-alerts.ts",
       "target": "@/integrations/supabase/client"
-    },
-    {
-      "source": "src/server/appUserConnections.server.ts",
-      "target": "./connectionKeyCrypto"
-    },
-    {
-      "source": "src/server/appUserConnections.server.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/server/appUserConnections.server.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/server/appUserConnections.server.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/server/appUserConnections.server.ts",
-      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/server/connectionKeyCrypto.ts",
@@ -6826,6 +6694,10 @@
     {
       "source": "src/lib/lead-photo.server.ts",
       "target": "crypto"
+    },
+    {
+      "source": "src/lib/lead-photo.server.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/lib/parceiros-client.functions.ts",
@@ -9001,10 +8873,6 @@
     },
     {
       "source": "src/lib/billing-checkout.functions.ts",
-      "target": "@/lib/billing/charges.server"
-    },
-    {
-      "source": "src/lib/billing-checkout.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -9037,19 +8905,7 @@
     },
     {
       "source": "src/lib/billing-checkout.functions.ts",
-      "target": "@/lib/billing/charges.server"
-    },
-    {
-      "source": "src/lib/billing-checkout.functions.ts",
       "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/billing-checkout.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/billing-checkout.functions.ts",
-      "target": "@/lib/billing/charges.server"
     },
     {
       "source": "src/lib/webhooks-entrada.functions.ts",
@@ -10260,6 +10116,10 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/media-understanding.server.ts",
+      "target": "@/lib/public-security.server"
+    },
+    {
       "source": "src/lib/master-alerts.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -10318,62 +10178,6 @@
     {
       "source": "src/lib/google-marketing.functions.ts",
       "target": "@/lib/google-marketing.server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@tanstack/react-start/server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/integrations/supabase/auth-middleware"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "./company-cache"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/lib/plugin-gate.server"
-    },
-    {
-      "source": "src/lib/drive.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
     },
     {
       "source": "src/lib/csat.functions.ts",
@@ -10785,14 +10589,6 @@
     },
     {
       "source": "src/lib/plan-checkout.functions.ts",
-      "target": "./permissions.server"
-    },
-    {
-      "source": "src/lib/plan-checkout.functions.ts",
-      "target": "./billing/charges.server"
-    },
-    {
-      "source": "src/lib/plan-checkout.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -11172,98 +10968,6 @@
       "target": "@/lib/storage/r2.server"
     },
     {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/auth-middleware"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/plugin-gate.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/prospeccao.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/prospeccao.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/lead-intake.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/prospeccao.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/prospeccao.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/lovable-ai.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/lib/ai-language.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/prospeccao.server.ts",
-      "target": "@/lib/lovable-ai.server"
-    },
-    {
       "source": "src/lib/plan-admin.server.ts",
       "target": "./plan-features"
     },
@@ -11286,74 +10990,6 @@
     {
       "source": "src/lib/plan-admin.server.ts",
       "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@tanstack/react-start/server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/integrations/supabase/auth-middleware"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "./company-cache"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/server/appUserConnections.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/integrations/lovable/appUserConnector"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/lib/permissions.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/lib/plugin-gate.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "./ai-admin.server"
-    },
-    {
-      "source": "src/lib/sheets.functions.ts",
-      "target": "@/lib/audit.server"
     },
     {
       "source": "src/lib/audio-remux-browser.ts",
@@ -11965,26 +11601,6 @@
     },
     {
       "source": "src/lib/billing/charges.server.ts",
-      "target": "./abacatepay.server"
-    },
-    {
-      "source": "src/lib/billing/charges.server.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/messaging/lovable-connection.functions.ts",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/lib/messaging/lovable-connection.functions.ts",
-      "target": "@/integrations/supabase/auth-middleware"
-    },
-    {
-      "source": "src/lib/messaging/lovable-connection.functions.ts",
-      "target": "@/lib/whatsapp-helpers"
-    },
-    {
-      "source": "src/lib/messaging/lovable-connection.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -12053,15 +11669,11 @@
     },
     {
       "source": "src/lib/messaging/ingest.server.ts",
-      "target": "@/lib/messaging/lovable-whatsapp.generated.server"
-    },
-    {
-      "source": "src/lib/messaging/ingest.server.ts",
-      "target": "@/lib/messaging/media-archive.server"
-    },
-    {
-      "source": "src/lib/messaging/ingest.server.ts",
       "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/lib/messaging/ingest.server.ts",
+      "target": "@/lib/public-security.server"
     },
     {
       "source": "src/lib/messaging/ingest.server.ts",
@@ -14872,94 +14484,6 @@
       "target": "@/lib/route-guards"
     },
     {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@tanstack/react-query"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "sonner"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/button"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/input"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/textarea"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/card"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/checkbox"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/slider"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/badge"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/tabs"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/dialog"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/components/ui/select"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/lib/prospeccao.functions"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/lib/whatsapp.functions"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/lib/transcribe.functions"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/integrations/supabase/client"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/lib/i18n/context"
-    },
-    {
-      "source": "src/routes/app/prospeccao.tsx",
-      "target": "@/lib/route-guards"
-    },
-    {
       "source": "src/routes/app/treinamentos.$courseId.tsx",
       "target": "@tanstack/react-router"
     },
@@ -15841,10 +15365,6 @@
     },
     {
       "source": "src/routes/master/configuracoes.tsx",
-      "target": "@/components/ui/accordion"
-    },
-    {
-      "source": "src/routes/master/configuracoes.tsx",
       "target": "@/config/brand"
     },
     {
@@ -16696,10 +16216,6 @@
       "target": "@/lib/storage/r2.server"
     },
     {
-      "source": "src/routes/api/public/lovable-whatsapp.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
       "source": "src/routes/api/public/ai-health.ts",
       "target": "@tanstack/react-router"
     },
@@ -17132,26 +16648,6 @@
       "target": "@/lib/alerts.server"
     },
     {
-      "source": "src/routes/api/public/billing/webhook.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/api/public/billing/webhook.ts",
-      "target": "@/lib/public-security.server"
-    },
-    {
-      "source": "src/routes/api/public/billing/webhook.ts",
-      "target": "@/lib/billing/apply.server"
-    },
-    {
-      "source": "src/routes/api/public/billing/webhook.ts",
-      "target": "@/lib/billing/charges.server"
-    },
-    {
-      "source": "src/routes/api/public/billing/webhook.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
       "source": "src/routes/api/public/v1/tools.ts",
       "target": "@tanstack/react-router"
     },
@@ -17226,122 +16722,6 @@
     {
       "source": "src/routes/api/public/automations/webhook/$token.ts",
       "target": "@/lib/automations/events.server"
-    },
-    {
-      "source": "src/routes/oauth/sheets/return.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/oauth/sheets/return.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/routes/oauth/drive/return.tsx",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/oauth/drive/return.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/routes/lovable/email/queue/process.ts",
-      "target": "@lovable.dev/email-js"
-    },
-    {
-      "source": "src/routes/lovable/email/queue/process.ts",
-      "target": "@supabase/supabase-js"
-    },
-    {
-      "source": "src/routes/lovable/email/queue/process.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "react"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@react-email/render"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@/lib/email-templates/signup"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@/lib/email-templates/invite"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@/lib/email-templates/magic-link"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@/lib/email-templates/recovery"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@/lib/email-templates/email-change"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/preview.ts",
-      "target": "@/lib/email-templates/reauthentication"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "react"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@react-email/render"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@lovable.dev/email-js"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@lovable.dev/webhooks-js"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@supabase/supabase-js"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@tanstack/react-router"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/lib/email-templates/signup"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/lib/email-templates/invite"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/lib/email-templates/magic-link"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/lib/email-templates/recovery"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/lib/email-templates/email-change"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/lib/email-templates/reauthentication"
-    },
-    {
-      "source": "src/routes/lovable/email/auth/webhook.ts",
-      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/components/agenda/appointment-form.tsx",
@@ -21068,14 +20448,6 @@
       "target": "@/components/chat/media-lightbox"
     },
     {
-      "source": "src/components/chat/conversation-media-panel.tsx",
-      "target": "@/components/chat/drive-panel"
-    },
-    {
-      "source": "src/components/chat/conversation-media-panel.tsx",
-      "target": "@/hooks/use-capacidades"
-    },
-    {
       "source": "src/components/chat/ai-assist-button.tsx",
       "target": "react"
     },
@@ -21190,38 +20562,6 @@
     {
       "source": "src/components/chat/media-preview-dialog.tsx",
       "target": "@/components/ui/dialog"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "sonner"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "@/components/ui/button"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "@/components/ui/dialog"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "@/lib/drive.functions"
-    },
-    {
-      "source": "src/components/chat/drive-panel.tsx",
-      "target": "@/lib/whatsapp.functions"
     },
     {
       "source": "src/components/chat/whatsapp-audio.tsx",
@@ -22464,34 +21804,6 @@
       "target": "lucide-react"
     },
     {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "sonner"
-    },
-    {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "@/components/ui/button"
-    },
-    {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "@/components/ui/badge"
-    },
-    {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/components/plugins/google-sheets-panel.tsx",
-      "target": "@/lib/sheets.functions"
-    },
-    {
       "source": "src/components/plugins/google-calendar-panel.tsx",
       "target": "react"
     },
@@ -22592,34 +21904,6 @@
       "target": "@/hooks/use-capacidades"
     },
     {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "react"
-    },
-    {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "@tanstack/react-start"
-    },
-    {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "sonner"
-    },
-    {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "@/components/ui/button"
-    },
-    {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "@/components/ui/badge"
-    },
-    {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "lucide-react"
-    },
-    {
-      "source": "src/components/plugins/google-drive-panel.tsx",
-      "target": "@/lib/drive.functions"
-    },
-    {
       "source": "src/components/plugins/plugin-banners.tsx",
       "target": "react"
     },
@@ -22670,14 +21954,6 @@
     {
       "source": "src/components/plugins/plugin-detail-dialog.tsx",
       "target": "@/components/plugins/google-meet-panel"
-    },
-    {
-      "source": "src/components/plugins/plugin-detail-dialog.tsx",
-      "target": "@/components/plugins/google-drive-panel"
-    },
-    {
-      "source": "src/components/plugins/plugin-detail-dialog.tsx",
-      "target": "@/components/plugins/google-sheets-panel"
     },
     {
       "source": "src/components/plugins/plugin-detail-dialog.tsx",
