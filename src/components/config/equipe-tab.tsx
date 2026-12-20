@@ -24,7 +24,7 @@ import { toast } from "sonner";
 import {
   Loader2, UserPlus, Upload, Eye, EyeOff, Pencil, Trash2, ShieldCheck, Shield, User,
   Users as UsersIcon, ShieldAlert, ScrollText, Search, MessageSquare, Filter,
-  KeyRound, Circle, ListOrdered, Target, ChevronDown, ChevronUp, Lock,
+  KeyRound, Circle, ListOrdered, Target, ChevronDown, ChevronUp, Lock, BarChart3,
 } from "lucide-react";
 import {
   listTeam, inviteMember, updateMember, removeMember, setMemberActive, getMemberOffboardingSummary,
@@ -44,6 +44,7 @@ import { PlanUsageBadge } from "@/components/plan-usage-badge";
 import { FuncoesTab } from "./funcoes-tab";
 import { LogsTab } from "./logs-tab";
 import { DistribuicaoTab } from "./distribuicao-tab";
+import { EquipeDesempenhoTab } from "./equipe-desempenho-tab";
 import { useLanguage } from "@/lib/i18n/context";
 
 
@@ -125,12 +126,12 @@ export function EquipeTab({ isOwner, role, showHeader = false }: { isOwner: bool
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList className="w-full sm:w-auto grid grid-cols-3 sm:flex">
+        <TabsList className="w-full sm:w-auto flex flex-wrap sm:flex-nowrap">
           <TabsTrigger value="usuarios" className="text-xs sm:text-sm"><UsersIcon className="size-4 sm:mr-1.5" /> <span className="hidden sm:inline">Usuários</span><span className="sm:hidden ml-1">Users</span></TabsTrigger>
           <TabsTrigger value="distribuicao" className="text-xs sm:text-sm"><ListOrdered className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Distribuição</span></TabsTrigger>
           {(role === "owner" || role === "admin") && (
             <>
-
+              <TabsTrigger value="desempenho" className="text-xs sm:text-sm"><BarChart3 className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Desempenho</span></TabsTrigger>
               <TabsTrigger value="funcoes" className="text-xs sm:text-sm"><ShieldAlert className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Funções</span></TabsTrigger>
               <TabsTrigger value="logs" className="text-xs sm:text-sm"><ScrollText className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Logs</span></TabsTrigger>
             </>
@@ -146,7 +147,9 @@ export function EquipeTab({ isOwner, role, showHeader = false }: { isOwner: bool
 
         {(role === "owner" || role === "admin") && (
           <>
-
+            <TabsContent value="desempenho" className="mt-5">
+              <EquipeDesempenhoTab />
+            </TabsContent>
             <TabsContent value="funcoes" className="mt-5">
               <FuncoesTab />
             </TabsContent>
