@@ -73,9 +73,11 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
       ? (/instagram/i.test(provider) ? ("meta_instagram" as const) : ("meta_messenger" as const))
       : isTelegram
         ? ("telegram" as const)
-        : provider === "dapi_official"
-          ? ("dapi_official" as const)
-          : ("dapi" as const);
+        : provider === "oficial_meta"
+          ? ("oficial_meta" as const)
+          : provider === "dapi_official"
+            ? ("dapi_official" as const)
+            : ("dapi" as const);
 
     const waInst = {
       id: (inst as any).id,

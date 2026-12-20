@@ -8,6 +8,7 @@ import { normalizeBrPhone } from "@/lib/br-phone";
 export type WaProvider =
   | "dapi"
   | "dapi_official"
+  | "oficial_meta"
   | "meta_instagram"
   | "meta_messenger"
   | "telegram";
@@ -29,11 +30,12 @@ export type WaInstance = {
   external_connection_id?: string | null;
 };
 
-const DEFAULT_WA_PROVIDERS: WaProvider[] = ["dapi", "dapi_official"];
+const DEFAULT_WA_PROVIDERS: WaProvider[] = ["dapi", "dapi_official", "oficial_meta"];
 
 function normalizeProvider(rawProvider?: string | null, rawType?: string | null): WaProvider {
   const p = String(rawProvider || rawType || "dapi").toLowerCase();
-  if (p === "dapi_official" || p === "oficial_meta" || p === "official") return "dapi_official";
+  if (p === "oficial_meta") return "oficial_meta";
+  if (p === "dapi_official" || p === "official") return "dapi_official";
   if (p === "meta_instagram") return "meta_instagram";
   if (p === "meta_messenger") return "meta_messenger";
   if (p === "telegram") return "telegram";
@@ -200,7 +202,7 @@ async function tryOfficialMetaQuotedReply(
 }
 
 async function assertMetaWindowForInstance(inst: WaInstance, numero: string) {
-  if (!isMetaProvider(inst.provider) && inst.provider !== "dapi_official") return;
+  if (!isMetaProvider(inst.provider) && inst.provider !== "dapi_official" && inst.provider !== "oficial_meta") return;
   let companyId = inst.company_id ?? null;
   if (!companyId) {
     const { data, error } = await (supabaseAdmin as any).from("whatsapp_instances")
@@ -296,6 +298,10 @@ export function assertSendableNumber(numero: string, provider?: WaProvider): str
     return raw;
   }
   const base = raw.includes("@") ? raw.split("@")[0] : raw;
+  // Permite BSUID alfanumérico em WhatsApp Oficial (Meta Cloud API)
+  if (provider === "oficial_meta" && /[a-zA-Z]/.test(base) && !raw.includes("@")) {
+    return base;
+  }
   if (/[a-zA-Z]/.test(base)) {
     throw new Error(`Destinatário inválido (não é um número): ${raw}`);
   }
@@ -340,6 +346,20 @@ export async function waSendText(
       texto,
       options?.replyToExternalMessageId,
     );
+  }
+  if (inst.provider === "oficial_meta") {
+    if (!inst.phone_number_id || !inst.instance_token) {
+      throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
+    }
+    await assertMetaWindowForInstance(inst, numero);
+    const { metaWaSendText } = await import("./meta-whatsapp.server");
+    return metaWaSendText({
+      phoneNumberId: inst.phone_number_id,
+      token: inst.instance_token,
+      to: numero,
+      text: texto,
+      replyToExternalMessageId: options?.replyToExternalMessageId,
+    });
   }
   if (inst.provider === "dapi_official") {
     await assertMetaWindowForInstance(inst, numero);
@@ -425,6 +445,24 @@ export async function waSendMedia(
       },
     );
   }
+  if (inst.provider === "oficial_meta") {
+    if (!inst.phone_number_id || !inst.instance_token) {
+      throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
+    }
+    await assertMetaWindowForInstance(inst, numero);
+    const { metaWaSendMedia } = await import("./meta-whatsapp.server");
+    return metaWaSendMedia({
+      phoneNumberId: inst.phone_number_id,
+      token: inst.instance_token,
+      to: numero,
+      type: media.type,
+      url: deliveryUrl,
+      caption: media.caption,
+      fileName: media.fileName,
+      mimeType: media.mime,
+      replyToExternalMessageId: options?.replyToExternalMessageId,
+    });
+  }
   if (inst.provider === "dapi_official") {
     await assertMetaWindowForInstance(inst, numero);
   }
@@ -456,6 +494,22 @@ export async function waSendAudio(
       businessConnectionId,
     });
   }
+  if (inst.provider === "oficial_meta") {
+    if (!inst.phone_number_id || !inst.instance_token) {
+      throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
+    }
+    await assertMetaWindowForInstance(inst, numero);
+    const deliveryUrl = await resolveDeliveryMediaUrl(audioBase64OrUrl);
+    const { metaWaSendMedia } = await import("./meta-whatsapp.server");
+    return metaWaSendMedia({
+      phoneNumberId: inst.phone_number_id,
+      token: inst.instance_token,
+      to: numero,
+      type: "audio",
+      url: deliveryUrl,
+      replyToExternalMessageId: options?.replyToExternalMessageId,
+    });
+  }
   if (inst.provider === "dapi_official") {
     await assertMetaWindowForInstance(inst, numero);
   }
@@ -483,6 +537,23 @@ export async function waSendLocation(
     return waSendText(inst, numero, fallbackText, {
       replyToExternalMessageId: location.replyToExternalMessageId,
       allowHumanAgentTag: location.allowHumanAgentTag,
+    });
+  }
+  if (inst.provider === "oficial_meta") {
+    if (!inst.phone_number_id || !inst.instance_token) {
+      throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
+    }
+    await assertMetaWindowForInstance(inst, numero);
+    const { metaWaSendLocation } = await import("./meta-whatsapp.server");
+    return metaWaSendLocation({
+      phoneNumberId: inst.phone_number_id,
+      token: inst.instance_token,
+      to: numero,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      name: location.name,
+      address: location.address,
+      replyToExternalMessageId: location.replyToExternalMessageId,
     });
   }
   if (inst.provider === "dapi_official") {
@@ -536,6 +607,20 @@ export async function waSendTemplate(
   template: { name: string; language: string; components?: any[] },
 ) {
   numero = assertSendableNumber(numero, inst.provider);
+  if (inst.provider === "oficial_meta") {
+    if (!inst.phone_number_id || !inst.instance_token) {
+      throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
+    }
+    const { metaWaSendTemplate } = await import("./meta-whatsapp.server");
+    return metaWaSendTemplate({
+      phoneNumberId: inst.phone_number_id,
+      token: inst.instance_token,
+      to: numero,
+      name: template.name,
+      language: template.language,
+      components: template.components,
+    });
+  }
   const { dapiSendTemplate } = await import("./dapi.server");
   return dapiSendTemplate(inst.instance_name, numero, template, inst.instance_token);
 }

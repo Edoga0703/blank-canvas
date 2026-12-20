@@ -223,7 +223,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             }
 
             let hsmTpl: { nome: string; idioma: string | null; corpo: string | null } | null = null;
-            if (inst.provider === "dapi_official") {
+            if (inst.provider === "dapi_official" || inst.provider === "oficial_meta") {
               const rawMsg = String(c.mensagem || "");
               const trimmedLower = rawMsg.trim().toLowerCase();
               if (trimmedLower) {
@@ -293,7 +293,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
 
                 // 11) Envio (HSM Template para API Oficial; mídia opcional; senão texto)
                 let sendResp: any = null;
-                if (inst.provider === "dapi_official" && hsmTpl?.nome) {
+                if ((inst.provider === "dapi_official" || inst.provider === "oficial_meta") && hsmTpl?.nome) {
                   const hasVars = /\{\{\s*1\s*\}\}/.test(hsmTpl.corpo || "");
                   const components = hasVars
                     ? [{ type: "body", parameters: [{ type: "text", text: t.contato_nome || "Cliente" }] }]

@@ -1,9 +1,11 @@
 import { dapiProvider } from "@/lib/messaging/providers/dapi.server";
+import { metaWhatsAppProvider } from "@/lib/messaging/providers/meta-whatsapp.server";
 import type { MessagingProvider, MessagingProviderId } from "@/lib/messaging/contracts";
 
 const providers = new Map<MessagingProviderId, MessagingProvider>([
   [dapiProvider.id, dapiProvider],
   ["dapi_official", { ...dapiProvider, id: "dapi_official" }],
+  [metaWhatsAppProvider.id, metaWhatsAppProvider],
 ]);
 
 export function registerMessagingProvider(provider: MessagingProvider) {

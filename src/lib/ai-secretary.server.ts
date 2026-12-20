@@ -34,7 +34,7 @@ export async function resolveConnectedWhatsappInstance(
       .from("whatsapp_instances")
       .select("id, company_id, instance_name, instance_token, provider, provider_type, status, paused, phone_number_id, waba_id, updated_at")
       .eq("company_id", companyId)
-      .in("provider", ["dapi", "dapi_official"])
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"])
       .in("status", ["connected", "open"])
       .or("paused.is.null,paused.eq.false")
       .order("updated_at", { ascending: false });
@@ -47,9 +47,11 @@ export async function resolveConnectedWhatsappInstance(
 
     const rawProv = String(chosen.provider || chosen.provider_type || "dapi").toLowerCase();
     const provider: WaProvider =
-      rawProv === "dapi_official" || rawProv === "official" || rawProv === "oficial_meta"
-        ? "dapi_official"
-        : "dapi";
+      rawProv === "oficial_meta"
+        ? "oficial_meta"
+        : rawProv === "dapi_official" || rawProv === "official"
+          ? "dapi_official"
+          : "dapi";
 
     return {
       id: chosen.id,
@@ -573,7 +575,7 @@ export async function buildExecutiveSnapshot(
       .from("whatsapp_instances")
       .select("id, instance_name, status, paused, provider")
       .eq("company_id", companyId)
-      .in("provider", ["dapi", "dapi_official"]),
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"]),
     admin
       .from("crm_cards")
       .select("numero, nome, ultima_em, ultima_mensagem, stage_id")

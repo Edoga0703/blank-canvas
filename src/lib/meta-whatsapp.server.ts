@@ -1,0 +1,340 @@
+import { getMetaWhatsAppConfig } from "@/lib/meta-whatsapp-config.server";
+
+const FETCH_TIMEOUT_MS = 15_000;
+const ALLOWED_MEDIA_HOST_SUFFIXES = [".fbsbx.com", ".facebook.com", ".whatsapp.net"];
+
+async function graphBase(): Promise<string> {
+  const cfg = await getMetaWhatsAppConfig();
+  return `https://graph.facebook.com/${cfg.graphVersion || "v25.0"}`;
+}
+
+function assertMetaMediaUrl(rawUrl: string): string {
+  const u = new URL(rawUrl);
+  if (u.protocol !== "https:") throw new Error("URL de mídia Meta bloqueada (não-HTTPS)");
+  const host = u.hostname.toLowerCase();
+  const allowed = ALLOWED_MEDIA_HOST_SUFFIXES.some((s) => host === s.slice(1) || host.endsWith(s));
+  if (!allowed) throw new Error(`Host de mídia Meta não permitido: ${host}`);
+  return u.toString();
+}
+
+async function graphRequest<T = any>(
+  path: string,
+  init: { method?: string; token: string; body?: unknown; timeoutMs?: number },
+): Promise<T> {
+  const base = await graphBase();
+  const url = path.startsWith("http") ? path : `${base}${path.startsWith("/") ? "" : "/"}${path}`;
+  const res = await fetch(url, {
+    method: init.method ?? (init.body ? "POST" : "GET"),
+    headers: {
+      Authorization: `Bearer ${init.token}`,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(init.timeoutMs ?? FETCH_TIMEOUT_MS),
+  });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = json?.error?.message || `Meta Graph API HTTP ${res.status}`;
+    const errCode = json?.error?.code ? ` (code ${json.error.code})` : "";
+    throw new Error(`${errMsg}${errCode}`);
+  }
+  return json as T;
+}
+
+function normalizeRecipient(numero: string): string {
+  const trimmed = String(numero || "").trim();
+  // Preserva BSUID alfanumérico caso venha de usuário com username
+  if (/[a-zA-Z]/.test(trimmed) && !trimmed.includes("@")) return trimmed;
+  return trimmed.replace(/\D/g, "");
+}
+
+function withContext(replyToExternalMessageId?: string | null) {
+  if (replyToExternalMessageId && replyToExternalMessageId.startsWith("wamid.")) {
+    return { context: { message_id: replyToExternalMessageId } };
+  }
+  return {};
+}
+
+export async function metaWaUploadMedia(params: {
+  phoneNumberId: string;
+  token: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName?: string;
+}): Promise<string> {
+  const base = await graphBase();
+  const cleanMime = params.mimeType.split(";")[0].trim() || "audio/ogg";
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", cleanMime);
+  form.append(
+    "file",
+    new Blob([Buffer.from(params.bytes)], { type: cleanMime }),
+    params.fileName || "media.ogg",
+  );
+
+  const res = await fetch(`${base}/${encodeURIComponent(params.phoneNumberId)}/media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${params.token}` },
+    body: form,
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.id) {
+    throw new Error(json?.error?.message || `Falha ao subir mídia Meta (HTTP ${res.status})`);
+  }
+  return String(json.id);
+}
+
+export async function metaWaSendText(params: {
+  phoneNumberId: string;
+  token: string;
+  to: string;
+  text: string;
+  replyToExternalMessageId?: string | null;
+}) {
+  const res = await graphRequest<{ messages?: Array<{ id: string }> }>(
+    `/${encodeURIComponent(params.phoneNumberId)}/messages`,
+    {
+      token: params.token,
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: normalizeRecipient(params.to),
+        type: "text",
+        ...withContext(params.replyToExternalMessageId),
+        text: { preview_url: true, body: params.text },
+      },
+    },
+  );
+  const messageId = res?.messages?.[0]?.id ?? "";
+  return { ok: true, id: messageId, messageId, key: { id: messageId }, raw: res };
+}
+
+export async function metaWaSendMedia(params: {
+  phoneNumberId: string;
+  token: string;
+  to: string;
+  type: "image" | "video" | "document" | "audio";
+  url?: string;
+  mediaId?: string;
+  caption?: string;
+  fileName?: string;
+  mimeType?: string;
+  replyToExternalMessageId?: string | null;
+}) {
+  let mediaId = params.mediaId;
+  let link = params.url;
+
+  // P0-5: Se for data: URI (ex: áudio WebM->OGG base64), subir para /{phone_number_id}/media
+  if (!mediaId && link && link.startsWith("data:")) {
+    const match = /^data:([^;,]+)(?:;[^,]+)*;base64,(.+)$/i.exec(link);
+    if (!match) throw new Error("Data URI inválida para envio via Meta Cloud API");
+    const mimeType = params.mimeType || match[1] || "audio/ogg";
+    const bytes = new Uint8Array(Buffer.from(match[2], "base64"));
+    const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "mp4" : "bin";
+    mediaId = await metaWaUploadMedia({
+      phoneNumberId: params.phoneNumberId,
+      token: params.token,
+      bytes,
+      mimeType,
+      fileName: params.fileName || `upload.${ext}`,
+    });
+    link = undefined;
+  }
+
+  const mediaPayload: Record<string, any> = mediaId ? { id: mediaId } : { link };
+  if (params.caption && (params.type === "image" || params.type === "video" || params.type === "document")) {
+    mediaPayload.caption = params.caption;
+  }
+  if (params.fileName && params.type === "document") {
+    mediaPayload.filename = params.fileName;
+  }
+
+  const res = await graphRequest<{ messages?: Array<{ id: string }> }>(
+    `/${encodeURIComponent(params.phoneNumberId)}/messages`,
+    {
+      token: params.token,
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: normalizeRecipient(params.to),
+        type: params.type,
+        ...withContext(params.replyToExternalMessageId),
+        [params.type]: mediaPayload,
+      },
+    },
+  );
+  const messageId = res?.messages?.[0]?.id ?? "";
+  return { ok: true, id: messageId, messageId, key: { id: messageId }, raw: res };
+}
+
+export async function metaWaSendLocation(params: {
+  phoneNumberId: string;
+  token: string;
+  to: string;
+  latitude: number;
+  longitude: number;
+  name?: string | null;
+  address?: string | null;
+  replyToExternalMessageId?: string | null;
+}) {
+  const res = await graphRequest<{ messages?: Array<{ id: string }> }>(
+    `/${encodeURIComponent(params.phoneNumberId)}/messages`,
+    {
+      token: params.token,
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: normalizeRecipient(params.to),
+        type: "location",
+        ...withContext(params.replyToExternalMessageId),
+        location: {
+          latitude: params.latitude,
+          longitude: params.longitude,
+          ...(params.name ? { name: params.name } : {}),
+          ...(params.address ? { address: params.address } : {}),
+        },
+      },
+    },
+  );
+  const messageId = res?.messages?.[0]?.id ?? "";
+  return { ok: true, id: messageId, messageId, key: { id: messageId }, raw: res };
+}
+
+export async function metaWaSendTemplate(params: {
+  phoneNumberId: string;
+  token: string;
+  to: string;
+  name: string;
+  language: string;
+  components?: unknown[];
+}) {
+  const res = await graphRequest<{ messages?: Array<{ id: string }> }>(
+    `/${encodeURIComponent(params.phoneNumberId)}/messages`,
+    {
+      token: params.token,
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: normalizeRecipient(params.to),
+        type: "template",
+        template: {
+          name: params.name,
+          language: { code: params.language || "pt_BR" },
+          ...(params.components?.length ? { components: params.components } : {}),
+        },
+      },
+    },
+  );
+  const messageId = res?.messages?.[0]?.id ?? "";
+  return { ok: true, id: messageId, messageId, key: { id: messageId }, raw: res };
+}
+
+export async function metaWaDownloadMedia(mediaId: string, token: string): Promise<{
+  bytes: Uint8Array;
+  mimeType?: string | null;
+  fileName?: string | null;
+}> {
+  const meta = await graphRequest<{ url?: string; mime_type?: string }>(`/${encodeURIComponent(mediaId)}`, { token });
+  if (!meta?.url) throw new Error(`Media URL ausente para ${mediaId}`);
+  const safeUrl = assertMetaMediaUrl(meta.url);
+  const binRes = await fetch(safeUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: "manual",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!binRes.ok) throw new Error(`Falha ao baixar mídia Meta HTTP ${binRes.status}`);
+  const buf = new Uint8Array(await binRes.arrayBuffer());
+  return {
+    bytes: buf,
+    mimeType: meta.mime_type ?? binRes.headers.get("content-type"),
+    fileName: null,
+  };
+}
+
+export async function metaWaExchangeCode(code: string): Promise<{ accessToken: string; expiresIn?: number }> {
+  const cfg = await getMetaWhatsAppConfig();
+  if (!cfg.appId || !cfg.appSecret) {
+    throw new Error("App #2 de WhatsApp não configurada em master_settings.meta_whatsapp_config");
+  }
+  const base = await graphBase();
+  const qs = new URLSearchParams({
+    client_id: cfg.appId,
+    client_secret: cfg.appSecret,
+    code,
+  });
+  const res = await fetch(`${base}/oauth/access_token?${qs.toString()}`, {
+    method: "GET",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.access_token) {
+    throw new Error(json?.error?.message || `Falha ao trocar code OAuth (HTTP ${res.status})`);
+  }
+  if (typeof json.expires_in === "number" && json.expires_in > 0 && json.expires_in < 86400) {
+    console.warn(
+      `[meta-whatsapp] Atenção: token OAuth retornado com expires_in curto (${json.expires_in}s). Verifique se o config_id está em "Never expire".`,
+    );
+  }
+  return { accessToken: String(json.access_token), expiresIn: json.expires_in };
+}
+
+export async function metaWaSubscribeWaba(wabaId: string, token: string) {
+  return graphRequest<{ success?: boolean }>(`/${encodeURIComponent(wabaId)}/subscribed_apps`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function metaWaGetPhoneStatus(phoneNumberId: string, token: string) {
+  return graphRequest<{
+    id?: string;
+    display_phone_number?: string;
+    verified_name?: string;
+    is_on_biz_app?: boolean;
+    platform_type?: string;
+    quality_rating?: string;
+  }>(
+    `/${encodeURIComponent(phoneNumberId)}?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type,quality_rating`,
+    { method: "GET", token },
+  );
+}
+
+/** Dispara os 2 syncs únicos obrigatórios de Coexistência (janela máxima de 24h pós-onboarding). */
+export async function metaWaTriggerCoexistenceSync(phoneNumberId: string, token: string) {
+  const results: Record<string, { ok: boolean; error?: string }> = {};
+  for (const syncType of ["smb_app_state_sync", "history"] as const) {
+    try {
+      await graphRequest(`/${encodeURIComponent(phoneNumberId)}/smb_app_data`, {
+        method: "POST",
+        token,
+        body: { messaging_product: "whatsapp", sync_type: syncType },
+      });
+      results[syncType] = { ok: true };
+    } catch (err: any) {
+      results[syncType] = { ok: false, error: err?.message || String(err) };
+    }
+  }
+  return results;
+}
+
+export async function metaWaCreateTemplate(
+  wabaId: string,
+  token: string,
+  payload: { name: string; category: string; language: string; components: unknown[] },
+) {
+  return graphRequest<{ id?: string; status?: string }>(`/${encodeURIComponent(wabaId)}/message_templates`, {
+    method: "POST",
+    token,
+    body: payload,
+  });
+}
+
+export async function metaWaListTemplates(wabaId: string, token: string, limit = 100) {
+  const res = await graphRequest<{ data?: any[] }>(
+    `/${encodeURIComponent(wabaId)}/message_templates?limit=${limit}`,
+    { method: "GET", token },
+  );
+  return Array.isArray(res?.data) ? res.data : [];
+}

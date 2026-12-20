@@ -16,7 +16,7 @@ export type MetaResponseWindow = {
  */
 export async function getMetaResponseWindow(admin: any, input: {
   companyId: string;
-  provider: "meta_instagram" | "meta_messenger" | "dapi_official";
+  provider: "meta_instagram" | "meta_messenger" | "dapi_official" | "oficial_meta";
   contactId: string;
   now?: Date;
 }): Promise<MetaResponseWindow> {
@@ -51,7 +51,7 @@ export async function getMetaResponseWindow(admin: any, input: {
 /** Impede RESPONSE fora da janela padrão antes de chamar a Graph API. */
 export async function assertMetaResponseWindow(admin: any, input: {
   companyId: string;
-  provider: "meta_instagram" | "meta_messenger" | "dapi_official";
+  provider: "meta_instagram" | "meta_messenger" | "dapi_official" | "oficial_meta";
   contactId: string;
 }) {
   const result = await getMetaResponseWindow(admin, input);

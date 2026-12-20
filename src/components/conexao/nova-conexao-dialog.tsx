@@ -19,8 +19,9 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { openDapiOfficialPopup } from "@/lib/dapi-connect";
+import { MetaWhatsAppCoexistencePanel } from "./meta-whatsapp-coexistence-dialog";
 
-type ProviderKey = "dapi" | "oficial_meta";
+type ProviderKey = "dapi" | "oficial_meta" | "meta_coexistence";
 
 type Props = {
   open: boolean;
@@ -36,6 +37,7 @@ type Props = {
     phoneNumber?: string;
     coexistence?: boolean;
   }) => Promise<void>;
+  onConnectedMetaCoexistence?: () => Promise<void> | void;
   creating: boolean;
   initialProvider?: ProviderKey | null;
   companyId?: string | null;
@@ -57,6 +59,7 @@ export function NovaConexaoDialog({
   onOpenChange,
   onCreateDapi,
   onCreateDapiOfficial,
+  onConnectedMetaCoexistence,
   creating,
   initialProvider = null,
   companyId = null,
@@ -102,6 +105,20 @@ export function NovaConexaoDialog({
       ],
       icon: <Sparkles className="size-6" />,
       badge: { label: t("connection.official_badge", undefined, "Oficial Meta Cloud"), className: "bg-blue-500/15 text-blue-700 border-blue-500/30" },
+    },
+    {
+      key: "meta_coexistence",
+      name: t("connection.meta_coex_provider_name", undefined, "WhatsApp Oficial (Meta Coexistência)"),
+      price: t("connection.meta_coex_provider_price", undefined, "Direto Meta"),
+      desc: t("connection.meta_coex_provider_desc", undefined, "Embedded Signup direto na App oficial da Meta. Mantém o WhatsApp Business no celular ativo junto com a API."),
+      bullets: [
+        t("connection.meta_coex_bullet_1", undefined, "Sem intermediários (conexão direta Meta Cloud API)"),
+        t("connection.meta_coex_bullet_2", undefined, "Coexistência real: celular + CRM sincronizados"),
+        t("connection.meta_coex_bullet_3", undefined, "Histórico de até 6 meses e templates HSM"),
+        t("connection.meta_coex_bullet_4", undefined, "Webhooks HMAC-SHA256 dedicados"),
+      ],
+      icon: <Cloud className="size-6" />,
+      badge: { label: t("connection.meta_coex_badge", undefined, "Direto Meta"), className: "bg-indigo-500/15 text-indigo-700 border-indigo-500/30" },
     },
   ];
 
@@ -186,7 +203,7 @@ export function NovaConexaoDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-lg bg-muted p-1">
           <button
             type="button"
             onClick={() => {
@@ -199,7 +216,7 @@ export function NovaConexaoDialog({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <QrCode className="size-3.5" /> {t("connection.tab_qr", undefined, "WhatsApp Não Oficial (QR / Celular)")}
+            <QrCode className="size-3.5" /> {t("connection.tab_qr", undefined, "QR / Celular")}
           </button>
           <button
             type="button"
@@ -213,12 +230,26 @@ export function NovaConexaoDialog({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Sparkles className="size-3.5" /> {t("connection.tab_official", undefined, "WhatsApp API Oficial (Meta Cloud)")}
+            <Sparkles className="size-3.5" /> {t("connection.tab_official", undefined, "Oficial (D-API)")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelected("meta_coexistence");
+              setPopupError(null);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+              selected === "meta_coexistence"
+                ? "bg-background shadow-xs text-foreground font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Cloud className="size-3.5" /> {t("connection.tab_meta_coex", undefined, "Meta Coexistência")}
           </button>
         </div>
 
         {!selected && (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-3">
             {PROVIDERS.map((p) => (
               <button
                 key={p.key}
@@ -525,6 +556,18 @@ export function NovaConexaoDialog({
               )}
             </div>
           </div>
+        )}
+
+        {provider && provider.key === "meta_coexistence" && (
+          <MetaWhatsAppCoexistencePanel
+            displayName={name}
+            onDisplayNameChange={setName}
+            onBack={() => setSelected(null)}
+            onSuccess={async () => {
+              await onConnectedMetaCoexistence?.();
+              close();
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>

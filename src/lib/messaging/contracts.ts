@@ -1,6 +1,7 @@
 export const MESSAGING_PROVIDERS = [
   "dapi",
   "dapi_official",
+  "oficial_meta",
   "meta_direct",
   "lovable_whatsapp",
   "telegram",

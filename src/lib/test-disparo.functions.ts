@@ -55,7 +55,7 @@ export const sendTestMessageToClient = createServerFn({ method: "POST" })
       .from("whatsapp_instances")
       .select("instance_name")
       .eq("company_id", companyId)
-      .in("provider", ["dapi", "dapi_official"])
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"])
       .eq("status", "connected");
 
     if (data.instanceName) {

@@ -495,6 +495,101 @@ export const Route = createFileRoute("/api/public/chat-media")({
           }
         }
 
+        // 3b) Si es oficial_meta, descargar bajo demanda usando provider_attachment_id (media ID de Meta, no wamid)
+        if (msg?.provider === "oficial_meta" && msg?.company_id) {
+          try {
+            const { data: attRow } = await (supabaseAdmin as any)
+              .from("message_attachments")
+              .select("provider_attachment_id, mime_type, file_name, kind")
+              .eq("mensagem_id", msg.id)
+              .not("provider_attachment_id", "is", null)
+              .limit(1)
+              .maybeSingle();
+
+            const rawAny: any = msg.raw_payload ?? {};
+            const kindKey = String(msg.midia_tipo || attRow?.kind || "").toLowerCase();
+            const metaMediaId =
+              attRow?.provider_attachment_id ||
+              (kindKey && rawAny?.[kindKey]?.id ? String(rawAny[kindKey].id) : null);
+
+            if (metaMediaId) {
+              let inst: { instance_token: string | null } | null = null;
+              if ((msg as any).instance_id) {
+                const { data: exactInst } = await supabaseAdmin
+                  .from("whatsapp_instances")
+                  .select("instance_token")
+                  .eq("id", (msg as any).instance_id)
+                  .eq("provider", "oficial_meta")
+                  .maybeSingle();
+                if (exactInst?.instance_token) inst = exactInst;
+              }
+              if (!inst) {
+                const { data: fallbackInst } = await supabaseAdmin
+                  .from("whatsapp_instances")
+                  .select("instance_token")
+                  .eq("company_id", msg.company_id)
+                  .eq("provider", "oficial_meta")
+                  .order("updated_at", { ascending: false })
+                  .limit(1)
+                  .maybeSingle();
+                if (fallbackInst?.instance_token) inst = fallbackInst;
+              }
+
+              if (inst?.instance_token) {
+                const { metaWaDownloadMedia } = await import("@/lib/meta-whatsapp.server");
+                const dl = await metaWaDownloadMedia(String(metaMediaId), String(inst.instance_token));
+                const buf = Buffer.from(dl.bytes);
+                const mime = dl.mimeType || attRow?.mime_type || msg.midia_mime || "application/octet-stream";
+
+                try {
+                  const { storeMediaObject } = await import("@/lib/storage/r2.server");
+                  const stored = await storeMediaObject({
+                    companyId: msg.company_id,
+                    bytes: buf,
+                    mimeType: mime,
+                    fileName: dl.fileName || attRow?.file_name || msg.midia_nome || "archivo",
+                  });
+                  await (supabaseAdmin as any).from("message_attachments").upsert(
+                    {
+                      company_id: msg.company_id,
+                      mensagem_id: msg.id,
+                      attachment_key: stored.sha256,
+                      provider_attachment_id: String(metaMediaId),
+                      kind: msg.midia_tipo || attRow?.kind || (mime.startsWith("image/") ? "image" : "document"),
+                      storage_tier: "hot_r2",
+                      storage_account_id: stored.storageAccountId ?? null,
+                      storage_key: stored.storageKey,
+                      storage_url: stored.storageUrl,
+                      mime_type: mime,
+                      file_name: stored.fileName,
+                      size_bytes: stored.sizeBytes,
+                      sha256: stored.sha256,
+                    },
+                    { onConflict: "mensagem_id,attachment_key" },
+                  );
+                } catch (e) {
+                  console.warn("[chat-media] oficial_meta R2 store error:", e);
+                }
+
+                const headers = new Headers();
+                headers.set("Content-Type", mime);
+                headers.set("Content-Length", String(buf.length));
+                headers.set("Accept-Ranges", "bytes");
+                headers.set("Cache-Control", "private, max-age=3600");
+                headers.set(
+                  "Content-Disposition",
+                  isDownload
+                    ? `attachment; filename="${encodeURIComponent(downloadFileName)}"`
+                    : "inline",
+                );
+                return new Response(buf, { status: 200, headers });
+              }
+            }
+          } catch (e) {
+            console.warn("[chat-media] oficial_meta fetch error:", e);
+          }
+        }
+
         // 4) Intentar descarga directa desde Telegram si aún no está guardada (mensajes de Telegram)
         if (msg?.company_id && (msg?.provider === "telegram" || (msg as any)?.canal_chat === "telegram")) {
           try {

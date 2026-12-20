@@ -101,7 +101,7 @@ export async function collectProvidersHealth(): Promise<ProvidersHealthResult> {
   const { data: rows } = await (supabaseAdmin as any)
     .from("whatsapp_instances")
     .select("instance_name, provider, provider_type, status, paused")
-    .in("provider", ["dapi", "dapi_official"]);
+    .in("provider", ["dapi", "dapi_official", "oficial_meta"]);
 
   const local = (rows ?? []) as any[];
   const isConnected = (s: string) => s === "connected" || s === "open";

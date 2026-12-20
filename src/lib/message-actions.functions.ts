@@ -35,7 +35,9 @@ export const reactMessage = createServerFn({ method: "POST" })
         const { getActiveInstanceForContact, isMetaProvider } = await import("@/lib/wa-dispatch.server");
         const inst = await getActiveInstanceForContact(cid, msg.numero, userId, (msg as any).instance_id);
         const fromMe = msg.direcao === "saida";
-        if (inst && (inst.provider === "dapi" || inst.provider === "dapi_official")) {
+        if (inst && inst.provider === "oficial_meta") {
+          // Meta Cloud API direct reaction sync optional; already persisted locally
+        } else if (inst && (inst.provider === "dapi" || inst.provider === "dapi_official")) {
           const { dapiSendReaction } = await import("@/lib/dapi.server");
           await dapiSendReaction(inst.instance_name, msg.numero, msg.whatsapp_message_id, data.emoji || "", inst.instance_token, fromMe);
           syncedToWhatsapp = true;
@@ -69,7 +71,7 @@ export const editMessage = createServerFn({ method: "POST" })
     if (!cur) throw new Error("Mensagem não encontrada.");
     if (cur.direcao !== "saida") throw new Error("Só é possível editar mensagens enviadas.");
     if (cur.midia_tipo) throw new Error("Não é permitido editar mensagens com mídia.");
-    if (cur.provider === "dapi_official") {
+    if (cur.provider === "dapi_official" || cur.provider === "oficial_meta") {
       throw new Error("A API Oficial do WhatsApp (Meta) não suporta edição de mensagens.");
     }
     const age = Date.now() - Date.parse(cur.created_at);
@@ -117,7 +119,7 @@ export const deleteMessage = createServerFn({ method: "POST" })
       .eq("company_id", cid)
       .maybeSingle();
     if (!cur) throw new Error("Mensagem não encontrada.");
-    if (cur.direcao === "saida" && cur.provider === "dapi_official") {
+    if (cur.direcao === "saida" && (cur.provider === "dapi_official" || cur.provider === "oficial_meta")) {
       throw new Error("A API Oficial do WhatsApp (Meta) não suporta exclusão de mensagens para todos.");
     }
 

@@ -153,7 +153,7 @@ export const listCampaignConnections = createServerFn({ method: "GET" })
       .from("whatsapp_instances")
       .select("id,instance_name,display_name,numero,provider,provider_type,status,paused")
       .eq("company_id", companyId)
-      .in("provider", ["dapi", "dapi_official"])
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"])
       .order("updated_at", { ascending: false });
     return data ?? [];
   });

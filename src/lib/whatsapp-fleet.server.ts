@@ -47,7 +47,7 @@ async function fetchRecentWhatsappMsgs24h(supabaseAdmin: any, sinceIso: string):
     const { data, error } = await supabaseAdmin
       .from("mensagens")
       .select("company_id, instance_id, direcao, created_at")
-      .in("provider", ["dapi", "dapi_official"])
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"])
       .gte("created_at", sinceIso)
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
@@ -75,13 +75,13 @@ export async function collectWhatsappFleet(capacity?: number): Promise<WhatsappF
     (supabaseAdmin as any)
       .from("whatsapp_instances")
       .select("id, instance_name, display_name, numero, status, paused, company_id, last_state_at")
-      .in("provider", ["dapi", "dapi_official"]),
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"]),
     (supabaseAdmin as any).from("company").select("id, nome"),
     fetchRecentWhatsappMsgs24h(supabaseAdmin as any, dayAgo.toISOString()),
     (supabaseAdmin as any)
       .from("mensagens")
       .select("id", { count: "exact", head: true })
-      .in("provider", ["dapi", "dapi_official"])
+      .in("provider", ["dapi", "dapi_official", "oficial_meta"])
       .gte("created_at", weekAgo.toISOString()),
   ]);
 

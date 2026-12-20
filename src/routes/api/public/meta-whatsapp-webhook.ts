@@ -1,0 +1,214 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getMetaWhatsAppConfig } from "@/lib/meta-whatsapp-config.server";
+import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
+
+const TIME_BUDGET_MS = 14_000;
+
+function verifyHmac(raw: Buffer, signature: string, secret: string): boolean {
+  if (!secret) return false;
+  const received = String(signature || "").trim().replace(/^sha256=/i, "").toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(received)) return false;
+  const expected = createHmac("sha256", secret).update(raw).digest("hex");
+  const a = Buffer.from(received, "hex");
+  const b = Buffer.from(expected, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+async function handleAccountUpdate(wabaId: string, value: any) {
+  const event = String(value?.event || "").toUpperCase();
+  if (!wabaId || !event) return;
+
+  let nextStatus: string | null = null;
+  if (event === "ACCOUNT_OFFBOARDED" || event === "USER_RE_REGISTERED") {
+    nextStatus = "reconnecting";
+  } else if (event === "ACCOUNT_RECONNECTED" || event === "PARTNER_APP_INSTALLED") {
+    nextStatus = "connected";
+  } else if (event === "PARTNER_REMOVED" || event === "PARTNER_APP_UNINSTALLED") {
+    nextStatus = "disconnected";
+  }
+
+  if (nextStatus) {
+    await (supabaseAdmin as any)
+      .from("whatsapp_instances")
+      .update({
+        status: nextStatus,
+        last_state_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("provider", "oficial_meta")
+      .eq("waba_id", wabaId);
+  }
+}
+
+async function handleTemplateStatusUpdate(wabaId: string, value: any) {
+  const metaTplId = value?.message_template_id ? String(value.message_template_id) : null;
+  const tplName = value?.message_template_name ? String(value.message_template_name).toLowerCase() : null;
+  const event = String(value?.event || "").toUpperCase();
+  if (!wabaId || !event || (!metaTplId && !tplName)) return;
+
+  const status =
+    event === "APPROVED" ? "aprovado" : event === "REJECTED" || event === "DISABLED" ? "reprovado" : "pendente";
+  const reason = value?.reason && value.reason !== "NONE" ? String(value.reason) : null;
+
+  const { data: insts } = await (supabaseAdmin as any)
+    .from("whatsapp_instances")
+    .select("id, company_id")
+    .eq("provider", "oficial_meta")
+    .eq("waba_id", wabaId);
+
+  for (const inst of insts ?? []) {
+    let q = (supabaseAdmin as any)
+      .from("message_hsm_template")
+      .update({
+        status,
+        ...(reason ? { meta_ultimo_erro: reason } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("company_id", inst.company_id)
+      .eq("instance_id", inst.id);
+    q = metaTplId ? q.eq("meta_template_id", metaTplId) : q.eq("nome", tplName);
+    await q;
+  }
+}
+
+/** P0-1: Sincroniza contactos de Coexistencia en public.crm_cards (sin pisar leads existentes). */
+async function handleContactsSync(phoneNumberId: string, value: any, deadlineMs: number) {
+  const items: any[] = Array.isArray(value?.state_sync) ? value.state_sync : [];
+  if (!phoneNumberId || items.length === 0) return;
+
+  const { data: inst } = await (supabaseAdmin as any)
+    .from("whatsapp_instances")
+    .select("company_id, user_id")
+    .eq("provider", "oficial_meta")
+    .eq("phone_number_id", phoneNumberId)
+    .maybeSingle();
+  if (!inst?.company_id || !inst?.user_id) return;
+
+  const nowIso = new Date().toISOString();
+  for (const item of items) {
+    if (Date.now() > deadlineMs) break;
+    if (item?.type !== "contact" || item?.action === "remove") continue;
+    const phone = String(item?.contact?.phone_number || "").replace(/\D/g, "");
+    const fullName = String(item?.contact?.full_name || item?.contact?.first_name || "").trim();
+    if (!phone || !fullName) continue;
+
+    try {
+      const { error } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .upsert(
+          {
+            company_id: inst.company_id,
+            user_id: inst.user_id,
+            numero: phone,
+            nome: fullName,
+            canal_chat: "whatsapp",
+            updated_at: nowIso,
+          },
+          { onConflict: "company_id,numero", ignoreDuplicates: true },
+        );
+      if (error) {
+        console.warn("[meta-whatsapp-webhook] crm_cards upsert aviso:", error.message);
+      }
+    } catch (err: any) {
+      console.warn("[meta-whatsapp-webhook] crm_cards sync erro:", err?.message || err);
+    }
+  }
+}
+
+export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const url = new URL(request.url);
+        const mode = url.searchParams.get("hub.mode");
+        const token = url.searchParams.get("hub.verify_token");
+        const challenge = url.searchParams.get("hub.challenge") ?? "";
+        const cfg = await getMetaWhatsAppConfig();
+
+        if (mode === "subscribe" && cfg.webhookVerifyToken && token === cfg.webhookVerifyToken) {
+          return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
+        }
+        return new Response("Forbidden", { status: 403 });
+      },
+
+      POST: async ({ request }) => {
+        const startedAt = Date.now();
+        const deadlineMs = startedAt + TIME_BUDGET_MS;
+        const rawText = await request.text();
+        const rawBuf = Buffer.from(rawText, "utf8");
+        const sig = request.headers.get("x-hub-signature-256") ?? "";
+        const cfg = await getMetaWhatsAppConfig();
+
+        if (!verifyHmac(rawBuf, sig, cfg.appSecret)) {
+          return Response.json({ ok: false, error: "Invalid signature" }, { status: 401 });
+        }
+
+        let payload: any;
+        try {
+          payload = JSON.parse(rawText);
+        } catch {
+          return Response.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+        }
+
+        const entries: any[] = Array.isArray(payload?.entry) ? payload.entry : [];
+        for (const entry of entries) {
+          if (Date.now() > deadlineMs) break;
+          const wabaId = String(entry?.id || "");
+          for (const change of entry?.changes ?? []) {
+            if (Date.now() > deadlineMs) break;
+            const field = String(change?.field || "");
+            const value = change?.value ?? {};
+            const phoneNumberId = String(value?.metadata?.phone_number_id || "");
+
+            try {
+              if (field === "account_update") {
+                await handleAccountUpdate(wabaId, value);
+                continue;
+              }
+              if (field === "message_template_status_update") {
+                await handleTemplateStatusUpdate(wabaId, value);
+                continue;
+              }
+              if (field === "smb_app_state_sync") {
+                await handleContactsSync(phoneNumberId, value, deadlineMs);
+                continue;
+              }
+
+              if (field === "smb_message_echoes" && phoneNumberId) {
+                await (supabaseAdmin as any)
+                  .from("whatsapp_instances")
+                  .update({ last_phone_activity_at: new Date().toISOString() })
+                  .eq("provider", "oficial_meta")
+                  .eq("phone_number_id", phoneNumberId);
+              }
+
+              if (field === "messages" || field === "smb_message_echoes" || field === "history") {
+                const hash = createHash("sha256").update(JSON.stringify(change)).digest("hex").slice(0, 40);
+                await ingestMessagingEvent({
+                  provider: "oficial_meta",
+                  externalEventId: `meta_wa:${field}:${hash}`,
+                  externalConnectionId: phoneNumberId || wabaId,
+                  raw: change,
+                });
+              }
+
+              if (field === "history" && phoneNumberId) {
+                await (supabaseAdmin as any)
+                  .from("whatsapp_instances")
+                  .update({ coexistence_synced_at: new Date().toISOString() })
+                  .eq("provider", "oficial_meta")
+                  .eq("phone_number_id", phoneNumberId);
+              }
+            } catch (err: any) {
+              console.error(`[meta-whatsapp-webhook] Erro em ${field}:`, err?.message || err);
+            }
+          }
+        }
+
+        return Response.json({ ok: true }, { status: 200 });
+      },
+    },
+  },
+});

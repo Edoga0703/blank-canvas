@@ -53,6 +53,7 @@ const LEGACY_WA_PROVIDERS = new Set(["evolution", "uazapi", "wablast", "lovable_
 const ALLOWED_INSTANCE_PROVIDERS = new Set([
   "dapi",
   "dapi_official",
+  "oficial_meta",
   "meta_instagram",
   "meta_messenger",
   "telegram",
@@ -402,6 +403,25 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
     const row = (rows ?? [])[0] ?? null;
     const targetName = row?.instance_name || data.instanceName;
     if (targetName) {
+      const prov = String(row?.provider || row?.provider_type || "dapi");
+      if (prov === "oficial_meta") {
+        // En Coexistencia no se llama /deregister ni D-API; solo marcar desconectada en BD.
+        try {
+          let updQ = (sbAdminTok as any)
+            .from("whatsapp_instances")
+            .update({ status: "disconnected", last_state_at: new Date().toISOString() })
+            .eq("company_id", companyId);
+          updQ = row?.id ? updQ.eq("id", row.id) : updQ.eq("instance_name", targetName);
+          const { error: updErr } = await updQ;
+          if (updErr) console.warn("[oficial_meta.disconnect.update]", updErr.message);
+        } catch (e) {
+          console.warn("[oficial_meta.disconnect.update]", e);
+        }
+        return {
+          ok: true,
+          warning: "Conexão marcada como desconectada. Para desvincular totalmente, remova a integração no app WhatsApp Business do celular.",
+        };
+      }
       const { dapiDisconnectSession } = await import("./dapi.server");
       try { await dapiDisconnectSession(targetName); } catch (e) { console.warn("[dapi.disconnect]", e); }
       try {

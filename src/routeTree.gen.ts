@@ -102,6 +102,7 @@ import { Route as ApiPublicMetaCallbackRouteImport } from './routes/api/public/m
 import { Route as ApiPublicMetaHealthRouteImport } from './routes/api/public/meta-health'
 import { Route as ApiPublicMetaLeadsWebhookRouteImport } from './routes/api/public/meta-leads-webhook'
 import { Route as ApiPublicMetaWebhookRouteImport } from './routes/api/public/meta-webhook'
+import { Route as ApiPublicMetaWhatsappWebhookRouteImport } from './routes/api/public/meta-whatsapp-webhook'
 import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram-webhook'
 import { Route as ApiPublicTrackClickRouteImport } from './routes/api/public/track-click'
 import { Route as AppAutomacoesIndexRouteImport } from './routes/app/automacoes.index'
@@ -623,6 +624,12 @@ const ApiPublicMetaWebhookRoute = ApiPublicMetaWebhookRouteImport.update({
   path: '/api/public/meta-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMetaWhatsappWebhookRoute =
+  ApiPublicMetaWhatsappWebhookRouteImport.update({
+    id: '/api/public/meta-whatsapp-webhook',
+    path: '/api/public/meta-whatsapp-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicTelegramWebhookRoute =
   ApiPublicTelegramWebhookRouteImport.update({
     id: '/api/public/telegram-webhook',
@@ -959,6 +966,7 @@ export interface FileRoutesByFullPath {
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
+  '/api/public/meta-whatsapp-webhook': typeof ApiPublicMetaWhatsappWebhookRoute
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
@@ -1094,6 +1102,7 @@ export interface FileRoutesByTo {
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
+  '/api/public/meta-whatsapp-webhook': typeof ApiPublicMetaWhatsappWebhookRoute
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
@@ -1233,6 +1242,7 @@ export interface FileRoutesById {
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
+  '/api/public/meta-whatsapp-webhook': typeof ApiPublicMetaWhatsappWebhookRoute
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
@@ -1373,6 +1383,7 @@ export interface FileRouteTypes {
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
     | '/api/public/meta-webhook'
+    | '/api/public/meta-whatsapp-webhook'
     | '/api/public/telegram-webhook'
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
@@ -1508,6 +1519,7 @@ export interface FileRouteTypes {
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
     | '/api/public/meta-webhook'
+    | '/api/public/meta-whatsapp-webhook'
     | '/api/public/telegram-webhook'
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
@@ -1646,6 +1658,7 @@ export interface FileRouteTypes {
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
     | '/api/public/meta-webhook'
+    | '/api/public/meta-whatsapp-webhook'
     | '/api/public/telegram-webhook'
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
@@ -1734,6 +1747,7 @@ export interface RootRouteChildren {
   ApiPublicMetaHealthRoute: typeof ApiPublicMetaHealthRoute
   ApiPublicMetaLeadsWebhookRoute: typeof ApiPublicMetaLeadsWebhookRoute
   ApiPublicMetaWebhookRoute: typeof ApiPublicMetaWebhookRoute
+  ApiPublicMetaWhatsappWebhookRoute: typeof ApiPublicMetaWhatsappWebhookRoute
   ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
   ApiPublicTrackClickRoute: typeof ApiPublicTrackClickRoute
   OauthDriveReturnRoute: typeof OauthDriveReturnRoute
@@ -2427,6 +2441,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMetaWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/meta-whatsapp-webhook': {
+      id: '/api/public/meta-whatsapp-webhook'
+      path: '/api/public/meta-whatsapp-webhook'
+      fullPath: '/api/public/meta-whatsapp-webhook'
+      preLoaderRoute: typeof ApiPublicMetaWhatsappWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/telegram-webhook': {
       id: '/api/public/telegram-webhook'
       path: '/api/public/telegram-webhook'
@@ -2937,6 +2958,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicMetaHealthRoute: ApiPublicMetaHealthRoute,
   ApiPublicMetaLeadsWebhookRoute: ApiPublicMetaLeadsWebhookRoute,
   ApiPublicMetaWebhookRoute: ApiPublicMetaWebhookRoute,
+  ApiPublicMetaWhatsappWebhookRoute: ApiPublicMetaWhatsappWebhookRoute,
   ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
   ApiPublicTrackClickRoute: ApiPublicTrackClickRoute,
   OauthDriveReturnRoute: OauthDriveReturnRoute,

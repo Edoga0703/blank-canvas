@@ -173,7 +173,7 @@ export async function getCompanyUsage(companyId: string): Promise<CompanyUsage> 
       .from("whatsapp_instances")
       .select("instance_name", { count: "exact", head: true })
       .eq("company_id", companyId)
-      .eq("provider", "dapi_official"),
+      .in("provider", ["dapi_official", "oficial_meta"]),
     supabaseAdmin.from("company_user").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("ativo", true),
     supabaseAdmin.from("crm_cards").select("id", { count: "exact", head: true }).eq("company_id", companyId),
     supabaseAdmin

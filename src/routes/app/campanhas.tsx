@@ -71,7 +71,8 @@ type Connection = {
 type Template = { id: string; atalho: string; texto: string };
 
 function providerLabel(pt: string) {
-  if (pt === "dapi_official" || pt === "oficial_meta" || pt === "official") return "API Oficial (D-API)";
+  if (pt === "oficial_meta") return "API Oficial (Meta Direto)";
+  if (pt === "dapi_official" || pt === "official") return "API Oficial (D-API)";
   return "WhatsApp (D-API)";
 }
 

@@ -108,7 +108,7 @@ function ConexoesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [newConnOpen, setNewConnOpen] = useState(false);
-  const [initialProvider, setInitialProvider] = useState<"dapi" | "oficial_meta" | null>(null);
+  const [initialProvider, setInitialProvider] = useState<"dapi" | "oficial_meta" | "meta_coexistence" | null>(null);
   const [search, setSearch] = useState("");
   const [qrDialog, setQrDialog] = useState<{ instanceName: string; qr: string | null } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -213,6 +213,11 @@ function ConexoesPage() {
   }
 
   async function doReconnect(inst: Instance) {
+    if (inst.provider === "oficial_meta") {
+      setInitialProvider("meta_coexistence");
+      setNewConnOpen(true);
+      return;
+    }
     if (inst.provider === "dapi_official" || inst.provider_type === "dapi_official") {
       await doReconfWebhook(inst);
       return;
@@ -318,7 +323,7 @@ function ConexoesPage() {
   }
 
   const FREE_KEYS = ["instagram", "messenger", "telegram"];
-  const WA_KEYS = ["dapi", "dapi_official"];
+  const WA_KEYS = ["dapi", "dapi_official", "oficial_meta"];
   const waInstances = instances.filter((i) => WA_KEYS.includes((i.provider ?? "dapi") as string));
   const waUsed = waInstances.length;
   const waLimit = plan.limites.instancias;
@@ -378,6 +383,16 @@ function ConexoesPage() {
         return p === "dapi_official" || p === "official";
       },
       onIntegrate: () => { setInitialProvider("oficial_meta"); setNewConnOpen(true); },
+      multi: true,
+    },
+    {
+      key: "oficial_meta",
+      title: t("connection.meta_coex_title", undefined, "WhatsApp Oficial (Meta Coexistência)"),
+      desc: t("connection.meta_coex_desc", undefined, "Direto Meta · Embedded Signup oficial mantendo o WhatsApp Business no celular"),
+      badge: t("connection.meta_coex_badge", undefined, "Direto Meta"),
+      icon: <WhatsAppGlyph className="size-6 text-indigo-600" />,
+      match: (i) => i.provider === "oficial_meta",
+      onIntegrate: () => { setInitialProvider("meta_coexistence"); setNewConnOpen(true); },
       multi: true,
     },
   ];
@@ -522,7 +537,7 @@ function ConexoesPage() {
                     {accounts.map((inst) => {
                       const isBusy = busy === inst.instance_name;
                       const isOpen = expanded === inst.instance_name;
-                      const isOfficial = inst.provider === "dapi_official" || inst.provider_type === "dapi_official" || inst.provider === "official";
+                      const isOfficial = inst.provider === "dapi_official" || inst.provider === "oficial_meta" || inst.provider_type === "dapi_official" || inst.provider === "official";
                       return (
                         <div key={inst.instance_name} className="bg-muted/20">
                           <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
@@ -850,6 +865,12 @@ function ConexoesPage() {
               setCreating(false);
             }
           }}
+          onConnectedMetaCoexistence={async () => {
+            setNewConnOpen(false);
+            await refresh(true);
+            await plan.refresh();
+            toast.success("WhatsApp Oficial (Meta Coexistência) conectado!");
+          }}
         />
 
         <QrCodeDialog
@@ -867,7 +888,7 @@ function ConexoesPage() {
 function StatusBadge({ status, paused }: { status: string; paused?: boolean }) {
   if (paused) return <Badge variant="outline" className="bg-amber-500/15 text-amber-700 border-amber-500/30 gap-1.5"><Pause className="size-3" /> Pausada</Badge>;
   if (status === "connected") return <Badge className="bg-emerald-600 hover:bg-emerald-600 gap-1.5"><span className="size-1.5 rounded-full bg-white animate-pulse" /> Conectado</Badge>;
-  if (status === "connecting" || status === "pending") return <Badge variant="secondary" className="bg-amber-500/15 text-amber-700 gap-1.5"><Loader2 className="size-3 animate-spin" /> {status === "pending" ? "Esperando evento" : "Conectando"}</Badge>;
+  if (status === "connecting" || status === "pending" || status === "reconnecting") return <Badge variant="secondary" className="bg-amber-500/15 text-amber-700 gap-1.5"><Loader2 className="size-3 animate-spin" /> {status === "pending" ? "Esperando evento" : status === "reconnecting" ? "Reconectando" : "Conectando"}</Badge>;
   return <Badge variant="outline" className="gap-1.5"><WifiOff className="size-3" /> Desconectado</Badge>;
 }
 

@@ -113,8 +113,92 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
       }
     }
 
-    // 3) Sem mídia salva: tenta baixar via D-API priorizando instance_id exato da mensagem
-    if (msg.whatsapp_message_id && msg.company_id) {
+    // 3) Sem mídia salva: se oficial_meta, baixa via Meta Graph API (provider_attachment_id); senão via D-API
+    if (msg.provider === "oficial_meta" && msg.company_id) {
+      const { data: attRow } = await (supabaseAdmin as any)
+        .from("message_attachments")
+        .select("provider_attachment_id, mime_type, file_name, kind")
+        .eq("mensagem_id", msg.id)
+        .not("provider_attachment_id", "is", null)
+        .limit(1)
+        .maybeSingle();
+      const rawAny: any = (msg as any).raw_payload ?? {};
+      const kindKey = String(msg.midia_tipo || attRow?.kind || "").toLowerCase();
+      const metaMediaId =
+        attRow?.provider_attachment_id ||
+        (kindKey && rawAny?.[kindKey]?.id ? String(rawAny[kindKey].id) : null);
+
+      if (metaMediaId) {
+        let metaInst: { instance_token: string | null } | null = null;
+        if ((msg as any).instance_id) {
+          const { data: exactInst } = await supabaseAdmin
+            .from("whatsapp_instances")
+            .select("instance_token")
+            .eq("id", (msg as any).instance_id)
+            .eq("provider", "oficial_meta")
+            .maybeSingle();
+          if (exactInst?.instance_token) metaInst = exactInst;
+        }
+        if (!metaInst) {
+          const { data: fbInst } = await supabaseAdmin
+            .from("whatsapp_instances")
+            .select("instance_token")
+            .eq("company_id", msg.company_id)
+            .eq("provider", "oficial_meta")
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (fbInst?.instance_token) metaInst = fbInst;
+        }
+        if (metaInst?.instance_token) {
+          const { metaWaDownloadMedia } = await import("./meta-whatsapp.server");
+          const dl = await metaWaDownloadMedia(String(metaMediaId), String(metaInst.instance_token));
+          const mime = (dl.mimeType || attRow?.mime_type || msg.midia_mime || "application/octet-stream").toLowerCase();
+          const bytes = Buffer.from(dl.bytes);
+          const inferredType = msg.midia_tipo || attRow?.kind || (
+            mime.startsWith("image/") ? "image" :
+            mime.startsWith("video/") ? "video" :
+            mime.startsWith("audio/") ? "audio" : "document"
+          );
+          let proxiedUrl = `data:${mime};base64,${bytes.toString("base64")}`;
+          try {
+            const { storeMediaObject } = await import("@/lib/storage/r2.server");
+            const stored = await storeMediaObject({
+              companyId: msg.company_id,
+              bytes,
+              mimeType: mime,
+              fileName: dl.fileName || attRow?.file_name || msg.midia_nome || "archivo",
+            });
+            await (supabaseAdmin as any).from("message_attachments").upsert(
+              {
+                company_id: msg.company_id,
+                mensagem_id: msg.id,
+                attachment_key: stored.sha256,
+                provider_attachment_id: String(metaMediaId),
+                kind: inferredType,
+                storage_tier: "hot_r2",
+                storage_account_id: stored.storageAccountId ?? null,
+                storage_key: stored.storageKey,
+                storage_url: stored.storageUrl,
+                mime_type: mime,
+                file_name: stored.fileName,
+                size_bytes: stored.sizeBytes,
+                sha256: stored.sha256,
+              },
+              { onConflict: "mensagem_id,attachment_key" },
+            );
+            const { generateMediaToken } = await import("@/routes/api/public/chat-media");
+            const { sig, exp } = generateMediaToken(msg.id, msg.company_id);
+            proxiedUrl = `/api/public/chat-media?id=${msg.id}&cid=${msg.company_id}&sig=${sig}&exp=${exp}`;
+          } catch (e) {
+            console.warn("[chat-media.functions] oficial_meta R2 store warning:", e);
+          }
+          return { url: proxiedUrl, tipo: inferredType };
+        }
+      }
+    }
+
+    if (msg.provider !== "oficial_meta" && msg.whatsapp_message_id && msg.company_id) {
       let inst: { instance_name: string; provider: string } | null = null;
       if ((msg as any).instance_id) {
         const { data: exactInst } = await supabaseAdmin

@@ -272,7 +272,7 @@ function channelFromProvider(provider?: string | null): CanalChat | null {
   if (provider === "meta_instagram") return "instagram";
   if (provider === "meta_messenger") return "messenger";
   if (provider === "telegram") return "telegram";
-  if (provider === "dapi" || provider === "dapi_official" || provider === "official") return "whatsapp";
+  if (provider === "dapi" || provider === "dapi_official" || provider === "oficial_meta" || provider === "official") return "whatsapp";
   return null;
 }
 
@@ -285,7 +285,7 @@ function instanceMatchesChannel(
   if (channel === "instagram") return prov === "meta_instagram";
   if (channel === "messenger") return prov === "meta_messenger";
   if (channel === "telegram") return prov === "telegram";
-  return !prov || prov === "dapi" || prov === "dapi_official" || prov === "official" || String(inst.provider_type || "").toLowerCase() === "dapi";
+  return !prov || prov === "dapi" || prov === "dapi_official" || prov === "oficial_meta" || prov === "official" || String(inst.provider_type || "").toLowerCase() === "dapi";
 }
 
 function getChannel(card?: any, lastMsg?: Msg | null, fallbackMsgs?: Msg[]): CanalChat {
@@ -341,7 +341,7 @@ function getInstanceVisualMeta(
     return { name: "Telegram", color: "#229ED9", lightBg: "#f0f9ff", text: "#0369a1", ring: "rgba(34,158,217,0.3)" };
   }
   if (!instanceId) return null;
-  const waOnly = instancesList.filter((i) => !i.provider || i.provider === "dapi" || i.provider === "dapi_official" || i.provider === "official" || (i as any).provider_type === "dapi");
+  const waOnly = instancesList.filter((i) => !i.provider || i.provider === "dapi" || i.provider === "dapi_official" || i.provider === "oficial_meta" || i.provider === "official" || (i as any).provider_type === "dapi");
   const idxInWa = waOnly.findIndex((i) => i.id === instanceId);
   const idx = idxInWa >= 0 ? idxInWa : instancesList.findIndex((i) => i.id === instanceId);
   const inst = idxInWa >= 0 ? waOnly[idxInWa] : (idx >= 0 ? instancesList[idx] : null);
@@ -5482,7 +5482,7 @@ const Bubble = memo(function Bubble({
   }
 
   const ageMs = Date.now() - new Date(m.created_at).getTime();
-  const isOfficialMessage = m.provider === "dapi_official";
+  const isOfficialMessage = m.provider === "dapi_official" || m.provider === "oficial_meta";
   const isDeleted = Boolean(m.deletado_em || m.texto === "🚫 Mensagem apagada");
   // Borrar y editar solo están disponibles si se tiene conectada la API No Oficial (Meta Oficial no lo soporta)
   const canEdit = !isDeleted && isOut && !isOfficialMessage && !!hasUnofficialInstance && m.autor !== "ia" && m.autor !== "automacao" && !!m.texto && !media && ageMs < 15 * 60 * 1000 && (m as any).status_envio !== "erro" && (m as any).status_envio !== "falha";
@@ -7055,7 +7055,7 @@ function Composer({
                         <span className="font-semibold truncate">{inst.display_name || inst.instance_name}</span>
                         {inst.numero && <span className="text-[10px] text-muted-foreground">+{inst.numero}</span>}
                       </div>
-                      {inst.provider === "dapi_official" && (
+                      {(inst.provider === "dapi_official" || inst.provider === "oficial_meta") && (
                         <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-semibold shrink-0">
                           Oficial
                         </span>
@@ -7458,7 +7458,7 @@ function Composer({
                     <strong>{altLineName}</strong>{" "}
                     {tr("chat.alt_line_diff", "(número diferente del original)")}
                   </span>
-                  {activeSendInstance?.provider === "dapi_official" && isOutside24hWindow && (
+                  {(activeSendInstance?.provider === "dapi_official" || activeSendInstance?.provider === "oficial_meta") && isOutside24hWindow && (
                     <span className="text-[11px] text-sky-800/85 dark:text-sky-200/85">
                       · {tr("chat.alt_line_meta_24h", "API Oficial Meta: fuera de la ventana de 24 h en este número, usa una plantilla aprobada")}
                     </span>

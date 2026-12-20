@@ -70,6 +70,7 @@ const migrationPairs = [
   "20261219070000_mcp_gateway_api_tokens_and_rate_limit.sql",
   "20261219080000_fix_claim_content_target_and_comments_index.sql",
   "20261219090000_harden_security_definer_rpcs_and_notificacao_tipo.sql",
+  "20261220010000_add_oficial_meta_coexistence.sql",
 ];
 
 let migrationsOk = true;

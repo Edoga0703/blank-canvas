@@ -24,7 +24,7 @@ export async function findConnectedOfficialSibling(
     .from("whatsapp_instances")
     .select("id, instance_name, numero, status, paused")
     .eq("company_id", companyId)
-    .eq("provider", "dapi_official")
+    .in("provider", ["dapi_official", "oficial_meta"])
     .in("status", ["connected", "open"]);
 
   for (const row of (rows ?? []) as any[]) {
@@ -49,8 +49,8 @@ export function sortInstances(rows: any[] = []) {
     const diffStatus = rankStatus(a.status) - rankStatus(b.status);
     if (diffStatus) return diffStatus;
 
-    // Prioridade oficial: D-API Oficial tem prioridade sobre D-API Não Oficial quando ambas conectadas
-    const rankProvider = (p: string) => p === "dapi_official" ? 0 : p === "dapi" ? 1 : 2;
+    // Prioridade oficial: Oficial Meta / D-API Oficial têm prioridade sobre D-API Não Oficial quando conectadas
+    const rankProvider = (p: string) => (p === "oficial_meta" || p === "dapi_official") ? 0 : p === "dapi" ? 1 : 2;
     const diffProvider = rankProvider(a.provider) - rankProvider(b.provider);
     if (diffProvider) return diffProvider;
 
@@ -58,7 +58,7 @@ export function sortInstances(rows: any[] = []) {
   });
 }
 
-const VALID_WA_PROVIDERS = ["dapi", "dapi_official"];
+const VALID_WA_PROVIDERS = ["dapi", "dapi_official", "oficial_meta"];
 
 export type ChannelFamily = "whatsapp" | "instagram" | "messenger" | "telegram";
 
@@ -234,7 +234,7 @@ export async function getInstanceForContact(
   if (canal === "instagram" || canal === "meta_instagram") expectedChannel = "instagram";
   else if (canal === "messenger" || canal === "meta_messenger") expectedChannel = "messenger";
   else if (canal === "telegram") expectedChannel = "telegram";
-  else if (canal === "whatsapp" || canal === "dapi" || canal === "dapi_official" || canal === "official") {
+  else if (canal === "whatsapp" || canal === "dapi" || canal === "dapi_official" || canal === "oficial_meta" || canal === "official") {
     expectedChannel = "whatsapp";
   }
 

@@ -61,7 +61,7 @@ async function resolveConnection(
     // 1. Busca por external_connection_id parametrizado
     const { data: byExtId, error: err1 } = await (supabaseAdmin as any)
       .from("whatsapp_instances")
-      .select("id,company_id,user_id,instance_name,external_connection_id,provider")
+      .select("id,company_id,user_id,instance_name,external_connection_id,provider,instance_token,phone_number_id")
       .in("provider", providerList)
       .eq("external_connection_id", externalConnectionId)
       .order("updated_at", { ascending: false })
@@ -75,7 +75,7 @@ async function resolveConnection(
     if (!data) {
       const { data: byName, error: err2 } = await (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id,company_id,user_id,instance_name,external_connection_id,provider")
+        .select("id,company_id,user_id,instance_name,external_connection_id,provider,instance_token,phone_number_id")
         .in("provider", providerList)
         .eq("instance_name", externalConnectionId)
         .order("updated_at", { ascending: false })
@@ -84,6 +84,21 @@ async function resolveConnection(
 
       if (err2) throw new Error(`No se pudo resolver la conexión: ${err2.message}`);
       if (byName) data = byName;
+    }
+
+    // 2b. Fallback por phone_number_id para oficial_meta
+    if (!data && provider === "oficial_meta") {
+      const { data: byPnId, error: errPn } = await (supabaseAdmin as any)
+        .from("whatsapp_instances")
+        .select("id,company_id,user_id,instance_name,external_connection_id,provider,instance_token,phone_number_id")
+        .eq("provider", "oficial_meta")
+        .eq("phone_number_id", externalConnectionId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (errPn) throw new Error(`No se pudo resolver la conexión: ${errPn.message}`);
+      if (byPnId) data = byPnId;
     }
   }
 
@@ -116,6 +131,8 @@ async function resolveConnection(
     instance_name: string;
     external_connection_id: string | null;
     provider?: string | null;
+    instance_token?: string | null;
+    phone_number_id?: string | null;
     channel: "whatsapp" | "instagram_dm" | "facebook_messenger" | "telegram";
   };
 }
@@ -917,6 +934,36 @@ export async function ingestMessagingEvent(request: IngestRequest) {
                 });
               } catch (archErr: any) {
                 console.warn("[ingest.dapi] No se pudo archivar adjunto en R2, conservando providerUrl:", archErr?.message);
+                return attachment;
+              }
+            }),
+          );
+          return { ...event, attachments };
+        }),
+      );
+    } else if (request.provider === "oficial_meta" && connection.instance_token) {
+      const [{ archiveProviderAttachment }, { metaWaDownloadMedia }] = await Promise.all([
+        import("@/lib/messaging/media-archive.server"),
+        import("@/lib/meta-whatsapp.server"),
+      ]);
+      normalized = await Promise.all(
+        normalized.map(async (event) => {
+          // Salta descarga síncrona durante history sync para evitar timeouts de Meta;
+          // chat-media.ts la resuelve bajo demanda usando message_attachments.provider_attachment_id.
+          if (event.type !== "message" || !event.attachments.length || event.isHistorySync) return event;
+          const attachments = await Promise.all(
+            event.attachments.map(async (attachment) => {
+              if (attachment.storageKey || !attachment.externalId) return attachment;
+              try {
+                return await archiveProviderAttachment({
+                  companyId: connection.company_id,
+                  occurredAt: event.occurredAt,
+                  attachment,
+                  download: (item) =>
+                    metaWaDownloadMedia(String(item.externalId), String(connection.instance_token)),
+                });
+              } catch (err: any) {
+                console.warn("[ingest oficial_meta] Falha ao arquivar mídia:", err?.message || err);
                 return attachment;
               }
             }),

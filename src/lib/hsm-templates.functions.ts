@@ -45,9 +45,9 @@ export const listHsmInstances = createServerFn({ method: "GET" })
     const companyId = await cid(context.supabase, context.userId);
     const { data } = await context.supabase
       .from("whatsapp_instances")
-      .select("id,instance_name,display_name,numero,provider_type,status,waba_id,phone_number_id")
+      .select("id,instance_name,display_name,numero,provider,provider_type,status,waba_id,phone_number_id")
       .eq("company_id", companyId)
-      .in("provider_type", ["dapi_official", "oficial_meta"])
+      .in("provider", ["dapi_official", "oficial_meta"])
       .order("updated_at", { ascending: false });
     return data ?? [];
   });
@@ -191,47 +191,73 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
           });
         }
 
-        const { dapiCreateTemplate } = await import("@/lib/dapi.server");
-        const dapiRes = await dapiCreateTemplate((inst as any).instance_name, {
-          name: data.nome,
-          category: data.categoria,
-          language: data.idioma,
-          components,
-        });
-
-        if (dapiRes.success && dapiRes.id) {
-          metaTemplateId = String(dapiRes.id);
-          if (String(dapiRes.status || "").toUpperCase() === "APPROVED") status = "aprovado";
-        } else if ((inst as any).waba_id && (inst as any).instance_token) {
-          try {
-            const metaRes = await fetch(
-              `https://graph.facebook.com/v21.0/${encodeURIComponent((inst as any).waba_id)}/message_templates`,
-              {
-                method: "POST",
-                headers: {
-                  Authorization: `Bearer ${(inst as any).instance_token}`,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
+        if (String((inst as any).provider || "") === "oficial_meta") {
+          if ((inst as any).waba_id && (inst as any).instance_token) {
+            try {
+              const { metaWaCreateTemplate } = await import("@/lib/meta-whatsapp.server");
+              const metaJson = await metaWaCreateTemplate(
+                String((inst as any).waba_id),
+                String((inst as any).instance_token),
+                {
                   name: data.nome,
                   category: data.categoria,
                   language: data.idioma,
                   components,
-                }),
-              },
-            );
-            const metaJson: any = await metaRes.json().catch(() => ({}));
-            if (metaRes.ok && metaJson?.id) {
-              metaTemplateId = String(metaJson.id);
-              if (String(metaJson.status || "").toUpperCase() === "APPROVED") status = "aprovado";
-            } else if (metaJson?.error?.message) {
-              metaUltimoErro = String(metaJson.error.message);
+                },
+              );
+              if (metaJson?.id) {
+                metaTemplateId = String(metaJson.id);
+                if (String(metaJson.status || "").toUpperCase() === "APPROVED") status = "aprovado";
+              }
+            } catch (err: any) {
+              metaUltimoErro = err?.message ?? "Erro na comunicação com a Meta Graph API";
             }
-          } catch (err: any) {
-            metaUltimoErro = err?.message ?? "Erro na comunicação com a Meta Graph API";
+          } else {
+            metaUltimoErro = "Credenciais WABA/Token ausentes para conexão oficial_meta.";
           }
-        } else if (dapiRes.error) {
-          metaUltimoErro = dapiRes.error;
+        } else {
+          const { dapiCreateTemplate } = await import("@/lib/dapi.server");
+          const dapiRes = await dapiCreateTemplate((inst as any).instance_name, {
+            name: data.nome,
+            category: data.categoria,
+            language: data.idioma,
+            components,
+          });
+
+          if (dapiRes.success && dapiRes.id) {
+            metaTemplateId = String(dapiRes.id);
+            if (String(dapiRes.status || "").toUpperCase() === "APPROVED") status = "aprovado";
+          } else if ((inst as any).waba_id && (inst as any).instance_token) {
+            try {
+              const metaRes = await fetch(
+                `https://graph.facebook.com/v21.0/${encodeURIComponent((inst as any).waba_id)}/message_templates`,
+                {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${(inst as any).instance_token}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    name: data.nome,
+                    category: data.categoria,
+                    language: data.idioma,
+                    components,
+                  }),
+                },
+              );
+              const metaJson: any = await metaRes.json().catch(() => ({}));
+              if (metaRes.ok && metaJson?.id) {
+                metaTemplateId = String(metaJson.id);
+                if (String(metaJson.status || "").toUpperCase() === "APPROVED") status = "aprovado";
+              } else if (metaJson?.error?.message) {
+                metaUltimoErro = String(metaJson.error.message);
+              }
+            } catch (err: any) {
+              metaUltimoErro = err?.message ?? "Erro na comunicação com a Meta Graph API";
+            }
+          } else if (dapiRes.error) {
+            metaUltimoErro = dapiRes.error;
+          }
         }
       }
     }
@@ -309,14 +335,15 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
         .from("whatsapp_instances")
         .select("id,instance_name,provider,provider_type,waba_id,instance_token")
         .eq("company_id", companyId)
-        .in("provider_type", ["dapi_official", "oficial_meta"]);
+        .in("provider", ["dapi_official", "oficial_meta"]);
       instancesToSync = allOfficial ?? [];
       if (instancesToSync.length === 0) {
-        return { ok: false, imported: 0, reason: "Nenhuma conexão API Oficial (D-API Meta Cloud) cadastrada." };
+        return { ok: false, imported: 0, reason: "Nenhuma conexão API Oficial cadastrada." };
       }
     }
 
     const { dapiListTemplates } = await import("@/lib/dapi.server");
+    const { metaWaListTemplates } = await import("@/lib/meta-whatsapp.server");
     let imported = 0;
     let totalFound = 0;
 
@@ -324,19 +351,34 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
       const prov = String((inst as any).provider || (inst as any).provider_type || "");
       if (!["dapi_official", "oficial_meta"].includes(prov)) continue;
 
-      let list: any[] = await dapiListTemplates((inst as any).instance_name);
-      if (list.length === 0 && (inst as any).waba_id && (inst as any).instance_token) {
-        try {
-          const metaRes = await fetch(
-            `https://graph.facebook.com/v21.0/${encodeURIComponent((inst as any).waba_id)}/message_templates?limit=100`,
-            { headers: { Authorization: `Bearer ${(inst as any).instance_token}` } },
-          );
-          if (metaRes.ok) {
-            const metaJson: any = await metaRes.json();
-            list = Array.isArray(metaJson?.data) ? metaJson.data : [];
+      let list: any[] = [];
+      if (prov === "oficial_meta") {
+        if ((inst as any).waba_id && (inst as any).instance_token) {
+          try {
+            list = await metaWaListTemplates(
+              String((inst as any).waba_id),
+              String((inst as any).instance_token),
+              100,
+            );
+          } catch (e: any) {
+            console.warn("[syncHsmTemplatesFromMeta] oficial_meta error:", e?.message);
           }
-        } catch (e: any) {
-          console.warn("[syncHsmTemplatesFromMeta] Graph API fallback error:", e?.message);
+        }
+      } else {
+        list = await dapiListTemplates((inst as any).instance_name);
+        if (list.length === 0 && (inst as any).waba_id && (inst as any).instance_token) {
+          try {
+            const metaRes = await fetch(
+              `https://graph.facebook.com/v21.0/${encodeURIComponent((inst as any).waba_id)}/message_templates?limit=100`,
+              { headers: { Authorization: `Bearer ${(inst as any).instance_token}` } },
+            );
+            if (metaRes.ok) {
+              const metaJson: any = await metaRes.json();
+              list = Array.isArray(metaJson?.data) ? metaJson.data : [];
+            }
+          } catch (e: any) {
+            console.warn("[syncHsmTemplatesFromMeta] Graph API fallback error:", e?.message);
+          }
         }
       }
 

@@ -187,7 +187,7 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
         } else {
           const inst = await getInstanceForContact(
             supabaseAdmin, perfil.companyId, destino,
-            "instance_name,status,numero,provider,provider_type,instance_token", userId,
+            "instance_name,status,numero,provider,provider_type,instance_token,phone_number_id,waba_id,external_connection_id", userId,
           );
           if (!inst?.instance_name) throw new Error("Conexão não disponível para este contato.");
           const rawProv = String((inst as any).provider || (inst as any).provider_type || "dapi").toLowerCase();
@@ -195,7 +195,10 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
             company_id: perfil.companyId,
             instance_name: inst.instance_name,
             instance_token: (inst as any).instance_token ?? null,
-            provider: (rawProv === "dapi_official" ? "dapi_official" : rawProv === "meta_instagram" || rawProv === "meta_messenger" || rawProv === "telegram" ? rawProv : "dapi") as any,
+            provider: (rawProv === "oficial_meta" ? "oficial_meta" : rawProv === "dapi_official" ? "dapi_official" : rawProv === "meta_instagram" || rawProv === "meta_messenger" || rawProv === "telegram" ? rawProv : "dapi") as any,
+            phone_number_id: (inst as any).phone_number_id ?? null,
+            waba_id: (inst as any).waba_id ?? null,
+            external_connection_id: (inst as any).external_connection_id ?? null,
             status: (inst as any).status ?? "connected",
             paused: false,
           };
