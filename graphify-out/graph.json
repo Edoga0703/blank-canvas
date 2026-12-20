@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T05:53:39.338093+00:00",
+  "generated_at": "2026-12-20T12:38:36.352865+00:00",
   "files": [
     {
       "path": "package.json",
@@ -99,7 +99,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 119790
+      "bytes": 121951
     },
     {
       "path": ".lovable/project.json",
@@ -911,7 +911,7 @@
     },
     {
       "path": "src/routes/exclusao-dados.tsx",
-      "bytes": 9113
+      "bytes": 9121
     },
     {
       "path": "src/routes/mobile.tsx",
@@ -1866,6 +1866,10 @@
       "bytes": 3534
     },
     {
+      "path": "src/lib/meta-signed-request.server.ts",
+      "bytes": 3077
+    },
+    {
       "path": "src/lib/agent-ai.functions.ts",
       "bytes": 70631
     },
@@ -2578,6 +2582,10 @@
       "bytes": 8800
     },
     {
+      "path": "src/routes/api/public/meta-deauthorize.ts",
+      "bytes": 1402
+    },
+    {
       "path": "src/routes/api/public/dapi-webhook.ts",
       "bytes": 82762
     },
@@ -2588,6 +2596,10 @@
     {
       "path": "src/routes/api/public/chat-media.ts",
       "bytes": 28007
+    },
+    {
+      "path": "src/routes/api/public/meta-data-deletion.ts",
+      "bytes": 1797
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
@@ -3043,7 +3055,7 @@
     },
     {
       "path": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
-      "bytes": 17035
+      "bytes": 17209
     },
     {
       "path": "src/components/conexao/qr-code-dialog.tsx",
@@ -4290,6 +4302,14 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/meta-callback"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/meta-data-deletion"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/meta-deauthorize"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -10408,6 +10428,18 @@
       "target": "./ai-language.server"
     },
     {
+      "source": "src/lib/meta-signed-request.server.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/lib/meta-signed-request.server.ts",
+      "target": "@/lib/meta-whatsapp-config.server"
+    },
+    {
+      "source": "src/lib/meta-signed-request.server.ts",
+      "target": "@/lib/meta-config.server"
+    },
+    {
       "source": "src/lib/agent-ai.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -16144,6 +16176,18 @@
       "target": "@/lib/crm-lead-analyzer.server"
     },
     {
+      "source": "src/routes/api/public/meta-deauthorize.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/meta-deauthorize.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/routes/api/public/meta-deauthorize.ts",
+      "target": "@/lib/meta-signed-request.server"
+    },
+    {
       "source": "src/routes/api/public/dapi-webhook.ts",
       "target": "node:crypto"
     },
@@ -16286,6 +16330,18 @@
     {
       "source": "src/routes/api/public/chat-media.ts",
       "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/routes/api/public/meta-data-deletion.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/meta-data-deletion.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/routes/api/public/meta-data-deletion.ts",
+      "target": "@/lib/meta-signed-request.server"
     },
     {
       "source": "src/routes/api/public/ai-health.ts",
