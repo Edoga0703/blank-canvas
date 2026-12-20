@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T04:25:09.061720+00:00",
+  "generated_at": "2026-12-20T04:48:20.736636+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1691,7 +1691,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp-config.server.ts",
-      "bytes": 2365
+      "bytes": 2653
     },
     {
       "path": "src/lib/test-disparo.functions.ts",
@@ -1779,7 +1779,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.server.ts",
-      "bytes": 11923
+      "bytes": 14079
     },
     {
       "path": "src/lib/servicos.functions.ts",
@@ -1931,7 +1931,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.functions.ts",
-      "bytes": 5038
+      "bytes": 5624
     },
     {
       "path": "src/lib/contact-card.functions.ts",
@@ -2247,7 +2247,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/analytics.server.ts",
-      "bytes": 14914
+      "bytes": 14885
     },
     {
       "path": "src/lib/ai-gateway/tools/crm.server.ts",
@@ -2515,7 +2515,7 @@
     },
     {
       "path": "src/routes/api/public/meta-whatsapp-webhook.ts",
-      "bytes": 8455
+      "bytes": 9016
     },
     {
       "path": "src/routes/api/public/catalog-media.ts",
@@ -2527,7 +2527,7 @@
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
-      "bytes": 30450
+      "bytes": 30412
     },
     {
       "path": "src/routes/api/public/google-marketing-callback.ts",
@@ -2563,7 +2563,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 83208
+      "bytes": 82762
     },
     {
       "path": "src/routes/api/public/track-click.ts",
@@ -2571,7 +2571,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 27955
+      "bytes": 28007
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
@@ -2871,7 +2871,7 @@
     },
     {
       "path": "src/components/crm/contacts-import-dialog.tsx",
-      "bytes": 29544
+      "bytes": 29603
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
@@ -3019,7 +3019,7 @@
     },
     {
       "path": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
-      "bytes": 10848
+      "bytes": 17035
     },
     {
       "path": "src/components/conexao/qr-code-dialog.tsx",
@@ -15772,6 +15772,10 @@
       "target": "@/lib/messaging/ingest.server"
     },
     {
+      "source": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "target": "@/lib/public-security.server"
+    },
+    {
       "source": "src/routes/api/public/catalog-media.ts",
       "target": "@tanstack/react-router"
     },
@@ -16118,10 +16122,6 @@
     {
       "source": "src/routes/api/public/dapi-webhook.ts",
       "target": "@/lib/group-prefs.server"
-    },
-    {
-      "source": "src/routes/api/public/dapi-webhook.ts",
-      "target": "@/lib/dapi.server"
     },
     {
       "source": "src/routes/api/public/dapi-webhook.ts",
@@ -19982,6 +19982,10 @@
     {
       "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
