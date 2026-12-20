@@ -247,7 +247,12 @@ export function MetaWhatsAppCoexistencePanel({
           parsed?.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" ||
           parsed?.event === "FINISH"
         ) {
-          const wabaId = String(parsed?.data?.waba_id || "").trim();
+          const rawMessagingAccounts = Array.isArray(parsed?.data?.messaging_account_ids)
+            ? parsed.data.messaging_account_ids
+            : [];
+          const wabaId = String(
+            parsed?.data?.waba_id || rawMessagingAccounts[0] || "",
+          ).trim();
           const phoneNumberId = String(parsed?.data?.phone_number_id || "").trim();
           if (wabaId) signupDataRef.current.wabaId = wabaId;
           if (phoneNumberId) signupDataRef.current.phoneNumberId = phoneNumberId;
@@ -300,7 +305,7 @@ export function MetaWhatsAppCoexistencePanel({
 
       const extras =
         config.embeddedSignupVersion === "v5"
-          ? { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" }
+          ? { version: "v5", setup: {}, sessionInfoVersion: "3" }
           : {
               feature: "whatsapp_embedded_signup",
               featureType: "whatsapp_business_app_onboarding",

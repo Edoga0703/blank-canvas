@@ -4,7 +4,7 @@ import { LegalShell } from "@/components/legal-shell";
 // ============================================================================
 // CONFIGURACIÓN DE IDENTIDAD Y MARCA (Actualizar con los datos definitivos)
 // ============================================================================
-const BRAND_NAME = "Capiconversa";
+const BRAND_NAME = "Capiconversa Connect";
 const SITE_URL = "https://capiconversa.com";
 const SUPPORT_EMAIL = "soporte@capiconversa.com";
 const LEGAL_ENTITY = "Capiconversa CRM";

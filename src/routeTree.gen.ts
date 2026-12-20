@@ -97,6 +97,8 @@ import { Route as ApiPublicGoogleMarketingCallbackRouteImport } from './routes/a
 import { Route as ApiPublicLeadCaptureRouteImport } from './routes/api/public/lead-capture'
 import { Route as ApiPublicLeadPhotoRouteImport } from './routes/api/public/lead-photo'
 import { Route as ApiPublicMetaCallbackRouteImport } from './routes/api/public/meta-callback'
+import { Route as ApiPublicMetaDataDeletionRouteImport } from './routes/api/public/meta-data-deletion'
+import { Route as ApiPublicMetaDeauthorizeRouteImport } from './routes/api/public/meta-deauthorize'
 import { Route as ApiPublicMetaHealthRouteImport } from './routes/api/public/meta-health'
 import { Route as ApiPublicMetaLeadsWebhookRouteImport } from './routes/api/public/meta-leads-webhook'
 import { Route as ApiPublicMetaWebhookRouteImport } from './routes/api/public/meta-webhook'
@@ -589,6 +591,18 @@ const ApiPublicMetaCallbackRoute = ApiPublicMetaCallbackRouteImport.update({
   path: '/api/public/meta-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMetaDataDeletionRoute =
+  ApiPublicMetaDataDeletionRouteImport.update({
+    id: '/api/public/meta-data-deletion',
+    path: '/api/public/meta-data-deletion',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicMetaDeauthorizeRoute =
+  ApiPublicMetaDeauthorizeRouteImport.update({
+    id: '/api/public/meta-deauthorize',
+    path: '/api/public/meta-deauthorize',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMetaHealthRoute = ApiPublicMetaHealthRouteImport.update({
   id: '/api/public/meta-health',
   path: '/api/public/meta-health',
@@ -911,6 +925,8 @@ export interface FileRoutesByFullPath {
   '/api/public/lead-capture': typeof ApiPublicLeadCaptureRoute
   '/api/public/lead-photo': typeof ApiPublicLeadPhotoRoute
   '/api/public/meta-callback': typeof ApiPublicMetaCallbackRoute
+  '/api/public/meta-data-deletion': typeof ApiPublicMetaDataDeletionRoute
+  '/api/public/meta-deauthorize': typeof ApiPublicMetaDeauthorizeRoute
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
@@ -1039,6 +1055,8 @@ export interface FileRoutesByTo {
   '/api/public/lead-capture': typeof ApiPublicLeadCaptureRoute
   '/api/public/lead-photo': typeof ApiPublicLeadPhotoRoute
   '/api/public/meta-callback': typeof ApiPublicMetaCallbackRoute
+  '/api/public/meta-data-deletion': typeof ApiPublicMetaDataDeletionRoute
+  '/api/public/meta-deauthorize': typeof ApiPublicMetaDeauthorizeRoute
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
@@ -1171,6 +1189,8 @@ export interface FileRoutesById {
   '/api/public/lead-capture': typeof ApiPublicLeadCaptureRoute
   '/api/public/lead-photo': typeof ApiPublicLeadPhotoRoute
   '/api/public/meta-callback': typeof ApiPublicMetaCallbackRoute
+  '/api/public/meta-data-deletion': typeof ApiPublicMetaDataDeletionRoute
+  '/api/public/meta-deauthorize': typeof ApiPublicMetaDeauthorizeRoute
   '/api/public/meta-health': typeof ApiPublicMetaHealthRoute
   '/api/public/meta-leads-webhook': typeof ApiPublicMetaLeadsWebhookRoute
   '/api/public/meta-webhook': typeof ApiPublicMetaWebhookRoute
@@ -1304,6 +1324,8 @@ export interface FileRouteTypes {
     | '/api/public/lead-capture'
     | '/api/public/lead-photo'
     | '/api/public/meta-callback'
+    | '/api/public/meta-data-deletion'
+    | '/api/public/meta-deauthorize'
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
     | '/api/public/meta-webhook'
@@ -1432,6 +1454,8 @@ export interface FileRouteTypes {
     | '/api/public/lead-capture'
     | '/api/public/lead-photo'
     | '/api/public/meta-callback'
+    | '/api/public/meta-data-deletion'
+    | '/api/public/meta-deauthorize'
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
     | '/api/public/meta-webhook'
@@ -1563,6 +1587,8 @@ export interface FileRouteTypes {
     | '/api/public/lead-capture'
     | '/api/public/lead-photo'
     | '/api/public/meta-callback'
+    | '/api/public/meta-data-deletion'
+    | '/api/public/meta-deauthorize'
     | '/api/public/meta-health'
     | '/api/public/meta-leads-webhook'
     | '/api/public/meta-webhook'
@@ -1645,6 +1671,8 @@ export interface RootRouteChildren {
   ApiPublicLeadCaptureRoute: typeof ApiPublicLeadCaptureRoute
   ApiPublicLeadPhotoRoute: typeof ApiPublicLeadPhotoRoute
   ApiPublicMetaCallbackRoute: typeof ApiPublicMetaCallbackRoute
+  ApiPublicMetaDataDeletionRoute: typeof ApiPublicMetaDataDeletionRoute
+  ApiPublicMetaDeauthorizeRoute: typeof ApiPublicMetaDeauthorizeRoute
   ApiPublicMetaHealthRoute: typeof ApiPublicMetaHealthRoute
   ApiPublicMetaLeadsWebhookRoute: typeof ApiPublicMetaLeadsWebhookRoute
   ApiPublicMetaWebhookRoute: typeof ApiPublicMetaWebhookRoute
@@ -2301,6 +2329,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMetaCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/meta-data-deletion': {
+      id: '/api/public/meta-data-deletion'
+      path: '/api/public/meta-data-deletion'
+      fullPath: '/api/public/meta-data-deletion'
+      preLoaderRoute: typeof ApiPublicMetaDataDeletionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/meta-deauthorize': {
+      id: '/api/public/meta-deauthorize'
+      path: '/api/public/meta-deauthorize'
+      fullPath: '/api/public/meta-deauthorize'
+      preLoaderRoute: typeof ApiPublicMetaDeauthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/meta-health': {
       id: '/api/public/meta-health'
       path: '/api/public/meta-health'
@@ -2791,6 +2833,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicLeadCaptureRoute: ApiPublicLeadCaptureRoute,
   ApiPublicLeadPhotoRoute: ApiPublicLeadPhotoRoute,
   ApiPublicMetaCallbackRoute: ApiPublicMetaCallbackRoute,
+  ApiPublicMetaDataDeletionRoute: ApiPublicMetaDataDeletionRoute,
+  ApiPublicMetaDeauthorizeRoute: ApiPublicMetaDeauthorizeRoute,
   ApiPublicMetaHealthRoute: ApiPublicMetaHealthRoute,
   ApiPublicMetaLeadsWebhookRoute: ApiPublicMetaLeadsWebhookRoute,
   ApiPublicMetaWebhookRoute: ApiPublicMetaWebhookRoute,
