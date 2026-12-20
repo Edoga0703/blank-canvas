@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-19T21:08:51.738777+00:00
+Generated: 2026-12-20T02:29:01.180585+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -333,6 +333,7 @@ Generated: 2026-12-19T21:08:51.738777+00:00
 - src/components/conexao/group-manager-dialog.tsx
 - src/components/conexao/meta-connect-dialog.tsx
 - src/components/conexao/meta-oauth-handler.tsx
+- src/components/conexao/meta-whatsapp-coexistence-dialog.tsx
 - src/components/conexao/nova-conexao-dialog.tsx
 - src/components/conexao/qr-code-dialog.tsx
 - src/components/conexao/telegram-connect-dialog.tsx

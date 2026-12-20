@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T21:08:51.738777+00:00",
+  "generated_at": "2026-12-20T02:29:01.180585+00:00",
   "files": [
     {
       "path": "package.json",
@@ -95,7 +95,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 126281
+      "bytes": 127452
     },
     {
       "path": ".lovable/project.json",
@@ -328,6 +328,10 @@
     {
       "path": "docs/sql/20261029140000_automations_remediation.sql",
       "bytes": 2533
+    },
+    {
+      "path": "docs/sql/20261220010000_add_oficial_meta_coexistence.sql",
+      "bytes": 1451
     },
     {
       "path": "docs/sql/20261111030000_content_assets_and_durable_targets.sql",
@@ -1103,7 +1107,7 @@
     },
     {
       "path": "src/lib/team.functions.ts",
-      "bytes": 43699
+      "bytes": 43715
     },
     {
       "path": "src/lib/lead-forms-types.ts",
@@ -1183,7 +1187,7 @@
     },
     {
       "path": "src/lib/ai-secretary.server.ts",
-      "bytes": 32731
+      "bytes": 32799
     },
     {
       "path": "src/lib/comercial-export.ts",
@@ -1211,7 +1215,7 @@
     },
     {
       "path": "src/lib/forward.functions.ts",
-      "bytes": 11369
+      "bytes": 11664
     },
     {
       "path": "src/lib/lead-photo.server.ts",
@@ -1447,7 +1451,7 @@
     },
     {
       "path": "src/lib/chat-media.functions.ts",
-      "bytes": 10609
+      "bytes": 14510
     },
     {
       "path": "src/lib/media-fetch.server.ts",
@@ -1479,7 +1483,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 87661
+      "bytes": 88631
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1487,7 +1491,7 @@
     },
     {
       "path": "src/lib/whatsapp-fleet.server.ts",
-      "bytes": 6334
+      "bytes": 6382
     },
     {
       "path": "src/lib/ai-pool.server.ts",
@@ -1563,7 +1567,7 @@
     },
     {
       "path": "src/lib/campaigns.functions.ts",
-      "bytes": 19063
+      "bytes": 19079
     },
     {
       "path": "src/lib/outbound-queue.server.ts",
@@ -1599,7 +1603,7 @@
     },
     {
       "path": "src/lib/provider-monitor.server.ts",
-      "bytes": 6607
+      "bytes": 6623
     },
     {
       "path": "src/lib/social-content.types.ts",
@@ -1659,11 +1663,11 @@
     },
     {
       "path": "src/lib/wa-dispatch.server.ts",
-      "bytes": 23252
+      "bytes": 26533
     },
     {
       "path": "src/lib/hsm-templates.functions.ts",
-      "bytes": 16810
+      "bytes": 18570
     },
     {
       "path": "src/lib/master-training.functions.ts",
@@ -1686,8 +1690,12 @@
       "bytes": 13910
     },
     {
+      "path": "src/lib/meta-whatsapp-config.server.ts",
+      "bytes": 2365
+    },
+    {
       "path": "src/lib/test-disparo.functions.ts",
-      "bytes": 3562
+      "bytes": 3578
     },
     {
       "path": "src/lib/knowledge-extract.server.ts",
@@ -1711,7 +1719,7 @@
     },
     {
       "path": "src/lib/plan-limits.server.ts",
-      "bytes": 10357
+      "bytes": 10375
     },
     {
       "path": "src/lib/handoff.functions.ts",
@@ -1768,6 +1776,10 @@
     {
       "path": "src/lib/credits.functions.ts",
       "bytes": 2233
+    },
+    {
+      "path": "src/lib/meta-whatsapp.server.ts",
+      "bytes": 11923
     },
     {
       "path": "src/lib/servicos.functions.ts",
@@ -1879,7 +1891,7 @@
     },
     {
       "path": "src/lib/whatsapp-helpers.ts",
-      "bytes": 16434
+      "bytes": 16532
     },
     {
       "path": "src/lib/agent-tools.server.ts",
@@ -1891,7 +1903,7 @@
     },
     {
       "path": "src/lib/meta-response-window.server.ts",
-      "bytes": 2989
+      "bytes": 3023
     },
     {
       "path": "src/lib/customer-lookup.server.ts",
@@ -1919,7 +1931,11 @@
     },
     {
       "path": "src/lib/message-actions.functions.ts",
-      "bytes": 6679
+      "bytes": 6899
+    },
+    {
+      "path": "src/lib/meta-whatsapp.functions.ts",
+      "bytes": 5038
     },
     {
       "path": "src/lib/contact-card.functions.ts",
@@ -2159,15 +2175,15 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 37740
+      "bytes": 40029
     },
     {
       "path": "src/lib/messaging/contracts.ts",
-      "bytes": 2724
+      "bytes": 2742
     },
     {
       "path": "src/lib/messaging/provider-registry.server.ts",
-      "bytes": 795
+      "bytes": 933
     },
     {
       "path": "src/lib/messaging/media-archive.server.ts",
@@ -2208,6 +2224,10 @@
     {
       "path": "src/lib/messaging/providers/dapi.server.ts",
       "bytes": 16322
+    },
+    {
+      "path": "src/lib/messaging/providers/meta-whatsapp.server.ts",
+      "bytes": 7584
     },
     {
       "path": "src/lib/content/providers/meta.server.ts",
@@ -2327,7 +2347,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 373351
+      "bytes": 373566
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2387,7 +2407,7 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 38768
+      "bytes": 38808
     },
     {
       "path": "src/routes/app/crm.tsx",
@@ -2423,7 +2443,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 44369
+      "bytes": 45475
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2530,6 +2550,10 @@
       "bytes": 1463
     },
     {
+      "path": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "bytes": 8455
+    },
+    {
       "path": "src/routes/api/public/catalog-media.ts",
       "bytes": 3201
     },
@@ -2583,7 +2607,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 23456
+      "bytes": 27955
     },
     {
       "path": "src/routes/api/public/lovable-whatsapp.ts",
@@ -2627,11 +2651,11 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-retry-queue.ts",
-      "bytes": 13124
+      "bytes": 13206
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
-      "bytes": 18450
+      "bytes": 18524
     },
     {
       "path": "src/routes/api/public/hooks/maintenance-cleanup.ts",
@@ -3058,6 +3082,10 @@
       "bytes": 42874
     },
     {
+      "path": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "bytes": 10848
+    },
+    {
       "path": "src/components/conexao/qr-code-dialog.tsx",
       "bytes": 12470
     },
@@ -3067,7 +3095,7 @@
     },
     {
       "path": "src/components/conexao/nova-conexao-dialog.tsx",
-      "bytes": 22639
+      "bytes": 24846
     },
     {
       "path": "src/components/conexao/telegram-connect-dialog.tsx",
@@ -3826,6 +3854,10 @@
       "bytes": 2533
     },
     {
+      "path": "supabase/migrations/20261220010000_add_oficial_meta_coexistence.sql",
+      "bytes": 1451
+    },
+    {
       "path": "supabase/migrations/20261111030000_content_assets_and_durable_targets.sql",
       "bytes": 4804
     },
@@ -4326,6 +4358,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/meta-webhook"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/meta-whatsapp-webhook"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -8049,6 +8085,18 @@
     },
     {
       "source": "src/lib/chat-media.functions.ts",
+      "target": "./meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/chat-media.functions.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/chat-media.functions.ts",
+      "target": "@/routes/api/public/chat-media"
+    },
+    {
+      "source": "src/lib/chat-media.functions.ts",
       "target": "./dapi.server"
     },
     {
@@ -9517,6 +9565,10 @@
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
       "target": "./dapi.server"
     },
     {
@@ -9533,6 +9585,10 @@
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
       "target": "./dapi.server"
     },
     {
@@ -9545,6 +9601,10 @@
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
       "target": "./dapi.server"
     },
     {
@@ -9553,7 +9613,15 @@
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
       "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/wa-dispatch.server.ts",
+      "target": "./meta-whatsapp.server"
     },
     {
       "source": "src/lib/wa-dispatch.server.ts",
@@ -9577,6 +9645,10 @@
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
       "target": "@/lib/dapi.server"
     },
     {
@@ -9586,6 +9658,10 @@
     {
       "source": "src/lib/hsm-templates.functions.ts",
       "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/meta-whatsapp.server"
     },
     {
       "source": "src/lib/master-training.functions.ts",
@@ -9610,6 +9686,10 @@
     {
       "source": "src/lib/permissions.ts",
       "target": "./tenant"
+    },
+    {
+      "source": "src/lib/meta-whatsapp-config.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/test-disparo.functions.ts",
@@ -10146,6 +10226,10 @@
     {
       "source": "src/lib/credits.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.server.ts",
+      "target": "@/lib/meta-whatsapp-config.server"
     },
     {
       "source": "src/lib/servicos.functions.ts",
@@ -10970,6 +11054,38 @@
     {
       "source": "src/lib/message-actions.functions.ts",
       "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/lib/company-cache"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/lib/meta-whatsapp-config.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/lib/plan-limits.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/lib/meta-whatsapp.server"
     },
     {
       "source": "src/lib/contact-card.functions.ts",
@@ -11940,8 +12056,20 @@
       "target": "@/lib/dapi.server"
     },
     {
+      "source": "src/lib/messaging/ingest.server.ts",
+      "target": "@/lib/messaging/media-archive.server"
+    },
+    {
+      "source": "src/lib/messaging/ingest.server.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
       "source": "src/lib/messaging/provider-registry.server.ts",
       "target": "@/lib/messaging/providers/dapi.server"
+    },
+    {
+      "source": "src/lib/messaging/provider-registry.server.ts",
+      "target": "@/lib/messaging/providers/meta-whatsapp.server"
     },
     {
       "source": "src/lib/messaging/provider-registry.server.ts",
@@ -12118,6 +12246,10 @@
     {
       "source": "src/lib/messaging/providers/dapi.server.ts",
       "target": "@/lib/location-format"
+    },
+    {
+      "source": "src/lib/messaging/providers/meta-whatsapp.server.ts",
+      "target": "@/lib/messaging/contracts"
     },
     {
       "source": "src/lib/content/providers/meta.server.ts",
@@ -16092,6 +16224,26 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "target": "@/lib/meta-whatsapp-config.server"
+    },
+    {
+      "source": "src/routes/api/public/meta-whatsapp-webhook.ts",
+      "target": "@/lib/messaging/ingest.server"
+    },
+    {
       "source": "src/routes/api/public/catalog-media.ts",
       "target": "@tanstack/react-router"
     },
@@ -16514,6 +16666,14 @@
     {
       "source": "src/routes/api/public/chat-media.ts",
       "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/routes/api/public/chat-media.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/routes/api/public/chat-media.ts",
+      "target": "@/lib/meta-whatsapp.server"
     },
     {
       "source": "src/routes/api/public/chat-media.ts",
@@ -20408,6 +20568,38 @@
       "target": "@/lib/storage/storage-admin.functions"
     },
     {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@/components/ui/card"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
+      "target": "@/lib/meta-whatsapp.functions"
+    },
+    {
       "source": "src/components/conexao/qr-code-dialog.tsx",
       "target": "@/lib/br-phone"
     },
@@ -20510,6 +20702,10 @@
     {
       "source": "src/components/conexao/nova-conexao-dialog.tsx",
       "target": "@/lib/dapi-connect"
+    },
+    {
+      "source": "src/components/conexao/nova-conexao-dialog.tsx",
+      "target": "./meta-whatsapp-coexistence-dialog"
     },
     {
       "source": "src/components/conexao/telegram-connect-dialog.tsx",
