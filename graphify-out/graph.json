@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T02:29:01.180585+00:00",
+  "generated_at": "2026-12-20T03:09:47.938655+00:00",
   "files": [
     {
       "path": "package.json",
@@ -76,6 +76,10 @@
     {
       "path": "MANUAL.md",
       "bytes": 8142
+    },
+    {
+      "path": "scripts/schema-columns.json",
+      "bytes": 49470
     },
     {
       "path": "src/router.tsx",
@@ -1059,7 +1063,7 @@
     },
     {
       "path": "src/lib/meta-capi.functions.ts",
-      "bytes": 8510
+      "bytes": 8649
     },
     {
       "path": "src/lib/agent-async-jobs-poll.ts",
@@ -1447,7 +1451,7 @@
     },
     {
       "path": "src/lib/meta-leads.server.ts",
-      "bytes": 6182
+      "bytes": 7916
     },
     {
       "path": "src/lib/chat-media.functions.ts",
@@ -1511,7 +1515,7 @@
     },
     {
       "path": "src/lib/omnichannel-content.functions.ts",
-      "bytes": 49905
+      "bytes": 50144
     },
     {
       "path": "src/lib/lead-intake.server.ts",
@@ -1867,7 +1871,7 @@
     },
     {
       "path": "src/lib/master-admin.functions.ts",
-      "bytes": 11928
+      "bytes": 12345
     },
     {
       "path": "src/lib/meta.functions.ts",
@@ -2127,7 +2131,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 65949
+      "bytes": 66105
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2395,7 +2399,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 37500
+      "bytes": 37679
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -10694,6 +10698,10 @@
     {
       "source": "src/lib/master-admin.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/master-admin.functions.ts",
+      "target": "@/lib/ai-admin.server"
     },
     {
       "source": "src/lib/master-admin.functions.ts",
