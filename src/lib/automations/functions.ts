@@ -199,8 +199,8 @@ export function validateWorkflowNodes(parsedGraph: WorkflowGraph): string[] {
         nodeValidationErrors.push(`El nodo "${nodeLabel}" requiere conectar al menos una salida ("true" o "false").`);
       }
     } else if (node.type === "messaging.wait_for_reply") {
-      if (!outgoingEdges.some((e) => e.sourcePort === "replied")) {
-        nodeValidationErrors.push(`El nodo "${nodeLabel}" requiere conectar la salida "replied".`);
+      if (!outgoingEdges.some((e) => e.sourcePort === "reply")) {
+        nodeValidationErrors.push(`El nodo "${nodeLabel}" requiere conectar la salida "reply".`);
       }
     } else if (node.type === "messaging.send_interactive") {
       const options = Array.isArray((parsedCfg as any).options) ? (parsedCfg as any).options : [];
@@ -1246,20 +1246,30 @@ export const simulateWorkflowDryRunFn = createServerFn({ method: "POST" })
         portTaken = "next";
         preview = `Disparado com texto: "${sampleText}"`;
       } else if (currentNode.type === "condition.if_else") {
-        const fieldVal = interpolateVariables(cfg.field || "{{trigger.text}}", simContext);
+        const rawVar = String(cfg.variable || cfg.field || "trigger.text").trim();
+        const templateKey = rawVar.startsWith("{{") ? rawVar : `{{${rawVar}}}`;
+        const fieldVal = interpolateVariables(templateKey, simContext) || "";
         const op = cfg.operator || "contains";
-        const targetVal = cfg.value || "";
+        const targetVal = String(cfg.value ?? "").trim();
+        const currentNorm = String(fieldVal).trim().toLowerCase();
+        const targetNorm = targetVal.toLowerCase();
+
         let isMatch = false;
-        if (op === "contains") isMatch = String(fieldVal).toLowerCase().includes(String(targetVal).toLowerCase());
-        else if (op === "not_contains") isMatch = !String(fieldVal).toLowerCase().includes(String(targetVal).toLowerCase());
-        else if (op === "equals") isMatch = String(fieldVal).toLowerCase() === String(targetVal).toLowerCase();
-        else if (op === "not_equals") isMatch = String(fieldVal).toLowerCase() !== String(targetVal).toLowerCase();
-        else if (op === "is_empty") isMatch = !fieldVal;
-        else if (op === "is_not_empty") isMatch = Boolean(fieldVal);
-        else isMatch = true;
+        if (op === "contains") isMatch = targetNorm.length > 0 && currentNorm.includes(targetNorm);
+        else if (op === "not_contains") isMatch = !currentNorm.includes(targetNorm);
+        else if (op === "equals") isMatch = currentNorm === targetNorm;
+        else if (op === "not_equals") isMatch = currentNorm !== targetNorm;
+        else if (op === "is_empty") isMatch = currentNorm.length === 0;
+        else if (op === "is_not_empty") isMatch = currentNorm.length > 0;
+        else if (op === "has_tag") {
+          const tags = Array.isArray((simContext as any)?.card?.tags) ? (simContext as any).card.tags : [];
+          isMatch = tags.some((tag: string) => String(tag).trim().toLowerCase() === targetNorm);
+        } else {
+          isMatch = false;
+        }
 
         portTaken = isMatch ? "true" : "false";
-        preview = `Condição (${cfg.field} ${op} "${targetVal}") => ${isMatch ? "Verdadeiro (Sim)" : "Falso (Não)"}`;
+        preview = `Condição (${rawVar} ${op} "${targetVal}") => ${isMatch ? "Verdadeiro (Sim)" : "Falso (Não)"}`;
       } else if (currentNode.type === "condition.router") {
         const branches = Array.isArray(cfg.branches) ? cfg.branches : [];
         let matchedBranchId: string | null = null;
@@ -1270,16 +1280,24 @@ export const simulateWorkflowDryRunFn = createServerFn({ method: "POST" })
           if (rules.length === 0) continue;
 
           const results = rules.map((r: any) => {
-            const val = interpolateVariables(r.field || "{{trigger.text}}", simContext);
+            const rawVar = String(r.variable || r.field || "trigger.text").trim();
+            const templateKey = rawVar.startsWith("{{") ? rawVar : `{{${rawVar}}}`;
+            const val = interpolateVariables(templateKey, simContext) || "";
             const op = r.operator || "contains";
-            const tVal = r.value || "";
-            if (op === "contains") return String(val).toLowerCase().includes(String(tVal).toLowerCase());
-            if (op === "not_contains") return !String(val).toLowerCase().includes(String(tVal).toLowerCase());
-            if (op === "equals") return String(val).toLowerCase() === String(tVal).toLowerCase();
-            if (op === "not_equals") return String(val).toLowerCase() !== String(tVal).toLowerCase();
-            if (op === "is_empty") return !val;
-            if (op === "is_not_empty") return Boolean(val);
-            return true;
+            const tVal = String(r.value ?? "").trim();
+            const curNorm = String(val).trim().toLowerCase();
+            const tgtNorm = tVal.toLowerCase();
+            if (op === "contains") return tgtNorm.length > 0 && curNorm.includes(tgtNorm);
+            if (op === "not_contains") return !curNorm.includes(tgtNorm);
+            if (op === "equals") return curNorm === tgtNorm;
+            if (op === "not_equals") return curNorm !== tgtNorm;
+            if (op === "is_empty") return curNorm.length === 0;
+            if (op === "is_not_empty") return curNorm.length > 0;
+            if (op === "has_tag") {
+              const tags = Array.isArray((simContext as any)?.card?.tags) ? (simContext as any).card.tags : [];
+              return tags.some((tag: string) => String(tag).trim().toLowerCase() === tgtNorm);
+            }
+            return false;
           });
 
           const passed = logic === "OR" ? results.some(Boolean) : results.every(Boolean);
@@ -1802,6 +1820,30 @@ export const upsertCommentAutomationFn = createServerFn({ method: "POST" })
       .eq("company_id", companyId);
 
     return { ok: true, workflowId, versionNumber: savedVer.version_number };
+  });
+
+export const listApprovedHsmTemplatesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { data, error } = await (supabaseAdmin as any)
+      .from("message_hsm_template")
+      .select("id, nome, idioma, categoria, status")
+      .eq("company_id", companyId)
+      .eq("status", "APPROVED")
+      .order("nome", { ascending: true })
+      .limit(200);
+
+    if (error) throw new Error(`Erro ao listar modelos HSM: ${error.message}`);
+    return (data || []) as Array<{
+      id: string;
+      nome: string;
+      idioma: string | null;
+      categoria: string | null;
+      status: string | null;
+    }>;
   });
 
 

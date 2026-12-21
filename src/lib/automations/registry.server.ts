@@ -372,6 +372,36 @@ export interface ResolvedMessagingTarget {
   isTelegram: boolean;
 }
 
+async function assertRecipientNotSuppressed(companyId: string, destination: string): Promise<void> {
+  const raw = String(destination || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  const candidates = Array.from(new Set([raw, digits].filter((v) => v.length >= 6)));
+  if (candidates.length === 0) return;
+
+  const [{ data: optout }, { data: blocked }] = await Promise.all([
+    (supabaseAdmin as any)
+      .from("campaign_optout")
+      .select("id")
+      .eq("company_id", companyId)
+      .in("numero", candidates)
+      .limit(1)
+      .maybeSingle(),
+    (supabaseAdmin as any)
+      .from("campaign_blocklist")
+      .select("id")
+      .eq("company_id", companyId)
+      .in("numero", candidates)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (optout || blocked) {
+    throw new Error(
+      `OPT_OUT_SUPPRESSED: contacto ${digits || raw} figura en opt-out o blocklist; envío bloqueado por compliance.`
+    );
+  }
+}
+
 /**
  * Resuelve el destinatario, la conexión activa, comprueba permisos y compatibilidad de canal
  */
@@ -486,6 +516,8 @@ export async function resolveMessagingTarget(
   if (isWhatsApp && destination.includes("@") && !destination.includes("@s.whatsapp.net") && !destination.includes("@g.us")) {
     throw new Error(`El identificador de destinatario "${destination}" no es compatible con el canal WhatsApp.`);
   }
+
+  await assertRecipientNotSuppressed(ctx.companyId, destination);
 
   return {
     destination,
@@ -1590,8 +1622,9 @@ registerNode({
     const safeName = senderName || `${defaultPrefix} ${senderId.slice(-4)}`;
 
     let resolvedUserId: string | null = (ctx as any).actorUserId || null;
+
     if (!resolvedUserId) {
-      const { data: ownerRow } = await (supabaseAdmin as any)
+      const { data: activeMember } = await (supabaseAdmin as any)
         .from("company_user")
         .select("user_id")
         .eq("company_id", ctx.companyId)
@@ -1599,7 +1632,33 @@ registerNode({
         .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle();
-      resolvedUserId = ownerRow?.user_id ?? null;
+      resolvedUserId = activeMember?.user_id ?? null;
+    }
+
+    if (!resolvedUserId) {
+      const { data: anyMember } = await (supabaseAdmin as any)
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", ctx.companyId)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      resolvedUserId = anyMember?.user_id ?? null;
+    }
+
+    if (!resolvedUserId) {
+      const { data: companyRow } = await (supabaseAdmin as any)
+        .from("company")
+        .select("created_by")
+        .eq("id", ctx.companyId)
+        .maybeSingle();
+      resolvedUserId = companyRow?.created_by ?? null;
+    }
+
+    if (!resolvedUserId) {
+      throw new Error(
+        `crm.ensure_lead: no se encontró ningún usuario propietario para la empresa ${ctx.companyId}; imposible crear crm_cards sin user_id.`
+      );
     }
 
     const { data: createdCard, error: insertErr } = await (supabaseAdmin as any)

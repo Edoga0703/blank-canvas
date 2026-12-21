@@ -471,33 +471,36 @@ export async function runOneAutomationJob(params: {
     const durationMs = Date.now() - startTime;
     console.error(`[runOneAutomationJob] Error en nodo ${node.id}:`, err?.message);
 
+    const errMsg = String(err?.message || err);
+    const isOptOutSuppressed = errMsg.startsWith("OPT_OUT_SUPPRESSED:");
+
     await (supabaseAdmin as any).from("automation_step_runs").insert({
       company_id: job.company_id,
       execution_id: exec.id,
       node_id: node.id,
       attempt: job.attempts + 1,
       status: "failed",
-      error_code: "EXECUTION_ERROR",
-      error_summary: String(err?.message || err).slice(0, 500),
+      error_code: isOptOutSuppressed ? "OPT_OUT_SUPPRESSED" : "EXECUTION_ERROR",
+      error_summary: errMsg.slice(0, 500),
       started_at: nowIso,
       finished_at: new Date().toISOString(),
       duration_ms: durationMs,
     });
 
-    if (job.attempts + 1 >= (job.max_attempts || 5)) {
+    if (isOptOutSuppressed || job.attempts + 1 >= (job.max_attempts || 5)) {
       await (supabaseAdmin as any)
         .from("automation_executions")
         .update({
-          status: "failed",
-          error_code: "MAX_ATTEMPTS_EXCEEDED",
-          error_summary: String(err?.message || err).slice(0, 500),
+          status: isOptOutSuppressed ? "cancelled" : "failed",
+          error_code: isOptOutSuppressed ? "OPT_OUT_SUPPRESSED" : "MAX_ATTEMPTS_EXCEEDED",
+          error_summary: errMsg.slice(0, 500),
           finished_at: new Date().toISOString(),
         })
         .eq("id", exec.id);
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
-        .update({ status: "dead", last_error: String(err?.message || err) })
+        .update({ status: "dead", last_error: errMsg })
         .eq("id", job.id);
 
       const convIdToRelease = execContext.externalConversationId || exec.external_conversation_id;

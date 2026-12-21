@@ -38,6 +38,16 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -201,14 +211,25 @@ export function AutomacoesPage() {
     }
   }
 
-  async function handleDelete(wf: any) {
-    if (!confirm(t("automations.confirm_delete", undefined, `Tem certeza que deseja excluir o fluxo "${wf.name}"?`))) return;
+  const [workflowToDelete, setWorkflowToDelete] = useState<any | null>(null);
+  const [deletingWorkflow, setDeletingWorkflow] = useState(false);
+
+  function handleDelete(wf: any) {
+    setWorkflowToDelete(wf);
+  }
+
+  async function confirmDeleteWorkflow() {
+    if (!workflowToDelete || deletingWorkflow) return;
+    setDeletingWorkflow(true);
     try {
-      await deleteWorkflow({ data: { workflowId: wf.id } });
-      toast.success(t("automations.delete_success", undefined, "Fluxo excluído com sucesso"));
-      loadData();
+      await deleteWorkflow({ data: { workflowId: workflowToDelete.id } });
+      toast.success(t("automations.delete_success", undefined, "Fluxo excluído com sucesso."));
+      setWorkflowToDelete(null);
+      await loadData();
     } catch (e: any) {
       toast.error(e?.message || t("automations.delete_error", undefined, "Erro ao excluir fluxo"));
+    } finally {
+      setDeletingWorkflow(false);
     }
   }
 
@@ -564,6 +585,49 @@ export function AutomacoesPage() {
           }}
         />
       )}
+
+      {/* Diálogo controlado de confirmação de exclusão */}
+      <AlertDialog
+        open={Boolean(workflowToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deletingWorkflow) setWorkflowToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("automations.delete_title", undefined, "Excluir fluxo de automação?")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {tr(
+                `¿Seguro que deseas eliminar "${workflowToDelete?.name || ""}"? El flujo será archivado y dejará de ejecutarse.`,
+                `Tem certeza que deseja excluir "${workflowToDelete?.name || ""}"? O fluxo será arquivado e deixará de executar.`,
+                `Are you sure you want to delete "${workflowToDelete?.name || ""}"? The workflow will be archived and stop running.`,
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingWorkflow}>
+              {t("common.cancel", undefined, "Cancelar")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDeleteWorkflow();
+              }}
+              disabled={deletingWorkflow}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingWorkflow ? (
+                <Loader2 className="size-4 mr-2 animate-spin" />
+              ) : (
+                <Trash2 className="size-4 mr-2" />
+              )}
+              {t("common.delete", undefined, "Excluir")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -42,6 +42,7 @@ import {
   retryExecutionFn,
   cancelExecutionFn,
   simulateWorkflowDryRunFn,
+  listApprovedHsmTemplatesFn,
 } from "@/lib/automations/functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1424,7 +1425,7 @@ function AutomacaoCanvasPage() {
 }
 
 function AutomacaoCanvasInner() {
-  const { currency, currencySymbol } = useLanguage();
+  const { currency, currencySymbol, tr } = useLanguage();
   const { screenToFlowPosition, setCenter } = useReactFlow();
   const { workflowId } = Route.useParams();
   const getWorkflow = useServerFn(getWorkflowFn);
@@ -1518,6 +1519,10 @@ function AutomacaoCanvasInner() {
   const [quickPicker, setQuickPicker] = useState<{ sourceId: string; sourcePort: string } | null>(null);
   const getWebhookEndpoints = useServerFn(getWorkflowWebhookEndpointsFn);
   const [webhookEndpoints, setWebhookEndpoints] = useState<any[]>([]);
+  const listApprovedHsmTemplates = useServerFn(listApprovedHsmTemplatesFn);
+  const [approvedHsmTemplates, setApprovedHsmTemplates] = useState<
+    Array<{ id: string; nome: string; idioma: string | null; categoria: string | null; status: string | null }>
+  >([]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) || null,
@@ -2023,21 +2028,21 @@ function AutomacaoCanvasInner() {
         };
       }
 
-      setEdges((eds) => {
-        const filtered = eds.filter(
-          (e) => !(e.source === sourceId && (e.sourceHandle || "next") === sourcePort)
-        );
-        const nextEds = [...filtered, newEdge];
-        if (chainedEdge) {
-          nextEds.push(chainedEdge);
-        }
-        return nextEds;
-      });
+      const filteredEdges = edges.filter(
+        (e) => !(e.source === sourceId && (e.sourceHandle || "next") === sourcePort)
+      );
+      const nextEdges = [...filteredEdges, newEdge];
+      if (chainedEdge) {
+        nextEdges.push(chainedEdge);
+      }
+      const nextNodes = [...nodes, newNode];
 
-      setNodes((nds) => [...nds, newNode]);
+      setEdges(nextEdges);
+      setNodes(nextNodes);
       setSelectedNodeId(newId);
       setIsDirty(true);
       setQuickPicker(null);
+      pushSnapshot(nextNodes, nextEdges);
 
       if (existingEdge && !hasOutputPort) {
         toast.info("Nó terminal adicionado; conexão anterior foi desvinculada.");
@@ -2047,7 +2052,7 @@ function AutomacaoCanvasInner() {
         toast.success(`Passo "${nodeName}" adicionado e conectado!`);
       }
     },
-    [nodes, edges, setNodes, setEdges]
+    [nodes, edges, setNodes, setEdges, pushSnapshot]
   );
 
   // Injeta callback de adicionar próximo passo, métricas em tempo real e destaque do simulador
@@ -2078,11 +2083,13 @@ function AutomacaoCanvasInner() {
     if (!workflowId) return;
     setLoading(true);
     try {
-      const [resWfRaw, resAux, resEndpoints] = await Promise.all([
+      const [resWfRaw, resAux, resEndpoints, resHsm] = await Promise.all([
         getWorkflow({ data: { workflowId } }),
         getAuxData(),
         getWebhookEndpoints({ data: { workflowId } }).catch(() => []),
+        listApprovedHsmTemplates().catch(() => []),
       ]);
+      setApprovedHsmTemplates(Array.isArray(resHsm) ? resHsm : []);
 
       const resWf = resWfRaw as any;
       setWorkflow(resWf.workflow);
@@ -2211,24 +2218,24 @@ function AutomacaoCanvasInner() {
 
       // Se já existia aresta daquela porta, substitui a anterior
       if (existingIndex >= 0) {
-        setEdges((eds) => {
-          const filtered = eds.filter((_, idx) => idx !== existingIndex);
-          return addEdge(
-            { ...params, markerEnd: { type: MarkerType.ArrowClosed }, animated: true },
-            filtered
-          );
-        });
+        const filtered = edges.filter((_, idx) => idx !== existingIndex);
+        const nextEdges = addEdge(
+          { ...params, markerEnd: { type: MarkerType.ArrowClosed }, animated: true },
+          filtered
+        );
+        setEdges(nextEdges);
+        pushSnapshot(nodes, nextEdges);
         toast.info("Conexão anterior substituída.");
       } else {
-        setEdges((eds) =>
-          addEdge(
-            { ...params, markerEnd: { type: MarkerType.ArrowClosed }, animated: true },
-            eds
-          )
+        const nextEdges = addEdge(
+          { ...params, markerEnd: { type: MarkerType.ArrowClosed }, animated: true },
+          edges
         );
+        setEdges(nextEdges);
+        pushSnapshot(nodes, nextEdges);
       }
     },
-    [edges, setEdges]
+    [nodes, edges, setEdges, pushSnapshot]
   );
 
   const onNodeClick = useCallback((_: any, node: Node) => {
@@ -3111,8 +3118,23 @@ function AutomacaoCanvasInner() {
                 edgesReconnectable
                 onReconnect={(oldEdge, newConnection) => {
                   if (!isValidConnection(newConnection)) return;
-                  setEdges((eds) => reconnectEdge(oldEdge, newConnection, eds));
+                  const nextEdges = reconnectEdge(oldEdge, newConnection, edges);
+                  setEdges(nextEdges);
                   setIsDirty(true);
+                  pushSnapshot(nodes, nextEdges);
+                }}
+                onNodesDelete={(deletedNodes) => {
+                  const deletedIds = new Set(deletedNodes.map((n) => n.id));
+                  const nextNodes = nodes.filter((n) => !deletedIds.has(n.id));
+                  const nextEdges = edges.filter(
+                    (e) => !deletedIds.has(e.source) && !deletedIds.has(e.target)
+                  );
+                  pushSnapshot(nextNodes, nextEdges);
+                }}
+                onEdgesDelete={(deletedEdges) => {
+                  const deletedIds = new Set(deletedEdges.map((e) => e.id));
+                  const nextEdges = edges.filter((e) => !deletedIds.has(e.id));
+                  pushSnapshot(nodes, nextEdges);
                 }}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -3629,7 +3651,36 @@ function AutomacaoCanvasInner() {
                       <Label>Unidade</Label>
                       <Select
                         value={((selectedNode.data.config as any)?.unit as string) || "minutes"}
-                        onValueChange={(val) => updateNodeConfig(selectedNode.id, "unit", val)}
+                        onValueChange={(val) => {
+                          const toMinutes: Record<string, number> = { minutes: 1, hours: 60, days: 1440 };
+                          const prevUnit = ((selectedNode.data.config as any)?.unit as string) || "minutes";
+                          const prevAmount = Number((selectedNode.data.config as any)?.amount) || 10;
+                          const convertedAmount =
+                            prevUnit === val
+                              ? prevAmount
+                              : Math.max(
+                                  1,
+                                  Math.round((prevAmount * (toMinutes[prevUnit] || 1)) / (toMinutes[val] || 1)),
+                                );
+                          setIsDirty(true);
+                          setNodes((nds) =>
+                            nds.map((n) =>
+                              n.id !== selectedNode.id
+                                ? n
+                                : {
+                                    ...n,
+                                    data: {
+                                      ...n.data,
+                                      config: {
+                                        ...((n.data.config as Record<string, any>) || {}),
+                                        unit: val,
+                                        amount: convertedAmount,
+                                      },
+                                    },
+                                  },
+                            ),
+                          );
+                        }}
                       >
                         <SelectTrigger>
                           <SelectValue />
@@ -4821,6 +4872,67 @@ function AutomacaoCanvasInner() {
                       </p>
                     </div>
 
+                    {approvedHsmTemplates.length > 0 && (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">
+                          {tr(
+                            "Seleccionar plantilla aprobada (Meta)",
+                            "Selecionar modelo aprovado (Meta)",
+                            "Select approved template (Meta)",
+                          )}
+                        </Label>
+                        <Select
+                          value={
+                            approvedHsmTemplates.some(
+                              (tpl) => tpl.nome === ((selectedNode.data.config as any)?.templateName as string),
+                            )
+                              ? ((selectedNode.data.config as any)?.templateName as string)
+                              : ""
+                          }
+                          onValueChange={(tplName) => {
+                            const tpl = approvedHsmTemplates.find((t) => t.nome === tplName);
+                            if (!tpl) return;
+                            setIsDirty(true);
+                            setNodes((nds) =>
+                              nds.map((n) =>
+                                n.id !== selectedNode.id
+                                  ? n
+                                  : {
+                                      ...n,
+                                      data: {
+                                        ...n.data,
+                                        config: {
+                                          ...((n.data.config as Record<string, any>) || {}),
+                                          templateName: tpl.nome,
+                                          languageCode: tpl.idioma || "pt_BR",
+                                        },
+                                      },
+                                    },
+                              ),
+                            );
+                          }}
+                        >
+                          <SelectTrigger>
+                            <SelectValue
+                              placeholder={tr(
+                                "Elige una plantilla aprobada...",
+                                "Escolha um modelo aprovado...",
+                                "Choose an approved template...",
+                              )}
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {approvedHsmTemplates.map((tpl) => (
+                              <SelectItem key={tpl.id} value={tpl.nome}>
+                                {tpl.nome} ({tpl.idioma || "pt_BR"}
+                                {tpl.categoria ? ` · ${tpl.categoria}` : ""})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
                     <div className="space-y-1.5">
                       <Label className="text-xs">Nome do Modelo (Template Name) *</Label>
                       <Input
@@ -5266,10 +5378,13 @@ function AutomacaoCanvasInner() {
                     variant="destructive"
                     size="sm"
                     onClick={() => {
-                      setNodes((nds) => nds.filter((n) => n.id !== selectedNode.id));
-                      setEdges((eds) => eds.filter((e) => e.source !== selectedNode.id && e.target !== selectedNode.id));
+                      const nextNodes = nodes.filter((n) => n.id !== selectedNode.id);
+                      const nextEdges = edges.filter((e) => e.source !== selectedNode.id && e.target !== selectedNode.id);
+                      setNodes(nextNodes);
+                      setEdges(nextEdges);
                       setSelectedNodeId(null);
                       setIsDirty(true);
+                      pushSnapshot(nextNodes, nextEdges);
                       toast.success("Nó removido do canvas");
                     }}
                     className="text-xs"
