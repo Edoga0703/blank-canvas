@@ -185,12 +185,15 @@ export function validateWorkflowNodes(parsedGraph: WorkflowGraph): string[] {
       }
     }
 
-    // 3. Validar puertos requeridos en nodos de bifurcación y captura
-    if (node.type === "condition.if_else" || node.type === "messaging.wait_for_reply") {
-      for (const port of def.outputPorts) {
-        if (!outgoingEdges.some((e) => e.sourcePort === port)) {
-          nodeValidationErrors.push(`El nodo "${node.id}" (${def.name}) requiere la salida "${port}".`);
-        }
+    // 3. Validar puertos requeridos en nodos de bifurcación y captura (ramas false/timeout opcionales)
+    const nodeLabel = (node as any).name || def.name || node.id;
+    if (node.type === "condition.if_else") {
+      if (!outgoingEdges.some((e) => e.sourcePort === "true" || e.sourcePort === "false")) {
+        nodeValidationErrors.push(`El nodo "${nodeLabel}" requiere conectar al menos una salida ("true" o "false").`);
+      }
+    } else if (node.type === "messaging.wait_for_reply") {
+      if (!outgoingEdges.some((e) => e.sourcePort === "replied")) {
+        nodeValidationErrors.push(`El nodo "${nodeLabel}" requiere conectar la salida "replied".`);
       }
     } else if (node.type === "messaging.send_interactive") {
       const options = Array.isArray((parsedCfg as any).options) ? (parsedCfg as any).options : [];

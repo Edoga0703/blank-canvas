@@ -19,6 +19,9 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { DeletableEdge } from "@/components/automations/deletable-edge";
+
+const edgeTypes = { deletable: DeletableEdge };
 
 import {
   getWorkflowFn,
@@ -221,7 +224,7 @@ function TriggerNodeCard({ data, id }: NodeProps) {
           type="source"
           position={Position.Bottom}
           id="next"
-          className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+          className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
         />
         {onAddNext && (
           <button
@@ -275,7 +278,7 @@ function ActionNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-emerald-600 font-semibold">
@@ -370,7 +373,7 @@ function ActionNodeCard({ data, id }: NodeProps) {
             type="source"
             position={Position.Bottom}
             id="next"
-            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -405,7 +408,7 @@ function ConditionNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-amber-600 font-semibold">
@@ -431,7 +434,7 @@ function ConditionNodeCard({ data, id }: NodeProps) {
             position={Position.Bottom}
             id="true"
             style={{ left: "28%" }}
-            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -455,7 +458,7 @@ function ConditionNodeCard({ data, id }: NodeProps) {
             position={Position.Bottom}
             id="false"
             style={{ left: "72%" }}
-            className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -487,7 +490,7 @@ function WaitNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-sky-600 font-semibold">
@@ -515,7 +518,7 @@ function WaitNodeCard({ data, id }: NodeProps) {
               position={Position.Bottom}
               id="reply"
               style={{ left: "28%" }}
-              className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -539,7 +542,7 @@ function WaitNodeCard({ data, id }: NodeProps) {
               position={Position.Bottom}
               id="timeout"
               style={{ left: "72%" }}
-              className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -565,7 +568,7 @@ function WaitNodeCard({ data, id }: NodeProps) {
             type="source"
             position={Position.Bottom}
             id="next"
-            className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -600,7 +603,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-indigo-600 font-semibold">
@@ -638,7 +641,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={opt.id}
-                className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -665,7 +668,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="fallback"
-              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -692,7 +695,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
             type="source"
             position={Position.Bottom}
             id="timeout"
-            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -726,7 +729,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-teal-600 font-semibold">
@@ -761,7 +764,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="valid"
-              className="!w-4 !h-4 !bg-emerald-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-4 !h-4 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -789,7 +792,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="invalid"
-              className="!w-4 !h-4 !bg-rose-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-4 !h-4 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -816,7 +819,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
             type="source"
             position={Position.Bottom}
             id="timeout"
-            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -851,7 +854,7 @@ function RouterNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-purple-600 font-semibold">
@@ -887,7 +890,7 @@ function RouterNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={b.id}
-                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -914,7 +917,7 @@ function RouterNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="else"
-              className="!w-4 !h-4 !bg-zinc-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-4 !h-4 !bg-zinc-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -955,7 +958,7 @@ function SplitAbNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-teal-600 font-semibold">
@@ -980,7 +983,7 @@ function SplitAbNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={v.id}
-                className="!w-4 !h-4 !bg-teal-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -1015,7 +1018,7 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-blue-600 font-semibold">
@@ -1043,7 +1046,7 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
               position={Position.Bottom}
               id="open"
               style={{ left: "28%" }}
-              className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -1067,7 +1070,7 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
               position={Position.Bottom}
               id="closed"
               style={{ left: "72%" }}
-              className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -1093,7 +1096,7 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
             type="source"
             position={Position.Bottom}
             id="next"
-            className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -1129,7 +1132,7 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-purple-600 font-semibold">
@@ -1167,7 +1170,7 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={intent.id}
-                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -1194,7 +1197,7 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="fallback"
-              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -1223,7 +1226,7 @@ function EndNodeCard({ data }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-slate-500 !border-2 !border-white hover:scale-125 transition-transform cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
       />
       <div className="flex items-center justify-center gap-2 text-slate-700 dark:text-slate-300 font-semibold">
         <CheckCircle2 className="size-4" />
@@ -2970,6 +2973,16 @@ function AutomacaoCanvasPage() {
                 nodes={decoratedNodes}
                 edges={decoratedEdges}
                 nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                defaultEdgeOptions={{
+                  type: "deletable",
+                  animated: true,
+                  markerEnd: { type: MarkerType.ArrowClosed },
+                }}
+                connectionRadius={32}
+                snapToGrid
+                snapGrid={[16, 16]}
+                deleteKeyCode={["Delete", "Backspace"]}
                 onNodesChange={(changes) => {
                   if (changes.some((c) => c.type === "remove" || c.type === "add" || (c.type === "position" && c.dragging === false))) {
                     setIsDirty(true);
@@ -2977,7 +2990,9 @@ function AutomacaoCanvasPage() {
                   onNodesChange(changes);
                 }}
                 onEdgesChange={(changes) => {
-                  setIsDirty(true);
+                  if (changes.some((c) => c.type === "remove" || c.type === "add")) {
+                    setIsDirty(true);
+                  }
                   onEdgesChange(changes);
                 }}
                 onConnect={onConnect}
