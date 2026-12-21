@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { assertCronRequest } from "@/lib/cron-auth.server";
 import {
-  runOneAutomationJob,
+  drainAutomationJobsFair,
   resumeExpiredWaitingExecutions,
   reconcileOrphanRunningExecutions,
 } from "@/lib/automations/queue.server";
@@ -36,14 +36,15 @@ export const Route = createFileRoute("/api/public/hooks/process-automation-jobs"
             resumedExecutions = await resumeExpiredWaitingExecutions(10);
           }
 
-          // Fase 3: Procesar cola de trabajos con reclamo CAS
-          while (processedJobs < batchLimit && Date.now() - startedAt < maxTimeMs - 500) {
-            const didWork = await runOneAutomationJob({
+          // Fase 3: Procesar cola de trabajos con cola justa por tenant (V22A)
+          if (Date.now() - startedAt < maxTimeMs - 500) {
+            processedJobs = await drainAutomationJobsFair({
               workerId: `worker_${process.pid || "cron"}`,
+              maxJobs: batchLimit,
+              maxPerCompany: 3,
               leaseSeconds: 60,
+              maxTimeMs: Math.max(500, maxTimeMs - (Date.now() - startedAt) - 500),
             });
-            if (!didWork) break;
-            processedJobs++;
           }
 
           // Fase 4: Reconciliar ejecuciones huérfanas si aún sobra tiempo

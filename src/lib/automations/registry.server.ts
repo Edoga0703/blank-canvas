@@ -2289,13 +2289,39 @@ registerNode({
   },
 });
 
+export function pickDeterministicAbVariant(
+  seedKey: string,
+  variants: Array<{ id: string; weight: number }>
+): string {
+  if (!variants.length) return "variant_a";
+  if (variants.length === 1) return variants[0].id;
+
+  // FNV-1a 32-bit hash
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const bucket = ((hash >>> 0) % 10000);
+  const totalWeight = variants.reduce((sum, v) => sum + Math.max(0, Number(v.weight) || 0), 0);
+  if (totalWeight <= 0) return variants[0].id;
+
+  let acc = 0;
+  for (const v of variants) {
+    const normalized = (Math.max(0, Number(v.weight) || 0) / totalWeight) * 10000;
+    acc += normalized;
+    if (bucket < acc) return v.id;
+  }
+  return variants[variants.length - 1].id;
+}
+
 // 8. Teste A/B (Split)
 registerNode({
   type: "control.split_ab",
   version: 1,
   category: "condition",
   name: "Teste A/B (Split)",
-  description: "Divide os leads aleatoriamente entre variantes para testar scripts e ofertas.",
+  description: "Divide os leads deterministicamente entre variantes para testar scripts e ofertas.",
   icon: "Shuffle",
   outputPorts: ["variant_a", "variant_b", "variant_c"],
   resolveOutputPorts(config: any) {
@@ -2312,13 +2338,9 @@ registerNode({
     ]),
   }),
   async execute(ctx, config) {
-    const roll = Math.random() * 100;
-    let acc = 0;
-    let chosen = config.variants[config.variants.length - 1];
-    for (const v of config.variants) {
-      acc += v.weight;
-      if (roll <= acc) { chosen = v; break; }
-    }
+    const seedKey = `${ctx.workflowId}:${ctx.nodeId}:${ctx.context?.card?.id || ctx.externalConversationId || ctx.executionId}`;
+    const chosenId = pickDeterministicAbVariant(seedKey, config.variants);
+    const chosen = config.variants.find((v: any) => v.id === chosenId) || config.variants[config.variants.length - 1];
     return { kind: "next", port: chosen.id, output: { chosenVariant: chosen.id, label: chosen.label } };
   },
 });
@@ -2600,7 +2622,8 @@ registerNode({
   }),
   async execute(ctx, config) {
     const interpolatedUrl = interpolateVariables(config.url, ctx.context);
-    const { assertSafeWebhookUrl, redactHeadersForLog } = await import("./http-security.server");
+    const { assertSafeWebhookUrlWithDns, redactHeadersForLog } = await import("./http-security.server");
+    const { resolveSecretPlaceholders } = await import("./secrets.server");
 async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Promise<string> {
   if (!res.body) return "";
   const reader = res.body.getReader();
@@ -2628,19 +2651,20 @@ async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Pr
   return out;
 }
 
-    const safeUrl = assertSafeWebhookUrl(interpolatedUrl);
+    const safeUrl = await assertSafeWebhookUrlWithDns(interpolatedUrl);
 
     const headersObj: Record<string, string> = { "Content-Type": "application/json" };
     for (const h of config.headers || []) {
       if (h.key?.trim()) {
-        headersObj[h.key.trim()] = interpolateVariables(h.value || "", ctx.context);
+        const interpolatedVal = interpolateVariables(h.value || "", ctx.context);
+        headersObj[h.key.trim()] = await resolveSecretPlaceholders(interpolatedVal, ctx.companyId);
       }
     }
 
     let bodyData: any = undefined;
     if (config.method !== "GET") {
       const rawBody = interpolateVariables(config.bodyTemplate || "{}", ctx.context);
-      bodyData = rawBody;
+      bodyData = await resolveSecretPlaceholders(rawBody, ctx.companyId);
     }
 
     let res: Response;
@@ -2655,7 +2679,7 @@ async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Pr
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");
         if (!loc) throw new Error(`Redirección HTTP ${res.status} sin Location.`);
-        const nextSafeUrl = assertSafeWebhookUrl(new URL(loc, safeUrl).toString());
+        const nextSafeUrl = await assertSafeWebhookUrlWithDns(new URL(loc, safeUrl).toString());
         res = await fetch(nextSafeUrl.toString(), {
           method: config.method,
           headers: headersObj,

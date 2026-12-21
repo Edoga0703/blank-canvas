@@ -38,6 +38,80 @@ export function assertSafeWebhookUrl(rawUrl: string): URL {
   return parsed;
 }
 
+export function isPrivateIpAddress(ip: string): boolean {
+  const cleaned = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!cleaned) return true;
+
+  // IPv6 privadas / reservadas / IPv4-mapped
+  if (cleaned.includes(":")) {
+    if (cleaned === "::" || cleaned === "::1") return true;
+    if (cleaned.startsWith("::ffff:")) return true;
+    if (cleaned.startsWith("fe80:") || /^fe[89ab][0-9a-f]:/.test(cleaned)) return true;
+    if (cleaned.startsWith("fc") || cleaned.startsWith("fd")) return true;
+    return false;
+  }
+
+  // IPv4
+  const parts = cleaned.split(".");
+  if (parts.length !== 4 || parts.some((p) => !/^\d+$/.test(p))) return false;
+  const [a, b] = parts.map((p) => Number(p));
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+function isIpLiteral(host: string): boolean {
+  const cleaned = host.trim().replace(/^\[|\]$/g, "");
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(cleaned) || cleaned.includes(":");
+}
+
+export async function assertSafeWebhookUrlWithDns(
+  rawUrl: string,
+  dohFetch: typeof fetch = fetch
+): Promise<URL> {
+  const parsed = assertSafeWebhookUrl(rawUrl);
+  const host = parsed.hostname.toLowerCase();
+
+  if (isIpLiteral(host)) {
+    if (isPrivateIpAddress(host)) {
+      throw new Error(`Destino bloqueado por política anti-SSRF (DNS privado): ${host}`);
+    }
+    return parsed;
+  }
+
+  for (const type of ["A", "AAAA"] as const) {
+    try {
+      const res = await dohFetch(
+        `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`,
+        {
+          headers: { Accept: "application/dns-json" },
+          signal: AbortSignal.timeout(1500),
+        }
+      );
+      if (!res.ok) continue;
+      const payload = (await res.json()) as {
+        Answer?: Array<{ type?: number; data?: string }>;
+      };
+      for (const ans of payload.Answer || []) {
+        if ((ans.type === 1 || ans.type === 28) && ans.data && isPrivateIpAddress(ans.data)) {
+          throw new Error(
+            `Destino bloqueado por política anti-SSRF (DNS privado): ${host} -> ${ans.data}`
+          );
+        }
+      }
+    } catch (err: any) {
+      if (String(err?.message || "").includes("anti-SSRF")) {
+        throw err;
+      }
+    }
+  }
+
+  return parsed;
+}
+
 const SENSITIVE_HEADER_KEYS = /authorization|api[-_]?key|token|secret|cookie|password/i;
 
 export function redactHeadersForLog(headers: Record<string, string>): Record<string, string> {

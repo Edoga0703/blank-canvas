@@ -489,12 +489,41 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
     }
   }
 
-  // 2. Buscar flujos publicados activos para esta empresa (dos consultas separadas para evitar error PGRST201 por doble FK)
-  const { data: workflows, error: wfErr } = await (supabaseAdmin as any)
-    .from("automation_workflows")
-    .select("id, active_version_id")
-    .eq("company_id", companyId)
-    .eq("status", "published");
+  // 2. Buscar flujos publicados activos para esta empresa (usando automation_trigger_index con fallback)
+  let workflows: Array<{ id: string; active_version_id: string }> | null = null;
+  let wfErr: any = null;
+
+  try {
+    const triggerTypeCandidate = String(name || "").replace(/\.v\d+$/, "");
+    const { data: idxRows, error: idxErr } = await (supabaseAdmin as any)
+      .from("automation_trigger_index")
+      .select("workflow_id, version_id")
+      .eq("company_id", companyId)
+      .eq("trigger_type", triggerTypeCandidate);
+
+    if (!idxErr && Array.isArray(idxRows) && idxRows.length > 0) {
+      const seen = new Set<string>();
+      workflows = [];
+      for (const r of idxRows) {
+        if (r?.workflow_id && r?.version_id && !seen.has(r.workflow_id)) {
+          seen.add(r.workflow_id);
+          workflows.push({ id: r.workflow_id, active_version_id: r.version_id });
+        }
+      }
+    }
+  } catch {
+    // Fallback al query directo si la tabla aún no existe en VPS
+  }
+
+  if (!workflows) {
+    const res = await (supabaseAdmin as any)
+      .from("automation_workflows")
+      .select("id, active_version_id")
+      .eq("company_id", companyId)
+      .eq("status", "published");
+    workflows = res.data;
+    wfErr = res.error;
+  }
 
   if (wfErr) {
     console.error("[dispatchDomainEvent] Error consultando flujos:", wfErr.message);
@@ -791,4 +820,58 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
   }
 
   return { triggered: triggeredCount };
+}
+
+/**
+ * Sincroniza el índice materializado de triggers (`automation_trigger_index`)
+ * para un workflow específico (V22A). Tolerante si la tabla aún no existe.
+ */
+export async function syncWorkflowTriggerIndex(
+  companyId: string,
+  workflowId: string,
+  versionId: string | null,
+  graph: WorkflowGraph | null,
+  active: boolean
+): Promise<void> {
+  try {
+    await (supabaseAdmin as any)
+      .from("automation_trigger_index")
+      .delete()
+      .eq("company_id", companyId)
+      .eq("workflow_id", workflowId);
+
+    if (!active || !versionId || !graph?.nodes?.length) return;
+
+    const triggerNodes = graph.nodes.filter((n) => isTriggerNodeType(n.type));
+    if (triggerNodes.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const rows = triggerNodes.map((node) => {
+      const cfg = (node.config || {}) as any;
+      const channel =
+        Array.isArray(cfg.channels) && cfg.channels.length === 1
+          ? String(cfg.channels[0])
+          : cfg.channel
+            ? String(cfg.channel)
+            : null;
+      const instanceId =
+        cfg.connectionMode === "selected" && typeof cfg.instanceId === "string"
+          ? cfg.instanceId
+          : null;
+      return {
+        company_id: companyId,
+        workflow_id: workflowId,
+        version_id: versionId,
+        trigger_type: String(node.type),
+        channel,
+        instance_id: instanceId,
+        priority: 100,
+        updated_at: nowIso,
+      };
+    });
+
+    await (supabaseAdmin as any).from("automation_trigger_index").insert(rows);
+  } catch (err: any) {
+    console.warn("[syncWorkflowTriggerIndex] Ignorado:", err?.message || err);
+  }
 }

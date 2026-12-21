@@ -660,6 +660,19 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
       console.error("Error sincronizando webhook endpoints al publicar:", err);
     }
 
+    try {
+      const { syncWorkflowTriggerIndex } = await import("./events.server");
+      await syncWorkflowTriggerIndex(
+        companyId,
+        data.workflowId,
+        publishedVer.id,
+        (publishedVer as any).graph || null,
+        true
+      );
+    } catch (err) {
+      console.error("Error sincronizando trigger index al publicar:", err);
+    }
+
     return {
       ok: true,
       versionNumber: publishedVer.version_number,
@@ -716,6 +729,29 @@ export const toggleWorkflowStatusFn = createServerFn({ method: "POST" })
 
     if (upErr) throw new Error(`Error actualizando estado del flujo: ${upErr.message}`);
 
+    try {
+      const { syncWorkflowTriggerIndex } = await import("./events.server");
+      let activeGraph: WorkflowGraph | null = null;
+      if (data.status === "published" && wf.active_version_id) {
+        const { data: verRow } = await (supabaseAdmin as any)
+          .from("automation_workflow_versions")
+          .select("graph")
+          .eq("id", wf.active_version_id)
+          .eq("company_id", companyId)
+          .maybeSingle();
+        activeGraph = (verRow?.graph as WorkflowGraph) || null;
+      }
+      await syncWorkflowTriggerIndex(
+        companyId,
+        data.workflowId,
+        wf.active_version_id || null,
+        activeGraph,
+        data.status === "published"
+      );
+    } catch (err) {
+      console.error("Error sincronizando trigger index al cambiar estado:", err);
+    }
+
     return { ok: true, status: data.status };
   });
 
@@ -733,6 +769,13 @@ export const deleteWorkflowFn = createServerFn({ method: "POST" })
       .eq("company_id", companyId);
 
     if (delErr) throw new Error(`Error archivando flujo: ${delErr.message}`);
+
+    try {
+      const { syncWorkflowTriggerIndex } = await import("./events.server");
+      await syncWorkflowTriggerIndex(companyId, data.workflowId, null, null, false);
+    } catch (err) {
+      console.error("Error limpiando trigger index al archivar flujo:", err);
+    }
 
     return { ok: true };
   });
@@ -1886,6 +1929,100 @@ export const listApprovedHsmTemplatesFn = createServerFn({ method: "GET" })
       categoria: string | null;
       status: string | null;
     }>;
+  });
+
+// ---------------------------------------------------------------------------
+// Secretos cifrados de automatizaciones (V22A)
+// ---------------------------------------------------------------------------
+
+export const listAutomationSecretsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { data, error } = await (supabaseAdmin as any)
+      .from("automation_secrets")
+      .select("id, name, key_version, created_at, updated_at")
+      .eq("company_id", companyId)
+      .order("name", { ascending: true });
+
+    if (error) throw new Error(`Erro ao listar segredos: ${error.message}`);
+    return (data || []) as Array<{
+      id: string;
+      name: string;
+      key_version: number;
+      created_at: string;
+      updated_at: string;
+    }>;
+  });
+
+export const upsertAutomationSecretFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { name: string; value: string }) => {
+    const name = String(d?.name || "").trim().toUpperCase();
+    const value = String(d?.value ?? "");
+    if (!/^[A-Z0-9_]{2,64}$/.test(name)) {
+      throw new Error("Nome de segredo inválido. Use apenas A-Z, 0-9 e _ (2 a 64 caracteres).");
+    }
+    if (value.length < 1 || value.length > 4096) {
+      throw new Error("O valor do segredo deve ter entre 1 e 4096 caracteres.");
+    }
+    return { name, value };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { encryptSecretValue } = await import("./secrets.server");
+    const { ciphertext, iv } = await encryptSecretValue(data.value);
+    const nowIso = new Date().toISOString();
+
+    const { data: saved, error } = await (supabaseAdmin as any)
+      .from("automation_secrets")
+      .upsert(
+        {
+          company_id: companyId,
+          name: data.name,
+          ciphertext,
+          iv,
+          key_version: 1,
+          updated_by: context.userId,
+          updated_at: nowIso,
+        },
+        { onConflict: "company_id,name" }
+      )
+      .select("id, name, key_version, created_at, updated_at")
+      .single();
+
+    if (error) throw new Error(`Erro ao salvar segredo: ${error.message}`);
+    return saved as {
+      id: string;
+      name: string;
+      key_version: number;
+      created_at: string;
+      updated_at: string;
+    };
+  });
+
+export const deleteAutomationSecretFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { secretId: string }) => {
+    if (!d?.secretId) throw new Error("secretId é obrigatório.");
+    return d;
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { error } = await (supabaseAdmin as any)
+      .from("automation_secrets")
+      .delete()
+      .eq("id", data.secretId)
+      .eq("company_id", companyId);
+
+    if (error) throw new Error(`Erro ao excluir segredo: ${error.message}`);
+    return { ok: true };
   });
 
 

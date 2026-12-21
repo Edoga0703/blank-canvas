@@ -46,6 +46,14 @@ export async function runOneAutomationJob(params: {
 
   if (!claimed) return false; // Otro worker concurrente lo reclamó primero
 
+  return executeClaimedAutomationJob(job, workerId, nowIso);
+}
+
+async function executeClaimedAutomationJob(
+  job: { id: string; company_id: string; execution_id: string; node_id: string; attempts: number; max_attempts: number },
+  workerId: string,
+  nowIso = new Date().toISOString()
+): Promise<boolean> {
   // 3. Cargar ejecución y versión de flujo
   const { data: exec } = await (supabaseAdmin as any)
     .from("automation_executions")
@@ -691,6 +699,56 @@ export async function drainImmediateAutomationJobs(params?: {
     const didWork = await runOneAutomationJob({ workerId, leaseSeconds: 60 });
     if (!didWork) break;
     processed++;
+  }
+  return processed;
+}
+
+/**
+ * Cola justa multi-tenant (V22A): reclama jobs vía RPC `claim_automation_jobs_fair`
+ * con un máximo de jobs simultáneos por empresa. Si la RPC aún no existe en BD,
+ * hace fallback transparente al loop secuencial de `runOneAutomationJob`.
+ */
+export async function drainAutomationJobsFair(params?: {
+  workerId?: string;
+  maxJobs?: number;
+  maxPerCompany?: number;
+  leaseSeconds?: number;
+  maxTimeMs?: number;
+}): Promise<number> {
+  const workerId = params?.workerId || `fair_${Date.now()}`;
+  const maxJobs = params?.maxJobs ?? 20;
+  const maxPerCompany = params?.maxPerCompany ?? 3;
+  const leaseSeconds = params?.leaseSeconds ?? 60;
+  const maxTimeMs = params?.maxTimeMs ?? 7000;
+  const startedAt = Date.now();
+
+  const { data: claimedJobs, error } = await (supabaseAdmin as any).rpc(
+    "claim_automation_jobs_fair",
+    {
+      p_worker: workerId,
+      p_limit: maxJobs,
+      p_max_per_company: maxPerCompany,
+      p_lease_seconds: leaseSeconds,
+    }
+  );
+
+  if (error || !Array.isArray(claimedJobs)) {
+    // Fallback transparente antes de aplicar SQL #42 en VPS
+    let processed = 0;
+    while (processed < maxJobs && Date.now() - startedAt < maxTimeMs) {
+      const didWork = await runOneAutomationJob({ workerId, leaseSeconds });
+      if (!didWork) break;
+      processed++;
+    }
+    return processed;
+  }
+
+  let processed = 0;
+  const nowIso = new Date().toISOString();
+  for (const job of claimedJobs) {
+    if (Date.now() - startedAt >= maxTimeMs) break;
+    const didWork = await executeClaimedAutomationJob(job, workerId, nowIso);
+    if (didWork) processed++;
   }
   return processed;
 }

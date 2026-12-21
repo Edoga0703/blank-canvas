@@ -76,6 +76,7 @@ const migrationPairs = [
   "20261221010000_maintenance_cleanup_notificacao.sql",
   "20261221020000_normalize_agent_config_idioma_default.sql",
   "20261221030000_revoke_whatsapp_instance_token_from_authenticated.sql",
+  "20261221210000_automation_security_scale_v22a.sql",
 ];
 
 let migrationsOk = true;
