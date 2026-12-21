@@ -35,8 +35,7 @@ export function AgentToolsPanel({
   allowed,
   onOpenCopilotTools,
 }: AgentToolsPanelProps) {
-  const { language } = useLanguage();
-  const isEs = language === "es";
+  const { tr } = useLanguage();
 
   const fetchTools = useServerFn(listAgentTools);
   const toggleTool = useServerFn(toggleAgentTool);
@@ -53,11 +52,11 @@ export function AgentToolsPanel({
       const res: any = await fetchTools({ data: { agentId, tipo } });
       setTools(res?.tools ?? []);
     } catch (err: any) {
-      toast.error(err?.message || (isEs ? "Error cargando herramientas" : "Erro ao carregar ferramentas"));
+      toast.error(err?.message || tr("Error cargando herramientas", "Erro ao carregar ferramentas", "Error loading tools"));
     } finally {
       setLoading(false);
     }
-  }, [allowed, agentId, tipo, fetchTools, isEs]);
+  }, [allowed, agentId, tipo, fetchTools, tr]);
 
   useEffect(() => {
     void load();
@@ -70,12 +69,14 @@ export function AgentToolsPanel({
           <Lock className="size-5" />
         </div>
         <h3 className="text-sm font-bold">
-          {isEs ? "Librería de Herramientas Verificadas" : "Biblioteca de Ferramentas Verificadas"}
+          {tr("Librería de Herramientas Verificadas", "Biblioteca de Ferramentas Verificadas", "Verified Tools Library")}
         </h3>
         <p className="text-xs text-muted-foreground max-w-md mx-auto">
-          {isEs
-            ? "Conecta APIs externas probadas en Sandbox y webhooks salientes reales con tu CRM o ERP. Disponible desde el plan Business / Enterprise."
-            : "Conecte APIs externas testadas no Sandbox e webhooks reais com seu CRM ou ERP. Disponível no plano Business / Enterprise."}
+          {tr(
+            "Conecta APIs externas probadas en Sandbox y webhooks salientes reales con tu CRM o ERP. Disponible desde el plan Business / Enterprise.",
+            "Conecte APIs externas testadas no Sandbox e webhooks reais com seu CRM ou ERP. Disponível no plano Business / Enterprise.",
+            "Connect sandbox-tested external APIs and real outbound webhooks with your CRM or ERP. Available on Business / Enterprise plans.",
+          )}
         </p>
       </div>
     );
@@ -87,12 +88,14 @@ export function AgentToolsPanel({
         <div className="space-y-1">
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Wrench className="size-4 text-emerald-600 dark:text-emerald-400" />
-            {isEs ? "Herramientas Externas Verificadas" : "Ferramentas Externas Verificadas"}
+            {tr("Herramientas Externas Verificadas", "Ferramentas Externas Verificadas", "Verified External Tools")}
           </h3>
           <p className="text-xs text-muted-foreground">
-            {isEs
-              ? "Todas las APIs deben pasar una prueba HTTP 2xx en el Sandbox antes de quedar activas para el agente."
-              : "Todas as APIs passam por um teste HTTP 2xx no Sandbox antes de ficarem ativas para o agente."}
+            {tr(
+              "Todas las APIs deben pasar una prueba HTTP 2xx en el Sandbox antes de quedar activas para el agente.",
+              "Todas as APIs passam por um teste HTTP 2xx no Sandbox antes de ficarem ativas para o agente.",
+              "All APIs must pass an HTTP 2xx Sandbox test before becoming active for the agent.",
+            )}
           </p>
         </div>
 
@@ -106,7 +109,7 @@ export function AgentToolsPanel({
             className="h-8 text-xs gap-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white"
           >
             <Sparkles className="size-3.5" />
-            {isEs ? "+ Probar y Agregar API / Webhook con Copilot" : "+ Testar e Adicionar API / Webhook com Copilot"}
+            {tr("+ Probar y Agregar API / Webhook con Copilot", "+ Testar e Adicionar API / Webhook com Copilot", "+ Test & Add API / Webhook with Copilot")}
           </Button>
         </div>
       </div>
@@ -114,18 +117,20 @@ export function AgentToolsPanel({
       {loading && tools.length === 0 ? (
         <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
           <Loader2 className="size-4 animate-spin" />
-          {isEs ? "Cargando herramientas..." : "Carregando ferramentas..."}
+          {tr("Cargando herramientas...", "Carregando ferramentas...", "Loading tools...")}
         </div>
       ) : tools.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center space-y-2">
           <Wrench className="size-7 text-muted-foreground/40 mx-auto" />
           <p className="text-xs font-medium">
-            {isEs ? "Aún no tienes herramientas externas verificadas" : "Nenhuma ferramenta externa verificada ainda"}
+            {tr("Aún no tienes herramientas externas verificadas", "Nenhuma ferramenta externa verificada ainda", "No verified external tools yet")}
           </p>
           <p className="text-[11px] text-muted-foreground">
-            {isEs
-              ? "Usa el Copilot para describir tu endpoint, probarlo en el Sandbox y guardarlo en 1 clic."
-              : "Use o Copilot para testar seu endpoint no Sandbox e salvá-lo em 1 clique."}
+            {tr(
+              "Usa el Copilot para describir tu endpoint, probarlo en el Sandbox y guardarlo en 1 clic.",
+              "Use o Copilot para testar seu endpoint no Sandbox e salvá-lo em 1 clique.",
+              "Use Copilot to describe your endpoint, test it in the Sandbox, and save it in 1 click.",
+            )}
           </p>
         </div>
       ) : (
@@ -135,10 +140,10 @@ export function AgentToolsPanel({
               tool.headers && typeof tool.headers === "object" ? Object.entries(tool.headers) : [];
             const permLabel =
               tool.permission_level === "write_require_owner_approval"
-                ? isEs ? "Aprobación dueño" : "Aprovação do dono"
+                ? tr("Aprobación dueño", "Aprovação do dono", "Owner approval")
                 : tool.permission_level === "write_confirm_customer"
-                  ? isEs ? "Confirmación cliente" : "Confirmação cliente"
-                  : isEs ? "Solo lectura" : "Somente leitura";
+                  ? tr("Confirmación cliente", "Confirmação cliente", "Customer confirmation")
+                  : tr("Solo lectura", "Somente leitura", "Read only");
 
             return (
               <div
@@ -179,8 +184,8 @@ export function AgentToolsPanel({
                           );
                           toast.success(
                             checked
-                              ? isEs ? "Herramienta activada" : "Ferramenta ativada"
-                              : isEs ? "Herramienta pausada" : "Ferramenta pausada",
+                              ? tr("Herramienta activada", "Ferramenta ativada", "Tool enabled")
+                              : tr("Herramienta pausada", "Ferramenta pausada", "Tool paused"),
                           );
                         } catch (err: any) {
                           toast.error(err?.message || "Error");
@@ -199,7 +204,7 @@ export function AgentToolsPanel({
                         try {
                           await removeTool({ data: { toolId: tool.id } });
                           setTools((prev) => prev.filter((item) => item.id !== tool.id));
-                          toast.success(isEs ? "Herramienta eliminada" : "Ferramenta removida");
+                          toast.success(tr("Herramienta eliminada", "Ferramenta removida", "Tool deleted"));
                         } catch (err: any) {
                           toast.error(err?.message || "Error");
                         } finally {

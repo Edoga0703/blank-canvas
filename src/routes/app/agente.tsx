@@ -68,7 +68,7 @@ export const Route = createFileRoute("/app/agente")({
 type AgentTipo = "qualificacao" | "followup" | "posvenda";
 
 function AgentePage() {
-  const { t, language } = useLanguage();
+  const { t, tr, language } = useLanguage();
   const briefPlaceholder = t(
     "ai.brief_placeholder",
     undefined,
@@ -796,7 +796,11 @@ function AgentePage() {
     setSaving(false);
     toast.success(
       activeAgentId
-        ? "Borrador guardado. Pruébalo en 'Probar agente' y pulsa 'Publicar actualización' para activarlo en WhatsApp."
+        ? tr(
+            "Borrador guardado. Pruébalo en 'Probar agente' y pulsa 'Publicar actualización' para activarlo en WhatsApp.",
+            "Rascunho salvo. Teste em 'Testar agente' e clique em 'Publicar atualização' para ativar no WhatsApp.",
+            "Draft saved. Test it in 'Test agent' and click 'Publish update' to activate it on WhatsApp.",
+          )
         : t("ai.config_saved", undefined, "Configuración guardada"),
     );
     setPromptPreview(buildSystemPrompt(payload as any, { responderEmPartes, produtos: [] }));
@@ -828,7 +832,13 @@ function AgentePage() {
       const res: any = await discardDraftFn({ data: { agentId: activeAgentId } });
       if (res?.config) applyAgentData(res.config);
       setTestTarget("draft");
-      toast.success("Borrador descartado. Se restauró la versión en vivo.");
+      toast.success(
+        tr(
+          "Borrador descartado. Se restauró la versión en vivo.",
+          "Rascunho descartado. A versão ao vivo foi restaurada.",
+          "Draft discarded. Live version restored.",
+        ),
+      );
     } catch (e: any) {
       toast.error(e?.message || "Error al descartar el borrador.");
     } finally {
@@ -1618,7 +1628,7 @@ function AgentePage() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  Borrador
+                  {tr("Borrador", "Rascunho", "Draft")}
                 </button>
                 <button
                   type="button"
@@ -1630,7 +1640,7 @@ function AgentePage() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  En Vivo (v{liveCfg?.active_version || 1})
+                  {tr("En Vivo", "Ao Vivo", "Live")} (v{liveCfg?.active_version || 1})
                 </button>
               </div>
             )}
@@ -1640,9 +1650,13 @@ function AgentePage() {
               size="sm"
               onClick={() => setShowXray((v) => !v)}
               className="h-7 text-[10px] gap-1"
-              title="Rayos X del turno (ruta, latencia, fuentes RAG y herramientas)"
+              title={tr(
+                "Rayos X del turno (ruta, latencia, fuentes RAG y herramientas)",
+                "Raio-X do turno (rota, latência, fontes RAG e ferramentas)",
+                "Turn X-Ray (route, latency, RAG sources, and tools)",
+              )}
             >
-              <CpuIcon className="size-3" /> Rayos X
+              <CpuIcon className="size-3" /> {tr("Rayos X", "Raio-X", "X-Ray")}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setChat([])} className="h-7 text-[10px] gap-1">
               <RefreshCcw className="size-3" /> {t("ai.new_test", undefined, "Nueva prueba")}
@@ -1981,19 +1995,19 @@ function AgentePage() {
                 <Eye className="size-3.5" /> {t("ai.preview", undefined, "Vista previa")}
               </Button>
               <Button onClick={() => setChatTrainerOpen(true)} variant="outline" size="sm" className="gap-1.5 text-xs cursor-pointer border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10">
-                <MessageSquareText className="size-3.5" /> Entrenar con chats
+                <MessageSquareText className="size-3.5" /> {tr("Entrenar con chats", "Treinar com chats", "Train with chats")}
               </Button>
               <Button onClick={() => { setCopilotInitialPrompt(null); setCopilotOpen(true); }} size="sm" className="gap-2 text-xs bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-xs">
                 <Sparkles className="size-3.5" /> {t("ai.train_copilot", undefined, "Entrenar con Copilot IA")}
               </Button>
               <Button onClick={save} disabled={saving} variant={hasDraft ? "outline" : "default"} size="sm" className={cn("gap-2 text-xs", !hasDraft && "bg-[var(--brand)] hover:bg-[var(--brand)]/90")}>
                 {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-                {activeAgentId ? "Guardar borrador" : t("ai.save_changes", undefined, "Guardar cambios")}
+                {activeAgentId ? tr("Guardar borrador", "Salvar rascunho", "Save draft") : t("ai.save_changes", undefined, "Guardar cambios")}
               </Button>
               {hasDraft && (
                 <Button onClick={() => void handlePublishDraft()} disabled={publishingDraft} size="sm" className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs">
                   {publishingDraft ? <Loader2 className="size-3.5 animate-spin" /> : <Rocket className="size-3.5" />}
-                  Publicar actualización
+                  {tr("Publicar actualización", "Publicar atualização", "Publish update")}
                 </Button>
               )}
             </div>
@@ -2004,10 +2018,18 @@ function AgentePage() {
               <div className="space-y-0.5">
                 <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                   <Sparkles className="size-3.5" />
-                  Borrador sin publicar (WhatsApp sigue en vivo con v{liveCfg?.active_version || 1})
+                  {tr(
+                    "Borrador sin publicar (WhatsApp sigue en vivo con",
+                    "Rascunho não publicado (WhatsApp segue ao vivo com",
+                    "Unpublished draft (WhatsApp remains live on",
+                  )} v{liveCfg?.active_version || 1})
                 </p>
                 <p className="text-[11px] text-amber-700/80 dark:text-amber-200/80">
-                  Prueba tus cambios en &ldquo;Probar agente&rdquo; (modo Borrador vs En Vivo) y pulsa &ldquo;Publicar actualización&rdquo; cuando estés listo.
+                  {tr(
+                    'Prueba tus cambios en "Probar agente" (modo Borrador vs En Vivo) y pulsa "Publicar actualización" cuando estés listo.',
+                    'Teste suas alterações em "Testar agente" (Rascunho vs Ao Vivo) e clique em "Publicar atualização" quando estiver pronto.',
+                    'Test your changes in "Test agent" (Draft vs Live) and click "Publish update" when ready.',
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -2030,7 +2052,7 @@ function AgentePage() {
                   className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
                 >
                   {publishingDraft ? <Loader2 className="size-3 animate-spin" /> : <Rocket className="size-3" />}
-                  Publicar actualización
+                  {tr("Publicar actualización", "Publicar atualização", "Publish update")}
                 </Button>
               </div>
             </div>
@@ -2542,11 +2564,15 @@ function AgentePage() {
                           <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                             AI Studio Copilot
                             <Badge variant="outline" className="text-[10px] bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30">
-                              Arquitecto y Entrenador
+                              {tr("Arquitecto y Entrenador", "Arquiteto e Treinador", "Architect & Trainer")}
                             </Badge>
                           </h3>
                           <p className="text-xs text-muted-foreground">
-                            Configura productos, redacta reglas y resuelve dudas de clientes hablando directamente con la IA.
+                            {tr(
+                              "Configura productos, redacta reglas y resuelve dudas de clientes hablando directamente con la IA.",
+                              "Configure produtos, escreva regras e tire dúvidas de clientes falando diretamente com a IA.",
+                              "Configure products, write rules, and resolve customer questions by talking directly with the AI.",
+                            )}
                           </p>
                         </div>
                       </div>
@@ -2558,7 +2584,7 @@ function AgentePage() {
                           setCopilotOpen(true);
                         }}
                       >
-                        <Sparkles className="h-3.5 w-3.5" /> Abrir Chat de Entrenamiento
+                        <Sparkles className="h-3.5 w-3.5" /> {tr("Abrir Chat de Entrenamiento", "Abrir Chat de Treinamento", "Open Training Chat")}
                       </Button>
                     </div>
                   </div>

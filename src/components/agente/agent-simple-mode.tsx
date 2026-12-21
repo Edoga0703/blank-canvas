@@ -75,8 +75,7 @@ export function AgentSimpleMode({
   secretaryPhones,
   onQuickEnableSecretary,
 }: AgentSimpleModeProps) {
-  const { language } = useLanguage();
-  const isEs = language === "es";
+  const { tr } = useLanguage();
 
   const [quickPhone, setQuickPhone] = useState(secretaryPhones[0] || "");
   const [savingSecretary, setSavingSecretary] = useState(false);
@@ -97,25 +96,31 @@ export function AgentSimpleMode({
     if (tone === "cercano") {
       setCfg((prev: any) => ({
         ...(prev || {}),
-        estilo_comunicacao: isEs
-          ? "Cercano, amable y natural estilo WhatsApp"
-          : "Próximo, amigável e natural estilo WhatsApp",
+        estilo_comunicacao: tr(
+          "Cercano, amable y natural estilo WhatsApp",
+          "Próximo, amigável e natural estilo WhatsApp",
+          "Friendly, warm, and natural WhatsApp style",
+        ),
       }));
       setTamanhoResposta("curtas");
     } else if (tone === "profesional") {
       setCfg((prev: any) => ({
         ...(prev || {}),
-        estilo_comunicacao: isEs
-          ? "Profesional, claro, consultivo y confiable"
-          : "Profissional, claro, consultivo e confiável",
+        estilo_comunicacao: tr(
+          "Profesional, claro, consultivo y confiable",
+          "Profissional, claro, consultivo e confiável",
+          "Professional, clear, consultative, and trustworthy",
+        ),
       }));
       setTamanhoResposta("medias");
     } else {
       setCfg((prev: any) => ({
         ...(prev || {}),
-        estilo_comunicacao: isEs
-          ? "Directo, ágil y al grano sin rodeos"
-          : "Direto, ágil e objetivo sem rodeios",
+        estilo_comunicacao: tr(
+          "Directo, ágil y al grano sin rodeos",
+          "Direto, ágil e objetivo sem rodeios",
+          "Direct, fast, and straight to the point",
+        ),
       }));
       setTamanhoResposta("curtas");
     }
@@ -129,13 +134,15 @@ export function AgentSimpleMode({
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-violet-600 dark:text-violet-400" />
             <h3 className="text-sm font-bold">
-              {isEs ? "Configura tu Agente en 4 pasos simples" : "Configure seu Agente em 4 passos simples"}
+              {tr("Configura tu Agente en 4 pasos simples", "Configure seu Agente em 4 passos simples", "Set up your Agent in 4 simple steps")}
             </h3>
           </div>
           <p className="text-xs text-muted-foreground">
-            {isEs
-              ? "¿Prefieres no llenar formularios? Habla con el Copilot y él armará reglas, catálogo y estilo por ti."
-              : "Prefere não preencher formulários? Converse com o Copilot e ele monta regras, catálogo e estilo."}
+            {tr(
+              "¿Prefieres no llenar formularios? Habla con el Copilot y él armará reglas, catálogo y estilo por ti.",
+              "Prefere não preencher formulários? Converse com o Copilot e ele monta regras, catálogo e estilo.",
+              "Prefer not to fill out forms? Chat with Copilot and it will build rules, catalog, and tone for you.",
+            )}
           </p>
         </div>
         <Button
@@ -144,7 +151,7 @@ export function AgentSimpleMode({
           className="shrink-0 gap-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white shadow-sm text-xs"
         >
           <Sparkles className="size-3.5" />
-          {isEs ? "Configurar con Copilot" : "Configurar com Copilot"}
+          {tr("Configurar con Copilot", "Configurar com Copilot", "Set up with Copilot")}
         </Button>
       </div>
 
@@ -152,22 +159,22 @@ export function AgentSimpleMode({
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <Badge variant="outline" className="text-[11px] font-semibold">
-            {isEs ? "Paso 1 · Qué hace y qué NO hace" : "Passo 1 · O que faz e o que NÃO faz"}
+            {tr("Paso 1 · Qué hace y qué NO hace", "Passo 1 · O que faz e o que NÃO faz", "Step 1 · What it does and does NOT do")}
           </Badge>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label className="text-xs">{isEs ? "Nombre del agente" : "Nome do agente"}</Label>
+            <Label className="text-xs">{tr("Nombre del agente", "Nome do agente", "Agent name")}</Label>
             <Input
               value={cfg?.nome_agente || ""}
               onChange={(e) => setCfg((prev: any) => ({ ...(prev || {}), nome_agente: e.target.value }))}
-              placeholder={isEs ? "Ej: Sofía / Asesor" : "Ex: Sofia / Atendente"}
+              placeholder={tr("Ej: Sofía / Asesor", "Ex: Sofia / Atendente", "E.g.: Sofia / Support")}
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs">{isEs ? "Idioma principal" : "Idioma principal"}</Label>
+            <Label className="text-xs">{tr("Idioma principal", "Idioma principal", "Primary language")}</Label>
             <div className="grid grid-cols-3 gap-1.5">
               {[
                 { code: "es", label: "Español", flag: "🇪🇸" },
@@ -194,12 +201,12 @@ export function AgentSimpleMode({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs">{isEs ? "Tono de atención" : "Tom do atendimento"}</Label>
+          <Label className="text-xs">{tr("Tono de atención", "Tom do atendimento", "Support tone")}</Label>
           <div className="grid grid-cols-3 gap-2">
             {[
-              { id: "cercano" as const, label: isEs ? "Cercano" : "Próximo", sub: isEs ? "Amable y humano" : "Amigável" },
-              { id: "profesional" as const, label: isEs ? "Profesional" : "Profissional", sub: isEs ? "Claro y consultivo" : "Consultivo" },
-              { id: "directo" as const, label: isEs ? "Directo" : "Direto", sub: isEs ? "Rápido y breve" : "Rápido e curto" },
+              { id: "cercano" as const, label: tr("Cercano", "Próximo", "Friendly"), sub: tr("Amable y humano", "Amigável", "Warm and human") },
+              { id: "profesional" as const, label: tr("Profesional", "Profissional", "Professional"), sub: tr("Claro y consultivo", "Consultivo", "Clear and consultative") },
+              { id: "directo" as const, label: tr("Directo", "Direto", "Direct"), sub: tr("Rápido y breve", "Rápido e curto", "Fast and brief") },
             ].map((item) => (
               <button
                 key={item.id}
@@ -220,32 +227,32 @@ export function AgentSimpleMode({
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs">{isEs ? "Objetivo breve del agente" : "Objetivo breve do agente"}</Label>
+          <Label className="text-xs">{tr("Objetivo breve del agente", "Objetivo breve do agente", "Brief agent goal")}</Label>
           <Textarea
             rows={2}
             value={cfg?.papel_objetivo || ""}
             onChange={(e) => setCfg((prev: any) => ({ ...(prev || {}), papel_objetivo: e.target.value }))}
-            placeholder={
-              isEs
-                ? "Ej: Atender clientes, resolver dudas de precios, recomendar productos y agendar citas."
-                : "Ex: Atender clientes, tirar dúvidas de preços, recomendar produtos e agendar horários."
-            }
+            placeholder={tr(
+              "Ej: Atender clientes, resolver dudas de precios, recomendar productos y agendar citas.",
+              "Ex: Atender clientes, tirar dúvidas de preços, recomendar produtos e agendar horários.",
+              "E.g.: Assist customers, answer pricing questions, recommend products, and book appointments.",
+            )}
           />
         </div>
 
         <div className="space-y-1.5">
           <Label className="text-xs text-rose-600 dark:text-rose-400 font-semibold">
-            {isEs ? "Qué NO debe hacer nunca (Prohibiciones)" : "O que NUNCA deve fazer (Proibições)"}
+            {tr("Qué NO debe hacer nunca (Prohibiciones)", "O que NUNCA deve fazer (Proibições)", "What it must NEVER do (Restrictions)")}
           </Label>
           <Textarea
             rows={3}
             value={cfg?.nao_pode_fazer || ""}
             onChange={(e) => setCfg((prev: any) => ({ ...(prev || {}), nao_pode_fazer: e.target.value }))}
-            placeholder={
-              isEs
-                ? "- No inventar precios ni promociones.\n- No confirmar pagos sin revisión humana."
-                : "- Não inventar preços nem descontos.\n- Não confirmar pagamentos sem revisão."
-            }
+            placeholder={tr(
+              "- No inventar precios ni promociones.\n- No confirmar pagos sin revisión humana.",
+              "- Não inventar preços nem descontos.\n- Não confirmar pagamentos sem revisão.",
+              "- Do not invent prices or promotions.\n- Do not confirm payments without human review.",
+            )}
           />
         </div>
       </div>
@@ -254,7 +261,7 @@ export function AgentSimpleMode({
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <Badge variant="outline" className="text-[11px] font-semibold">
-            {isEs ? "Paso 2 · Conocimiento y Archivos" : "Passo 2 · Conhecimento e Arquivos"}
+            {tr("Paso 2 · Conocimiento y Archivos", "Passo 2 · Conhecimento e Arquivos", "Step 2 · Knowledge & Files")}
           </Badge>
           {files.length > 0 && (
             <Button
@@ -266,24 +273,24 @@ export function AgentSimpleMode({
               onClick={() => void onReindexKnowledge()}
             >
               {indexingKnowledge ? <Loader2 className="size-3 animate-spin" /> : <RefreshCcw className="size-3" />}
-              {isEs ? "Reindexar" : "Reindexar"}
+              {tr("Reindexar", "Reindexar", "Reindex")}
             </Button>
           )}
         </div>
 
         <div className="space-y-1.5">
           <Label className="text-xs">
-            {isEs ? "Información principal de tu negocio" : "Informações principais do seu negócio"}
+            {tr("Información principal de tu negocio", "Informações principais do seu negócio", "Main business information")}
           </Label>
           <Textarea
             rows={5}
             value={livre}
             onChange={(e) => setLivre(e.target.value)}
-            placeholder={
-              isEs
-                ? "Describe horarios, ubicación, servicios, garantías y formas de pago..."
-                : "Descreva horários, endereço, serviços, garantias e formas de pagamento..."
-            }
+            placeholder={tr(
+              "Describe horarios, ubicación, servicios, garantías y formas de pago...",
+              "Descreva horários, endereço, serviços, garantias e formas de pagamento...",
+              "Describe hours, location, services, warranties, and payment methods...",
+            )}
           />
         </div>
 
@@ -305,12 +312,12 @@ export function AgentSimpleMode({
                         {isOk ? (
                           <Badge className="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/15 gap-1">
                             <CheckCircle2 className="size-2.5" />
-                            {isEs ? "Indexado" : "Indexado"} · {Number(file.textChars || 0).toLocaleString()} chars
+                            {tr("Indexado", "Indexado", "Indexed")} · {Number(file.textChars || 0).toLocaleString()} chars
                           </Badge>
                         ) : (
                           <Badge variant="destructive" className="text-[10px] gap-1">
                             <AlertTriangle className="size-2.5" />
-                            {isBad ? (isEs ? "Ilegible" : "Ilegível") : isEs ? "Sin indexar" : "Pendente"}
+                            {isBad ? tr("Ilegible", "Ilegível", "Unreadable") : tr("Sin indexar", "Pendente", "Pending")}
                           </Badge>
                         )}
                       </div>
@@ -343,12 +350,8 @@ export function AgentSimpleMode({
             {uploadingFile ? <Loader2 className="size-4 animate-spin" /> : <Database className="size-4" />}
             <span>
               {uploadingFile
-                ? isEs
-                  ? "Subiendo e indexando..."
-                  : "Enviando e indexando..."
-                : isEs
-                  ? "Subir PDF, DOCX o TXT de tu negocio"
-                  : "Enviar PDF, DOCX ou TXT do seu negócio"}
+                ? tr("Subiendo e indexando...", "Enviando e indexando...", "Uploading and indexing...")
+                : tr("Subir PDF, DOCX o TXT de tu negocio", "Enviar PDF, DOCX ou TXT do seu negócio", "Upload PDF, DOCX, or TXT for your business")}
             </span>
           </div>
         </div>
@@ -357,17 +360,17 @@ export function AgentSimpleMode({
       {/* Paso 3: Capacidades en 1 clic */}
       <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
         <Badge variant="outline" className="text-[11px] font-semibold">
-          {isEs ? "Paso 3 · Capacidades en 1 clic" : "Passo 3 · Capacidades em 1 clique"}
+          {tr("Paso 3 · Capacidades en 1 clic", "Passo 3 · Capacidades em 1 clique", "Step 3 · 1-Click Capabilities")}
         </Badge>
 
         <div className="divide-y divide-border">
           <div className="py-3 first:pt-0 flex items-center justify-between gap-4">
             <div>
               <p className="text-xs font-semibold">
-                {isEs ? "Consultar Catálogo en vivo" : "Consultar Catálogo ao vivo"}
+                {tr("Consultar Catálogo en vivo", "Consultar Catálogo ao vivo", "Query live catalog")}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {isEs ? "Usa precios, stock y productos reales registrados en el CRM." : "Usa preços e estoque reais cadastrados no CRM."}
+                {tr("Usa precios, stock y productos reales registrados en el CRM.", "Usa preços e estoque reais cadastrados no CRM.", "Uses real prices, stock, and products saved in the CRM.")}
               </p>
             </div>
             <Switch checked={catalogEnabled} onCheckedChange={onToggleCatalog} />
@@ -376,10 +379,10 @@ export function AgentSimpleMode({
           <div className="py-3 flex items-center justify-between gap-4">
             <div>
               <p className="text-xs font-semibold">
-                {isEs ? "Agendar Citas automáticamente" : "Agendar Horários automaticamente"}
+                {tr("Agendar Citas automáticamente", "Agendar Horários automaticamente", "Book appointments automatically")}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {isEs ? "Permite proponer horarios y registrar reservas en la agenda." : "Permite propor horários e registrar compromissos."}
+                {tr("Permite proponer horarios y registrar reservas en la agenda.", "Permite propor horários e registrar compromissos.", "Allows suggesting times and booking appointments on the calendar.")}
               </p>
             </div>
             <Switch checked={agendamentoAtivo} onCheckedChange={setAgendamentoAtivo} />
@@ -388,10 +391,10 @@ export function AgentSimpleMode({
           <div className="py-3 flex items-center justify-between gap-4">
             <div>
               <p className="text-xs font-semibold">
-                {isEs ? "Responder en partes (estilo humano)" : "Responder em partes (estilo humano)"}
+                {tr("Responder en partes (estilo humano)", "Responder em partes (estilo humano)", "Reply in parts (human style)")}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {isEs ? "Divide respuestas en mensajes cortos tipo chat de WhatsApp." : "Divide respostas em mensagens curtas estilo WhatsApp."}
+                {tr("Divide respuestas en mensajes cortos tipo chat de WhatsApp.", "Divide respostas em mensagens curtas estilo WhatsApp.", "Splits replies into short WhatsApp-style messages.")}
               </p>
             </div>
             <Switch checked={responderEmPartes} onCheckedChange={setResponderEmPartes} />
@@ -401,7 +404,7 @@ export function AgentSimpleMode({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold flex items-center gap-1.5">
-                  {isEs ? "Secretario Ejecutivo por WhatsApp" : "Secretário Executivo via WhatsApp"}
+                  {tr("Secretario Ejecutivo por WhatsApp", "Secretário Executivo via WhatsApp", "Executive Secretary on WhatsApp")}
                   {!hasSecretaryFeature && (
                     <Badge variant="secondary" className="text-[10px] gap-1">
                       <Lock className="size-2.5" /> Pro
@@ -409,9 +412,11 @@ export function AgentSimpleMode({
                   )}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {isEs
-                    ? "Recibe aprobaciones de pagos y controla leads desde tu WhatsApp privado."
-                    : "Receba aprovações de pagamentos e controle leads pelo seu WhatsApp."}
+                  {tr(
+                    "Recibe aprobaciones de pagos y controla leads desde tu WhatsApp privado.",
+                    "Receba aprovações de pagamentos e controle leads pelo seu WhatsApp.",
+                    "Receive payment approvals and control leads from your private WhatsApp.",
+                  )}
                 </p>
               </div>
               <Switch
@@ -434,7 +439,7 @@ export function AgentSimpleMode({
                 <Input
                   value={quickPhone}
                   onChange={(e) => setQuickPhone(e.target.value)}
-                  placeholder={isEs ? "Teléfono dueño (ej: 584121234567)" : "Telefone do dono (ex: 5511999999999)"}
+                  placeholder={tr("Teléfono dueño (ej: 584121234567)", "Telefone do dono (ex: 5511999999999)", "Owner phone (e.g.: 15551234567)")}
                   className="h-8 text-xs"
                 />
                 <Button
@@ -452,7 +457,7 @@ export function AgentSimpleMode({
                     }
                   }}
                 >
-                  {savingSecretary ? <Loader2 className="size-3 animate-spin" /> : isEs ? "Vincular" : "Salvar"}
+                  {savingSecretary ? <Loader2 className="size-3 animate-spin" /> : tr("Vincular", "Salvar", "Link")}
                 </Button>
               </div>
             )}
@@ -466,19 +471,21 @@ export function AgentSimpleMode({
           <div className="flex items-center gap-2">
             <Sliders className="size-4 text-primary" />
             <h4 className="text-xs font-bold">
-              {isEs ? "Paso 4 · Todo listo para probar" : "Passo 4 · Tudo pronto para testar"}
+              {tr("Paso 4 · Todo listo para probar", "Passo 4 · Tudo pronto para testar", "Step 4 · Ready to test")}
             </h4>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            {isEs
-              ? "Guarda tus cambios y usa el simulador a la derecha. Si ves una respuesta mejorable, pulsa 'Corregir respuesta'."
-              : "Salve as alterações e use o simulador à direita. Se quiser ajustar uma fala, clique em 'Corrigir resposta'."}
+            {tr(
+              "Guarda tus cambios y usa el simulador a la derecha. Si ves una respuesta mejorable, pulsa 'Corregir respuesta'.",
+              "Salve as alterações e use o simulador à direita. Se quiser ajustar uma fala, clique em 'Corrigir resposta'.",
+              "Save your changes and use the simulator on the right. To improve a reply, click 'Fix reply'.",
+            )}
           </p>
         </div>
 
         <Button onClick={() => void onSave()} disabled={saving} className="shrink-0 gap-2 text-xs">
           {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-          {isEs ? "Guardar cambios" : "Salvar alterações"}
+          {tr("Guardar cambios", "Salvar alterações", "Save changes")}
         </Button>
       </div>
     </div>

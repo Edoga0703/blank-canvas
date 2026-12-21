@@ -58,8 +58,7 @@ export function AgentSecretaryPanel({
   allowed,
   onConfigUpdated,
 }: AgentSecretaryPanelProps) {
-  const { language } = useLanguage();
-  const isEs = language === "es";
+  const { tr } = useLanguage();
 
   const persistSecretary = useServerFn(saveSecretaryConfig);
   const fetchApprovals = useServerFn(listPendingApprovals);
@@ -92,11 +91,11 @@ export function AgentSecretaryPanel({
       const res: any = await fetchApprovals({ data: { agentId: agentId || null } });
       setApprovals(res?.approvals ?? []);
     } catch (err: any) {
-      toast.error(err?.message || (isEs ? "Error cargando aprobaciones" : "Erro ao carregar aprovações"));
+      toast.error(err?.message || tr("Error cargando aprobaciones", "Erro ao carregar aprovações", "Error loading approvals"));
     } finally {
       setLoadingApprovals(false);
     }
-  }, [allowed, agentId, fetchApprovals, isEs]);
+  }, [allowed, agentId, fetchApprovals, tr]);
 
   useEffect(() => {
     void loadApprovals();
@@ -109,12 +108,14 @@ export function AgentSecretaryPanel({
           <Lock className="size-5" />
         </div>
         <h3 className="text-sm font-bold">
-          {isEs ? "Secretario Ejecutivo & Aprobaciones HITL" : "Secretário Executivo & Aprovações HITL"}
+          {tr("Secretario Ejecutivo & Aprobaciones HITL", "Secretário Executivo & Aprovações HITL", "Executive Secretary & HITL Approvals")}
         </h3>
         <p className="text-xs text-muted-foreground max-w-md mx-auto">
-          {isEs
-            ? "Recibe resúmenes diarios por WhatsApp, da órdenes por voz/texto y aprueba pagos o acciones críticas en 1 clic. Disponible desde el plan Pro."
-            : "Receba resumos diários no WhatsApp, dê comandos e aprove pagamentos em 1 clique. Disponível a partir do plano Pro."}
+          {tr(
+            "Recibe resúmenes diarios por WhatsApp, da órdenes por voz/texto y aprueba pagos o acciones críticas en 1 clic. Disponible desde el plan Pro.",
+            "Receba resumos diários no WhatsApp, dê comandos e aprove pagamentos em 1 clique. Disponível a partir do plano Pro.",
+            "Receive daily WhatsApp briefings, give voice/text commands, and approve payments or critical actions in 1 click. Available from the Pro plan.",
+          )}
         </p>
       </div>
     );
@@ -123,7 +124,7 @@ export function AgentSecretaryPanel({
   const handleAddPhone = () => {
     const digits = phoneDraft.replace(/\D/g, "");
     if (digits.length < 10) {
-      toast.error(isEs ? "Ingresa al menos 10 dígitos con código de país." : "Digite ao menos 10 dígitos com DDI.");
+      toast.error(tr("Ingresa al menos 10 dígitos con código de país.", "Digite ao menos 10 dígitos com DDI.", "Enter at least 10 digits with country code."));
       return;
     }
     if (phones.includes(digits)) {
@@ -131,7 +132,7 @@ export function AgentSecretaryPanel({
       return;
     }
     if (phones.length >= 5) {
-      toast.error(isEs ? "Máximo 5 teléfonos autorizados." : "Máximo de 5 telefones autorizados.");
+      toast.error(tr("Máximo 5 teléfonos autorizados.", "Máximo de 5 telefones autorizados.", "Maximum 5 authorized phones."));
       return;
     }
     setPhones((prev) => [...prev, digits]);
@@ -151,7 +152,7 @@ export function AgentSecretaryPanel({
           timezone,
         },
       });
-      toast.success(isEs ? "Secretario Ejecutivo guardado" : "Secretário Executivo salvo");
+      toast.success(tr("Secretario Ejecutivo guardado", "Secretário Executivo salvo", "Executive Secretary saved"));
       if (res?.config && onConfigUpdated) {
         onConfigUpdated(res.config);
       }
@@ -183,12 +184,14 @@ export function AgentSecretaryPanel({
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2">
               <Phone className="size-4 text-primary" />
-              {isEs ? "Modo Secretario Ejecutivo por WhatsApp" : "Modo Secretário Executivo no WhatsApp"}
+              {tr("Modo Secretario Ejecutivo por WhatsApp", "Modo Secretário Executivo no WhatsApp", "Executive Secretary Mode on WhatsApp")}
             </h3>
             <p className="text-xs text-muted-foreground">
-              {isEs
-                ? "Los mensajes de estos números nunca crean leads y se atienden como comandos ejecutivos privados del dueño."
-                : "Mensagens desses números não criam leads e funcionam como comandos executivos privados do dono."}
+              {tr(
+                "Los mensajes de estos números nunca crean leads y se atienden como comandos ejecutivos privados del dueño.",
+                "Mensagens desses números não criam leads e funcionam como comandos executivos privados do dono.",
+                "Messages from these numbers never create leads and work as private executive commands for the owner.",
+              )}
             </p>
           </div>
           <Switch checked={enabled} onCheckedChange={setEnabled} />
@@ -196,7 +199,7 @@ export function AgentSecretaryPanel({
 
         <div className="space-y-2">
           <Label className="text-xs">
-            {isEs ? "Teléfonos autorizados (owners/admins, máx. 5)" : "Telefones autorizados (máx. 5)"}
+            {tr("Teléfonos autorizados (owners/admins, máx. 5)", "Telefones autorizados (máx. 5)", "Authorized phones (owners/admins, max. 5)")}
           </Label>
           <div className="flex gap-2">
             <Input
@@ -208,12 +211,12 @@ export function AgentSecretaryPanel({
                   handleAddPhone();
                 }
               }}
-              placeholder={isEs ? "Ej: 584121234567 o 5511999999999" : "Ex: 5511999999999"}
+              placeholder={tr("Ej: 584121234567 o 5511999999999", "Ex: 5511999999999", "E.g.: 15551234567 or 584121234567")}
               className="text-xs"
             />
             <Button type="button" variant="outline" size="sm" onClick={handleAddPhone} className="gap-1 shrink-0">
               <Plus className="size-3.5" />
-              {isEs ? "Agregar" : "Adicionar"}
+              {tr("Agregar", "Adicionar", "Add")}
             </Button>
           </div>
 
@@ -239,7 +242,7 @@ export function AgentSecretaryPanel({
           <div className="space-y-1.5">
             <Label className="text-xs flex items-center gap-1.5">
               <Clock className="size-3.5 text-muted-foreground" />
-              {isEs ? "Hora del Briefing diario" : "Horário do Briefing diário"}
+              {tr("Hora del Briefing diario", "Horário do Briefing diário", "Daily briefing time")}
             </Label>
             <Input
               type="time"
@@ -250,7 +253,7 @@ export function AgentSecretaryPanel({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs">{isEs ? "Zona horaria" : "Fuso horário"}</Label>
+            <Label className="text-xs">{tr("Zona horaria", "Fuso horário", "Time zone")}</Label>
             <Select value={timezone} onValueChange={setTimezone}>
               <SelectTrigger className="text-xs">
                 <SelectValue />
@@ -269,7 +272,7 @@ export function AgentSecretaryPanel({
         <div className="flex justify-end">
           <Button onClick={() => void handleSaveConfig()} disabled={saving || !agentId} size="sm" className="gap-2 text-xs">
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-            {isEs ? "Guardar Configuración de Secretario" : "Salvar Configuração do Secretário"}
+            {tr("Guardar Configuración de Secretario", "Salvar Configuração do Secretário", "Save Secretary Settings")}
           </Button>
         </div>
       </div>
@@ -280,12 +283,14 @@ export function AgentSecretaryPanel({
           <div className="space-y-0.5">
             <h3 className="text-sm font-bold flex items-center gap-2">
               <BellRing className="size-4 text-amber-500" />
-              {isEs ? "Aprobaciones Pendientes (Human-in-the-Loop)" : "Aprovações Pendentes (Human-in-the-Loop)"}
+              {tr("Aprobaciones Pendientes (Human-in-the-Loop)", "Aprovações Pendentes (Human-in-the-Loop)", "Pending Approvals (Human-in-the-Loop)")}
             </h3>
             <p className="text-xs text-muted-foreground">
-              {isEs
-                ? "Puedes aprobar/rechazar aquí o respondiendo 'APROBAR AP-XXXX' por WhatsApp."
-                : "Você pode aprovar/rejeitar aqui ou respondendo 'APROBAR AP-XXXX' no WhatsApp."}
+              {tr(
+                "Puedes aprobar/rechazar aquí o respondiendo 'APROBAR AP-XXXX' por WhatsApp.",
+                "Você pode aprovar/rejeitar aqui ou respondendo 'APROBAR AP-XXXX' no WhatsApp.",
+                "You can approve/reject here or by replying 'APROBAR AP-XXXX' on WhatsApp.",
+              )}
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={() => void loadApprovals()} disabled={loadingApprovals} className="h-8 text-xs gap-1">
@@ -296,11 +301,11 @@ export function AgentSecretaryPanel({
         {loadingApprovals && approvals.length === 0 ? (
           <div className="py-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
-            {isEs ? "Cargando bandeja..." : "Carregando fila..."}
+            {tr("Cargando bandeja...", "Carregando fila...", "Loading queue...")}
           </div>
         ) : approvals.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-            {isEs ? "No hay solicitudes de aprobación registradas aún." : "Nenhuma solicitação de aprovação registrada."}
+            {tr("No hay solicitudes de aprobación registradas aún.", "Nenhuma solicitação de aprovação registrada.", "No approval requests recorded yet.")}
           </div>
         ) : (
           <div className="space-y-3">
@@ -308,9 +313,9 @@ export function AgentSecretaryPanel({
               const isPending = item.status === "pending";
               const kindLabel =
                 item.kind === "payment_receipt"
-                  ? isEs ? "Comprobante de pago" : "Comprovante"
+                  ? tr("Comprobante de pago", "Comprovante", "Payment receipt")
                   : item.kind === "tool_write"
-                    ? isEs ? "Herramienta externa" : "Ferramenta externa"
+                    ? tr("Herramienta externa", "Ferramenta externa", "External tool")
                     : "Handoff";
 
               return (
@@ -366,7 +371,7 @@ export function AgentSecretaryPanel({
                         ) : (
                           <CheckCircle2 className="size-3" />
                         )}
-                        {isEs ? "Aprobar" : "Aprovar"}
+                        {tr("Aprobar", "Aprovar", "Approve")}
                       </Button>
                       <Button
                         size="sm"
@@ -376,7 +381,7 @@ export function AgentSecretaryPanel({
                         className="h-7 text-xs gap-1 border-destructive/40 text-destructive hover:bg-destructive/10"
                       >
                         <XCircle className="size-3" />
-                        {isEs ? "Rechazar" : "Rejeitar"}
+                        {tr("Rechazar", "Rejeitar", "Reject")}
                       </Button>
                     </div>
                   )}

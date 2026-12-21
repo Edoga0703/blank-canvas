@@ -39,8 +39,7 @@ export function AgentVersionsDialog({
   activeVersion,
   onRestored,
 }: AgentVersionsDialogProps) {
-  const { language } = useLanguage();
-  const isEs = language === "es";
+  const { tr } = useLanguage();
 
   const fetchVersions = useServerFn(listAgentVersions);
   const doRollback = useServerFn(rollbackAgentVersion);
@@ -57,11 +56,11 @@ export function AgentVersionsDialog({
       const res: any = await fetchVersions({ data: { agentId } });
       setVersions(res?.versions ?? []);
     } catch (err: any) {
-      toast.error(err?.message || (isEs ? "Error cargando versiones" : "Erro ao carregar versões"));
+      toast.error(err?.message || tr("Error cargando versiones", "Erro ao carregar versões", "Error loading versions"));
     } finally {
       setLoading(false);
     }
-  }, [open, agentId, fetchVersions, isEs]);
+  }, [open, agentId, fetchVersions, tr]);
 
   useEffect(() => {
     void load();
@@ -73,15 +72,17 @@ export function AgentVersionsDialog({
     try {
       const res: any = await doRollback({ data: { agentId, versionId: confirmTarget.id } });
       toast.success(
-        isEs
-          ? `Versión v${confirmTarget.version_number} restaurada correctamente.`
-          : `Versão v${confirmTarget.version_number} restaurada com sucesso.`,
+        tr(
+          `Versión v${confirmTarget.version_number} restaurada correctamente.`,
+          `Versão v${confirmTarget.version_number} restaurada com sucesso.`,
+          `Version v${confirmTarget.version_number} restored successfully.`,
+        ),
       );
       if (res?.config) onRestored(res.config);
       setConfirmTarget(null);
       onOpenChange(false);
     } catch (err: any) {
-      toast.error(err?.message || (isEs ? "Error al restaurar" : "Erro ao restaurar"));
+      toast.error(err?.message || tr("Error al restaurar", "Erro ao restaurar", "Error restoring version"));
     } finally {
       setRestoring(false);
     }
@@ -94,7 +95,7 @@ export function AgentVersionsDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <History className="size-4 text-primary" />
-              {isEs ? "Versiones y Rollback del Agente" : "Versões e Rollback do Agente"}
+              {tr("Versiones y Rollback del Agente", "Versões e Rollback do Agente", "Agent Versions & Rollback")}
               {activeVersion ? (
                 <Badge variant="outline" className="text-[10px] font-mono">
                   v{activeVersion}
@@ -102,9 +103,11 @@ export function AgentVersionsDialog({
               ) : null}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              {isEs
-                ? "Cada guardado genera automáticamente un punto de restauración (hasta 25 versiones recientes)."
-                : "Cada salvamento gera automaticamente um ponto de restauração (até 25 versões)."}
+              {tr(
+                "Cada guardado genera automáticamente un punto de restauración (hasta 25 versiones recientes).",
+                "Cada salvamento gera automaticamente um ponto de restauração (até 25 versões).",
+                "Each save automatically creates a restore point (up to 25 recent versions).",
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -112,13 +115,15 @@ export function AgentVersionsDialog({
             {loading ? (
               <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />
-                {isEs ? "Cargando versiones..." : "Carregando versões..."}
+                {tr("Cargando versiones...", "Carregando versões...", "Loading versions...")}
               </div>
             ) : versions.length === 0 ? (
               <div className="py-10 text-center text-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                {isEs
-                  ? "Aún no hay versiones guardadas. Guarda cambios para crear el primer snapshot."
-                  : "Nenhuma versão salva ainda. Salve alterações para criar a primeira."}
+                {tr(
+                  "Aún no hay versiones guardadas. Guarda cambios para crear el primer snapshot.",
+                  "Nenhuma versão salva ainda. Salve alterações para criar a primeira.",
+                  "No versions saved yet. Save changes to create the first snapshot.",
+                )}
               </div>
             ) : (
               versions.map((ver) => (
@@ -132,7 +137,7 @@ export function AgentVersionsDialog({
                         v{ver.version_number}
                       </Badge>
                       <span className="text-xs font-medium truncate">
-                        {ver.label || (isEs ? "Guardado manual" : "Salvamento manual")}
+                        {ver.label || tr("Guardado manual", "Salvamento manual", "Manual save")}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground">
@@ -147,7 +152,7 @@ export function AgentVersionsDialog({
                     onClick={() => setConfirmTarget(ver)}
                   >
                     <RotateCcw className="size-3" />
-                    {isEs ? "Restaurar versión" : "Restaurar versão"}
+                    {tr("Restaurar versión", "Restaurar versão", "Restore version")}
                   </Button>
                 </div>
               ))
@@ -160,21 +165,25 @@ export function AgentVersionsDialog({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {isEs
-                ? `¿Restaurar versión v${confirmTarget?.version_number}?`
-                : `Restaurar versão v${confirmTarget?.version_number}?`}
+              {tr(
+                `¿Restaurar versión v${confirmTarget?.version_number}?`,
+                `Restaurar versão v${confirmTarget?.version_number}?`,
+                `Restore version v${confirmTarget?.version_number}?`,
+              )}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {isEs
-                ? "Se restaurarán las instrucciones, tono, conocimiento y configuración guardada en esa versión, creando un nuevo snapshot de rollback."
-                : "As instruções, tom, conhecimento e configurações da versão serão restaurados, criando um novo snapshot de rollback."}
+              {tr(
+                "Se restaurarán las instrucciones, tono, conocimiento y configuración guardada en esa versión, creando un nuevo snapshot de rollback.",
+                "As instruções, tom, conhecimento e configurações da versão serão restaurados, criando um novo snapshot de rollback.",
+                "Instructions, tone, knowledge, and settings from that version will be restored, creating a new rollback snapshot.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={restoring}>{isEs ? "Cancelar" : "Cancelar"}</AlertDialogCancel>
+            <AlertDialogCancel disabled={restoring}>{tr("Cancelar", "Cancelar", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction disabled={restoring} onClick={() => void handleConfirmRollback()}>
               {restoring ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
-              {isEs ? "Sí, restaurar" : "Sim, restaurar"}
+              {tr("Sí, restaurar", "Sim, restaurar", "Yes, restore")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

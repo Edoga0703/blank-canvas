@@ -39,8 +39,7 @@ const ROUTE_LABELS: Record<string, string> = {
 };
 
 export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelProps) {
-  const { language } = useLanguage();
-  const isEs = language === "es";
+  const { tr } = useLanguage();
   const fetchAnalytics = useServerFn(getAgentAnalytics);
 
   const [days, setDays] = useState("14");
@@ -54,11 +53,11 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
       const res = await fetchAnalytics({ data: { agentId: agentId || null, days: Number(days) } });
       setData(res);
     } catch (err: any) {
-      toast.error(err?.message || (isEs ? "Error cargando métricas" : "Erro ao carregar métricas"));
+      toast.error(err?.message || tr("Error cargando métricas", "Erro ao carregar métricas", "Error loading metrics"));
     } finally {
       setLoading(false);
     }
-  }, [allowed, agentId, days, fetchAnalytics, isEs]);
+  }, [allowed, agentId, days, fetchAnalytics, tr]);
 
   useEffect(() => {
     void load();
@@ -71,12 +70,14 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
           <Lock className="size-5" />
         </div>
         <h3 className="text-sm font-bold">
-          {isEs ? "Análisis y Telemetría Real de IA" : "Análises e Telemetria Real da IA"}
+          {tr("Análisis y Telemetría Real de IA", "Análises e Telemetria Real da IA", "Real AI Analytics & Telemetry")}
         </h3>
         <p className="text-xs text-muted-foreground max-w-md mx-auto">
-          {isEs
-            ? "Visualiza latencia promedio, rutas del pre-router, fuentes RAG citadas y trazas turno a turno. Disponible desde el plan Pro."
-            : "Visualize latência média, rotas, fontes citadas e rastros por turno. Disponível a partir do plano Pro."}
+          {tr(
+            "Visualiza latencia promedio, rutas del pre-router, fuentes RAG citadas y trazas turno a turno. Disponible desde el plan Pro.",
+            "Visualize latência média, rotas, fontes citadas e rastros por turno. Disponível a partir do plano Pro.",
+            "View average latency, pre-router routes, cited RAG sources, and turn-by-turn traces. Available from the Pro plan.",
+          )}
         </p>
       </div>
     );
@@ -91,10 +92,10 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
         <div>
           <h3 className="text-sm font-bold flex items-center gap-2">
             <BarChart3 className="size-4 text-primary" />
-            {isEs ? "Rendimiento real del Agente IA" : "Desempenho real do Agente IA"}
+            {tr("Rendimiento real del Agente IA", "Desempenho real do Agente IA", "Real AI Agent Performance")}
           </h3>
           <p className="text-xs text-muted-foreground">
-            {isEs ? "Métricas medidas sobre conversaciones reales en Postgres." : "Métricas reais medidas nas conversas."}
+            {tr("Métricas medidas sobre conversaciones reales en Postgres.", "Métricas reais medidas nas conversas.", "Metrics measured from real conversations.")}
           </p>
         </div>
 
@@ -104,9 +105,9 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="7">7 {isEs ? "días" : "dias"}</SelectItem>
-              <SelectItem value="14">14 {isEs ? "días" : "dias"}</SelectItem>
-              <SelectItem value="30">30 {isEs ? "días" : "dias"}</SelectItem>
+              <SelectItem value="7">7 {tr("días", "dias", "days")}</SelectItem>
+              <SelectItem value="14">14 {tr("días", "dias", "days")}</SelectItem>
+              <SelectItem value="30">30 {tr("días", "dias", "days")}</SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading} className="h-8 text-xs">
@@ -120,7 +121,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
         <div className="rounded-xl border border-border bg-card p-4 space-y-1">
           <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
             <BarChart3 className="size-3.5" />
-            {isEs ? "Turnos analizados" : "Turnos"}
+            {tr("Turnos analizados", "Turnos", "Turns analyzed")}
           </div>
           <div className="text-2xl font-bold">{totalTurns}</div>
           {Number(data?.errorCount || 0) > 0 && (
@@ -131,7 +132,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
         <div className="rounded-xl border border-border bg-card p-4 space-y-1">
           <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
             <Clock className="size-3.5" />
-            {isEs ? "Latencia promedio" : "Latência média"}
+            {tr("Latencia promedio", "Latência média", "Avg latency")}
           </div>
           <div className="text-2xl font-bold">{Number(data?.avgLatencyMs || 0)}ms</div>
         </div>
@@ -139,7 +140,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
         <div className="rounded-xl border border-border bg-card p-4 space-y-1">
           <div className="text-[11px] text-muted-foreground flex items-center gap-1.5">
             <Users className="size-3.5" />
-            {isEs ? "Derivación a humano" : "Handoff humano"}
+            {tr("Derivación a humano", "Handoff humano", "Human handoff")}
           </div>
           <div className="text-2xl font-bold">{Number(data?.handoffRate || 0)}%</div>
         </div>
@@ -164,7 +165,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
       <div className="grid md:grid-cols-2 gap-4">
         <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
           <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            {isEs ? "Rutas del Pre-Router" : "Rotas do Pre-Router"}
+            {tr("Rutas del Pre-Router", "Rotas do Pre-Router", "Pre-Router Routes")}
           </h4>
           <div className="space-y-2.5">
             {routeEntries.map(([route, count]) => {
@@ -188,7 +189,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
 
         <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
           <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            {isEs ? "Fuentes más citadas (RAG)" : "Fontes mais citadas (RAG)"}
+            {tr("Fuentes más citadas (RAG)", "Fontes mais citadas (RAG)", "Most Cited Sources (RAG)")}
           </h4>
           {Array.isArray(data?.topSources) && data.topSources.length > 0 ? (
             <div className="space-y-2">
@@ -209,7 +210,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
             </div>
           ) : (
             <p className="text-xs text-muted-foreground py-6 text-center">
-              {isEs ? "Sin citas de documentos RAG en el período." : "Sem citações de documentos RAG no período."}
+              {tr("Sin citas de documentos RAG en el período.", "Sem citações de documentos RAG no período.", "No RAG document citations in this period.")}
             </p>
           )}
         </div>
@@ -218,7 +219,7 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
       {/* Últimos 15 turnos */}
       <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
         <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          {isEs ? "Últimos 15 turnos ejecutados" : "Últimos 15 turnos executados"}
+          {tr("Últimos 15 turnos ejecutados", "Últimos 15 turnos executados", "Last 15 Executed Turns")}
         </h4>
         {loading && !data ? (
           <div className="py-8 flex justify-center">
@@ -226,19 +227,19 @@ export function AgentAnalyticsPanel({ agentId, allowed }: AgentAnalyticsPanelPro
           </div>
         ) : !data?.recentTraces?.length ? (
           <p className="text-xs text-muted-foreground text-center py-6">
-            {isEs ? "Aún no hay trazas registradas." : "Ainda não há rastros registrados."}
+            {tr("Aún no hay trazas registradas.", "Ainda não há rastros registrados.", "No traces recorded yet.")}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground">
-                  <th className="py-2 pr-3 font-medium">{isEs ? "Fecha" : "Data"}</th>
-                  <th className="py-2 pr-3 font-medium">{isEs ? "Contacto" : "Contato"}</th>
-                  <th className="py-2 pr-3 font-medium">{isEs ? "Ruta" : "Rota"}</th>
-                  <th className="py-2 pr-3 font-medium">{isEs ? "Latencia" : "Latência"}</th>
-                  <th className="py-2 pr-3 font-medium">{isEs ? "Fuentes / Tools" : "Fontes / Tools"}</th>
-                  <th className="py-2 font-medium">{isEs ? "Estado" : "Status"}</th>
+                  <th className="py-2 pr-3 font-medium">{tr("Fecha", "Data", "Date")}</th>
+                  <th className="py-2 pr-3 font-medium">{tr("Contacto", "Contato", "Contact")}</th>
+                  <th className="py-2 pr-3 font-medium">{tr("Ruta", "Rota", "Route")}</th>
+                  <th className="py-2 pr-3 font-medium">{tr("Latencia", "Latência", "Latency")}</th>
+                  <th className="py-2 pr-3 font-medium">{tr("Fuentes / Tools", "Fontes / Tools", "Sources / Tools")}</th>
+                  <th className="py-2 font-medium">{tr("Estado", "Status", "Status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
