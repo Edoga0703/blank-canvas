@@ -99,7 +99,11 @@ async function fetchAll(supabase: any, table: string, select: string, apply: (q:
   const out: any[] = [];
   for (let from = 0; from < 20000; from += PAGE) {
     const { data, error } = await apply(supabase.from(table).select(select)).range(from, from + PAGE - 1);
-    if (error || !data) break;
+    if (error) {
+      console.warn(`[dashboard-ops] fetchAll(${table}) error:`, error.message);
+      break;
+    }
+    if (!data) break;
     out.push(...data);
     if (data.length < PAGE) break;
   }
@@ -169,7 +173,7 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
         supabase,
         "crm_card_stage_history",
         "card_id, pipeline_id, stage_from, stage_to, stage_from_nome, stage_to_nome, tempo_na_etapa_seg, created_at",
-        (q: any) => q.eq("company_id", companyId).gte("created_at", desdeIso).order("created_at", { ascending: true }),
+        (q: any) => q.eq("company_id", companyId).gte("created_at", desdeIso).order("created_at", { ascending: true }).order("id", { ascending: true }),
       ),
       fetchAll(supabase, "company_user", "user_id, role", (q: any) => q.eq("company_id", companyId).eq("ativo", true)),
     ]);
@@ -270,7 +274,7 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
           supabase,
           "mensagens",
           "numero, direcao, autor, created_at",
-          (q: any) => q.eq("company_id", companyId).gte("created_at", desdeIso).in("numero", numeros).order("created_at", { ascending: true }),
+          (q: any) => q.eq("company_id", companyId).gte("created_at", desdeIso).in("numero", numeros).order("created_at", { ascending: true }).order("id", { ascending: true }),
         );
         const primeiraEntrada = new Map<string, number>();
         const primeiraSaida = new Map<string, number>();

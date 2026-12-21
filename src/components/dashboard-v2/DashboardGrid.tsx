@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Maximize2, Minimize2, Plus, RotateCcw, Settings, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -315,12 +316,12 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
 
   // alerts
   const alerts = useMemo(() => {
-    const list: { level: "warn" | "danger"; text: string }[] = [];
-    if (metrics.pendingFollowups > 10) list.push({ level: "warn", text: t("dashboard.alert_followups", { count: metrics.pendingFollowups }, `${metrics.pendingFollowups} follow-ups pendentes`) });
-    if (metrics.conversionRate < 15) list.push({ level: "danger", text: t("dashboard.alert_low_conversion", { rate: metrics.conversionRate }, `Conversão baixa: ${metrics.conversionRate}%`) });
-    if (metrics.unreadMessages > 20) list.push({ level: "warn", text: t("dashboard.alert_unread", { count: metrics.unreadMessages }, `${metrics.unreadMessages} mensagens não lidas`) });
-    if (metrics.unassignedLeads > 5) list.push({ level: "warn", text: t("dashboard.alert_unassigned", { count: metrics.unassignedLeads }, `${metrics.unassignedLeads} leads sem responsável`) });
-    if (metrics.scheduledCount > 0) list.push({ level: "warn", text: t("dashboard.alert_scheduled", { count: metrics.scheduledCount }, `${metrics.scheduledCount} compromissos agendados`) });
+    const list: { level: "warn" | "danger"; text: string; to: string }[] = [];
+    if (metrics.pendingFollowups > 10) list.push({ level: "warn", to: "/app/crm", text: t("dashboard.alert_followups", { count: metrics.pendingFollowups }, `${metrics.pendingFollowups} follow-ups pendentes`) });
+    if (metrics.newLeads >= 10 && metrics.conversionRate < 15) list.push({ level: "danger", to: "/app/crm", text: t("dashboard.alert_low_conversion", { rate: metrics.conversionRate }, `Conversão baixa: ${metrics.conversionRate}%`) });
+    if (metrics.unreadMessages > 20) list.push({ level: "warn", to: "/app/conversas", text: t("dashboard.alert_unread", { count: metrics.unreadMessages }, `${metrics.unreadMessages} mensagens não lidas`) });
+    if (metrics.unassignedLeads > 5) list.push({ level: "warn", to: "/app/crm", text: t("dashboard.alert_unassigned", { count: metrics.unassignedLeads }, `${metrics.unassignedLeads} leads sem responsável`) });
+    if (metrics.scheduledCount > 0) list.push({ level: "warn", to: "/app/agendamentos", text: t("dashboard.alert_scheduled", { count: metrics.scheduledCount }, `${metrics.scheduledCount} compromissos agendados`) });
     return list;
   }, [metrics, t]);
 
@@ -361,9 +362,10 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
       {alerts.length > 0 && (
         <div className="flex gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap overflow-x-auto -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {alerts.map((a, i) => (
-            <div
+            <Link
               key={i}
-              className={`inline-flex shrink-0 items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full border whitespace-nowrap ${
+              to={a.to as any}
+              className={`inline-flex shrink-0 items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full border whitespace-nowrap hover:opacity-85 transition-opacity ${
                 a.level === "danger"
                   ? "bg-destructive/10 border-destructive/30 text-destructive"
                    : "bg-prospect-warning border-prospect-warning-foreground/30 text-prospect-warning-foreground"
@@ -371,7 +373,7 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
             >
               <AlertTriangle className="h-3 w-3 shrink-0" />
               {a.text}
-            </div>
+            </Link>
           ))}
         </div>
       )}

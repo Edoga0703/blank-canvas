@@ -46,7 +46,7 @@ export interface WidgetMeta {
   }) => React.ReactElement;
 }
 
-const PIE_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+const PIE_COLORS = ["#2563EB", "#4B81EF", "#10B981", "#F59E0B", "#8B5CF6", "#94A3B8"];
 
 function useLocalizedRangeLabel(range: Range): string {
   const { t } = useLanguage();
@@ -67,9 +67,10 @@ function Header({ title, Icon }: { title: string; Icon: LucideIcon }) {
   );
 }
 
-function Delta({ value, suffix = "" }: { value: number; suffix?: string }) {
+function Delta({ value, suffix = "" }: { value: number | null | undefined; suffix?: string }) {
   const { formatNumber } = useLanguage();
-  const pos = value >= 0;
+  if (value === null || value === undefined || value === 0) return null;
+  const pos = value > 0;
   return (
     <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
       pos ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-600 dark:text-red-400"
@@ -466,7 +467,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     render: ({ chart, metrics, range }) => {
       const value = metrics.generalGoalCents > 0 ? (metrics.totalRevenueCents / metrics.generalGoalCents) * 100 : 0;
       if (chart === "kpi") {
-        return <KpiBig label="Meta Geral" labelKey="dashboard.general_goal" currencyAmount={metrics.generalGoalCents} delta={<Delta value={value - 100} suffix="%" />} range={range} color="primary" Icon={Trophy} />;
+        return <KpiBig label="Meta Geral" labelKey="dashboard.general_goal" currencyAmount={metrics.generalGoalCents / 100} delta={metrics.generalGoalCents > 0 ? <Delta value={Math.round(value - 100)} suffix="%" /> : undefined} range={range} color="primary" Icon={Trophy} />;
       }
       return <ProgressBig value={value} label="Meta Geral" labelKey="dashboard.general_goal" Icon={Trophy} />;
     },

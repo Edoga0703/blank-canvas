@@ -218,12 +218,12 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
         let q = cap(supabase.from("mensagens").select("numero,direcao,autor,created_at", withCount ? { count: "exact" } : undefined)
           .eq("company_id", companyId).gte("created_at", startIso), "created_at");
         if (nums) q = q.in("numero", nums);
-        return q.order("created_at", { ascending: true }).order("id", { ascending: true });
+        return q.order("created_at", { ascending: false }).order("id", { ascending: false });
       }, 20_000),
 
 
       supabase.from("company_user").select("user_id", { count: "exact", head: true })
-        .eq("company_id", companyId),
+        .eq("company_id", companyId).eq("ativo", true),
       supabase.from("crm_goals" as any).select("user_id, value_cents")
         .eq("company_id", companyId).eq("year_month", new Date().toISOString().slice(0, 7)),
       supabase.from("company_user").select("user_id, profiles(nome, avatar_url)")
@@ -357,12 +357,15 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
     const salesByItemMap = new Map<string, number>();
     let revenueWon = 0;
     let salesCount = 0;
+    const toIsoDay = (d: Date) => d.toISOString().slice(0, 10);
+    const toBrLabel = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+
     for (const v of (vendas ?? []) as any[]) {
       const val = Number(v.valor_cents || 0) / 100;
       revenueWon += val;
       salesCount++;
-      const day = new Date(v.vendido_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-      revenueByDay.set(day, (revenueByDay.get(day) ?? 0) + val);
+      const dayKey = toIsoDay(new Date(v.vendido_em));
+      revenueByDay.set(dayKey, (revenueByDay.get(dayKey) ?? 0) + val);
       if (v.owner_id) ownerWins.set(v.owner_id, (ownerWins.get(v.owner_id) ?? 0) + 1);
       
       const item = v.item_nome || "Outros";
@@ -378,24 +381,33 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
 
 
 
-    // Revenue series (fill missing days with 0)
+    // Revenue series (sum full step buckets using ISO YYYY-MM-DD keys)
     const revenueSeries: { date: string; value: number }[] = [];
     if (custom) {
       const totalDays = Math.max(1, Math.round((custom.to.getTime() - custom.from.getTime()) / 86400000) + 1);
       const step = totalDays > 45 ? Math.ceil(totalDays / 30) : 1;
       for (let i = 0; i < totalDays; i += step) {
-        const d = new Date(custom.from.getTime() + i * 86400000);
-        const label = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-        revenueSeries.push({ date: label, value: revenueByDay.get(label) ?? 0 });
+        const dStart = new Date(custom.from.getTime() + i * 86400000);
+        let bucketVal = 0;
+        for (let k = 0; k < step && i + k < totalDays; k++) {
+          const dk = new Date(custom.from.getTime() + (i + k) * 86400000);
+          bucketVal += revenueByDay.get(toIsoDay(dk)) ?? 0;
+        }
+        revenueSeries.push({ date: toBrLabel(dStart), value: bucketVal });
       }
     } else {
       const daysBuckets = data.range === "today" ? 1 : data.range === "7d" ? 7 : 30;
+      const step = data.range === "90d" ? 3 : 1;
+      const todayUtc = new Date();
+      todayUtc.setUTCHours(0, 0, 0, 0);
       for (let i = daysBuckets - 1; i >= 0; i--) {
-        const d = new Date();
-        const step = data.range === "90d" ? 3 : 1;
-        d.setDate(d.getDate() - i * step);
-        const label = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-        revenueSeries.push({ date: label, value: revenueByDay.get(label) ?? 0 });
+        const dStart = new Date(todayUtc.getTime() - i * step * 86400000);
+        let bucketVal = 0;
+        for (let k = 0; k < step; k++) {
+          const dk = new Date(dStart.getTime() + k * 86400000);
+          bucketVal += revenueByDay.get(toIsoDay(dk)) ?? 0;
+        }
+        revenueSeries.push({ date: toBrLabel(dStart), value: bucketVal });
       }
     }
 
@@ -550,7 +562,17 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
 
     for (const log of (aiLogs ?? []) as any[]) {
       if (log.acao === "ai_response") {
-        const details = typeof log.detalhes === "string" ? JSON.parse(log.detalhes) : log.detalhes;
+        let details: any = null;
+        if (typeof log.detalhes === "string") {
+          try {
+            details = JSON.parse(log.detalhes);
+          } catch {
+            details = null;
+            console.warn("[dashboard] invalid ai_response detalhes", log.id);
+          }
+        } else {
+          details = log.detalhes;
+        }
         if (details?.number) aiHandledNumbers.add(details.number);
         
         const response = (details?.response || "").toUpperCase();
@@ -600,10 +622,19 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
       generalGoalCents: (goalRows ?? []).reduce((sum: number, r: any) => sum + (Number(r.value_cents) || 0), 0),
       totalRevenueCents: Math.round(revenueWon * 100),
       lossValueCents: (lossEvents ?? []).reduce((sum: number, r: any) => {
-        const m = r.descricao?.match(/R\$ ([0-9,.]+)/);
+        const m = r.descricao?.match(/(?:R\$|\$|US\$|USD|MXN|COP|ARS|CLP|PEN|EUR|Bs\.?)\s*([0-9][0-9.,]*)/i);
         if (m) {
-          const val = Number(m[1].replace(/\./g, "").replace(",", "."));
-          return sum + (val * 100);
+          const raw = m[1];
+          const lastComma = raw.lastIndexOf(",");
+          const lastDot = raw.lastIndexOf(".");
+          const normalized =
+            lastComma > lastDot
+              ? raw.replace(/\./g, "").replace(",", ".")
+              : lastDot > lastComma
+                ? raw.replace(/,/g, "")
+                : raw.replace(/,/g, ".");
+          const val = Number(normalized);
+          if (Number.isFinite(val)) return sum + Math.round(val * 100);
         }
         return sum;
       }, 0),
