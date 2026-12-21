@@ -372,7 +372,7 @@ export const agentTools: ToolDefinition[] = [
       const { error: updErr } = await (supabaseAdmin as any)
         .from("agent_config")
         .update({
-          draft_config: nextDraft,
+          draft_config: redactSensitiveSecrets(nextDraft),
           draft_updated_at: nowIso,
           draft_updated_by: ctx.userId,
           updated_at: nowIso,
@@ -387,7 +387,7 @@ export const agentTools: ToolDefinition[] = [
         agent_id: agentId,
         accepted_fields: acceptedFields,
         ignored_fields: ignoredFields,
-        draft_config: nextDraft,
+        draft_config: redactSensitiveSecrets(nextDraft),
       };
     },
   },

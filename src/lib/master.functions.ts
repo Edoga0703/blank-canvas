@@ -19,12 +19,23 @@ export const masterKpis = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [{ data: kpiSummary }, { count: msgCount }, { count: cardsCount }, { data: companies }, { data: subscriptions }] = await Promise.all([
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [{ data: kpiSummary }, { count: msgCount }, { count: cardsCount }, companies, subscriptions] = await Promise.all([
       (supabaseAdmin as any).rpc("master_kpis_summary").maybeSingle(),
       supabaseAdmin.from("mensagens").select("id", { count: "estimated", head: true }),
       supabaseAdmin.from("crm_cards").select("id", { count: "estimated", head: true }),
-      supabaseAdmin.from("company").select("id, status_cobranca, trial_ate, created_at").limit(5000),
-      supabaseAdmin.from("subscription").select("status, company_id, created_at, plan:plan(id, nome, preco_cents)").limit(5000),
+      fetchPagedRows(
+        () => supabaseAdmin.from("company").select("id, status_cobranca, trial_ate, created_at").order("id", { ascending: true }),
+        { maxRows: 5000, pageSize: 1000 },
+      ),
+      fetchPagedRows(
+        () =>
+          supabaseAdmin
+            .from("subscription")
+            .select("status, company_id, created_at, plan:plan(id, nome, preco_cents)")
+            .order("company_id", { ascending: true }),
+        { maxRows: 5000, pageSize: 1000 },
+      ),
     ]);
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();

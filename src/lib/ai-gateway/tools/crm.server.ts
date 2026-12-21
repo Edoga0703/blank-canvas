@@ -38,12 +38,17 @@ export const crmTools: ToolDefinition[] = [
 
       const countsByStage = new Map<string, { total_leads: number; waiting_reply: number; unassigned: number }>();
       if (includeCounts) {
-        const { data: cards } = await (supabaseAdmin as any)
-          .from("crm_cards")
-          .select("stage_id, ultima_direcao, owner_id")
-          .eq("company_id", ctx.companyId)
-          .limit(5000);
-        for (const c of cards ?? []) {
+        const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+        const cards = await fetchPagedRows<{ stage_id: string | null; ultima_direcao: string | null; owner_id: string | null }>(
+          () =>
+            (supabaseAdmin as any)
+              .from("crm_cards")
+              .select("stage_id, ultima_direcao, owner_id")
+              .eq("company_id", ctx.companyId)
+              .order("id", { ascending: true }),
+          { maxRows: 5000, pageSize: 1000 },
+        );
+        for (const c of cards) {
           const sid = String(c.stage_id || "");
           if (!sid) continue;
           const acc = countsByStage.get(sid) || { total_leads: 0, waiting_reply: 0, unassigned: 0 };
@@ -625,29 +630,45 @@ export const crmTools: ToolDefinition[] = [
     },
     handler: async (ctx, args) => {
       const limitHistory = Math.max(50, Math.min(3000, Math.floor(Number(args?.limit_history ?? 1000) || 1000)));
+      const pipelineId = args?.pipeline_id ? String(args.pipeline_id).trim() : "";
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
 
       let stagesQ = (supabaseAdmin as any)
         .from("crm_stage")
         .select("id, pipeline_id, nome, ordem, tipo, bloqueada_para_ia, sla_horas")
         .eq("company_id", ctx.companyId)
         .order("ordem", { ascending: true });
-      if (args?.pipeline_id) stagesQ = stagesQ.eq("pipeline_id", String(args.pipeline_id));
+      if (pipelineId) stagesQ = stagesQ.eq("pipeline_id", pipelineId);
 
-      const [{ data: stages }, { data: history }, { data: cards }] = await Promise.all([
+      const [{ data: stages, error: stagesErr }, history, cards] = await Promise.all([
         stagesQ,
-        (supabaseAdmin as any)
-          .from("crm_card_stage_history")
-          .select("stage_from, stage_to, created_at")
-          .eq("company_id", ctx.companyId)
-          .order("created_at", { ascending: false })
-          .limit(limitHistory),
-        (supabaseAdmin as any)
-          .from("crm_cards")
-          .select("stage_id, ultima_direcao, owner_id")
-          .eq("company_id", ctx.companyId)
-          .limit(5000),
+        fetchPagedRows<{ stage_from: string | null; stage_to: string | null; created_at: string }>(
+          () => {
+            let q = (supabaseAdmin as any)
+              .from("crm_card_stage_history")
+              .select("stage_from, stage_to, created_at")
+              .eq("company_id", ctx.companyId)
+              .order("created_at", { ascending: false });
+            if (pipelineId) q = q.eq("pipeline_id", pipelineId);
+            return q;
+          },
+          { maxRows: limitHistory, pageSize: 1000 },
+        ),
+        fetchPagedRows<{ stage_id: string | null; ultima_direcao: string | null; owner_id: string | null }>(
+          () => {
+            let q = (supabaseAdmin as any)
+              .from("crm_cards")
+              .select("stage_id, ultima_direcao, owner_id")
+              .eq("company_id", ctx.companyId)
+              .order("id", { ascending: true });
+            if (pipelineId) q = q.eq("pipeline_id", pipelineId);
+            return q;
+          },
+          { maxRows: 5000, pageSize: 1000 },
+        ),
       ]);
+      if (stagesErr) throw new Error(`Error al consultar etapas: ${stagesErr.message}`);
 
       const stageNameById = new Map<string, string>(
         ((stages ?? []) as Array<{ id: string; nome: string }>).map((s) => [s.id, s.nome]),
@@ -717,15 +738,17 @@ export const crmTools: ToolDefinition[] = [
     handler: async (ctx, args) => {
       const limitMsgs = Math.max(100, Math.min(3000, Math.floor(Number(args?.limit_messages ?? 1500) || 1500)));
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
 
-      const { data: rows, error } = await (supabaseAdmin as any)
-        .from("mensagens")
-        .select("direcao, midia_tipo, texto")
-        .eq("company_id", ctx.companyId)
-        .order("created_at", { ascending: false })
-        .limit(limitMsgs);
-
-      if (error) throw new Error(`Error al analizar mensajes: ${error.message}`);
+      const rows = await fetchPagedRows<{ direcao: string | null; midia_tipo: string | null; texto: string | null }>(
+        () =>
+          (supabaseAdmin as any)
+            .from("mensagens")
+            .select("direcao, midia_tipo, texto")
+            .eq("company_id", ctx.companyId)
+            .order("created_at", { ascending: false }),
+        { maxRows: limitMsgs, pageSize: 1000 },
+      );
 
       const outboundPrefixes = new Map<string, number>();
       const inboundPhrases = new Map<string, number>();
@@ -812,7 +835,7 @@ export const crmTools: ToolDefinition[] = [
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data, error } = await (supabaseAdmin as any)
         .from("crm_pipeline")
-        .update({ crm_master_prompt: prompt })
+        .update({ crm_master_prompt: prompt, updated_at: new Date().toISOString() })
         .eq("company_id", ctx.companyId)
         .eq("id", pipelineId)
         .select("id, nome, agent_id, crm_master_prompt")
@@ -854,7 +877,11 @@ export const crmTools: ToolDefinition[] = [
       if (typeof args.tipo === "string") patch.tipo = args.tipo;
       if (typeof args.modo_atendimento === "string") patch.modo_atendimento = args.modo_atendimento;
       if (typeof args.bloqueada_para_ia === "boolean") patch.bloqueada_para_ia = args.bloqueada_para_ia;
-      if (args.sla_horas === null || typeof args.sla_horas === "number") patch.sla_horas = args.sla_horas;
+      if (args.sla_horas === null) {
+        patch.sla_horas = null;
+      } else if (typeof args.sla_horas === "number" && Number.isFinite(args.sla_horas)) {
+        patch.sla_horas = Math.max(0, Math.round(args.sla_horas));
+      }
       if (typeof args.criterio_ia === "string") patch.criterio_ia = args.criterio_ia.trim();
       if (args.clear_legacy_mensagem_prompt === true) patch.mensagem_prompt = "";
 

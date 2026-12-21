@@ -79,7 +79,8 @@ export const financeOverview = createServerFn({ method: "POST" })
     since.setMonth(since.getMonth() - 5, 1);
     since.setHours(0, 0, 0, 0);
 
-    const [{ data: subs }, { data: addons }, { data: events }, { data: companies }] = await Promise.all([
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [{ data: subs }, { data: addons }, events, { data: companies }] = await Promise.all([
       supabaseAdmin
         .from("subscription")
         .select(
@@ -88,12 +89,15 @@ export const financeOverview = createServerFn({ method: "POST" })
       supabaseAdmin
         .from("company_addon")
         .select("id, status, quantidade, provider, addon_product(id, nome, preco_cents)"),
-      supabaseAdmin
-        .from("billing_event_log")
-        .select("id, provider, event_type, payload, created_at")
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: false })
-        .limit(2000),
+      fetchPagedRows(
+        () =>
+          supabaseAdmin
+            .from("billing_event_log")
+            .select("id, provider, event_type, payload, created_at")
+            .gte("created_at", since.toISOString())
+            .order("created_at", { ascending: false }),
+        { maxRows: 2000, pageSize: 1000 },
+      ),
       supabaseAdmin.from("company").select("id, nome"),
     ]);
 
@@ -222,18 +226,22 @@ export const listPayingCustomers = createServerFn({ method: "POST" })
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const [{ data: subs, error }, { data: events }, { data: charges }] = await Promise.all([
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [{ data: subs, error }, events, { data: charges }] = await Promise.all([
       supabaseAdmin
         .from("subscription")
         .select(
           "id, company_id, status, cortesia, provider, buyer_email, valor_customizado_cents, current_period_end, created_at, plan:plan(id, nome, preco_cents)",
         )
         .eq("status", "active"),
-      supabaseAdmin
-        .from("billing_event_log")
-        .select("matched_company_id, buyer_email, event_type, payload, created_at")
-        .order("created_at", { ascending: false })
-        .limit(3000),
+      fetchPagedRows(
+        () =>
+          supabaseAdmin
+            .from("billing_event_log")
+            .select("matched_company_id, buyer_email, event_type, payload, created_at")
+            .order("created_at", { ascending: false }),
+        { maxRows: 3000, pageSize: 1000 },
+      ),
       supabaseAdmin
         .from("billing_charge")
         .select("company_id, total_cents, status, paid_at")
@@ -448,13 +456,17 @@ export const revenueProjection = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
 
-    const [{ data: events }, { data: subs }, { data: settings }] = await Promise.all([
-      supabaseAdmin
-        .from("billing_event_log")
-        .select("id, event_type, payload, created_at")
-        .order("created_at", { ascending: true })
-        .limit(10000),
+    const [events, { data: subs }, { data: settings }] = await Promise.all([
+      fetchPagedRows(
+        () =>
+          supabaseAdmin
+            .from("billing_event_log")
+            .select("id, event_type, payload, created_at")
+            .order("created_at", { ascending: true }),
+        { maxRows: 10000, pageSize: 1000 },
+      ),
       supabaseAdmin
         .from("subscription")
         .select("status, cortesia, valor_customizado_cents, current_period_end, plan:plan(preco_cents)"),
