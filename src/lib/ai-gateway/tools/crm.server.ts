@@ -4,28 +4,31 @@ export const crmTools: ToolDefinition[] = [
   {
     name: "list_pipelines_and_stages",
     title: "Listar embudos y etapas",
-    description: "Lista los pipelines activos de CRM y sus etapas ordenadas por ordem.",
+    description: "Lista los pipelines activos de CRM (incluyendo crm_master_prompt y agent_id) y sus etapas con criterios IA, bloqueada_para_ia, sla_horas y conteos de leads.",
     category: "crm",
     scope: "crm:read",
     risk: "read",
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: {
+        include_counts: { type: "boolean", description: "Si es true (default), incluye total_leads, waiting_reply y unassigned por etapa." },
+      },
       additionalProperties: false,
     },
-    handler: async (ctx) => {
+    handler: async (ctx, args) => {
+      const includeCounts = args?.include_counts !== false;
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
       const [{ data: pipelines, error: pErr }, { data: stages, error: sErr }] = await Promise.all([
         (supabaseAdmin as any)
           .from("crm_pipeline")
-          .select("id, nome, tipo, ativo, ordem, oculto, entrada")
+          .select("id, nome, tipo, ativo, ordem, oculto, entrada, agent_id, crm_master_prompt")
           .eq("company_id", ctx.companyId)
           .eq("ativo", true)
           .order("ordem", { ascending: true }),
         (supabaseAdmin as any)
           .from("crm_stage")
-          .select("id, pipeline_id, nome, ordem, cor, tipo")
+          .select("id, pipeline_id, nome, ordem, cor, tipo, modo_atendimento, bloqueada_para_ia, sla_horas, criterio_ia")
           .eq("company_id", ctx.companyId)
           .order("ordem", { ascending: true }),
       ]);
@@ -33,11 +36,30 @@ export const crmTools: ToolDefinition[] = [
       if (pErr) throw new Error(`Error al listar pipelines: ${pErr.message}`);
       if (sErr) throw new Error(`Error al listar etapas: ${sErr.message}`);
 
+      const countsByStage = new Map<string, { total_leads: number; waiting_reply: number; unassigned: number }>();
+      if (includeCounts) {
+        const { data: cards } = await (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("stage_id, ultima_direcao, owner_id")
+          .eq("company_id", ctx.companyId)
+          .limit(5000);
+        for (const c of cards ?? []) {
+          const sid = String(c.stage_id || "");
+          if (!sid) continue;
+          const acc = countsByStage.get(sid) || { total_leads: 0, waiting_reply: 0, unassigned: 0 };
+          acc.total_leads += 1;
+          if (c.ultima_direcao === "entrada") acc.waiting_reply += 1;
+          if (!c.owner_id) acc.unassigned += 1;
+          countsByStage.set(sid, acc);
+        }
+      }
+
       const stagesByPipeline = new Map<string, any[]>();
       for (const s of stages ?? []) {
         const key = String(s.pipeline_id || "");
         const arr = stagesByPipeline.get(key) || [];
-        arr.push(s);
+        const counts = countsByStage.get(String(s.id)) || { total_leads: 0, waiting_reply: 0, unassigned: 0 };
+        arr.push(includeCounts ? { ...s, ...counts } : s);
         stagesByPipeline.set(key, arr);
       }
 
@@ -584,6 +606,274 @@ export const crmTools: ToolDefinition[] = [
 
       if (error) throw new Error(`Error al asignar lead: ${error.message}`);
       return { ok: true, lead: data };
+    },
+  },
+  {
+    name: "get_pipeline_health_and_movements",
+    title: "Salud y movimientos del embudo",
+    description: "Devuelve la matriz de transiciones entre etapas (crm_card_stage_history) y el estado de leads por etapa (sin dueño, esperando respuesta) para detectar ping-pong y cuellos de botella.",
+    category: "crm",
+    scope: "crm:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pipeline_id: { type: "string", description: "UUID opcional del embudo." },
+        limit_history: { type: "number", description: "Máximo de transiciones recientes a analizar (default 1000, max 3000)." },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const limitHistory = Math.max(50, Math.min(3000, Math.floor(Number(args?.limit_history ?? 1000) || 1000)));
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      let stagesQ = (supabaseAdmin as any)
+        .from("crm_stage")
+        .select("id, pipeline_id, nome, ordem, tipo, bloqueada_para_ia, sla_horas")
+        .eq("company_id", ctx.companyId)
+        .order("ordem", { ascending: true });
+      if (args?.pipeline_id) stagesQ = stagesQ.eq("pipeline_id", String(args.pipeline_id));
+
+      const [{ data: stages }, { data: history }, { data: cards }] = await Promise.all([
+        stagesQ,
+        (supabaseAdmin as any)
+          .from("crm_card_stage_history")
+          .select("stage_from, stage_to, created_at")
+          .eq("company_id", ctx.companyId)
+          .order("created_at", { ascending: false })
+          .limit(limitHistory),
+        (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("stage_id, ultima_direcao, owner_id")
+          .eq("company_id", ctx.companyId)
+          .limit(5000),
+      ]);
+
+      const stageNameById = new Map<string, string>(
+        ((stages ?? []) as Array<{ id: string; nome: string }>).map((s) => [s.id, s.nome]),
+      );
+
+      const transitionCounts = new Map<string, { from: string; to: string; count: number }>();
+      for (const h of history ?? []) {
+        const fromName = h.stage_from ? stageNameById.get(String(h.stage_from)) || String(h.stage_from) : "(inicio)";
+        const toName = h.stage_to ? stageNameById.get(String(h.stage_to)) || String(h.stage_to) : "(desconocida)";
+        const key = `${fromName} -> ${toName}`;
+        const cur = transitionCounts.get(key) || { from: fromName, to: toName, count: 0 };
+        cur.count += 1;
+        transitionCounts.set(key, cur);
+      }
+
+      const stageHealth = new Map<string, { stage_id: string; nome: string; total_leads: number; waiting_reply: number; unassigned: number; bloqueada_para_ia: boolean; sla_horas: number | null }>();
+      for (const s of stages ?? []) {
+        stageHealth.set(String(s.id), {
+          stage_id: s.id,
+          nome: s.nome,
+          total_leads: 0,
+          waiting_reply: 0,
+          unassigned: 0,
+          bloqueada_para_ia: Boolean(s.bloqueada_para_ia),
+          sla_horas: s.sla_horas ?? null,
+        });
+      }
+      for (const c of cards ?? []) {
+        const bucket = stageHealth.get(String(c.stage_id || ""));
+        if (!bucket) continue;
+        bucket.total_leads += 1;
+        if (c.ultima_direcao === "entrada") bucket.waiting_reply += 1;
+        if (!c.owner_id) bucket.unassigned += 1;
+      }
+
+      const topTransitions = Array.from(transitionCounts.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 25);
+
+      return {
+        ok: true,
+        analyzed_history_rows: (history ?? []).length,
+        stages: Array.from(stageHealth.values()),
+        top_transitions: topTransitions,
+      };
+    },
+  },
+  {
+    name: "get_message_patterns_summary",
+    title: "Patrones y ganchos de mensajes",
+    description: "Agrega mensajes recientes de la empresa para identificar totales, top plantillas repetidas (outbound) y frases/palabras clave frecuentes (inbound) sin descargar todo el historial.",
+    category: "crm",
+    scope: "crm:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit_messages: { type: "number", description: "Cantidad máxima de mensajes recientes a analizar (default 1500, max 3000)." },
+        keywords: {
+          type: "array",
+          items: { type: "string" },
+          description: "Lista opcional de palabras clave/ganchos a contar exactamente.",
+        },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const limitMsgs = Math.max(100, Math.min(3000, Math.floor(Number(args?.limit_messages ?? 1500) || 1500)));
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      const { data: rows, error } = await (supabaseAdmin as any)
+        .from("mensagens")
+        .select("direcao, midia_tipo, texto")
+        .eq("company_id", ctx.companyId)
+        .order("created_at", { ascending: false })
+        .limit(limitMsgs);
+
+      if (error) throw new Error(`Error al analizar mensajes: ${error.message}`);
+
+      const outboundPrefixes = new Map<string, number>();
+      const inboundPhrases = new Map<string, number>();
+      const keywordCounts: Record<string, number> = {};
+      const keywords = Array.isArray(args?.keywords)
+        ? args.keywords.map((k: any) => String(k || "").trim().toLowerCase()).filter(Boolean).slice(0, 30)
+        : [];
+      for (const kw of keywords) keywordCounts[kw] = 0;
+
+      let inbound = 0;
+      let outbound = 0;
+      let inboundImages = 0;
+      let inboundAudio = 0;
+
+      for (const m of rows ?? []) {
+        const rawText = String(m.texto || "").replace(/\s+/g, " ").trim();
+        const lower = rawText.toLowerCase();
+
+        for (const kw of keywords) {
+          if (lower.includes(kw)) keywordCounts[kw] += 1;
+        }
+
+        if (m.direcao === "entrada") {
+          inbound += 1;
+          if (m.midia_tipo === "image") inboundImages += 1;
+          if (m.midia_tipo === "audio") inboundAudio += 1;
+          if (rawText.length >= 3) {
+            const key = lower.slice(0, 45);
+            inboundPhrases.set(key, (inboundPhrases.get(key) || 0) + 1);
+          }
+        } else if (m.direcao === "saida") {
+          outbound += 1;
+          if (rawText.length >= 12) {
+            const key = rawText.slice(0, 60);
+            outboundPrefixes.set(key, (outboundPrefixes.get(key) || 0) + 1);
+          }
+        }
+      }
+
+      const topOutbound = Array.from(outboundPrefixes.entries())
+        .filter(([, cnt]) => cnt >= 3)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
+        .map(([prefix, count]) => ({ prefix, count }));
+
+      const topInbound = Array.from(inboundPhrases.entries())
+        .filter(([, cnt]) => cnt >= 3)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
+        .map(([phrase, count]) => ({ phrase, count }));
+
+      return {
+        ok: true,
+        analyzed_messages: (rows ?? []).length,
+        totals: { inbound, outbound, inbound_images: inboundImages, inbound_audio: inboundAudio },
+        top_outbound_templates: topOutbound,
+        top_inbound_phrases: topInbound,
+        keyword_counts: keywords.length > 0 ? keywordCounts : undefined,
+      };
+    },
+  },
+  {
+    name: "update_pipeline_master_prompt",
+    title: "Actualizar prompt maestro del embudo",
+    description: "Actualiza crm_master_prompt de un pipeline de CRM perteneciente a la empresa.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pipeline_id: { type: "string", description: "UUID del pipeline." },
+        crm_master_prompt: { type: "string", description: "Nuevo prompt maestro del embudo." },
+      },
+      required: ["pipeline_id", "crm_master_prompt"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const pipelineId = String(args.pipeline_id || "").trim();
+      const prompt = String(args.crm_master_prompt || "").trim();
+      if (!pipelineId) throw new Error("pipeline_id es obligatorio.");
+      if (!prompt) throw new Error("crm_master_prompt no puede estar vacío.");
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data, error } = await (supabaseAdmin as any)
+        .from("crm_pipeline")
+        .update({ crm_master_prompt: prompt })
+        .eq("company_id", ctx.companyId)
+        .eq("id", pipelineId)
+        .select("id, nome, agent_id, crm_master_prompt")
+        .maybeSingle();
+
+      if (error) throw new Error(`Error al actualizar prompt maestro: ${error.message}`);
+      if (!data) throw new Error("Pipeline no encontrado en esta empresa.");
+      return { ok: true, pipeline: data };
+    },
+  },
+  {
+    name: "update_stage_ai_config",
+    title: "Actualizar configuración IA de etapa",
+    description: "Actualiza criterio_ia, bloqueada_para_ia, sla_horas, modo_atendimento, nome o tipo de una etapa del embudo y limpia opcionalmente mensagem_prompt duplicado.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        stage_id: { type: "string", description: "UUID de la etapa." },
+        nome: { type: "string" },
+        tipo: { type: "string", enum: ["normal", "ganho", "perda"] },
+        modo_atendimento: { type: "string", enum: ["ia", "auto", "manual"] },
+        bloqueada_para_ia: { type: "boolean" },
+        sla_horas: { type: ["number", "null"] },
+        criterio_ia: { type: "string" },
+        clear_legacy_mensagem_prompt: { type: "boolean", description: "Si es true, limpia mensagem_prompt para evitar duplicación." },
+      },
+      required: ["stage_id"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const stageId = String(args.stage_id || "").trim();
+      if (!stageId) throw new Error("stage_id es obligatorio.");
+
+      const patch: Record<string, any> = {};
+      if (typeof args.nome === "string" && args.nome.trim()) patch.nome = args.nome.trim();
+      if (typeof args.tipo === "string") patch.tipo = args.tipo;
+      if (typeof args.modo_atendimento === "string") patch.modo_atendimento = args.modo_atendimento;
+      if (typeof args.bloqueada_para_ia === "boolean") patch.bloqueada_para_ia = args.bloqueada_para_ia;
+      if (args.sla_horas === null || typeof args.sla_horas === "number") patch.sla_horas = args.sla_horas;
+      if (typeof args.criterio_ia === "string") patch.criterio_ia = args.criterio_ia.trim();
+      if (args.clear_legacy_mensagem_prompt === true) patch.mensagem_prompt = "";
+
+      if (Object.keys(patch).length === 0) {
+        throw new Error("Debes enviar al menos un campo para actualizar.");
+      }
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data, error } = await (supabaseAdmin as any)
+        .from("crm_stage")
+        .update(patch)
+        .eq("company_id", ctx.companyId)
+        .eq("id", stageId)
+        .select("id, pipeline_id, nome, ordem, tipo, modo_atendimento, bloqueada_para_ia, sla_horas, criterio_ia")
+        .maybeSingle();
+
+      if (error) throw new Error(`Error al actualizar etapa: ${error.message}`);
+      if (!data) throw new Error("Etapa no encontrada en esta empresa.");
+      return { ok: true, stage: data };
     },
   },
 ];
