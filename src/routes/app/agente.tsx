@@ -1923,23 +1923,23 @@ function AgentePage() {
                       checked={isAgentEnabled}
                       disabled={togglingChannels}
                       onCheckedChange={(val) => void handleToggleChannel("enabled", val)}
-                      aria-label={language === "es" ? "Encender o apagar agente IA" : "Ligar ou desligar agente IA"}
+                      aria-label={tr("Encender o apagar agente IA", "Ligar ou desligar agente IA", "Turn AI agent on or off")}
                       className="scale-75 origin-left"
                     />
                     <span>
                       {isAgentEnabled
-                        ? language === "es" ? "IA Encendida" : "IA Ligada"
-                        : language === "es" ? "IA Apagada" : "IA Desligada"}
+                        ? tr("IA Encendida", "IA Ligada", "AI On")
+                        : tr("IA Apagada", "IA Desligada", "AI Off")}
                     </span>
                   </div>
                   {isAgentEnabled && activeChannelsCount === 0 && (
                     <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                      {language === "es" ? "Sin canales activos" : "Sem canais ativos"}
+                      {tr("Sin canales activos", "Sem canais ativos", "No active channels")}
                     </Badge>
                   )}
                 </div>
                 <p className="text-sm text-muted-foreground flex items-center gap-2">
-                  {TIPO_LABELS[tipo].label} • WhatsApp • {language === "es" ? "Embudo de Ventas" : language === "en" ? "Sales Funnel" : "Funil de Vendas"}
+                  {TIPO_LABELS[tipo].label} • WhatsApp • {tr("Embudo de Ventas", "Funil de Vendas", "Sales Funnel")}
                 </p>
               </div>
             </div>
@@ -1957,7 +1957,7 @@ function AgentePage() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {language === "es" ? "Modo Simple" : "Modo Simples"}
+                  {tr("Modo Simple", "Modo Simples", "Simple Mode")}
                 </button>
                 <button
                   type="button"
@@ -1970,7 +1970,7 @@ function AgentePage() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {language === "es" ? "Modo Avanzado" : "Modo Avançado"}
+                  {tr("Modo Avanzado", "Modo Avançado", "Advanced Mode")}
                 </button>
               </div>
 
@@ -1980,7 +1980,7 @@ function AgentePage() {
                 size="sm"
                 className="gap-1.5 text-xs cursor-pointer"
               >
-                <RotateCcw className="size-3.5" /> {language === "es" ? "Versiones" : "Versões"}
+                <RotateCcw className="size-3.5" /> {tr("Versiones", "Versões", "Versions")}
               </Button>
               <Button 
                 onClick={() => { setHistoryDialogOpen(true); void loadHistory(); }} 
@@ -2067,14 +2067,18 @@ function AgentePage() {
               <div className="space-y-0.5">
                 <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                   <Sparkles className="size-3.5 text-violet-600 dark:text-violet-400" />
-                  {language === "es"
-                    ? "Configuración inicial generada con éxito"
-                    : "Configuração inicial gerada com sucesso"}
+                  {tr(
+                    "Configuración inicial generada con éxito",
+                    "Configuração inicial gerada com sucesso",
+                    "Initial configuration generated successfully",
+                  )}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {language === "es"
-                    ? "Carga tus precios reales, pega capturas o afina reglas finas directamente con el Copilot."
-                    : "Carregue seus preços reais, envie capturas ou ajuste regras com o Copilot."}
+                  {tr(
+                    "Carga tus precios reales, pega capturas o afina reglas finas directamente con el Copilot.",
+                    "Carregue seus preços reais, envie capturas ou ajuste regras com o Copilot.",
+                    "Load your real prices, paste screenshots, or fine-tune rules directly with Copilot.",
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -2085,15 +2089,17 @@ function AgentePage() {
                   onClick={() => {
                     setJustGeneratedFromWizard(false);
                     setCopilotInitialPrompt(
-                      language === "es"
-                        ? "Acabo de generar la configuración inicial de mi agente. Revísala y ayúdame a cargar mi catálogo real y afinar las reglas clave."
-                        : "Acabei de gerar a configuração inicial do meu agente. Revise e me ajude a carregar o catálogo real e ajustar as regras.",
+                      tr(
+                        "Acabo de generar la configuración inicial de mi agente. Revísala y ayúdame a cargar mi catálogo real y afinar las reglas clave.",
+                        "Acabei de gerar a configuração inicial do meu agente. Revise e me ajude a carregar o catálogo real e ajustar as regras.",
+                        "I just generated the initial setup for my agent. Review it and help me load my real catalog and fine-tune key rules.",
+                      ),
                     );
                     setCopilotOpen(true);
                   }}
                 >
                   <Sparkles className="size-3.5" />
-                  {language === "es" ? "Continuar perfeccionando con Copilot" : "Continuar aperfeiçoando com Copilot"}
+                  {tr("Continuar perfeccionando con Copilot", "Continuar aperfeiçoando com Copilot", "Continue refining with Copilot")}
                 </Button>
                 <Button
                   type="button"
@@ -2102,7 +2108,7 @@ function AgentePage() {
                   className="h-8 text-xs text-muted-foreground"
                   onClick={() => setJustGeneratedFromWizard(false)}
                 >
-                  {language === "es" ? "Ocultar" : "Ocultar"}
+                  {tr("Ocultar", "Ocultar", "Hide")}
                 </Button>
               </div>
             </div>
@@ -2125,9 +2131,11 @@ function AgentePage() {
                 onSave={save}
                 onOpenCopilotInterview={() => {
                   setCopilotInitialPrompt(
-                    language === "es"
-                      ? "Hola Copilot, quiero configurar mi agente en Modo Simple paso a paso. Hazme 4 preguntas claras sobre mi negocio, productos/precios, horarios y reglas clave."
-                      : "Olá Copilot, quero configurar meu agente no Modo Simples passo a passo. Me faça 4 perguntas claras sobre meu negócio, produtos/preços e regras.",
+                    tr(
+                      "Hola Copilot, quiero configurar mi agente en Modo Simple paso a paso. Hazme 4 preguntas claras sobre mi negocio, productos/precios, horarios y reglas clave.",
+                      "Olá Copilot, quero configurar meu agente no Modo Simples passo a passo. Me faça 4 perguntas claras sobre meu negócio, produtos/preços e regras.",
+                      "Hi Copilot, I want to configure my agent in Simple Mode step by step. Ask me 4 clear questions about my business, products/prices, hours, and key rules.",
+                    ),
                   );
                   setCopilotOpen(true);
                 }}
@@ -2158,7 +2166,7 @@ function AgentePage() {
                   if (res?.config) {
                     setCfg((prev: any) => ({ ...prev, ...res.config }));
                   }
-                  toast.success(language === "es" ? "Secretario actualizado" : "Secretário atualizado");
+                  toast.success(tr("Secretario actualizado", "Secretário atualizado", "Secretary updated"));
                 }}
               />
               {playgroundColumn}
@@ -2170,8 +2178,8 @@ function AgentePage() {
               <TabsTrigger value="conhecimento" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{t("ai.knowledge", undefined, "Conocimiento")}</TabsTrigger>
               <TabsTrigger value="comportamento" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{t("ai.behavior", undefined, "Comportamiento")}</TabsTrigger>
               <TabsTrigger value="fluxo" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{t("ai.training", undefined, "Entrenamiento")}</TabsTrigger>
-              <TabsTrigger value="ferramentas" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{language === "es" ? "Herramientas" : "Ferramentas"}</TabsTrigger>
-              <TabsTrigger value="secretario" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{language === "es" ? "Secretario & Aprobaciones" : "Secretário & Aprovações"}</TabsTrigger>
+              <TabsTrigger value="ferramentas" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{tr("Herramientas", "Ferramentas", "Tools")}</TabsTrigger>
+              <TabsTrigger value="secretario" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{tr("Secretario & Aprobaciones", "Secretário & Aprovações", "Secretary & Approvals")}</TabsTrigger>
               <TabsTrigger value="canais" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{t("ai.channels", undefined, "Canales")}</TabsTrigger>
               <TabsTrigger value="avancado" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{t("ai.advanced", undefined, "Avanzado")}</TabsTrigger>
               <TabsTrigger value="analises" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-[var(--brand)] rounded-none h-full px-0 text-sm font-medium shrink-0">{t("ai.analytics", undefined, "Análisis")}</TabsTrigger>
@@ -2235,7 +2243,7 @@ function AgentePage() {
                             icon={<LayoutGrid className="size-4" />} 
                             title={t("ai.company_info", undefined, "Información de la Empresa")} 
                             description={livre || t("ai.company_info_desc", undefined, "Configuración general y reglas de negocio")}
-                            status={language === "es" ? "Activo" : language === "en" ? "Active" : "Ativo"}
+                            status={tr("Activo", "Ativo", "Active")}
                           />
                         </div>
                       </CollapsibleTrigger>
@@ -2259,16 +2267,16 @@ function AgentePage() {
                           <KnowledgeCard 
                             icon={<ShoppingBag className="size-4" />} 
                             title={t("ai.product_catalog", undefined, "Catálogo de Productos")} 
-                            description={produtos.length > 0 ? (language === "es" ? `${produtos.length} producto(s) sincronizado(s) en el sistema` : `${produtos.length} produto(s) sincronizado(s) no sistema`) : (language === "es" ? "Integrado con el catálogo de productos y servicios" : "Integrado com o catálogo de produtos e serviços")}
-                            badge={produtos.length > 0 ? (language === "es" ? `${produtos.length} productos` : `${produtos.length} produtos`) : (language === "es" ? "Automático" : "Automático")}
+                            description={produtos.length > 0 ? tr(`${produtos.length} producto(s) sincronizado(s) en el sistema`, `${produtos.length} produto(s) sincronizado(s) no sistema`, `${produtos.length} product(s) synced in the system`) : tr("Integrado con el catálogo de productos y servicios", "Integrado com o catálogo de produtos e serviços", "Integrated with the product and service catalog")}
+                            badge={produtos.length > 0 ? tr(`${produtos.length} productos`, `${produtos.length} produtos`, `${produtos.length} products`) : tr("Automático", "Automático", "Automatic")}
                           />
                         </div>
                       </CollapsibleTrigger>
                       <CollapsibleContent className="mt-2 p-4 rounded-xl border border-[var(--border)] bg-card space-y-4">
                         <div className="flex items-center justify-between gap-4">
                           <div>
-                            <p className="text-sm font-semibold">{language === "es" ? "Consultar y recomendar catálogo" : "Consultar e recomendar catálogo"}</p>
-                            <p className="text-xs text-muted-foreground">{language === "es" ? "Permite que la IA consulte fotos, descripciones y precios para sugerir artículos a los clientes." : "Permite que a IA consulte fotos, descrições e preços para sugerir itens aos clientes."}</p>
+                            <p className="text-sm font-semibold">{tr("Consultar y recomendar catálogo", "Consultar e recomendar catálogo", "Search and recommend catalog")}</p>
+                            <p className="text-xs text-muted-foreground">{tr("Permite que la IA consulte fotos, descripciones y precios para sugerir artículos a los clientes.", "Permite que a IA consulte fotos, descrições e preços para sugerir itens aos clientes.", "Allows the AI to check photos, descriptions, and prices to suggest items to customers.")}</p>
                           </div>
                           <Switch 
                             checked={olistCatalogo} 
@@ -2277,10 +2285,10 @@ function AgentePage() {
                         </div>
                         <div className="flex items-center justify-between pt-2 border-t">
                           <span className="text-xs text-muted-foreground">
-                            {produtos.filter(p => p.ativo !== false).length} de {produtos.length} {language === "es" ? "productos activos" : "produtos ativos"}
+                            {produtos.filter(p => p.ativo !== false).length} de {produtos.length} {tr("productos activos", "produtos ativos", "active products")}
                           </span>
                           <Button variant="outline" size="sm" className="h-7 text-xs" asChild>
-                            <Link to="/app/catalogo">{language === "es" ? "Gestionar Catálogo" : "Gerenciar Catálogo"}</Link>
+                            <Link to="/app/catalogo">{tr("Gestionar Catálogo", "Gerenciar Catálogo", "Manage Catalog")}</Link>
                           </Button>
                         </div>
                       </CollapsibleContent>
@@ -2292,8 +2300,8 @@ function AgentePage() {
                           <KnowledgeCard 
                             icon={<Share2 className="size-4" />} 
                             title={t("ai.crm_flow", undefined, "Flujo de CRM")} 
-                            description={stages.length > 0 ? (language === "es" ? `${stages.length} etapas activas en el embudo de ventas` : `${stages.length} etapas ativas no funil de vendas`) : (language === "es" ? "Reglas de movimiento automático entre etapas" : "Regras de movimentação automática entre etapas")}
-                            badge={stages.length > 0 ? (language === "es" ? `${stages.length} etapas` : `${stages.length} etapas`) : (language === "es" ? "Automático" : "Automático")}
+                            description={stages.length > 0 ? tr(`${stages.length} etapas activas en el embudo de ventas`, `${stages.length} etapas ativas no funil de vendas`, `${stages.length} active stages in the sales funnel`) : tr("Reglas de movimiento automático entre etapas", "Regras de movimentação automática entre etapas", "Automatic movement rules between stages")}
+                            badge={stages.length > 0 ? tr(`${stages.length} etapas`, `${stages.length} etapas`, `${stages.length} stages`) : tr("Automático", "Automático", "Automatic")}
                           />
                         </div>
                       </CollapsibleTrigger>
@@ -2408,16 +2416,16 @@ function AgentePage() {
 
                 <TabsContent value="visao" className="mt-0 space-y-6">
                   <div className="space-y-6">
-                    <Section title={language === "es" ? "Información básica" : "Informações básicas"}>
+                    <Section title={tr("Información básica", "Informações básicas", "Basic information")}>
                       <div className="space-y-4">
                         <div className="space-y-2">
-                          <Label>{language === "es" ? "Nombre del Agente" : "Nome do Agente"}</Label>
-                          <Input value={cfg?.nome_agente || ""} onChange={(e) => setCfg({...cfg, nome_agente: e.target.value})} placeholder={language === "es" ? "Ej: Consultor de Ventas" : "Ex: Consultor de Vendas"} />
+                          <Label>{tr("Nombre del Agente", "Nome do Agente", "Agent Name")}</Label>
+                          <Input value={cfg?.nome_agente || ""} onChange={(e) => setCfg({...cfg, nome_agente: e.target.value})} placeholder={tr("Ej: Consultor de Ventas", "Ex: Consultor de Vendas", "Ex: Sales Consultant")} />
                         </div>
                         <div className="space-y-2">
                           <Label className="flex items-center gap-1.5 font-medium text-xs">
                             <Globe className="size-3.5 text-primary" />
-                            {language === "es" ? "Idioma de Atención de la IA" : "Idioma de Atendimento da IA"}
+                            {tr("Idioma de Atención de la IA", "Idioma de Atendimento da IA", "AI Support Language")}
                           </Label>
                           <div className="grid grid-cols-3 gap-2">
                             {[
@@ -2441,27 +2449,27 @@ function AgentePage() {
                             ))}
                           </div>
                           <p className="text-[11px] text-muted-foreground">
-                            {language === "es" ? "Define el idioma en el cual la IA conversará con los clientes en WhatsApp y redes sociales." : "Define o idioma no qual a IA conversará com os clientes no WhatsApp e redes sociais."}
+                            {tr("Define el idioma en el cual la IA conversará con los clientes en WhatsApp y redes sociales.", "Define o idioma no qual a IA conversará com os clientes no WhatsApp e redes sociais.", "Defines the language the AI will use with customers on WhatsApp and social media.")}
                           </p>
                         </div>
                         <div className="space-y-2">
-                          <Label>{language === "es" ? "Rol y Objetivo" : "Papel e Objetivo"}</Label>
-                          <Textarea value={cfg?.papel_objetivo || ""} onChange={(e) => setCfg({...cfg, papel_objetivo: e.target.value})} placeholder={language === "es" ? "¿Qué debe hacer el agente?..." : "O que o agente deve fazer..."} rows={4} />
+                          <Label>{tr("Rol y Objetivo", "Papel e Objetivo", "Role and Objective")}</Label>
+                          <Textarea value={cfg?.papel_objetivo || ""} onChange={(e) => setCfg({...cfg, papel_objetivo: e.target.value})} placeholder={tr("¿Qué debe hacer el agente?...", "O que o agente deve fazer...", "What should the agent do?...")} rows={4} />
                         </div>
                       </div>
                     </Section>
-                    <Section title={language === "es" ? "Estadísticas del Agente" : "Estatísticas do Agente"}>
+                    <Section title={tr("Estadísticas del Agente", "Estatísticas do Agente", "Agent Statistics")}>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--panel-2)]">
-                          <span className="text-xs text-muted-foreground">{language === "es" ? "Ejemplos entrenados" : "Exemplos treinados"}</span>
+                          <span className="text-xs text-muted-foreground">{tr("Ejemplos entrenados", "Exemplos treinados", "Trained examples")}</span>
                           <span className="font-bold">{(cfg?.exemplos_few_shot?.length || 0)}</span>
                         </div>
                         <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--panel-2)]">
-                          <span className="text-xs text-muted-foreground">{language === "es" ? "Fuentes activas" : "Fontes ativas"}</span>
+                          <span className="text-xs text-muted-foreground">{tr("Fuentes activas", "Fontes ativas", "Active sources")}</span>
                           <span className="font-bold text-green-600">{(Array.isArray(cfg?.knowledge_files) ? cfg.knowledge_files.length : 0) + (livre?.trim() ? 1 : 0)}</span>
                         </div>
                         <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--panel-2)]">
-                          <span className="text-xs text-muted-foreground">{language === "es" ? "Buffer de respuesta" : "Buffer de resposta"}</span>
+                          <span className="text-xs text-muted-foreground">{tr("Buffer de respuesta", "Buffer de resposta", "Response buffer")}</span>
                           <span className="font-bold">{segundosBuffer}s</span>
                         </div>
                       </div>
@@ -2471,49 +2479,49 @@ function AgentePage() {
 
                 <TabsContent value="comportamento" className="mt-0 space-y-6">
                   <div className="space-y-6">
-                    <Section title={language === "es" ? "Personalidad" : "Personalidade"}>
+                    <Section title={tr("Personalidad", "Personalidade", "Personality")}>
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label>{language === "es" ? "Tono de las respuestas" : "Tom das respostas"}</Label>
+                          <Label>{tr("Tono de las respuestas", "Tom das respostas", "Response tone")}</Label>
                           <Select value={tamanhoResposta} onValueChange={(v) => setTamanhoResposta(v as any)}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="curtas">{language === "es" ? "Cortas (estilo WhatsApp)" : "Curtas (estilo WhatsApp)"}</SelectItem>
-                              <SelectItem value="medias">{language === "es" ? "Medias" : "Médias"}</SelectItem>
-                              <SelectItem value="longas">{language === "es" ? "Largas (explicativas)" : "Longas (explicativas)"}</SelectItem>
+                              <SelectItem value="curtas">{tr("Cortas (estilo WhatsApp)", "Curtas (estilo WhatsApp)", "Short (WhatsApp style)")}</SelectItem>
+                              <SelectItem value="medias">{tr("Medias", "Médias", "Medium")}</SelectItem>
+                              <SelectItem value="longas">{tr("Largas (explicativas)", "Longas (explicativas)", "Long (explanatory)")}</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                         <div className="space-y-2">
-                          <Label>{language === "es" ? "Estilo de Comunicación" : "Estilo de Comunicação"}</Label>
+                          <Label>{tr("Estilo de Comunicación", "Estilo de Comunicação", "Communication Style")}</Label>
                           <Input value={cfg?.estilo_comunicacao || "Humano e prestativo"} onChange={(e) => setCfg({...cfg, estilo_comunicacao: e.target.value})} />
                         </div>
                       </div>
                     </Section>
 
-                    <Section title={language === "es" ? "Configuraciones Avanzadas" : "Configurações Avançadas"}>
+                    <Section title={tr("Configuraciones Avanzadas", "Configurações Avançadas", "Advanced Settings")}>
                       <div className="space-y-5">
                         <div className="grid grid-cols-2 gap-6">
                           <div className="space-y-4">
                             <div className="flex items-center justify-between">
                               <div className="space-y-0.5">
-                                <Label>{language === "es" ? "Responder en partes" : "Responder em partes"}</Label>
-                                <p className="text-[10px] text-muted-foreground">{language === "es" ? "Simula comportamiento humano en WhatsApp" : "Simula comportamento humano no WhatsApp"}</p>
+                                <Label>{tr("Responder en partes", "Responder em partes", "Reply in parts")}</Label>
+                                <p className="text-[10px] text-muted-foreground">{tr("Simula comportamiento humano en WhatsApp", "Simula comportamento humano no WhatsApp", "Simulates human behavior on WhatsApp")}</p>
                               </div>
                               <Switch checked={responderEmPartes} onCheckedChange={setResponderEmPartes} />
                             </div>
                             <div className="space-y-2">
-                              <Label>{language === "es" ? "Teléfono para transferencia" : "Telefone para transferência"}</Label>
+                              <Label>{tr("Teléfono para transferencia", "Telefone para transferência", "Transfer phone")}</Label>
                               <Input value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Ex: +58 412 1234567 ou 5511999999999" />
                             </div>
                           </div>
                           <div className="space-y-4">
                             <div className="space-y-2">
-                              <Label>{language === "es" ? "Comando para pausar IA" : "Palavra para pausar IA"}</Label>
+                              <Label>{tr("Comando para pausar IA", "Palavra para pausar IA", "Keyword to pause AI")}</Label>
                               <Input value={palavraPausar} onChange={(e) => setPalavraPausar(e.target.value)} />
                             </div>
                             <div className="space-y-2">
-                              <Label>{language === "es" ? "Comando para despausar IA" : "Palavra para despausar IA"}</Label>
+                              <Label>{tr("Comando para despausar IA", "Palavra para despausar IA", "Keyword to resume AI")}</Label>
                               <Input value={palavraDespausar} onChange={(e) => setPalavraDespausar(e.target.value)} />
                             </div>
                           </div>
@@ -2524,11 +2532,11 @@ function AgentePage() {
                           <div className="flex items-center justify-between">
                             <div className="space-y-0.5">
                               <div className="flex items-center gap-2">
-                                <Label className="text-sm font-medium">{language === "es" ? "Buffer de Mensajes (Espera antes de responder)" : "Buffer de Mensagens (Espera antes de responder)"}</Label>
+                                <Label className="text-sm font-medium">{tr("Buffer de Mensajes (Espera antes de responder)", "Buffer de Mensagens (Espera antes de responder)", "Message Buffer (Wait before replying)")}</Label>
                                 <Badge variant="secondary" className="font-mono text-xs">{segundosBuffer}s</Badge>
                               </div>
                               <p className="text-xs text-muted-foreground">
-                                {language === "es" ? "Agrupa mensajes seguidos del cliente (ej: \"Hola\", \"¿Tienen Netflix?\", \"¿A cómo?\") enviados dentro de este intervalo en una única respuesta completa y coherente. 0 = inmediato." : "Agrupa mensagens seguidas do cliente (ex: \"Hola\", \"¿Tienen Netflix?\", \"¿A cómo?\") enviadas dentro deste intervalo em uma única resposta completa e coerente. 0 = imediato."}
+                                {tr("Agrupa mensajes seguidos del cliente (ej: \"Hola\", \"¿Tienen Netflix?\", \"¿A cómo?\") enviados dentro de este intervalo en una única respuesta completa y coherente. 0 = inmediato.", "Agrupa mensagens seguidas do cliente (ex: \"Hola\", \"¿Tienen Netflix?\", \"¿A cómo?\") enviadas dentro deste intervalo em uma única resposta completa e coerente. 0 = imediato.", "Groups consecutive customer messages sent within this interval into a single complete, coherent reply. 0 = immediate.")}
                               </p>
                             </div>
                           </div>
@@ -2541,9 +2549,9 @@ function AgentePage() {
                               onValueChange={([val]) => setSegundosBuffer(val)}
                             />
                             <div className="flex justify-between text-[11px] text-muted-foreground font-mono">
-                              <button type="button" onClick={() => setSegundosBuffer(0)} className="hover:text-foreground">0s ({language === "es" ? "inmediato" : "imediato"})</button>
+                              <button type="button" onClick={() => setSegundosBuffer(0)} className="hover:text-foreground">0s ({tr("inmediato", "imediato", "immediate")})</button>
                               <button type="button" onClick={() => setSegundosBuffer(3)} className="hover:text-foreground">3s</button>
-                              <button type="button" onClick={() => setSegundosBuffer(5)} className="hover:text-foreground font-semibold text-brand">5s ({language === "es" ? "recomendado" : "recomendado"})</button>
+                              <button type="button" onClick={() => setSegundosBuffer(5)} className="hover:text-foreground font-semibold text-brand">5s ({tr("recomendado", "recomendado", "recommended")})</button>
                               <button type="button" onClick={() => setSegundosBuffer(10)} className="hover:text-foreground">10s</button>
                               <button type="button" onClick={() => setSegundosBuffer(15)} className="hover:text-foreground">15s</button>
                               <button type="button" onClick={() => setSegundosBuffer(30)} className="hover:text-foreground">30s</button>
@@ -2592,65 +2600,71 @@ function AgentePage() {
                       </Button>
                     </div>
                   </div>
-                  <Section title={language === "es" ? "Mensaje inicial (apertura estándar)" : "Mensagem inicial (abertura padrão)"}>
+                  <Section title={tr("Mensaje inicial (apertura estándar)", "Mensagem inicial (abertura padrão)", "Opening message (default greeting)")}>
                     <div className="space-y-2">
                       <Textarea
                         value={cfg?.apresentacao || ""}
                         onChange={(e) => setCfg({ ...cfg, apresentacao: e.target.value })}
                         placeholder={
-                          language === "es"
-                            ? `Ej: ¡Hola! Soy ${cfg?.nome_agente || "Lía"} de ${cfg?.nome_empresa || "tu empresa"}. Vi que llegaste por nuestro anuncio — ¿me cuentas rápido qué estás buscando?`
-                            : language === "en"
-                              ? `Ex: Hi! I'm ${cfg?.nome_agente || "Lia"} from ${cfg?.nome_empresa || "your company"}. Saw you came from our ad — what are you looking for?`
-                              : `Ex: Oi! Aqui é a ${cfg?.nome_agente || "Lia"} da ${cfg?.nome_empresa || "sua empresa"}. Vi que você chegou pelo anúncio — me conta rapidinho o que você procura?`
+                          tr(
+                            `Ej: ¡Hola! Soy ${cfg?.nome_agente || "Lía"} de ${cfg?.nome_empresa || "tu empresa"}. Vi que llegaste por nuestro anuncio — ¿me cuentas rápido qué estás buscando?`,
+                            `Ex: Oi! Aqui é a ${cfg?.nome_agente || "Lia"} da ${cfg?.nome_empresa || "sua empresa"}. Vi que você chegou pelo anúncio — me conta rapidinho o que você procura?`,
+                            `Ex: Hi! I'm ${cfg?.nome_agente || "Lia"} from ${cfg?.nome_empresa || "your company"}. Saw you came from our ad — what are you looking for?`,
+                          )
                         }
                         rows={3}
                       />
                       <p className="text-[11px] text-muted-foreground">
-                        {language === "es" ? "Es exactamente así como el agente iniciará la conversación (1er mensaje). Escribe la frase lista." : "É exatamente assim que o agente vai abrir a conversa (1ª mensagem). Escreva a frase pronta."}
+                        {tr("Es exactamente así como el agente iniciará la conversación (1er mensaje). Escribe la frase lista.", "É exatamente assim que o agente vai abrir a conversa (1ª mensagem). Escreva a frase pronta.", "This is exactly how the agent will start the conversation (1st message). Write the ready phrase.")}
                       </p>
                     </div>
                   </Section>
 
-                  <Section title={tipo === "posvenda" ? (language === "es" ? "Guión de postventa (paso a paso)" : "Roteiro de pós-venda (passo a passo)") : tipo === "followup" ? (language === "es" ? "Guión de follow-up (paso a paso)" : "Roteiro de follow-up (passo a passo)") : (language === "es" ? "Guión de calificación/venta (paso a paso)" : "Roteiro de qualificação/venda (passo a passo)")}>
+                  <Section title={tipo === "posvenda" ? tr("Guión de postventa (paso a paso)", "Roteiro de pós-venda (passo a passo)", "Post-sales script (step by step)") : tipo === "followup" ? tr("Guión de follow-up (paso a paso)", "Roteiro de follow-up (passo a passo)", "Follow-up script (step by step)") : tr("Guión de calificación/venta (paso a paso)", "Roteiro de qualificação/venda (passo a passo)", "Qualification/sales script (step by step)")}>
                     <div className="space-y-2">
                       <Textarea
                         value={cfg?.como_vender || ""}
                         onChange={(e) => setCfg({ ...cfg, como_vender: e.target.value })}
                         placeholder={
-                          language === "es"
-                            ? "1. Confirma el nombre del cliente\n2. Pregunta qué está buscando\n3. Pregunta plazo/urgencia\n4. Pregunta presupuesto\n5. Ofrece la solución y guía hacia la cita o compra"
-                            : "1. Confirme o nome do cliente\n2. Pergunte o que ele procura\n3. Pergunte prazo/urgência\n4. Pergunte orçamento\n5. Ofereça a solução e conduza para agendamento"
+                          tr(
+                            "1. Confirma el nombre del cliente\n2. Pregunta qué está buscando\n3. Pregunta plazo/urgencia\n4. Pregunta presupuesto\n5. Ofrece la solución y guía hacia la cita o compra",
+                            "1. Confirme o nome do cliente\n2. Pergunte o que ele procura\n3. Pergunte prazo/urgência\n4. Pergunte orçamento\n5. Ofereça a solução e conduza para agendamento",
+                            "1. Confirm the customer's name\n2. Ask what they are looking for\n3. Ask timeline/urgency\n4. Ask budget\n5. Offer the solution and guide to booking or purchase",
+                          )
                         }
                         rows={9}
                       />
                       <p className="text-[11px] text-muted-foreground">
-                        {language === "es" ? "El agente sigue estas etapas en orden, una pregunta a la vez." : "O agente segue essas etapas na ordem, uma pergunta por vez."}
+                        {tr("El agente sigue estas etapas en orden, una pregunta a la vez.", "O agente segue essas etapas na ordem, uma pergunta por vez.", "The agent follows these steps in order, one question at a time.")}
                       </p>
                     </div>
                   </Section>
 
                   <div className="grid grid-cols-2 gap-6">
-                    <Section title={language === "es" ? "Objeciones y respuestas" : "Objeções e respostas"}>
+                    <Section title={tr("Objeciones y respuestas", "Objeções e respostas", "Objections and replies")}>
                       <Textarea
                         value={cfg?.objecoes || ""}
                         onChange={(e) => setCfg({ ...cfg, objecoes: e.target.value })}
                         placeholder={
-                          language === "es"
-                            ? '"Está caro" → muestra el valor y las facilidades de pago\n"Lo voy a pensar" → pregunta qué duda quedó pendiente'
-                            : '"Tá caro" → mostre o valor e as condições de pagamento\n"Vou pensar" → pergunte qual é a dúvida que ficou'
+                          tr(
+                            '"Está caro" → muestra el valor y las facilidades de pago\n"Lo voy a pensar" → pregunta qué duda quedó pendiente',
+                            '"Tá caro" → mostre o valor e as condições de pagamento\n"Vou pensar" → pergunte qual é a dúvida que ficou',
+                            '"Too expensive" → show value and payment options\n"I will think about it" → ask what doubt remains',
+                          )
                         }
                         rows={7}
                       />
                     </Section>
-                    <Section title={language === "es" ? "Preguntas frecuentes (FAQ)" : "Perguntas frequentes (FAQ)"}>
+                    <Section title={tr("Preguntas frecuentes (FAQ)", "Perguntas frequentes (FAQ)", "Frequently asked questions (FAQ)")}>
                       <Textarea
                         value={cfg?.faq || ""}
                         onChange={(e) => setCfg({ ...cfg, faq: e.target.value })}
                         placeholder={
-                          language === "es"
-                            ? "¿En qué zonas atienden? → ...\n¿Qué formas de pago aceptan? → ..."
-                            : "Vocês atendem em qual região? → ...\nQual a forma de pagamento? → ..."
+                          tr(
+                            "¿En qué zonas atienden? → ...\n¿Qué formas de pago aceptan? → ...",
+                            "Vocês atendem em qual região? → ...\nQual a forma de pagamento? → ...",
+                            "Which regions do you serve? → ...\nWhat payment methods do you accept? → ...",
+                          )
                         }
                         rows={7}
                       />
@@ -2658,15 +2672,17 @@ function AgentePage() {
                   </div>
 
                   {tipo === "posvenda" && (
-                    <Section title={language === "es" ? "Mensaje estándar de postventa" : "Mensagem padrão de pós-venda"}>
+                    <Section title={tr("Mensaje estándar de postventa", "Mensagem padrão de pós-venda", "Default post-sales message")}>
                       <Textarea
                         value={cfg?.posvenda_msg || ""}
                         onChange={(e) => setCfg({ ...cfg, posvenda_msg: e.target.value })}
                         rows={3}
                         placeholder={
-                          language === "es"
-                            ? "Ej: ¡Hola {nombre}! ¿Todo bien con tu pedido? Cualquier duda me escribes por aquí."
-                            : "Ex: Oi {nome}, tudo certo com o seu pedido? Qualquer coisa é só me chamar por aqui."
+                          tr(
+                            "Ej: ¡Hola {nombre}! ¿Todo bien con tu pedido? Cualquier duda me escribes por aquí.",
+                            "Ex: Oi {nome}, tudo certo com o seu pedido? Qualquer coisa é só me chamar por aqui.",
+                            "Ex: Hi {nome}! Is everything good with your order? Let me know if you need anything.",
+                          )
                         }
                       />
                     </Section>
@@ -2855,22 +2871,22 @@ function AgentePage() {
                     </div>
                   )}
 
-                  <Section title={language === "es" ? "Reglas rígidas (el agente nunca las rompe)" : "Regras rígidas (o agente nunca quebra)"}>
+                  <Section title={tr("Reglas rígidas (el agente nunca las rompe)", "Regras rígidas (o agente nunca quebra)", "Strict rules (the agent never breaks them)")}>
                     <Textarea
                       value={regrasRigidas}
                       onChange={(e) => setRegrasRigidas(e.target.value)}
-                      placeholder={language === "es" ? "Ej: 1. Nunca des descuento sin aprobación. 2. Siempre pide el correo y teléfono. 3. Nunca hables mal de la competencia." : "Ex: 1. Nunca dê desconto sem aprovação. 2. Sempre peça o e-mail. 3. Nunca fale de concorrentes."}
+                      placeholder={tr("Ej: 1. Nunca des descuento sin aprobación. 2. Siempre pide el correo y teléfono. 3. Nunca hables mal de la competencia.", "Ex: 1. Nunca dê desconto sem aprovação. 2. Sempre peça o e-mail. 3. Nunca fale de concorrentes.", "Ex: 1. Never offer discounts without approval. 2. Always ask for email and phone. 3. Never speak ill of competitors.")}
                       rows={8}
                     />
                   </Section>
 
-                  <Section title={language === "es" ? "Ejemplos de conversación (entrenamiento few-shot)" : "Exemplos de conversa (treino)"}>
+                  <Section title={tr("Ejemplos de conversación (entrenamiento few-shot)", "Exemplos de conversa (treino)", "Conversation examples (few-shot training)")}>
                     <div className="space-y-3">
                       {(Array.isArray(cfg?.exemplos_few_shot) ? cfg.exemplos_few_shot : []).map((ex: any, i: number) => (
                         <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-start">
                           <Textarea
                             rows={2}
-                            placeholder={language === "es" ? "El cliente dijo..." : "Cliente disse..."}
+                            placeholder={tr("El cliente dijo...", "Cliente disse...", "Customer said...")}
                             value={ex?.cliente || ""}
                             onChange={(e) => {
                               const list = [...(cfg.exemplos_few_shot || [])];
@@ -2880,7 +2896,7 @@ function AgentePage() {
                           />
                           <Textarea
                             rows={2}
-                            placeholder={language === "es" ? "El agente debe responder..." : "Agente deve responder..."}
+                            placeholder={tr("El agente debe responder...", "Agente deve responder...", "Agent should reply...")}
                             value={ex?.agente || ""}
                             onChange={(e) => {
                               const list = [...(cfg.exemplos_few_shot || [])];
@@ -2897,7 +2913,7 @@ function AgentePage() {
                               setCfg({ ...cfg, exemplos_few_shot: list });
                             }}
                           >
-                            {language === "es" ? "Eliminar" : "Remover"}
+                            {tr("Eliminar", "Remover", "Remove")}
                           </Button>
                         </div>
                       ))}
@@ -2911,10 +2927,10 @@ function AgentePage() {
                           })
                         }
                       >
-                        {language === "es" ? "+ Añadir ejemplo" : "Adicionar exemplo"}
+                        {tr("+ Añadir ejemplo", "Adicionar exemplo", "+ Add example")}
                       </Button>
                       <p className="text-[11px] text-muted-foreground">
-                        {language === "es" ? "El agente imita el estilo y tono de estos ejemplos. Usa el simulador al lado para probar y la opción 'Corregir' para convertir una respuesta mala en un ejemplo de entrenamiento ideal." : "O agente imita o estilo destes exemplos. Use o Playground ao lado para testar e a opção “Corrigir” para transformar uma resposta ruim em exemplo bom."}
+                        {tr("El agente imita el estilo y tono de estos ejemplos. Usa el simulador al lado para probar y la opción 'Corregir' para convertir una respuesta mala en un ejemplo de entrenamiento ideal.", "O agente imita o estilo destes exemplos. Use o Playground ao lado para testar e a opção “Corrigir” para transformar uma resposta ruim em exemplo bom.", "The agent mimics the style and tone of these examples. Use the Playground on the side to test and 'Correct' to turn a bad reply into an ideal example.")}
                       </p>
                     </div>
                   </Section>
@@ -2926,9 +2942,11 @@ function AgentePage() {
                     allowed={Boolean(planCaps.modules.ferramentas_verificadas)}
                     onOpenCopilotTools={() => {
                       setCopilotInitialPrompt(
-                        language === "es"
-                          ? "Quiero integrar un webhook o API externa para este agente. Ayúdame a descubrir los datos, probarla en el Sandbox y guardarla como herramienta verificada."
-                          : "Quero integrar um webhook ou API externa para este agente. Me ajude a testar no Sandbox e salvar como ferramenta verificada.",
+                        tr(
+                          "Quiero integrar un webhook o API externa para este agente. Ayúdame a descubrir los datos, probarla en el Sandbox y guardarla como herramienta verificada.",
+                          "Quero integrar um webhook ou API externa para este agente. Me ajude a testar no Sandbox e salvar como ferramenta verificada.",
+                          "I want to integrate an external webhook or API for this agent. Help me discover the payload, test it in the Sandbox, and save it as a verified tool.",
+                        ),
                       );
                       setCopilotOpen(true);
                     }}
@@ -2950,9 +2968,11 @@ function AgentePage() {
                   {!isAgentEnabled && (
                     <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3">
                       <span>
-                        {language === "es"
-                          ? "El interruptor general del agente está apagado. Ningún canal responderá automáticamente hasta volver a encenderlo."
-                          : "O interruptor geral do agente está desligado. Nenhum canal responderá automaticamente até ligá-lo novamente."}
+                        {tr(
+                          "El interruptor general del agente está apagado. Ningún canal responderá automáticamente hasta volver a encenderlo.",
+                          "O interruptor geral do agente está desligado. Nenhum canal responderá automaticamente até ligá-lo novamente.",
+                          "The agent master switch is turned off. No channel will reply automatically until you turn it back on.",
+                        )}
                       </span>
                       <Button
                         type="button"
@@ -2962,11 +2982,11 @@ function AgentePage() {
                         onClick={() => void handleToggleChannel("enabled", true)}
                         className="h-7 text-xs shrink-0 border-rose-500/40"
                       >
-                        {language === "es" ? "Encender IA" : "Ligar IA"}
+                        {tr("Encender IA", "Ligar IA", "Turn AI On")}
                       </Button>
                     </div>
                   )}
-                  <Section title={language === "es" ? "Conectar Canales de Atención" : "Conectar Canais de Atendimento"}>
+                  <Section title={tr("Conectar Canales de Atención", "Conectar Canais de Atendimento", "Connect Support Channels")}>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                       <div className="p-4 rounded-xl border border-[var(--border)] bg-card space-y-4">
                         <div className="flex items-center justify-between">
@@ -2976,12 +2996,12 @@ function AgentePage() {
                             </div>
                             <div>
                               <h4 className="text-sm font-bold">WhatsApp</h4>
-                              <p className="text-[10px] text-muted-foreground">{language === "es" ? "D-API QR Code & API Oficial Meta" : "D-API QR Code & API Oficial Meta"}</p>
+                              <p className="text-[10px] text-muted-foreground">{tr("D-API QR Code & API Oficial Meta", "D-API QR Code & API Oficial Meta", "D-API QR Code & Official Meta API")}</p>
                             </div>
                           </div>
                           <Switch checked={channelStatus.whatsapp !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("whatsapp", val)} />
                         </div>
-                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao">{language === "es" ? "Gestionar conexiones" : "Gerenciar conexões"}</Link></Button>
+                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao">{tr("Gestionar conexiones", "Gerenciar conexões", "Manage connections")}</Link></Button>
                       </div>
                       <div className="p-4 rounded-xl border border-[var(--border)] bg-card space-y-4">
                         <div className="flex items-center justify-between">
@@ -2991,12 +3011,12 @@ function AgentePage() {
                             </div>
                             <div>
                               <h4 className="text-sm font-bold">Instagram Direct</h4>
-                              <p className="text-[10px] text-muted-foreground">{language === "es" ? "Mensajes directos oficiales" : "Mensagens diretas oficiais"}</p>
+                              <p className="text-[10px] text-muted-foreground">{tr("Mensajes directos oficiales", "Mensagens diretas oficiais", "Official direct messages")}</p>
                             </div>
                           </div>
                           <Switch checked={channelStatus.instagram !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("instagram", val)} />
                         </div>
-                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "instagram" }}>{language === "es" ? "Configurar canal" : "Configurar canal"}</Link></Button>
+                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "instagram" }}>{tr("Configurar canal", "Configurar canal", "Configure channel")}</Link></Button>
                       </div>
                       <div className="p-4 rounded-xl border border-[var(--border)] bg-card space-y-4">
                         <div className="flex items-center justify-between">
@@ -3006,12 +3026,12 @@ function AgentePage() {
                             </div>
                             <div>
                               <h4 className="text-sm font-bold">Messenger</h4>
-                              <p className="text-[10px] text-muted-foreground">{language === "es" ? "Páginas de Facebook Meta" : "Páginas do Facebook Meta"}</p>
+                              <p className="text-[10px] text-muted-foreground">{tr("Páginas de Facebook Meta", "Páginas do Facebook Meta", "Meta Facebook Pages")}</p>
                             </div>
                           </div>
                           <Switch checked={channelStatus.messenger !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("messenger", val)} />
                         </div>
-                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "messenger" }}>{language === "es" ? "Configurar canal" : "Configurar canal"}</Link></Button>
+                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "messenger" }}>{tr("Configurar canal", "Configurar canal", "Configure channel")}</Link></Button>
                       </div>
                       <div className="p-4 rounded-xl border border-[var(--border)] bg-card space-y-4">
                         <div className="flex items-center justify-between">
@@ -3021,12 +3041,12 @@ function AgentePage() {
                             </div>
                             <div>
                               <h4 className="text-sm font-bold">Telegram</h4>
-                              <p className="text-[10px] text-muted-foreground">{language === "es" ? "Bot API y chats directos" : "Bot API e chats diretos"}</p>
+                              <p className="text-[10px] text-muted-foreground">{tr("Bot API y chats directos", "Bot API e chats diretos", "Bot API and direct chats")}</p>
                             </div>
                           </div>
                           <Switch checked={channelStatus.telegram !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("telegram", val)} />
                         </div>
-                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "telegram" }}>{language === "es" ? "Configurar bot" : "Configurar bot"}</Link></Button>
+                        <Button variant="outline" size="sm" className="w-full text-xs" asChild><Link to="/app/conexao" search={{ tab: "telegram" }}>{tr("Configurar bot", "Configurar bot", "Configure bot")}</Link></Button>
                       </div>
                     </div>
                   </Section>
@@ -3034,10 +3054,10 @@ function AgentePage() {
 
                 <TabsContent value="avancado" className="mt-0 space-y-6">
                   {/* 1. Provedor e Modelo da IA */}
-                  <Section title={language === "es" ? "Cerebro de la IA (Proveedor, Modelo y Razonamiento)" : "Cérebro da IA (Provedor, Modelo e Raciocínio)"} icon={<Cpu className="size-4 text-purple-600" />}>
+                  <Section title={tr("Cerebro de la IA (Proveedor, Modelo y Razonamiento)", "Cérebro da IA (Provedor, Modelo e Raciocínio)", "AI Brain (Provider, Model & Reasoning)")} icon={<Cpu className="size-4 text-purple-600" />}>
                     <div className="grid md:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <Label>{language === "es" ? "Proveedor de Inteligencia" : "Provedor de Inteligência"}</Label>
+                        <Label>{tr("Proveedor de Inteligencia", "Provedor de Inteligência", "AI Provider")}</Label>
                         <Select value={aiProvider} onValueChange={(val) => {
                           setAiProvider(val);
                           if (val === "drael") setAiModel("drael-v1");
@@ -3046,7 +3066,7 @@ function AgentePage() {
                           else setAiModel("gemini-3.5-flash-lite");
                         }}>
                           <SelectTrigger className="bg-background">
-                            <SelectValue placeholder={language === "es" ? "Selecciona el proveedor" : "Selecione o provedor"} />
+                            <SelectValue placeholder={tr("Selecciona el proveedor", "Selecione o provedor", "Select provider")} />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="gemini">Google Gemini (Directo — Recomendado)</SelectItem>
@@ -3055,14 +3075,14 @@ function AgentePage() {
                             <SelectItem value="anthropic">Anthropic (Claude 3.5)</SelectItem>
                           </SelectContent>
                         </Select>
-                        <p className="text-[11px] text-muted-foreground">{language === "es" ? "Proveedor centralizado con alta velocidad de inferencia y redundancia activa." : "Provedor centralizado com alta velocidade de inferência e redundância ativa."}</p>
+                        <p className="text-[11px] text-muted-foreground">{tr("Proveedor centralizado con alta velocidad de inferencia y redundancia activa.", "Provedor centralizado com alta velocidade de inferência e redundância ativa.", "Centralized provider with high inference speed and active redundancy.")}</p>
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label>{language === "es" ? "Modelo de Lenguaje (LLM)" : "Modelo de Linguagem (LLM)"}</Label>
+                        <Label>{tr("Modelo de Lenguaje (LLM)", "Modelo de Linguagem (LLM)", "Language Model (LLM)")}</Label>
                         <Select value={aiModel} onValueChange={setAiModel}>
                           <SelectTrigger className="bg-background">
-                            <SelectValue placeholder={language === "es" ? "Selecciona el modelo" : "Selecione o modelo"} />
+                            <SelectValue placeholder={tr("Selecciona el modelo", "Selecione o modelo", "Select model")} />
                           </SelectTrigger>
                           <SelectContent>
                             {aiProvider === "gemini" && (
@@ -3097,15 +3117,15 @@ function AgentePage() {
                             )}
                           </SelectContent>
                         </Select>
-                        <p className="text-[11px] text-muted-foreground">{language === "es" ? "El modelo seleccionado se utiliza tanto en la atención en vivo como en el simulador." : "O modelo selecionado é usado tanto no atendimento ao vivo quanto no simulador."}</p>
+                        <p className="text-[11px] text-muted-foreground">{tr("El modelo seleccionado se utiliza tanto en la atención en vivo como en el simulador.", "O modelo selecionado é usado tanto no atendimento ao vivo quanto no simulador.", "The selected model is used in both live support and the simulator.")}</p>
                       </div>
                     </div>
 
                     <div className="pt-2 space-y-2 border-t">
                       <div className="flex items-center justify-between">
-                        <Label className="text-xs">{language === "es" ? "Nivel de Creatividad / Temperatura" : "Nível de Criatividade / Temperatura"}: {temperatura}</Label>
+                        <Label className="text-xs">{tr("Nivel de Creatividad / Temperatura", "Nível de Criatividade / Temperatura", "Creativity / Temperature Level")}: {temperatura}</Label>
                         <Badge variant="outline" className="text-[10px]">
-                          {temperatura <= 0.3 ? (language === "es" ? "Conservador / Factual" : "Conservador / Factual") : temperatura <= 0.6 ? (language === "es" ? "Equilibrado (Ventas)" : "Equilibrado (Vendas)") : (language === "es" ? "Creativo / Extrovertido" : "Criativo / Extrovertido")}
+                          {temperatura <= 0.3 ? tr("Conservador / Factual", "Conservador / Factual", "Conservative / Factual") : temperatura <= 0.6 ? tr("Equilibrado (Ventas)", "Equilibrado (Vendas)", "Balanced (Sales)") : tr("Creativo / Extrovertido", "Criativo / Extrovertido", "Creative / Expressive")}
                         </Badge>
                       </div>
                       <Slider
@@ -3117,19 +3137,19 @@ function AgentePage() {
                         className="w-full"
                       />
                       <div className="flex justify-between text-[10px] text-muted-foreground">
-                        <span>{language === "es" ? "0.0 Factual (Seguir reglas al pie de la letra)" : "0.0 Factual (Seguir regras ao pé da letra)"}</span>
-                        <span>{language === "es" ? "0.5 Estándar" : "0.5 Padrão"}</span>
-                        <span>{language === "es" ? "1.0 Creativo (Más expansivo)" : "1.0 Criativo (Mais expansivo)"}</span>
+                        <span>{tr("0.0 Factual (Seguir reglas al pie de la letra)", "0.0 Factual (Seguir regras ao pé da letra)", "0.0 Factual (Follow rules strictly)")}</span>
+                        <span>{tr("0.5 Estándar", "0.5 Padrão", "0.5 Standard")}</span>
+                        <span>{tr("1.0 Creativo (Más expansivo)", "1.0 Criativo (Mais expansivo)", "1.0 Creative (More expressive)")}</span>
                       </div>
                     </div>
                   </Section>
 
                   {/* 2. Agendamento Automático */}
-                  <Section title={language === "es" ? "Agendamiento Inteligente (Google Calendar y Reuniones)" : "Agendamento Inteligente (Google Calendar & Reuniões)"} icon={<Calendar className="size-4 text-blue-600" />}>
+                  <Section title={tr("Agendamiento Inteligente (Google Calendar y Reuniones)", "Agendamento Inteligente (Google Calendar & Reuniões)", "Smart Scheduling (Google Calendar & Meetings)")} icon={<Calendar className="size-4 text-blue-600" />}>
                     <div className="flex items-center justify-between pb-3 border-b">
                       <div>
-                        <h4 className="text-sm font-semibold">{language === "es" ? "Activar Agendamiento Automático por IA" : "Ativar Agendamento Automático pela IA"}</h4>
-                        <p className="text-xs text-muted-foreground">{language === "es" ? "La IA detecta solicitudes de reunión, consulta horarios y agenda directamente en tu calendario." : "A IA detecta pedidos de reunião, consulta horários e agenda direto na sua agenda."}</p>
+                        <h4 className="text-sm font-semibold">{tr("Activar Agendamiento Automático por IA", "Ativar Agendamento Automático pela IA", "Enable AI Auto-Scheduling")}</h4>
+                        <p className="text-xs text-muted-foreground">{tr("La IA detecta solicitudes de reunión, consulta horarios y agenda directamente en tu calendario.", "A IA detecta pedidos de reunião, consulta horários e agenda direto na sua agenda.", "AI detects meeting requests, checks availability, and books directly on your calendar.")}</p>
                       </div>
                       <Switch checked={agendamentoAtivo} onCheckedChange={setAgendamentoAtivo} />
                     </div>
@@ -3138,7 +3158,7 @@ function AgentePage() {
                       <div className="space-y-4 pt-2">
                         <div className="grid md:grid-cols-2 gap-4">
                           <div className="space-y-1.5">
-                            <Label className="text-xs">{language === "es" ? "Servicios o tipos de reunión agendables" : "Serviços ou tipos de reunião agendáveis"}</Label>
+                            <Label className="text-xs">{tr("Servicios o tipos de reunión agendables", "Serviços ou tipos de reunião agendáveis", "Schedulable services or meeting types")}</Label>
                             <Input
                               value={servicosAgendaveis}
                               onChange={(e) => setServicosAgendaveis(e.target.value)}
@@ -3147,14 +3167,14 @@ function AgentePage() {
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <Label className="text-xs">{language === "es" ? "Duración estándar de la reunión" : "Duração padrão da reunião"}</Label>
+                            <Label className="text-xs">{tr("Duración estándar de la reunión", "Duração padrão da reunião", "Default meeting duration")}</Label>
                             <Select value={duracaoPadrao} onValueChange={setDuracaoPadrao}>
                               <SelectTrigger className="bg-background text-xs"><SelectValue /></SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="15 min">15 {language === "es" ? "minutos" : "minutos"}</SelectItem>
-                                <SelectItem value="30 min">30 {language === "es" ? "minutos (Recomendado)" : "minutos (Recomendado)"}</SelectItem>
-                                <SelectItem value="45 min">45 {language === "es" ? "minutos" : "minutos"}</SelectItem>
-                                <SelectItem value="1 hora">1 {language === "es" ? "hora" : "hora"}</SelectItem>
+                                <SelectItem value="15 min">15 {tr("minutos", "minutos", "minutes")}</SelectItem>
+                                <SelectItem value="30 min">30 {tr("minutos (Recomendado)", "minutos (Recomendado)", "minutes (Recommended)")}</SelectItem>
+                                <SelectItem value="45 min">45 {tr("minutos", "minutos", "minutes")}</SelectItem>
+                                <SelectItem value="1 hora">1 {tr("hora", "hora", "hour")}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
@@ -3162,7 +3182,7 @@ function AgentePage() {
 
                         <div className="grid md:grid-cols-2 gap-4">
                           <div className="space-y-1.5">
-                            <Label className="text-xs">{language === "es" ? "Horarios disponibles para ofrecer por la IA" : "Horários disponíveis para a IA oferecer"}</Label>
+                            <Label className="text-xs">{tr("Horarios disponibles para ofrecer por la IA", "Horários disponíveis para a IA oferecer", "Available hours for AI to offer")}</Label>
                             <Input
                               value={horariosDisponiveis}
                               onChange={(e) => setHorariosDisponiveis(e.target.value)}
@@ -3171,7 +3191,7 @@ function AgentePage() {
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <Label className="text-xs">{language === "es" ? "Anticipación mínima para agendar" : "Antecedência mínima para agendar"}</Label>
+                            <Label className="text-xs">{tr("Anticipación mínima para agendar", "Antecedência mínima para agendar", "Minimum notice to schedule")}</Label>
                             <Input
                               value={antecedenciaMin}
                               onChange={(e) => setAntecedenciaMin(e.target.value)}
@@ -3210,11 +3230,11 @@ function AgentePage() {
                   </Section>
 
                   {/* 3. Menu Automático por Setores */}
-                  <Section title={language === "es" ? "Menú Automático por Sectores / Departamentos" : "Menu Automático por Setores / Departamentos"} icon={<Sliders className="size-4 text-emerald-600" />}>
+                  <Section title={tr("Menú Automático por Sectores / Departamentos", "Menu Automático por Setores / Departamentos", "Automatic Menu by Sectors / Departments")} icon={<Sliders className="size-4 text-emerald-600" />}>
                     <div className="flex items-center justify-between pb-3 border-b">
                       <div>
-                        <h4 className="text-sm font-semibold">{language === "es" ? "Menú Interactivo de Auto-atención" : "Menu Interativo de Auto-atendimento"}</h4>
-                        <p className="text-xs text-muted-foreground">{language === "es" ? "Presenta opciones numeradas (1, 2, 3...) para dirigir al cliente al sector correspondiente." : "Apresenta opções numeradas (1, 2, 3...) para direcionar o cliente ao setor correto."}</p>
+                        <h4 className="text-sm font-semibold">{tr("Menú Interactivo de Auto-atención", "Menu Interativo de Auto-atendimento", "Interactive Self-Service Menu")}</h4>
+                        <p className="text-xs text-muted-foreground">{tr("Presenta opciones numeradas (1, 2, 3...) para dirigir al cliente al sector correspondiente.", "Apresenta opções numeradas (1, 2, 3...) para direcionar o cliente ao setor correto.", "Displays numbered options (1, 2, 3...) to route customers to the right department.")}</p>
                       </div>
                       <Switch checked={menuSetoresAtivo} onCheckedChange={setMenuSetoresAtivo} />
                     </div>
@@ -3222,11 +3242,11 @@ function AgentePage() {
                     {menuSetoresAtivo && (
                       <div className="space-y-4 pt-2">
                         <div className="space-y-1.5">
-                          <Label className="text-xs">{language === "es" ? "Mensaje inicial del menú" : "Mensagem inicial do menu"}</Label>
+                          <Label className="text-xs">{tr("Mensaje inicial del menú", "Mensagem inicial do menu", "Initial menu message")}</Label>
                           <Textarea
                             value={menuSetoresTexto}
                             onChange={(e) => setMenuSetoresTexto(e.target.value)}
-                            placeholder={language === "es" ? "¡Hola! Bienvenido a nuestra empresa. Para agilizar tu atención, responde con el número de la opción deseada:" : "Olá! Seja bem-vindo à nossa empresa. Para agilizar o seu atendimento, digite o número da opção desejada:"}
+                            placeholder={tr("¡Hola! Bienvenido a nuestra empresa. Para agilizar tu atención, responde con el número de la opción deseada:", "Olá! Seja bem-vindo à nossa empresa. Para agilizar o seu atendimento, digite o número da opção desejada:", "Hi! Welcome to our company. To speed up your support, reply with the number of your desired option:")}
                             rows={3}
                             className="bg-background text-xs"
                           />
@@ -3234,7 +3254,7 @@ function AgentePage() {
 
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
-                            <Label className="text-xs font-semibold">{language === "es" ? "Opciones numéricas de enrutamiento" : "Opções numéricas de encaminhamento"}</Label>
+                            <Label className="text-xs font-semibold">{tr("Opciones numéricas de enrutamiento", "Opções numéricas de encaminhamento", "Numbered routing options")}</Label>
                             <Button
                               type="button"
                               variant="outline"
@@ -3243,17 +3263,17 @@ function AgentePage() {
                               onClick={() => {
                                 const nextNum = String(menuSetoresOpcoes.length + 1);
                                 const availableDep = departments.find(d => !menuSetoresOpcoes.some(o => o.department_id === d.id)) || departments[0];
-                                if (!availableDep) return toast.error(language === "es" ? "Crea departamentos en Configuración > Departamentos para vincular." : "Cadastre departamentos em Configurações > Departamentos para vincular.");
+                                if (!availableDep) return toast.error(tr("Crea departamentos en Configuración > Departamentos para vincular.", "Cadastre departamentos em Configurações > Departamentos para vincular.", "Create departments in Settings > Departments to link."));
                                 setMenuSetoresOpcoes([...menuSetoresOpcoes, { numero: nextNum, department_id: availableDep.id, label: availableDep.nome }]);
                               }}
                             >
-                              <Plus className="size-3" /> {language === "es" ? "Añadir opción" : "Adicionar opção"}
+                              <Plus className="size-3" /> {tr("Añadir opción", "Adicionar opção", "Add option")}
                             </Button>
                           </div>
 
                           {menuSetoresOpcoes.length === 0 ? (
                             <div className="p-4 rounded-xl border border-dashed text-center text-xs text-muted-foreground">
-                              {language === "es" ? "Ninguna opción configurada. Haz clic en 'Añadir opción' para crear opciones como 1 - Ventas, 2 - Soporte." : "Nenhuma opção cadastrada. Clique em \"Adicionar opção\" para criar opções como 1 - Vendas, 2 - Suporte."}
+                              {tr("Ninguna opción configurada. Haz clic en 'Añadir opción' para crear opciones como 1 - Ventas, 2 - Soporte.", "Nenhuma opção cadastrada. Clique em \"Adicionar opção\" para criar opções como 1 - Vendas, 2 - Suporte.", "No options configured. Click 'Add option' to create options like 1 - Sales, 2 - Support.")}
                             </div>
                           ) : (
                             <div className="space-y-2">
@@ -3269,7 +3289,7 @@ function AgentePage() {
                                       updated[idx] = { ...updated[idx], label: e.target.value };
                                       setMenuSetoresOpcoes(updated);
                                     }}
-                                    placeholder={language === "es" ? "Etiqueta (ej: Hablar con Ventas)" : "Rótulo (ex: Falar com Vendas)"}
+                                    placeholder={tr("Etiqueta (ej: Hablar con Ventas)", "Rótulo (ex: Falar com Vendas)", "Label (ex: Talk to Sales)")}
                                     className="h-8 text-xs flex-1"
                                   />
                                   <Select
@@ -3281,7 +3301,7 @@ function AgentePage() {
                                       setMenuSetoresOpcoes(updated);
                                     }}
                                   >
-                                    <SelectTrigger className="h-8 text-xs w-48 bg-background"><SelectValue placeholder={language === "es" ? "Sector destino" : "Setor destino"} /></SelectTrigger>
+                                    <SelectTrigger className="h-8 text-xs w-48 bg-background"><SelectValue placeholder={tr("Sector destino", "Setor destino", "Target sector")} /></SelectTrigger>
                                     <SelectContent>
                                       {departments.map(d => (
                                         <SelectItem key={d.id} value={d.id}>{d.nome}</SelectItem>
@@ -3309,47 +3329,47 @@ function AgentePage() {
                   </Section>
 
                   {/* 4. Segurança e Transbordo */}
-                  <Section title={language === "es" ? "Seguridad Operativa y Comandos de Pausa" : "Segurança Operacional e Comandos de Pausa"} icon={<ShieldAlert className="size-4 text-orange-600" />}>
+                  <Section title={tr("Seguridad Operativa y Comandos de Pausa", "Segurança Operacional e Comandos de Pausa", "Operational Security & Pause Commands")} icon={<ShieldAlert className="size-4 text-orange-600" />}>
                     <div className="grid md:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <Label className="text-xs">{language === "es" ? "Comando para pausar la IA en la conversación" : "Comando para pausar a IA na conversa"}</Label>
+                        <Label className="text-xs">{tr("Comando para pausar la IA en la conversación", "Comando para pausar a IA na conversa", "Command to pause AI in chat")}</Label>
                         <Input
                           value={palavraPausar}
                           onChange={(e) => setPalavraPausar(e.target.value)}
                           placeholder="/pausar"
                           className="bg-background text-xs font-mono"
                         />
-                        <p className="text-[11px] text-muted-foreground">{language === "es" ? "El asesor puede escribir este comando en el chat para silenciar al bot." : "O atendente pode digitar esse comando no chat para calar o robô."}</p>
+                        <p className="text-[11px] text-muted-foreground">{tr("El asesor puede escribir este comando en el chat para silenciar al bot.", "O atendente pode digitar esse comando no chat para calar o robô.", "The agent can type this command in chat to silence the bot.")}</p>
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label className="text-xs">{language === "es" ? "Comando para reactivar la IA" : "Comando para despausar a IA"}</Label>
+                        <Label className="text-xs">{tr("Comando para reactivar la IA", "Comando para despausar a IA", "Command to resume AI")}</Label>
                         <Input
                           value={palavraDespausar}
                           onChange={(e) => setPalavraDespausar(e.target.value)}
                           placeholder="/despausar"
                           className="bg-background text-xs font-mono"
                         />
-                        <p className="text-[11px] text-muted-foreground">{language === "es" ? "Restaura las respuestas automáticas de la IA inmediatamente." : "Restaura as respostas automáticas da IA imediatamente."}</p>
+                        <p className="text-[11px] text-muted-foreground">{tr("Restaura las respuestas automáticas de la IA inmediatamente.", "Restaura as respostas automáticas da IA imediatamente.", "Immediately restores automatic AI replies.")}</p>
                       </div>
                     </div>
 
                     <div className="grid md:grid-cols-2 gap-4 pt-2 border-t">
                       <div className="space-y-1.5">
-                        <Label className="text-xs">{language === "es" ? "Teléfono para transferencia humana" : "Telefone para transbordo humano"}</Label>
+                        <Label className="text-xs">{tr("Teléfono para transferencia humana", "Telefone para transbordo humano", "Phone for human handoff")}</Label>
                         <Input
                           value={telefone}
                           onChange={(e) => setTelefone(e.target.value)}
                           placeholder="Ex: +58 412 1234567 ou 5511999999999"
                           className="bg-background text-xs"
                         />
-                        <p className="text-[11px] text-muted-foreground">{language === "es" ? "Cuando la IA no sepa responder o el cliente pida un asesor, transfiere a este número." : "Quando a IA não souber responder ou o cliente pedir atendente, encaminha para este número."}</p>
+                        <p className="text-[11px] text-muted-foreground">{tr("Cuando la IA no sepa responder o el cliente pida un asesor, transfiere a este número.", "Quando a IA não souber responder ou o cliente pedir atendente, encaminha para este número.", "When AI doesn't know the answer or customer asks for an agent, forwards to this number.")}</p>
                       </div>
 
                       <div className="flex items-center justify-between p-3 rounded-xl border bg-card">
                         <div>
-                          <Label className="text-xs font-semibold">{language === "es" ? "Dividir mensajes en partes" : "Dividir mensagens em partes"}</Label>
-                          <p className="text-[11px] text-muted-foreground">{language === "es" ? "Envía párrafos separados con pequeñas pausas naturales (estilo humano)." : "Envia parágrafos separados com pequenas pausas naturais."}</p>
+                          <Label className="text-xs font-semibold">{tr("Dividir mensajes en partes", "Dividir mensagens em partes", "Split messages into parts")}</Label>
+                          <p className="text-[11px] text-muted-foreground">{tr("Envía párrafos separados con pequeñas pausas naturales (estilo humano).", "Envia parágrafos separados com pequenas pausas naturais.", "Sends separate paragraphs with small natural pauses.")}</p>
                         </div>
                         <Switch checked={responderEmPartes} onCheckedChange={setResponderEmPartes} />
                       </div>
@@ -3453,20 +3473,20 @@ function AgentePage() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>{language === "es" ? "¿Qué quieres enseñar a la IA?" : "O que você quer ensinar?"}</Label>
+              <Label>{tr("¿Qué quieres enseñar a la IA?", "O que você quer ensinar?", "What do you want to teach the AI?")}</Label>
               <Textarea 
                 value={teachText} 
                 onChange={(e) => setTeachText(e.target.value)}
-                placeholder={language === "es" ? "Ej: A partir de hoy aceptamos pagos por Zelle, Binance Pay y transferencias en moneda local con 5% de descuento." : "Ex: A partir de hoje aceitamos Pix com 5% de desconto."}
+                placeholder={tr("Ej: A partir de hoy aceptamos pagos por Zelle, Binance Pay y transferencias en moneda local con 5% de descuento.", "Ex: A partir de hoje aceitamos Pix com 5% de desconto.", "Ex: Starting today we accept Zelle, Binance Pay, and local transfers with 5% off.")}
                 rows={6}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setTeachOpen(false)}>{language === "es" ? "Cancelar" : "Cancelar"}</Button>
+            <Button variant="outline" onClick={() => setTeachOpen(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
             <Button onClick={saveTeach} disabled={teachSaving}>
               {teachSaving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Plus className="size-4 mr-2" />}
-              {language === "es" ? "Guardar Conocimiento" : "Salvar Conhecimento"}
+              {tr("Guardar Conocimiento", "Salvar Conhecimento", "Save Knowledge")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3475,27 +3495,27 @@ function AgentePage() {
       <Dialog open={correctOpen} onOpenChange={setCorrectOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>{language === "es" ? "Corregir respuesta del agente" : "Corrigir resposta do agente"}</DialogTitle>
+            <DialogTitle>{tr("Corregir respuesta del agente", "Corrigir resposta do agente", "Correct agent reply")}</DialogTitle>
             <DialogDescription>
-              {language === "es" ? "Escribe cómo debería haber respondido el agente para que aprenda con este ejemplo." : "Escreva como o agente deveria ter respondido para que ele aprenda com este exemplo."}
+              {tr("Escribe cómo debería haber respondido el agente para que aprenda con este ejemplo.", "Escreva como o agente deveria ter respondido para que ele aprenda com este exemplo.", "Write how the agent should have replied so it learns from this example.")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>{language === "es" ? "Respuesta ideal" : "Resposta ideal"}</Label>
+              <Label>{tr("Respuesta ideal", "Resposta ideal", "Ideal reply")}</Label>
               <Textarea 
                 value={correctIdeal} 
                 onChange={(e) => setCorrectIdeal(e.target.value)}
-                placeholder={language === "es" ? "Escribe la respuesta ideal..." : "Digite a resposta perfeita..."}
+                placeholder={tr("Escribe la respuesta ideal...", "Digite a resposta perfeita...", "Write the ideal reply...")}
                 rows={6}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCorrectOpen(false)}>{language === "es" ? "Cancelar" : "Cancelar"}</Button>
+            <Button variant="outline" onClick={() => setCorrectOpen(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
             <Button onClick={submitCorrection} disabled={correctSaving}>
               {correctSaving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Save className="size-4 mr-2" />}
-              {language === "es" ? "Guardar Corrección" : "Salvar Correção"}
+              {tr("Guardar Corrección", "Salvar Correção", "Save Correction")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3664,28 +3684,32 @@ function AgentePage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {language === "es" ? "¿Cambiar a Modo Simple?" : "Mudar para Modo Simples?"}
+              {tr("¿Cambiar a Modo Simple?", "Mudar para Modo Simples?", "Switch to Simple Mode?")}
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
               <span className="block">
-                {language === "es"
-                  ? "Tus configuraciones avanzadas actuales (herramientas verificadas, fragmentos RAG indexados, reglas estrictas y Secretario Ejecutivo) seguirán activas funcionando en segundo plano."
-                  : "Suas configurações avançadas atuais (ferramentas verificadas, chunks RAG, regras rígidas e Secretário) continuarão ativas em segundo plano."}
+                {tr(
+                  "Tus configuraciones avanzadas actuales (herramientas verificadas, fragmentos RAG indexados, reglas estrictas y Secretario Ejecutivo) seguirán activas funcionando en segundo plano.",
+                  "Suas configurações avançadas atuais (ferramentas verificadas, chunks RAG, regras rígidas e Secretário) continuarão ativas em segundo plano.",
+                  "Your current advanced settings (verified tools, indexed RAG chunks, strict rules, and Executive Secretary) will remain active in the background.",
+                )}
               </span>
               <span className="block text-foreground font-medium">
-                {language === "es"
-                  ? "Al continuar, guardaremos automáticamente un respaldo de tu versión actual para que puedas restaurarla en 1 clic desde Versiones."
-                  : "Ao continuar, salvaremos um backup automático da versão atual em Versões."}
+                {tr(
+                  "Al continuar, guardaremos automáticamente un respaldo de tu versión actual para que puedas restaurarla en 1 clic desde Versiones.",
+                  "Ao continuar, salvaremos um backup automático da versão atual em Versões.",
+                  "By continuing, we'll automatically save a backup of your current version in Versions.",
+                )}
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={switchingMode}>
-              {language === "es" ? "Cancelar" : "Cancelar"}
+              {tr("Cancelar", "Cancelar", "Cancel")}
             </AlertDialogCancel>
             <AlertDialogAction disabled={switchingMode} onClick={() => void handleConfirmSwitchToSimple()}>
               {switchingMode ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
-              {language === "es" ? "Sí, cambiar a Modo Simple" : "Sim, mudar para Modo Simples"}
+              {tr("Sí, cambiar a Modo Simple", "Sim, mudar para Modo Simples", "Yes, switch to Simple Mode")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
