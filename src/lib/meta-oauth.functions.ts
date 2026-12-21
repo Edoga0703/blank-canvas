@@ -9,6 +9,8 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { ensureMetaSecrets, sanitizeOrigin, signState, buildAuthUrl } = await import("./meta-oauth.server");
 
     await ensureMetaSecrets();
@@ -73,7 +75,7 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
     };
   })
   .handler(async ({ context, data }) => {
-    const { userId } = context;
+    const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { discoverTargets } = await import("./meta-oauth.server");
     const { metaSubscribePage } = await import("./meta.server");
@@ -89,6 +91,8 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
     }
 
     const companyId = row.company_id as string;
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const all = await discoverTargets(row.user_token);
     const chosen = data.pageIds.length ? all.filter((t) => data.pageIds.includes(t.pageId)) : all;
     if (!chosen.length) return { ok: false as const, error: "Nenhuma Página selecionada." };
@@ -209,8 +213,10 @@ export const checkMetaChannelsHealth = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { isTokenValid } = await import("./meta-oauth.server");
+    const { checkTokenHealth } = await import("./meta-oauth.server");
 
     const { data: rows } = await (supabaseAdmin as any)
       .from("whatsapp_instances")
@@ -219,13 +225,29 @@ export const checkMetaChannelsHealth = createServerFn({ method: "POST" })
       .like("provider", "meta%");
 
     let expired = 0;
+    let transientErrors = 0;
     for (const r of rows ?? []) {
-      const ok = r.instance_token ? await isTokenValid(r.instance_token) : false;
-      if (!ok) expired += 1;
+      if (!r.instance_token) {
+        expired += 1;
+        await (supabaseAdmin as any)
+          .from("whatsapp_instances")
+          .update({ status: "expired", last_state_at: new Date().toISOString() })
+          .eq("id", r.id)
+          .eq("company_id", companyId);
+        continue;
+      }
+      const health = await checkTokenHealth(r.instance_token);
+      if (health === "transient_error") {
+        transientErrors += 1;
+        continue;
+      }
+      const nextStatus = health === "valid" ? "connected" : "expired";
+      if (nextStatus === "expired") expired += 1;
       await (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .update({ status: ok ? "connected" : "expired", last_state_at: new Date().toISOString() })
-        .eq("id", r.id);
+        .update({ status: nextStatus, last_state_at: new Date().toISOString() })
+        .eq("id", r.id)
+        .eq("company_id", companyId);
     }
-    return { ok: true as const, checked: (rows ?? []).length, expired };
+    return { ok: true as const, checked: (rows ?? []).length, expired, transientErrors };
   });

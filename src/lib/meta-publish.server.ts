@@ -181,7 +181,7 @@ export async function metaCheckAndPublishInstagramContainer(
   return { state: "published", id, permalink };
 }
 
-/** Publica um vídeo ou Reels no Instagram (wrapper síncrono legado). */
+/** Publica um vídeo ou Reels no Instagram (wrapper síncrono legado limitado a 30s para evitar HTTP 524). */
 export async function metaPublishInstagramVideo(
   token: string,
   igUserId: string,
@@ -191,8 +191,8 @@ export async function metaPublishInstagramVideo(
 ) {
   const { containerId } = await metaCreateInstagramVideoContainer(token, igUserId, videoUrl, caption, coverUrl);
 
-  // Aguarda até 150 segundos para processamento de vídeos pesados em Full HD / 4K
-  await waitForContainer(containerId, token, 50, 3000);
+  // Limite de 30s (12 x 2.5s) para evitar timeout 524 no Cloudflare Worker; vídeos longos devem usar a fila assíncrona.
+  await waitForContainer(containerId, token, 12, 2500);
   const publishResp = await publishContainer(igUserId, containerId, token);
   const id = String(publishResp?.id || containerId);
   const permalink = await metaFetchInstagramPermalink(token, id);
@@ -205,15 +205,23 @@ export async function metaPublishFacebookPost(
   pageId: string,
   message: string,
   linkOrImageUrl?: string,
+  mediaType?: "image" | "video" | "carousel" | "text" | string,
 ) {
   const params: Record<string, any> = { message };
   if (linkOrImageUrl) {
-    if (/\.(jpe?g|png|webp|gif)/i.test(linkOrImageUrl)) {
+    const normalizedType = String(mediaType || "").toLowerCase();
+    const isImage =
+      normalizedType === "image" ||
+      (!normalizedType && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(linkOrImageUrl));
+    const isVideo =
+      normalizedType === "video" ||
+      (!normalizedType && /\.(mp4|mov|webm)(\?|$)/i.test(linkOrImageUrl));
+
+    if (isImage) {
       params.url = linkOrImageUrl;
       return graphPost(`${pageId}/photos`, token, params);
     }
-    // Para vídeos, utiliza o endpoint nativo de vídeos do Facebook garantindo reprodução em 1080p HD
-    if (/\.(mp4|mov|webm)/i.test(linkOrImageUrl)) {
+    if (isVideo) {
       return graphPost(`${pageId}/videos`, token, {
         description: message,
         file_url: linkOrImageUrl,

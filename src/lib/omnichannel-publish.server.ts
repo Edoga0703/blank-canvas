@@ -119,7 +119,13 @@ export async function executePostTargetsPublishing(
         }
 
         const { metaPublishFacebookPost } = await import("./meta-publish.server");
-        const res = await metaPublishFacebookPost(inst.instance_token, acc.page_id, caption, effectiveMediaUrl || undefined);
+        const res = await metaPublishFacebookPost(
+          inst.instance_token,
+          acc.page_id,
+          caption,
+          effectiveMediaUrl || undefined,
+          mediaType,
+        );
         status = "published";
         publishedUrl = res?.id;
       } else {
@@ -146,6 +152,7 @@ export async function executePostTargetsPublishing(
         updated_at: new Date().toISOString(),
       })
       .eq("post_id", postId)
+      .eq("company_id", companyId)
       .eq("platform", target.platform);
 
     if (target.socialAccountId) {

@@ -298,7 +298,14 @@ function igMetricsFor(format: string) {
   return ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions"];
 }
 
-const FB_POST_METRICS = ["post_impressions", "post_impressions_unique", "post_clicks", "post_video_views", "post_reactions_by_type_total"];
+const FB_POST_METRICS = [
+  "post_media_view",
+  "post_impressions",
+  "post_impressions_unique",
+  "post_clicks",
+  "post_video_views",
+  "post_reactions_by_type_total",
+];
 
 // ───────────────────────── Persistencia ─────────────────────────
 
@@ -875,9 +882,9 @@ async function runAccountSync(admin: Admin, account: SocialAccount, options: Con
       comments: num(v.comments ?? item.comments_count ?? item?.comments?.summary?.total_count),
       shares: num(v.shares ?? item?.shares?.count),
       saves: num(v.saved),
-      reach: num(v.reach ?? v.post_impressions_unique),
-      impressions: num(v.impressions ?? v.post_impressions),
-      views: num(v.views ?? v.post_video_views),
+      reach: num(v.reach ?? v.post_impressions_unique ?? v.post_media_view),
+      impressions: num(v.impressions ?? v.post_media_view ?? v.post_impressions),
+      views: num(v.views ?? v.post_video_views ?? v.post_media_view),
       total_interactions: num(v.total_interactions),
       replies: num(v.replies),
       avg_watch_time_ms: num(v.ig_reels_avg_watch_time),
@@ -930,7 +937,9 @@ async function runAccountSync(admin: Admin, account: SocialAccount, options: Con
     try {
       const profileFields = ig ? "followers_count,follows_count,media_count" : "followers_count,fan_count";
       const profile = await metaGraphRequest(`/${encodeURIComponent(ownerId)}${qs({ fields: profileFields })}`, token, { method: "GET" });
-      const metricsP = ig ? ["reach", "profile_views", "accounts_engaged", "views"] : ["page_impressions_unique", "page_impressions", "page_post_engagements"];
+      const metricsP = ig
+        ? ["reach", "profile_views", "accounts_engaged", "views"]
+        : ["page_media_view", "page_impressions_unique", "page_impressions", "page_post_engagements"];
       const ins: InsightsResult = insightsBreaker
         ? { values: {}, unavailable: Object.fromEntries(metricsP.map((m) => [m, (insightsBreaker as Issue).kind])), commonFailure: insightsBreaker, calls: 0 }
         : await tolerantInsights(token, ownerId, metricsP, ig ? { period: "day", metric_type: "total_value" } : { period: "day" });
@@ -941,8 +950,8 @@ async function runAccountSync(admin: Admin, account: SocialAccount, options: Con
         followers: num(profile?.followers_count ?? profile?.fan_count),
         follows: num(profile?.follows_count),
         media_count: num(profile?.media_count),
-        reach: num(v.reach ?? v.page_impressions_unique),
-        impressions: num(v.views ?? v.page_impressions),
+        reach: num(v.reach ?? v.page_impressions_unique ?? v.page_media_view),
+        impressions: num(v.views ?? v.page_media_view ?? v.page_impressions),
         profile_views: num(v.profile_views),
         accounts_engaged: num(v.accounts_engaged ?? v.page_post_engagements),
         raw: { profile, insights: v },
@@ -1085,7 +1094,10 @@ export async function captureStoriesForAccount(admin: Admin, account: SocialAcco
 }
 
 /** Ejecución cron: un solo run a la vez, por lotes, registrando el resultado. */
+const STORIES_CRON_TIME_BUDGET_MS = 18_000;
+
 export async function runStoriesCron(admin: Admin, options: { batchSize?: number } = {}) {
+  const startedAt = Date.now();
   // Libera bloqueos huérfanos (> 20 min).
   await admin.from("meta_stories_sync_runs").update({ status: "stale", finished_at: new Date().toISOString() })
     .eq("status", "running").lt("started_at", new Date(Date.now() - 20 * 60_000).toISOString());
@@ -1096,6 +1108,7 @@ export async function runStoriesCron(admin: Admin, options: { batchSize?: number
   }
   const totals = { accounts_processed: 0, stories_found: 0, created: 0, updated: 0, snapshots: 0, archived: 0 };
   const errors: { accountId: string; kind?: string; message: string }[] = [];
+  let timedOutBudget = false;
   try {
     const { data: accounts } = await admin.from("meta_social_accounts")
       .select("id,company_id,instance_id,network,provider,external_id,page_id,ig_user_id,username,display_name,sync_cursor")
@@ -1103,6 +1116,10 @@ export async function runStoriesCron(admin: Admin, options: { batchSize?: number
       .order("last_synced_at", { ascending: true, nullsFirst: true })
       .limit(Math.min(Math.max(options.batchSize ?? 25, 1), 100));
     for (const account of (accounts ?? []) as SocialAccount[]) {
+      if (totals.accounts_processed > 0 && Date.now() - startedAt >= STORIES_CRON_TIME_BUDGET_MS) {
+        timedOutBudget = true;
+        break;
+      }
       const token = await tokenFor(admin, account);
       if (!token) { errors.push({ accountId: account.id, kind: "token_expired", message: "sem token" }); continue; }
       const r = await captureStoriesForAccount(admin, account, token);
@@ -1112,7 +1129,7 @@ export async function runStoriesCron(admin: Admin, options: { batchSize?: number
     }
     const status = errors.length ? (totals.accounts_processed ? "partial" : "failed") : "ok";
     await admin.from("meta_stories_sync_runs").update({ status, ...totals, errors, finished_at: new Date().toISOString() }).eq("id", run.id);
-    return { ok: true, status, ...totals, errors };
+    return { ok: true, status, timedOutBudget, ...totals, errors };
   } catch (e) {
     await admin.from("meta_stories_sync_runs").update({ status: "failed", ...totals, errors: [...errors, { accountId: "-", message: e instanceof Error ? e.message : String(e) }], finished_at: new Date().toISOString() }).eq("id", run.id);
     throw e;
@@ -1173,7 +1190,7 @@ export async function runMetaDiagnostics(token: string, network: "facebook" | "i
   await probe("comments", "Comentários", `/${firstPost}/comments${qs({ limit: 1 })}`, (j) => `${(j?.data ?? []).length} retornado(s)`, { skipIf: firstPost ? undefined : "Sem publicação para testar." });
   await probe("insights", "Insights", ig
     ? `/${externalId}/insights${qs({ metric: "reach", period: "day", metric_type: "total_value" })}`
-    : `/${externalId}/insights${qs({ metric: "page_impressions_unique", period: "day" })}`, () => "Métricas disponíveis");
+    : `/${externalId}/insights${qs({ metric: "page_media_view", period: "day" })}`, () => "Métricas disponíveis");
   await probe("messenger", "Conversas Messenger", `/${pageId}/conversations${qs({ limit: 1 })}`, (j) => `${(j?.data ?? []).length} conversa(s) na amostra`, { skipIf: pageId ? undefined : "Sem Página." });
   await probe("instagram_dm", "Conversas Instagram", igLogin ? `/me/conversations${qs({ platform: "instagram", limit: 1 })}` : `/${pageId}/conversations${qs({ platform: "instagram", limit: 1 })}`, (j) => `${(j?.data ?? []).length} conversa(s) na amostra`);
 

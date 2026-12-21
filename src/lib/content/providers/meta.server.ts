@@ -120,7 +120,7 @@ export class MetaPublisherAdapter implements SocialPublisherAdapter {
           throw new PermanentProviderError("Página do Facebook não vinculada nesta conta.", "PAGE_ID_MISSING");
         }
 
-        const res = await metaPublishFacebookPost(token, acc.page_id, caption, mediaUrl || undefined);
+        const res = await metaPublishFacebookPost(token, acc.page_id, caption, mediaUrl || undefined, mediaType);
         const postId = res?.id || res?.post_id || "fb_published";
         return {
           state: "published",

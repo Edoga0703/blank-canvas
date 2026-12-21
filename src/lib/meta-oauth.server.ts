@@ -203,6 +203,9 @@ const SCOPES = [
   "pages_messaging",
   "pages_manage_metadata",
   "pages_read_engagement",
+  "pages_manage_posts",
+  "pages_manage_engagement",
+  "read_insights",
   "instagram_basic",
   "instagram_manage_messages",
   "instagram_content_publish",
@@ -291,12 +294,41 @@ export async function discoverTargets(userToken: string): Promise<MetaTarget[]> 
   }));
 }
 
-/** Verifica se um Page Access Token continua válido. */
-export async function isTokenValid(token: string) {
+export type MetaTokenHealthStatus = "valid" | "expired" | "transient_error";
+
+/** Verifica saúde real de um Page Access Token distinguindo revogação (OAuth 190) de timeout/5xx. */
+export async function checkTokenHealth(token: string): Promise<MetaTokenHealthStatus> {
   try {
-    await graphGet(`/me?fields=id&access_token=${encodeURIComponent(token)}`);
-    return true;
+    const res = await fetch(`${GRAPH}/me?fields=id&access_token=${encodeURIComponent(token)}`, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    const text = await res.text();
+    let json: any = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      /* noop */
+    }
+    if (res.ok && json?.id) return "valid";
+    const errCode = Number(json?.error?.code ?? 0);
+    const errType = String(json?.error?.type ?? "");
+    const errMsg = String(json?.error?.message ?? "");
+    if (
+      errCode === 190 ||
+      errCode === 102 ||
+      res.status === 401 ||
+      (res.status === 400 && /OAuthException|Error validating access token|Session has expired/i.test(`${errType} ${errMsg}`))
+    ) {
+      return "expired";
+    }
+    return "transient_error";
   } catch {
-    return false;
+    return "transient_error";
   }
+}
+
+/** Verifica se um Page Access Token continua válido (não marca expirado em falha transitória). */
+export async function isTokenValid(token: string) {
+  const status = await checkTokenHealth(token);
+  return status !== "expired";
 }

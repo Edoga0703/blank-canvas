@@ -62,6 +62,8 @@ export const publishPostToMeta = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: inst } = await (supabaseAdmin as any)
@@ -106,6 +108,7 @@ export const publishPostToMeta = createServerFn({ method: "POST" })
         inst.phone_number_id,
         data.caption,
         data.mediaUrl,
+        data.mediaType,
       );
     }
 
@@ -122,6 +125,8 @@ export const getChannelFeed = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: inst } = await (supabaseAdmin as any)
@@ -147,19 +152,49 @@ export const getChannelFeed = createServerFn({ method: "GET" })
   });
 
 /** Faz upload direto para o bucket público do Supabase, sem depender de R2. */
+const ALLOWED_PUBLIC_MEDIA_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+]);
+const MAX_PUBLIC_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
+
 export const uploadPublicMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { fileName: string; mimeType: string; base64Data: string }) => input)
-  .handler(async ({ data }) => {
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conteudo.publish");
+
+    const mimeType = String(data.mimeType || "image/jpeg").trim().toLowerCase();
+    if (!ALLOWED_PUBLIC_MEDIA_MIMES.has(mimeType)) {
+      throw new Error(`Tipo de arquivo não suportado (${mimeType}). Envie JPG, PNG, WebP, GIF, MP4, MOV ou WebM.`);
+    }
+
+    const rawBase64 = String(data.base64Data || "").replace(/^data:[^;]+;base64,/i, "").trim();
+    const buffer = Buffer.from(rawBase64, "base64");
+    if (!buffer.length) {
+      throw new Error("Arquivo vazio ou base64 inválido.");
+    }
+    if (buffer.length > MAX_PUBLIC_MEDIA_BYTES) {
+      throw new Error("O arquivo excede o limite máximo de 25 MB.");
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const cleanName = data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `uploads/${Date.now()}_${cleanName}`;
-    const buffer = Buffer.from(data.base64Data, "base64");
+    const cleanName = String(data.fileName || "media").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+    const path = `${companyId}/uploads/${Date.now()}_${cleanName}`;
 
     const { error } = await supabaseAdmin.storage
       .from("public-media")
       .upload(path, buffer, {
-        contentType: data.mimeType || "image/jpeg",
+        contentType: mimeType,
         upsert: true,
       });
 

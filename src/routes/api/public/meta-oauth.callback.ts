@@ -14,9 +14,9 @@ export const Route = createFileRoute("/api/public/meta-oauth/callback")({
           url.searchParams.get("error_message") ||
           url.searchParams.get("error");
 
-        const { verifyState, exchangeCodeForLongLivedToken } = await import("@/lib/meta-oauth.server");
+        const { verifyState, exchangeCodeForLongLivedToken, sanitizeOrigin } = await import("@/lib/meta-oauth.server");
         const state = rawState ? await verifyState(rawState) : null;
-        const origin = state?.o ?? url.origin;
+        const origin = sanitizeOrigin(state?.o ?? url.origin);
 
         const back = (params: Record<string, string>) => {
           const target = new URL("/app/conexao", origin);
