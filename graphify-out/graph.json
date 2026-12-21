@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T02:43:37.774684+00:00",
+  "generated_at": "2026-12-21T03:17:44.099803+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1499,7 +1499,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 88631
+      "bytes": 88919
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1799,7 +1799,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.server.ts",
-      "bytes": 14079
+      "bytes": 14657
     },
     {
       "path": "src/lib/servicos.functions.ts",
@@ -1927,7 +1927,7 @@
     },
     {
       "path": "src/lib/meta-response-window.server.ts",
-      "bytes": 3023
+      "bytes": 3523
     },
     {
       "path": "src/lib/customer-lookup.server.ts",
@@ -1959,7 +1959,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.functions.ts",
-      "bytes": 5624
+      "bytes": 6737
     },
     {
       "path": "src/lib/contact-card.functions.ts",
@@ -1983,7 +1983,7 @@
     },
     {
       "path": "src/lib/br-phone.ts",
-      "bytes": 6974
+      "bytes": 8070
     },
     {
       "path": "src/lib/jid.ts",
@@ -2387,7 +2387,7 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 110447
+      "bytes": 110483
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2399,7 +2399,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 284607
+      "bytes": 284643
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -2647,7 +2647,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-retry-queue.ts",
-      "bytes": 13206
+      "bytes": 13316
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
@@ -3063,7 +3063,7 @@
     },
     {
       "path": "src/components/conexao/meta-whatsapp-coexistence-dialog.tsx",
-      "bytes": 17209
+      "bytes": 17122
     },
     {
       "path": "src/components/conexao/qr-code-dialog.tsx",
@@ -10782,6 +10782,10 @@
     {
       "source": "src/lib/meta-publish.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-response-window.server.ts",
+      "target": "@/lib/br-phone"
     },
     {
       "source": "src/lib/customer-lookup.server.ts",
