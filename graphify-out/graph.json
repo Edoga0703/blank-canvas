@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T19:02:50.847425+00:00",
+  "generated_at": "2026-12-21T19:19:13.538147+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1191,7 +1191,7 @@
     },
     {
       "path": "src/lib/meta-history.functions.ts",
-      "bytes": 21602
+      "bytes": 22258
     },
     {
       "path": "src/lib/dapi-history-backfill.server.ts",
@@ -1287,7 +1287,7 @@
     },
     {
       "path": "src/lib/meta-content.functions.ts",
-      "bytes": 32613
+      "bytes": 33761
     },
     {
       "path": "src/lib/openai-usage.functions.ts",
@@ -1531,7 +1531,7 @@
     },
     {
       "path": "src/lib/omnichannel-content.functions.ts",
-      "bytes": 50144
+      "bytes": 52916
     },
     {
       "path": "src/lib/lead-intake.server.ts",
@@ -2623,7 +2623,7 @@
     },
     {
       "path": "src/routes/api/public/content/drafts.ts",
-      "bytes": 11643
+      "bytes": 12712
     },
     {
       "path": "src/routes/api/public/hooks/meta-sync.ts",
@@ -6549,11 +6549,19 @@
     },
     {
       "source": "src/lib/meta-history.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/meta-history.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/meta-history.functions.ts",
       "target": "./meta-content-sync.server"
+    },
+    {
+      "source": "src/lib/meta-history.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-history.functions.ts",
@@ -6585,6 +6593,10 @@
     },
     {
       "source": "src/lib/meta-history.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/meta-history.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6606,6 +6618,10 @@
     {
       "source": "src/lib/meta-history.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-history.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-history.functions.ts",
@@ -7257,11 +7273,7 @@
     },
     {
       "source": "src/lib/meta-content.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/meta-content.functions.ts",
-      "target": "./meta.server"
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-content.functions.ts",
@@ -7270,6 +7282,18 @@
     {
       "source": "src/lib/meta-content.functions.ts",
       "target": "./meta.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "./meta.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-content.functions.ts",
@@ -7285,6 +7309,10 @@
     },
     {
       "source": "src/lib/meta-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -7297,11 +7325,7 @@
     },
     {
       "source": "src/lib/meta-content.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/meta-content.functions.ts",
-      "target": "./meta.server"
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-content.functions.ts",
@@ -7310,6 +7334,22 @@
     {
       "source": "src/lib/meta-content.functions.ts",
       "target": "./meta.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "./meta.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-content.functions.ts",
@@ -7318,6 +7358,10 @@
     {
       "source": "src/lib/meta-content.functions.ts",
       "target": "./meta-sync.server"
+    },
+    {
+      "source": "src/lib/meta-content.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/meta-content.functions.ts",
@@ -8721,15 +8765,7 @@
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/omnichannel-content.functions.ts",
-      "target": "./content/queue.server"
-    },
-    {
-      "source": "src/lib/omnichannel-content.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
@@ -8745,7 +8781,35 @@
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./content/queue.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
@@ -8773,6 +8837,10 @@
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -8793,7 +8861,15 @@
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
       "target": "./content/assets.server"
+    },
+    {
+      "source": "src/lib/omnichannel-content.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/omnichannel-content.functions.ts",
