@@ -51,7 +51,7 @@ function CapiconversaVsManychatPage() {
       eyebrow="Comparativa"
       h1="CapiConversa vs ManyChat: ¿cuál conviene más para vender por WhatsApp e Instagram en Venezuela?"
       directAnswer="CapiConversa es la mejor alternativa a ManyChat cuando necesitas cerrar ventas con un equipo humano + Agente de IA dentro de un CRM Kanban real en WhatsApp e Instagram, con planes en USD que también puedes pagar en bolívares (Pago Móvil) desde Venezuela. ManyChat es útil para flujos simples de respuestas en redes, pero carece de embudo comercial multiagente y exige tarjeta internacional."
-      updatedLabel="Comparativa 2026–2027 · Enfoque Venezuela y LATAM · Planes en USD con pago en Bs."
+      updatedLabel="Comparación basada en información pública de cada proveedor · Diciembre de 2026"
       highlights={[
         {
           title: "CRM comercial completo incluido",

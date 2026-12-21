@@ -10,7 +10,7 @@ const SUPPORT_EMAIL = "soporte@capiconversa.com";
 const PRIVACY_EMAIL = "privacidade@capiconversa.com";
 const PRIV_URL = `${SITE_URL}/privacidade`;
 const PRIV_TITLE = `Política de Privacidad — ${BRAND_NAME}`;
-const PRIV_DESC = `Conozca cómo ${BRAND_NAME} recopila, utiliza y protege sus datos personales, garantizando el estricto cumplimiento con las directrices de Meta WhatsApp Business y normativas de privacidad.`;
+const PRIV_DESC = `Conozca cómo ${BRAND_NAME} recopila, utiliza y protege sus datos personales en cumplimiento de las normativas de privacidad aplicables y los requisitos de la WhatsApp Business Platform de Meta.`;
 
 export const Route = createFileRoute("/privacidade")({
   head: () => ({
@@ -145,12 +145,13 @@ function PrivacidadePage() {
           <li><strong>Pasarelas de Facturación:</strong> Proveedores certificados encargados de la emisión de comprobantes fiscales y procesamiento de suscripciones.</li>
           <li><strong>Autoridades Competentes:</strong> Únicamente ante requerimiento legal fundado y motivado emitido por autoridad competente en el marco de la ley.</li>
         </ul>
-        <h3>5.1. Canales, Inteligencia Artificial, Cookies y Subprocesadores Principales</h3>
+        <h3>5.1. Canales, Inteligencia Artificial, Cookies, Datos Sensibles y Subprocesadores Principales</h3>
         <ul>
-          <li><strong>Canales integrados:</strong> WhatsApp Business Platform (Cloud API), Instagram Graph API, Facebook Messenger / Pages API y Telegram.</li>
+          <li><strong>Canales integrados:</strong> WhatsApp Business Platform (Cloud API con soporte de Coexistencia), Instagram Graph API, Facebook Messenger / Pages API y Telegram.</li>
           <li><strong>Procesamiento con IA:</strong> Cuando el Cliente activa agentes de IA, los mensajes estrictamente necesarios para generar respuestas se procesan mediante proveedores de modelos de lenguaje contratados bajo acuerdos de confidencialidad y sin entrenamiento sobre datos privados del Cliente.</li>
-          <li><strong>Cookies técnicas:</strong> Utilizamos cookies y almacenamiento local estrictamente necesarios para autenticación de sesión, preferencia de idioma y seguridad.</li>
-          <li><strong>Subprocesadores principales:</strong> Meta Platforms, Inc. (mensajería y APIs sociales), Supabase / infraestructura cloud (base de datos y autenticación), Cloudflare (CDN y almacenamiento de medios R2) y Paddle (procesamiento de pagos y facturación).</li>
+          <li><strong>Cookies y tecnologías similares:</strong> Actualmente utilizamos únicamente cookies y almacenamiento local estrictamente necesarios para autenticación de sesión, preferencia de idioma y seguridad. En caso de activar en el futuro herramientas de analítica o píxeles publicitarios (como Meta Pixel) para campañas propias, se informará previamente y se solicitará el consentimiento correspondiente en el sitio.</li>
+          <li><strong>Datos sensibles y sector salud:</strong> {BRAND_NAME} es una plataforma CRM de propósito general, no un sistema de historia clínica ni herramienta de diagnóstico. Si el Cliente opera en el sector salud, es responsable exclusivo de recabar el consentimiento reforzado de sus pacientes y de no utilizar respuestas automatizadas de IA como consejo médico o diagnóstico.</li>
+          <li><strong>Subprocesadores principales:</strong> Meta Platforms, Inc. (mensajería y APIs de WhatsApp, Instagram y Messenger), Google LLC (sincronización opcional con Google Calendar sujeta a la Política de Uso Limitado descrita en la sección 4), Supabase / infraestructura cloud (base de datos y autenticación), Cloudflare (CDN y almacenamiento de medios R2), proveedores de modelos de IA (cuando el Cliente habilita agentes de IA) y Paddle (procesamiento de pagos y facturación).</li>
         </ul>
       </section>
 

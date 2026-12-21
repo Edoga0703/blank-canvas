@@ -53,10 +53,10 @@ function CapiconversaVsKommoPage() {
       eyebrow="Comparativa"
       h1="CapiConversa vs Kommo: ¿cuál CRM de WhatsApp elegir en Venezuela y LATAM?"
       directAnswer="CapiConversa destaca frente a Kommo por traer la Inteligencia Artificial, el Analista automático de Kanban y la conexión directa de WhatsApp API Oficial (con Coexistencia) integrados en una sola plataforma lista en minutos. Kommo es un CRM amplio orientado a ecosistemas de integraciones que suele requerir más configuración técnica y conectores adicionales."
-      updatedLabel="Comparativa 2026 · Enfoque Venezuela y América Latina · Planes en USD"
+      updatedLabel="Comparación basada en información pública de cada proveedor · Diciembre de 2026"
       highlights={[
         {
-          title: "Todo incluido sin parches",
+          title: "Módulos integrados en un solo panel",
           description: "Bandeja multicanal, CRM Kanban, Agente de IA, catálogo, agenda y atribución Meta Ads funcionando juntos desde el primer día.",
         },
         {

@@ -52,8 +52,8 @@ function CapiconversaVsBotconversaPage() {
       currentPath={PATH}
       eyebrow="Comparativa"
       h1="CapiConversa vs BotConversa: ¿cuál es mejor para vender por WhatsApp?"
-      directAnswer="CapiConversa es mejor opción cuando buscas un CRM completo con Agente de IA nativo que conversa de forma natural, califica leads y actualiza el embudo Kanban automáticamente en WhatsApp, Instagram y Messenger. BotConversa es un constructor tradicional de flujos pensado sobre todo para secuencias guiadas en Brasil."
-      updatedLabel="Comparativa 2026 · Enfoque Venezuela y América Latina · Planes en USD"
+      directAnswer="CapiConversa está diseñado para equipos que buscan un CRM completo con Agente de IA nativo que conversa de forma natural, califica leads y actualiza el embudo Kanban automáticamente en WhatsApp, Instagram y Messenger. BotConversa es un constructor tradicional de flujos pensado sobre todo para secuencias guiadas en Brasil."
+      updatedLabel="Comparación basada en información pública de cada proveedor · Diciembre de 2026"
       highlights={[
         {
           title: "IA conversacional real",

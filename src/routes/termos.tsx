@@ -62,9 +62,9 @@ function TermosPage() {
       </section>
 
       <section>
-        <h2>4. Condiciones Especiales de Uso de WhatsApp Business (Meta Cloud API)</h2>
+        <h2>4. Condiciones Especiales de Uso de WhatsApp Business (Coexistencia y Meta Cloud API)</h2>
         <p>
-          {BRAND_NAME} ofrece integración con la plataforma oficial de WhatsApp Business a través de las APIs en la nube provistas por <strong>Meta Platforms, Inc. ("Meta")</strong>. El uso de esta integración está sujeto a las siguientes cláusulas contractuales de estricto cumplimiento:
+          {BRAND_NAME} se integra mediante la <strong>WhatsApp Business Platform (Cloud API)</strong> provista por <strong>Meta Platforms, Inc. ("Meta")</strong>, incluyendo el flujo de vinculación por <strong>Coexistencia</strong> (<em>WhatsApp Business App Onboarding</em>) para números elegibles que continúan utilizando la aplicación WhatsApp Business en paralelo con el CRM. El uso de esta integración está sujeto a las siguientes cláusulas contractuales de estricto cumplimiento:
         </p>
 
         <h3>4.1. Adhesión Obligatoria a las Políticas de Meta</h3>
@@ -138,7 +138,7 @@ function TermosPage() {
       <section>
         <h2>6. Planes, Pagos y Facturación</h2>
         <ul>
-          <li><strong>Precios y Moneda:</strong> Los precios de las suscripciones corresponden a las tarifas vigentes publicadas en nuestro sitio web oficial al momento de la contratación.</li>
+          <li><strong>Precios y Moneda:</strong> Los precios de las suscripciones corresponden a las tarifas vigentes informadas al Cliente dentro de la Plataforma antes de confirmar cualquier contratación o renovación.</li>
           <li><strong>Renovación Automática:</strong> Las suscripciones se renuevan automáticamente al término de cada período de facturación (mensual o anual), a menos que el Cliente cancele su plan con anterioridad a la fecha de corte desde su panel de usuario.</li>
           <li><strong>Impuestos y Cargos de Meta:</strong> Las tarifas del SaaS cubren el uso del software {BRAND_NAME}. Cualquier cargo por consumo de conversaciones facturado directamente por Meta Platforms, Inc. a la cuenta de WhatsApp Business del Cliente es responsabilidad directa e independiente del Cliente con Meta.</li>
           <li><strong>Falta de Pago:</strong> La falta de abono oportuno de la cuota periódica facultará a {BRAND_NAME} para suspender temporalmente el acceso a la cuenta tras un aviso previo de gracia de 5 días hábiles.</li>

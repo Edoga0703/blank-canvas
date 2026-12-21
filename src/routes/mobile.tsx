@@ -263,10 +263,11 @@ function MobilePage() {
                            )}
                            {activeFeature === 1 && ( // Conversas
                              <div className="space-y-2">
+                               <p className="text-[10px] text-slate-400 text-center">Vista previa con datos de ejemplo</p>
                                {[
-                                 { n: "Azul Empréstimo", t: "IA respondeu agora", c: "whatsapp" },
-                                 { n: "Pedro Silva", t: "Pode me enviar o catálogo?", c: "instagram" },
-                                 { n: "Maria Oliveira", t: "Agendamento confirmado!", c: "messenger" }
+                                 { n: "Carlos Méndez", t: "IA respondió ahora", c: "whatsapp" },
+                                 { n: "Lucía Rojas", t: "¿Me puedes enviar el catálogo?", c: "instagram" },
+                                 { n: "María Gómez", t: "¡Cita confirmada!", c: "messenger" }
                                ].map((chat, i) => (
                                  <div key={i} className="h-12 w-full bg-white rounded-xl border border-slate-100 p-2 flex items-center gap-2">
                                    <div className="size-8 rounded-full bg-slate-200 shrink-0" />

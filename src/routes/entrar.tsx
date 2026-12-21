@@ -34,7 +34,10 @@ export const Route = createFileRoute("/entrar")({
   ssr: false,
   head: () => ({ meta: [{ title: brand.name }] }),
   validateSearch: (s: Record<string, unknown>): Search => ({
-    modo: s.modo === "signup" || (s.modo !== "login" && (s.ref || s.plano)) ? "signup" : "login",
+    modo:
+      s.modo === "signup" || s.modo === "registro" || (s.modo !== "login" && (s.ref || s.plano))
+        ? "signup"
+        : "login",
     plano: typeof s.plano === "string" ? s.plano : undefined,
     moeda: s.moeda === "USD" ? "USD" : s.moeda === "BRL" ? "BRL" : undefined,
     ciclo: s.ciclo === "annual" ? "annual" : s.ciclo === "month" ? "month" : undefined,

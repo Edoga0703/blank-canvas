@@ -1,3 +1,4 @@
+import { Megaphone } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
 import {
   InstagramGlyph,
@@ -34,17 +35,9 @@ export function Channels() {
         </li>
         <li>
           <a href="#conversoes">
-            <svg
-              width="42"
-              height="29"
-              viewBox="0 0 42 29"
-              fill="none"
-              stroke="#0878ff"
-              strokeWidth="4.6"
-              aria-hidden
-            >
-              <path d="M21 11C17 5 14.8 3 11.7 3 6.1 3 2.5 12 2.5 19q0 7 5.2 7c4 0 6.6-4.5 13.3-15C24.9 5 27.4 3 30.5 3 36 3 39.5 12 39.5 19q0 7-5.3 7C30 26 28 21.3 21 11Z" />
-            </svg>
+            <span className="inline-flex items-center justify-center text-[#0878ff]">
+              <Megaphone className="size-5" aria-hidden />
+            </span>
             Meta Ads
           </a>
         </li>

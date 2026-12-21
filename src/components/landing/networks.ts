@@ -56,7 +56,7 @@ export const networkText = {
     ],
   },
   es: {
-    badge: "CRM de WhatsApp con IA",
+    badge: "CRM multicanal con IA",
     scene: {
       product: "Sofá Lua",
       stock: "En stock",

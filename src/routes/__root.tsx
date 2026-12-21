@@ -47,7 +47,7 @@ function NotFoundComponent() {
 
       <header className="relative z-10 px-5 sm:px-8 py-5">
         <Link to="/" className="inline-flex items-center">
-           <img src={capiversaLogo.url} alt="Capiconversa" className="h-8 sm:h-9 w-auto" />
+           <img src={capiversaLogo.url} alt="CapiConversa" className="h-8 sm:h-9 w-auto" />
         </Link>
       </header>
 
@@ -90,7 +90,7 @@ function NotFoundComponent() {
               />
               <img
                 src={mascotLogin.url}
-                alt="Capiconversa"
+                alt="CapiConversa"
                 className="relative h-56 sm:h-72 lg:h-80 w-auto drop-shadow-2xl"
               />
             </div>
