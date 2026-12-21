@@ -30,7 +30,7 @@ export const networkText = {
         "Vi o anúncio. Tem na cor areia?",
         "Sim! Temos em areia.",
         "API oficial do WhatsApp",
-        "Conexão por QR",
+        "Coexistência WhatsApp",
       ],
       [
         "Automatize o Direct do Instagram. A IA responde às dúvidas e identifica quem já quer um orçamento.",
@@ -72,7 +72,7 @@ export const networkText = {
         "Vi el anuncio. ¿Hay en color arena?",
         "¡Sí! Lo tenemos en arena.",
         "API oficial de WhatsApp",
-        "Conexión por QR",
+        "Coexistencia WhatsApp",
       ],
       [
         "Automatiza los mensajes de Instagram Direct. La IA responde dudas e identifica quién quiere un presupuesto.",
@@ -114,7 +114,7 @@ export const networkText = {
         "I saw the ad. Do you have it in sand?",
         "Yes, it comes in sand!",
         "Official WhatsApp API",
-        "QR code connection",
+        "WhatsApp Coexistence",
       ],
       [
         "Automate Instagram DMs. AI answers questions and identifies customers who are ready for a quote.",

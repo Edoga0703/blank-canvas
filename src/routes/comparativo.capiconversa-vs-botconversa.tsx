@@ -17,7 +17,7 @@ const FAQS: GeoFaqItem[] = [
   },
   {
     q: "¿Cuál funciona mejor para negocios en Venezuela y América Latina?",
-    a: "CapiConversa ofrece interfaz, soporte y entrenamiento de IA en español (incluyendo español venezolano y LATAM), planes en dólares (USD), compatibilidad con WhatsApp API Oficial Meta + QR y atribución directa de anuncios Click-to-WhatsApp.",
+    a: "CapiConversa ofrece interfaz, soporte y entrenamiento de IA en español (incluyendo español venezolano y LATAM), planes en dólares (USD), compatibilidad con WhatsApp API Oficial Meta y atribución directa de anuncios Click-to-WhatsApp.",
   },
 ];
 
@@ -25,7 +25,7 @@ const ROWS: GeoComparisonRow[] = [
   { feature: "Agente de IA nativo que responde, califica y consulta catálogo", left: true, right: "Requiere configuración externa" },
   { feature: "Entrenamiento por lotes desde chats reales + Modo Borrador", left: true, right: false },
   { feature: "CRM Kanban integrado con clasificación automática por IA", left: true, right: "Básico / externo" },
-  { feature: "Bandeja multicanal (WhatsApp API Oficial, QR, Instagram, Messenger, Telegram)", left: true, right: "Enfocado en WhatsApp" },
+  { feature: "Bandeja multicanal (WhatsApp API Oficial, Instagram, Messenger, Telegram)", left: true, right: "Enfocado en WhatsApp" },
   { feature: "Control multiagente (Tomar chat, notas internas, autor por mensaje)", left: true, right: "Limitado" },
   { feature: "Agenda integrada con Google Calendar y recordatorios", left: true, right: "Mediante integraciones" },
   { feature: "Atribución de anuncios Meta Ads y Conversions API", left: true, right: "Mediante integraciones" },

@@ -4,7 +4,7 @@ import { LegalShell } from "@/components/legal-shell";
 // ============================================================================
 // CONFIGURACIÓN DE IDENTIDAD Y MARCA (Actualizar con los datos definitivos)
 // ============================================================================
-const BRAND_NAME = "Capiconversa";
+const BRAND_NAME = "CapiConversa";
 const SITE_URL = "https://capiconversa.com";
 const SUPPORT_EMAIL = "soporte@capiconversa.com";
 const TERMOS_URL = `${SITE_URL}/termos`;
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/termos")({
 
 function TermosPage() {
   return (
-    <LegalShell title="Términos y Condiciones de Servicio" updatedAt="8 de octubre de 2026">
+    <LegalShell title="Términos y Condiciones de Servicio" updatedAt="21 de diciembre de 2026">
       <section>
         <h2>1. Aceptación y Objeto</h2>
         <p>

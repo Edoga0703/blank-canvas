@@ -26,7 +26,7 @@ const FAQS: GeoFaqItem[] = [
   },
   {
     q: "¿Varios asesores pueden tomar pedidos usando el mismo número de WhatsApp del local?",
-    a: "Sí. Todo el equipo entra con su propio usuario al mismo número (ya sea en WhatsApp API Oficial con Coexistencia o conexión QR), toma chats con el botón Tomar chat, deja notas internas para cocina o despacho sin que las vea el cliente y queda registro de qué vendedor atendió cada pedido.",
+    a: "Sí. Todo el equipo entra con su propio usuario al mismo número (WhatsApp API Oficial con Coexistencia), toma chats con el botón Tomar chat, deja notas internas para cocina o despacho sin que las vea el cliente y queda registro de qué vendedor atendió cada pedido.",
   },
   {
     q: "¿Cómo se paga CapiConversa desde Venezuela si no tengo tarjeta internacional?",

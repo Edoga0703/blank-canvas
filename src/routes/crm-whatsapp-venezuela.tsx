@@ -20,8 +20,8 @@ const FAQS: GeoFaqItem[] = [
     a: "Los planes de CapiConversa están expresados en dólares estadounidenses (USD), pero ofrecemos a clientes en Venezuela la facilidad de pagar su suscripción en bolívares (Bs.) por Pago Móvil o transferencia nacional, sin necesidad de tarjeta de crédito internacional.",
   },
   {
-    q: "¿Funciona con WhatsApp API Oficial de Meta y también con código QR?",
-    a: "Sí. Soportamos WhatsApp API Oficial de Meta (Cloud API, incluyendo modalidad de coexistencia para seguir usando WhatsApp Business en el teléfono cuando el número califica) y conexión por código QR para operaciones que necesitan funciones adicionales como grupos.",
+    q: "¿Funciona con WhatsApp API Oficial de Meta y Coexistencia?",
+    a: "Sí. Soportamos WhatsApp API Oficial de Meta (Cloud API, incluyendo modalidad de coexistencia para seguir usando WhatsApp Business en el teléfono cuando el número califica).",
   },
   {
     q: "¿Sirve para gestionar entregas y comprobantes de Pago Móvil, Zelle o Binance?",
@@ -98,7 +98,7 @@ function CrmWhatsappVenezuelaPage() {
       ]}
       faqs={FAQS}
       ctaTitle="Organiza tu WhatsApp comercial en Venezuela hoy"
-      ctaDesc="Crea tu cuenta con planes en USD, conecta tu número por API Oficial de Meta o QR y prueba tu agente de IA antes de activarlo con clientes."
+      ctaDesc="Crea tu cuenta con planes en USD, conecta tu número por API Oficial de Meta y prueba tu agente de IA antes de activarlo con clientes."
     />
   );
 }

@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { LegalShell } from "@/components/legal-shell";
 
 const REEMB_URL = "https://capiconversa.com/reembolso";
-const REEMB_TITLE = "Política de Reembolso — Capiconversa";
-const REEMB_DESC = "Garantía de 30 días en Capiconversa. Conozca cómo solicitar un reembolso.";
+const REEMB_TITLE = "Política de Reembolso — CapiConversa";
+const REEMB_DESC = "Garantía de 30 días en CapiConversa. Conozca cómo solicitar un reembolso.";
 
 export const Route = createFileRoute("/reembolso")({
   head: () => ({
@@ -22,11 +22,11 @@ export const Route = createFileRoute("/reembolso")({
 
 function ReembolsoPage() {
   return (
-    <LegalShell title="Política de Reembolso" updatedAt="17 de junio de 2026">
+    <LegalShell title="Política de Reembolso" updatedAt="21 de diciembre de 2026">
       <section>
         <h2>Garantía de 30 días</h2>
         <p>
-          <strong>Capiconversa</strong> ofrece una garantía de satisfacción de
+          <strong>CapiConversa</strong> ofrece una garantía de satisfacción de
           <strong> 30 días</strong>. Si no está satisfecho con su compra, puede
           solicitar un reembolso íntegro dentro de los 30 días posteriores a la fecha del pedido.
         </p>
@@ -69,7 +69,12 @@ function ReembolsoPage() {
       <section>
         <h2>Contacto</h2>
         <p>
-          Si tiene dudas, comuníquese con nuestro soporte o directamente en paddle.net.
+          Si tiene dudas sobre facturación o reembolsos, escríbanos a{" "}
+          <a href="mailto:soporte@capiconversa.com" className="text-primary hover:underline font-medium">
+            soporte@capiconversa.com
+          </a>{" "}
+          o gestione su solicitud directamente en{" "}
+          <a href="https://paddle.net" target="_blank" rel="noopener noreferrer">paddle.net</a>.
         </p>
       </section>
     </LegalShell>

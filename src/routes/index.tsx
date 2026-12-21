@@ -104,7 +104,7 @@ export const Route = createFileRoute("/")({
               inLanguage: ["es", "pt", "en"],
               description: HOME_DESC,
               featureList: [
-                "Bandeja compartida multicanal (WhatsApp API Oficial, QR, Instagram, Messenger y Telegram)",
+                "Bandeja compartida multicanal (WhatsApp API Oficial, Instagram, Messenger y Telegram)",
                 "Agente de IA comercial 24/7 entrenable con catálogo, PDF y chats reales",
                 "CRM Kanban con clasificación y movimiento automático por IA",
                 "Atribución de anuncios Meta Ads Click-to-WhatsApp y Conversions API",

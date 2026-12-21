@@ -11,7 +11,7 @@ export function LegalShell({
   updatedAt?: string;
   children: React.ReactNode;
 }) {
-  const brandName = brand?.name || "Capiconversa";
+  const brandName = brand?.name || "CapiConversa";
 
   return (
     <div className="public-surface relative min-h-screen bg-[#F8F9FA] text-[#0F172A] overflow-hidden">
@@ -81,14 +81,23 @@ export function LegalShell({
           </article>
 
           {/* Pie de página legal */}
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-            <span>© {new Date().getFullYear()} {brandName}. Todos los derechos reservados.</span>
-            <div className="flex flex-wrap gap-5">
-              <Link to="/termos" className="hover:text-blue-600 transition-colors">Términos de Servicio</Link>
-              <Link to="/privacidade" className="hover:text-blue-600 transition-colors">Política de Privacidad</Link>
-              <Link to="/exclusao-dados" className="hover:text-blue-600 transition-colors">Eliminación de Datos</Link>
+          <footer className="mt-10 border-t border-slate-200/80 pt-6 space-y-3 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <span>© {new Date().getFullYear()} 61.447.916 Isabel Vatanabe ({brandName}). Todos los derechos reservados.</span>
+              <div className="flex flex-wrap gap-5">
+                <Link to="/termos" className="hover:text-blue-600 transition-colors">Términos de Servicio</Link>
+                <Link to="/privacidade" className="hover:text-blue-600 transition-colors">Política de Privacidad</Link>
+                <Link to="/reembolso" className="hover:text-blue-600 transition-colors">Política de Reembolso</Link>
+                <Link to="/exclusao-dados" className="hover:text-blue-600 transition-colors">Eliminación de Datos</Link>
+              </div>
             </div>
-          </div>
+            <p className="leading-relaxed text-[11px] text-slate-500">
+              CapiConversa es un producto de Thunderbolt Agency Isabel, operado por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil. Contacto: soporte@capiconversa.com · Privacidad: privacidade@capiconversa.com.
+            </p>
+            <p className="leading-relaxed text-[11px] text-slate-400">
+              WhatsApp, Instagram, Messenger y Meta son marcas de Meta Platforms, Inc. CapiConversa no está afiliada, asociada ni respaldada por Meta.
+            </p>
+          </footer>
         </div>
       </main>
     </div>

@@ -9,7 +9,7 @@ const DESC =
 const FAQS: GeoFaqItem[] = [
   {
     q: "¿Cuál es la diferencia principal entre CapiConversa y ManyChat?",
-    a: "ManyChat está diseñado principalmente para automatizar comentarios y flujos de marketing en Instagram y WhatsApp, pero no incluye un CRM Kanban comercial completo con gestión avanzada de asesores. CapiConversa une en un solo sistema la bandeja multicanal (WhatsApp API Oficial + QR, Instagram, Messenger, Telegram), un Agente de IA 24/7 entrenable con chats reales y un CRM Kanban automático.",
+    a: "ManyChat está diseñado principalmente para automatizar comentarios y flujos de marketing en Instagram y WhatsApp, pero no incluye un CRM Kanban comercial completo con gestión avanzada de asesores. CapiConversa une en un solo sistema la bandeja multicanal (WhatsApp API Oficial, Instagram, Messenger, Telegram), un Agente de IA 24/7 entrenable con chats reales y un CRM Kanban automático.",
   },
   {
     q: "¿Cuál es más fácil de pagar desde Venezuela?",
@@ -26,7 +26,7 @@ const ROWS: GeoComparisonRow[] = [
   { feature: "Agente de IA nativo entrenable con catálogo, PDF y chats reales", left: true, right: "Flujos guiados / IA básica" },
   { feature: "Modo Borrador + Probar Agente antes de publicar en vivo", left: true, right: false },
   { feature: "Control multiagente (Tomar chat, notas internas, trazabilidad)", left: true, right: "Bandeja básica" },
-  { feature: "WhatsApp API Oficial (Coexistencia) + QR + Instagram + Messenger", left: true, right: "Sin QR ni Coexistencia integrada" },
+  { feature: "WhatsApp API Oficial (Coexistencia) + Instagram + Messenger", left: true, right: "Sin Coexistencia integrada" },
   { feature: "Ubicaciones GPS listas para abrir en Google Maps y Waze", left: true, right: false },
   { feature: "Opción de pago en bolívares (Pago Móvil) en Venezuela", left: true, right: false },
 ];

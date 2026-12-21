@@ -4,7 +4,7 @@ import { LegalShell } from "@/components/legal-shell";
 // ============================================================================
 // CONFIGURACIÓN DE IDENTIDAD Y MARCA (Actualizar con los datos definitivos)
 // ============================================================================
-const BRAND_NAME = "Capiconversa";
+const BRAND_NAME = "CapiConversa";
 const SITE_URL = "https://capiconversa.com";
 const SUPPORT_EMAIL = "soporte@capiconversa.com";
 const PRIVACY_EMAIL = "privacidade@capiconversa.com";
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/privacidade")({
 
 function PrivacidadePage() {
   return (
-    <LegalShell title="Política de Privacidad" updatedAt="8 de octubre de 2026">
+    <LegalShell title="Política de Privacidad" updatedAt="21 de diciembre de 2026">
       <section>
         <h2>1. Identificación y Roles en el Tratamiento de Datos</h2>
         <p>
@@ -73,7 +73,7 @@ function PrivacidadePage() {
       <section>
         <h2>3. Tratamiento de Datos de la Plataforma WhatsApp Business (Meta Cloud API)</h2>
         <p>
-          {BRAND_NAME} proporciona una integración oficial con la <strong>WhatsApp Business Platform (Cloud API)</strong>, operada y provista por <strong>Meta Platforms, Inc. ("Meta")</strong>. El tratamiento de los datos derivados de esta integración se rige por las siguientes condiciones específicas:
+          {BRAND_NAME} se integra mediante la <strong>WhatsApp Business Platform (Cloud API)</strong>, operada y provista por <strong>Meta Platforms, Inc. ("Meta")</strong>. El tratamiento de los datos derivados de esta integración se rige por las siguientes condiciones específicas:
         </p>
         
         <h3>3.1. Categorías de Datos de WhatsApp Tratados</h3>
@@ -144,6 +144,13 @@ function PrivacidadePage() {
           <li><strong>Proveedores de Alojamiento y Base de Datos en la Nube:</strong> Servidores seguros provistos de aislamiento lógico multitenant y cifrado en reposo.</li>
           <li><strong>Pasarelas de Facturación:</strong> Proveedores certificados encargados de la emisión de comprobantes fiscales y procesamiento de suscripciones.</li>
           <li><strong>Autoridades Competentes:</strong> Únicamente ante requerimiento legal fundado y motivado emitido por autoridad competente en el marco de la ley.</li>
+        </ul>
+        <h3>5.1. Canales, Inteligencia Artificial, Cookies y Subprocesadores Principales</h3>
+        <ul>
+          <li><strong>Canales integrados:</strong> WhatsApp Business Platform (Cloud API), Instagram Graph API, Facebook Messenger / Pages API y Telegram.</li>
+          <li><strong>Procesamiento con IA:</strong> Cuando el Cliente activa agentes de IA, los mensajes estrictamente necesarios para generar respuestas se procesan mediante proveedores de modelos de lenguaje contratados bajo acuerdos de confidencialidad y sin entrenamiento sobre datos privados del Cliente.</li>
+          <li><strong>Cookies técnicas:</strong> Utilizamos cookies y almacenamiento local estrictamente necesarios para autenticación de sesión, preferencia de idioma y seguridad.</li>
+          <li><strong>Subprocesadores principales:</strong> Meta Platforms, Inc. (mensajería y APIs sociales), Supabase / infraestructura cloud (base de datos y autenticación), Cloudflare (CDN y almacenamiento de medios R2) y Paddle (procesamiento de pagos y facturación).</li>
         </ul>
       </section>
 

@@ -4,10 +4,11 @@ import { LegalShell } from "@/components/legal-shell";
 // ============================================================================
 // CONFIGURACIÓN DE IDENTIDAD Y MARCA (Actualizar con los datos definitivos)
 // ============================================================================
-const BRAND_NAME = "Capiconversa Connect";
+const BRAND_NAME = "CapiConversa";
 const SITE_URL = "https://capiconversa.com";
 const SUPPORT_EMAIL = "soporte@capiconversa.com";
-const LEGAL_ENTITY = "Capiconversa CRM";
+const PRIVACY_EMAIL = "privacidade@capiconversa.com";
+const LEGAL_ENTITY = "61.447.916 Isabel Vatanabe (CNPJ 61.447.916/0001-89 — Thunderbolt Agency Isabel)";
 const URL_PAGE = `${SITE_URL}/exclusao-dados`;
 const TITLE = `Instrucciones de Eliminación de Datos del Usuario — ${BRAND_NAME}`;
 const DESC = `Guía detallada para solicitar la eliminación definitiva de sus datos y revocar los accesos de Meta (WhatsApp, Facebook e Instagram) en ${BRAND_NAME}.`;
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/exclusao-dados")({
 
 function ExclusaoDadosPage() {
   return (
-    <LegalShell title="Eliminación de Datos y Desvinculación de Meta" updatedAt="8 de octubre de 2026">
+    <LegalShell title="Eliminación de Datos y Desvinculación de Meta" updatedAt="21 de diciembre de 2026">
       <section>
         <h2>1. Compromiso con el Derecho de Supresión</h2>
         <p>
@@ -96,9 +97,14 @@ function ExclusaoDadosPage() {
         <ul>
           <li>
             Envíe un correo electrónico a nuestro departamento de soporte y privacidad:{" "}
+            <a href={`mailto:${PRIVACY_EMAIL}`} className="text-primary hover:underline font-medium">
+              {PRIVACY_EMAIL}
+            </a>{" "}
+            (soporte general:{" "}
             <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary hover:underline font-medium">
               {SUPPORT_EMAIL}
-            </a>.
+            </a>
+            ).
           </li>
           <li><strong>Asunto:</strong> Solicitud de Eliminación Definitiva de Datos - Meta / WhatsApp.</li>
           <li>
@@ -147,8 +153,8 @@ function ExclusaoDadosPage() {
           <strong>Entidad Responsable:</strong> {LEGAL_ENTITY}<br />
           <strong>Servicio:</strong> {BRAND_NAME}<br />
           <strong>Correo Electrónico de Privacidad:</strong>{" "}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary hover:underline font-medium">
-            {SUPPORT_EMAIL}
+          <a href={`mailto:${PRIVACY_EMAIL}`} className="text-primary hover:underline font-medium">
+            {PRIVACY_EMAIL}
           </a><br />
           <strong>Sitio Web Oficial:</strong>{" "}
           <a href={SITE_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-medium">

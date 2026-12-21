@@ -54,7 +54,7 @@ export const showcaseCopy = {
     meeting: "Visita ao estúdio",
     slots: "Escolha um horário",
     date: "Sexta, 16",
-    campaigns: "Disparos em massa",
+    campaigns: "Campanhas com consentimento",
     sendTitle: "A mensagem certa para cada lista.",
     sendText:
       "Separe os contatos por etiqueta ou etapa do funil. Programe a campanha e acompanhe os envios.",
@@ -122,7 +122,7 @@ export const showcaseCopy = {
     meeting: "Visita al estudio",
     slots: "Elige una hora",
     date: "Viernes 16",
-    campaigns: "Envíos masivos",
+    campaigns: "Campañas con consentimiento",
     sendTitle: "Un mensaje para cada lista.",
     sendText:
       "Segmenta por etiqueta o etapa del embudo. Programa la campaña y sigue el progreso de los envíos.",
@@ -190,7 +190,7 @@ export const showcaseCopy = {
     meeting: "Studio visit",
     slots: "Choose a time",
     date: "Friday 16",
-    campaigns: "Bulk messaging",
+    campaigns: "Opt-in campaigns",
     sendTitle: "A message for each list.",
     sendText:
       "Group contacts by tag or pipeline stage. Schedule your campaign and track sending progress.",

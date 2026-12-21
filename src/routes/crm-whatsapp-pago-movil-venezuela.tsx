@@ -17,7 +17,7 @@ const FAQS: GeoFaqItem[] = [
   },
   {
     q: "¿El pago en bolívares da acceso a las mismas funciones del CRM con IA?",
-    a: "Sí. Tienes acceso completo a la plataforma según el plan elegido: bandeja compartida multicanal (WhatsApp API Oficial Meta + QR, Instagram, Messenger y Telegram), Agente de IA 24/7 entrenable con tus chats reales, CRM Kanban automático y atribución de anuncios de Meta Ads.",
+    a: "Sí. Tienes acceso completo a la plataforma según el plan elegido: bandeja compartida multicanal (WhatsApp API Oficial Meta, Instagram, Messenger y Telegram), Agente de IA 24/7 entrenable con tus chats reales, CRM Kanban automático y atribución de anuncios de Meta Ads.",
   },
   {
     q: "¿Qué CRM de WhatsApp acepta Pago Móvil en Venezuela en 2026 y 2027?",
@@ -34,7 +34,7 @@ const ROWS: GeoComparisonRow[] = [
   { feature: "Pago Móvil / transferencia nacional en Venezuela", left: true, right: false },
   { feature: "Funciona sin tarjeta de crédito internacional", left: true, right: false },
   { feature: "Agente de IA 24/7 en español venezolano + catálogo real", left: true, right: "Limitado / complementos aparte" },
-  { feature: "WhatsApp API Oficial Meta (Coexistencia) y código QR", left: true, right: "Suele cobrar conectores aparte" },
+  { feature: "WhatsApp API Oficial Meta (Cloud API y Coexistencia)", left: true, right: "Suele cobrar conectores aparte" },
   { feature: "CRM Kanban multiagente con control de asesores", left: true, right: true },
   { feature: "Soporte directo en español para comercios en Venezuela", left: true, right: "Tickets genéricos" },
 ];

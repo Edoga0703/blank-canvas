@@ -363,12 +363,28 @@ function MobilePage() {
             </Button>
           </div>
           
-          <p className="text-white/50 text-sm font-medium relative z-10">No requiere descarga desde App Store ni Google Play.</p>
+          <p className="text-white/50 text-sm font-medium relative z-10">Progressive Web App (PWA) instalable desde el navegador. No requiere descarga desde App Store ni Google Play.</p>
         </section>
         
-        <footer className="text-center pb-12 border-t border-slate-200 pt-12">
-          <img src={capiversaLogo.url} alt="CapiConversa" className="h-6 w-auto mx-auto mb-6 opacity-30 grayscale" />
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">© {new Date().getFullYear()} {brand.name}. Todos los derechos reservados.</p>
+        <footer className="border-t border-slate-200 pt-10 pb-12 space-y-4 text-xs text-slate-500">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <img src={capiversaLogo.url} alt="CapiConversa" className="h-6 w-auto opacity-40 grayscale" />
+              <span>© {new Date().getFullYear()} 61.447.916 Isabel Vatanabe ({brand.name}). Todos los derechos reservados.</span>
+            </div>
+            <div className="flex flex-wrap justify-center gap-5">
+              <a href="/termos" className="hover:text-blue-600 transition-colors">Términos de Servicio</a>
+              <a href="/privacidade" className="hover:text-blue-600 transition-colors">Política de Privacidad</a>
+              <a href="/reembolso" className="hover:text-blue-600 transition-colors">Política de Reembolso</a>
+              <a href="/exclusao-dados" className="hover:text-blue-600 transition-colors">Eliminación de Datos</a>
+            </div>
+          </div>
+          <p className="text-center sm:text-left leading-relaxed text-[11px] text-slate-500">
+            CapiConversa es un producto de Thunderbolt Agency Isabel, operado por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil. Contacto: soporte@capiconversa.com · Privacidad: privacidade@capiconversa.com.
+          </p>
+          <p className="text-center sm:text-left leading-relaxed text-[11px] text-slate-400">
+            WhatsApp, Instagram, Messenger y Meta son marcas de Meta Platforms, Inc. CapiConversa no está afiliada, asociada ni respaldada por Meta.
+          </p>
         </footer>
       </main>
 

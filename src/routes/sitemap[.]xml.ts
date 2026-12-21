@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
 
 const BASE_URL = "https://capiconversa.com";
-const LASTMOD = "2026-12-16";
+const LASTMOD = "2026-12-21";
 
 interface SitemapEntry {
   path: string;
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           { path: "/termos", changefreq: "yearly", priority: "0.3", lastmod: LASTMOD },
           { path: "/privacidade", changefreq: "yearly", priority: "0.3", lastmod: LASTMOD },
           { path: "/reembolso", changefreq: "yearly", priority: "0.3", lastmod: LASTMOD },
+          { path: "/exclusao-dados", changefreq: "yearly", priority: "0.3", lastmod: LASTMOD },
         ];
 
         const urls = entries.map((e) =>
