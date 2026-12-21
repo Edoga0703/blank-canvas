@@ -73,6 +73,7 @@ const migrationPairs = [
   "20261220010000_add_oficial_meta_coexistence.sql",
   "20261220020000_team_performance_rpc.sql",
   "20261221010000_maintenance_cleanup_notificacao.sql",
+  "20261221020000_normalize_agent_config_idioma_default.sql",
 ];
 
 let migrationsOk = true;

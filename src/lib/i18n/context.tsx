@@ -7,6 +7,7 @@ export interface LanguageContextType {
   localeCode: string;
   setLanguage: (lang: SupportedLanguage) => Promise<void>;
   t: (key: string, params?: Record<string, any> | string, fallbackText?: string) => string;
+  tr: (es: string, pt: string, en: string) => string;
   languages: LanguageOption[];
   currency: string;
   currencySymbol: string;
@@ -38,6 +39,39 @@ export function getLocaleCode(lang: SupportedLanguage): string {
   if (lang === "en") return "en-US";
   if (lang === "pt") return "pt-BR";
   return "es-ES";
+}
+
+export function normalizeLanguageCode(raw: unknown): SupportedLanguage | null {
+  const s = String(raw ?? "").trim().toLowerCase().replace("_", "-");
+  if (!s) return null;
+  if (s === "es" || s.startsWith("es-")) return "es";
+  if (s === "en" || s.startsWith("en-")) return "en";
+  if (s === "pt" || s.startsWith("pt-")) return "pt";
+  return null;
+}
+
+export function pickText(lang: SupportedLanguage, es: string, pt: string, en: string): string {
+  if (lang === "en") return en;
+  if (lang === "pt") return pt;
+  return es;
+}
+
+function resolveTargetCompanyIdFromSession(
+  supabase: any,
+  userId: string,
+): Promise<string | null> {
+  let impersonated: string | null = null;
+  try {
+    impersonated = sessionStorage.getItem("master_impersonate_company");
+  } catch {}
+  if (impersonated) return Promise.resolve(impersonated);
+  return supabase
+    .from("company_user")
+    .select("company_id")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle()
+    .then(({ data }: any) => data?.company_id ?? null);
 }
 
 export const DEFAULT_STAGE_TRANSLATIONS: Record<string, string> = {
@@ -290,37 +324,22 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         const { data: session } = await supabase.auth.getSession();
         if (!session?.session?.user) return;
 
-        // 1. Priorizar idioma guardado localmente o en metadatos de usuario
-        const saved = localStorage.getItem(STORAGE_KEY) as SupportedLanguage | null;
-        const userPref = session.session.user.user_metadata?.preferred_language as SupportedLanguage | undefined;
-        
-        if (saved && (saved === "es" || saved === "en" || saved === "pt")) {
-          // El usuario tiene preferencia local activa: mantenerla y sincronizar a DB
-          if (userPref !== saved) {
-            void supabase.auth.updateUser({ data: { preferred_language: saved } });
-          }
-        } else if (userPref && (userPref === "es" || userPref === "en" || userPref === "pt")) {
-          // Primera visita en este navegador: hidratar desde el perfil del usuario
-          if (active) {
-            setLanguageState(userPref);
-            localStorage.setItem(STORAGE_KEY, userPref);
-          }
+        const savedLocal = normalizeLanguageCode(localStorage.getItem(STORAGE_KEY));
+        const userPref = normalizeLanguageCode(session.session.user.user_metadata?.preferred_language);
+
+        let impersonatedCompanyId: string | null = null;
+        try {
+          impersonatedCompanyId = sessionStorage.getItem("master_impersonate_company");
+        } catch {}
+
+        if (!savedLocal && userPref && active) {
+          setLanguageState(userPref);
+          localStorage.setItem(STORAGE_KEY, userPref);
         }
 
-        // 2. Resolver empresa ativa (incluindo impersonação do master) y aplicar moneda/idioma jerárquicos
-        let targetCompanyId: string | null = null;
-        try {
-          targetCompanyId = sessionStorage.getItem("master_impersonate_company");
-        } catch {}
-        if (!targetCompanyId) {
-          const { data: cu } = await supabase
-            .from("company_user")
-            .select("company_id")
-            .eq("user_id", session.session.user.id)
-            .limit(1)
-            .maybeSingle();
-          targetCompanyId = cu?.company_id ?? null;
-        }
+        const targetCompanyId =
+          impersonatedCompanyId ||
+          (await resolveTargetCompanyIdFromSession(supabase, session.session.user.id));
 
         const userCurrencyPref = normalizeCurrencyCode(session.session.user.user_metadata?.preferred_currency);
         let resolvedCompanyCurrency: string | null = null;
@@ -340,11 +359,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
               .maybeSingle(),
           ]);
 
-          if (cfg?.idioma && (cfg.idioma === "es" || cfg.idioma === "en" || cfg.idioma === "pt")) {
-            const saved = localStorage.getItem(STORAGE_KEY);
-            if (!saved && active) {
-              setLanguageState(cfg.idioma as SupportedLanguage);
-              localStorage.setItem(STORAGE_KEY, cfg.idioma);
+          const dbLang = normalizeLanguageCode(cfg?.idioma);
+          if (dbLang && active && (!savedLocal || impersonatedCompanyId)) {
+            setLanguageState(dbLang);
+            if (!impersonatedCompanyId) {
+              localStorage.setItem(STORAGE_KEY, dbLang);
             }
           }
 
@@ -389,77 +408,68 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     try {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data: session } = await supabase.auth.getSession();
-      if (session?.session?.user) {
-        void supabase.auth.updateUser({ data: { preferred_currency: valid } });
+      if (!session?.session?.user) return;
 
-        let targetCompanyId: string | null = null;
-        try {
-          targetCompanyId = sessionStorage.getItem("master_impersonate_company");
-        } catch {}
-        if (!targetCompanyId) {
-          const { data: cu } = await supabase
-            .from("company_user")
-            .select("company_id")
-            .eq("user_id", session.session.user.id)
-            .limit(1)
-            .maybeSingle();
-          targetCompanyId = cu?.company_id ?? null;
+      void supabase.auth.updateUser({ data: { preferred_currency: valid } });
+      const targetCompanyId = await resolveTargetCompanyIdFromSession(supabase, session.session.user.id);
+
+      if (targetCompanyId) {
+        const [compRes, cfgRes] = await Promise.all([
+          (supabase as any).from("company").update({ moeda: valid }).eq("id", targetCompanyId),
+          (supabase as any).from("agent_config").update({ moeda: valid }).eq("company_id", targetCompanyId),
+        ]);
+        if (compRes?.error) {
+          console.warn("[i18n] No se pudo guardar company.moeda:", compRes.error.message);
         }
-
-        if (targetCompanyId) {
-          await Promise.all([
-            (supabase as any)
-              .from("company")
-              .update({ moeda: valid })
-              .eq("id", targetCompanyId),
-            (supabase as any)
-              .from("agent_config")
-              .update({ moeda: valid })
-              .eq("company_id", targetCompanyId),
-          ]);
+        if (cfgRes?.error) {
+          console.warn("[i18n] No se pudo guardar agent_config.moeda:", cfgRes.error.message);
         }
       }
-    } catch {
-      // Silent catch: offline or unauthenticated
+    } catch (err: any) {
+      console.warn("[i18n] Error al persistir moneda:", err?.message || err);
     }
   }, []);
 
   const setLanguage = useCallback(async (newLang: SupportedLanguage) => {
-    setLanguageState(newLang);
+    const valid = normalizeLanguageCode(newLang) || "es";
+    setLanguageState(valid);
     if (typeof document !== "undefined") {
-      document.documentElement.lang = newLang;
+      document.documentElement.lang = valid;
     }
     try {
-      localStorage.setItem(STORAGE_KEY, newLang);
-      window.dispatchEvent(new CustomEvent("capiversa-language-changed", { detail: { language: newLang } }));
-    } catch (e) {
-      // ignore
-    }
+      localStorage.setItem(STORAGE_KEY, valid);
+      window.dispatchEvent(new CustomEvent("capiversa-language-changed", { detail: { language: valid } }));
+    } catch {}
 
     try {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data: session } = await supabase.auth.getSession();
-      if (session?.session?.user) {
-        // Sincronizar metadatos de usuario en auth para persistir entre sesiones
-        void supabase.auth.updateUser({ data: { preferred_language: newLang } });
+      if (!session?.session?.user) return;
 
-        const { data: cu } = await supabase
-          .from("company_user")
-          .select("company_id")
-          .eq("user_id", session.session.user.id)
-          .limit(1)
-          .maybeSingle();
-        if (cu?.company_id) {
-          await supabase
-            .from("agent_config")
-            .update({ idioma: newLang } as any)
-            .eq("company_id", cu.company_id);
+      const { error: metaErr } = await supabase.auth.updateUser({ data: { preferred_language: valid } });
+      if (metaErr) {
+        console.warn("[i18n] No se pudo guardar preferred_language:", metaErr.message);
+      }
+
+      const targetCompanyId = await resolveTargetCompanyIdFromSession(supabase, session.session.user.id);
+      if (targetCompanyId) {
+        const { error: cfgErr } = await (supabase as any)
+          .from("agent_config")
+          .update({ idioma: valid })
+          .eq("company_id", targetCompanyId);
+        if (cfgErr) {
+          console.warn("[i18n] No se pudo guardar agent_config.idioma:", cfgErr.message);
         }
       }
-    } catch {
-      // Silent catch: offline or unauthenticated
+    } catch (err: any) {
+      console.warn("[i18n] Error al persistir idioma:", err?.message || err);
     }
   }, []);
+
+  const tr = useCallback(
+    (es: string, pt: string, en: string): string => pickText(language, es, pt, en),
+    [language],
+  );
 
   const t = useCallback(
     (key: string, params?: Record<string, any> | string, fallbackText?: string): string => {
@@ -593,6 +603,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       formatCurrency,
       translateDefaultStageName,
       translateDefaultPipelineName,
+      tr,
     }}>
       {children}
     </LanguageContext.Provider>
@@ -617,16 +628,22 @@ export function useLanguage(): LanguageContextType {
         }
       }
       if (typeof cur !== "string") {
-        let ptCur: any = (translations as any)["pt"];
-        for (const part of parts) {
-          if (ptCur && typeof ptCur === "object" && part in ptCur) {
-            ptCur = ptCur[part];
-          } else {
-            ptCur = undefined;
+        for (const fb of ["es", "en", "pt"] as const) {
+          if (fb === lang) continue;
+          let fbCur: any = (translations as any)[fb];
+          for (const part of parts) {
+            if (fbCur && typeof fbCur === "object" && part in fbCur) {
+              fbCur = fbCur[part];
+            } else {
+              fbCur = undefined;
+              break;
+            }
+          }
+          if (typeof fbCur === "string") {
+            cur = fbCur;
             break;
           }
         }
-        if (typeof ptCur === "string") cur = ptCur;
       }
       let res = typeof cur === "string" ? cur : defaultStr;
       if (params && typeof params === "object") {
@@ -643,6 +660,7 @@ export function useLanguage(): LanguageContextType {
       localeCode: loc,
       setLanguage: async () => {},
       t: fallbackT,
+      tr: (es, pt, en) => pickText(lang, es, pt, en),
       languages: SUPPORTED_LANGUAGES,
       currency: curCode,
       currencySymbol: curMeta.symbol,

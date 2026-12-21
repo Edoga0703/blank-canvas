@@ -1,6 +1,19 @@
 // src/lib/meta-capi.server.ts
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
+async function resolveCompanyDefaultCurrency(companyId: string): Promise<string> {
+  try {
+    const { data } = await (supabaseAdmin as any)
+      .from("company")
+      .select("moeda")
+      .eq("id", companyId)
+      .maybeSingle();
+    const code = String(data?.moeda || "").trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(code)) return code;
+  } catch {}
+  return "USD";
+}
+
 export const META_CAPI_GRAPH_VERSION = "v25.0";
 
 export const META_BUSINESS_MESSAGING_EVENTS = [
@@ -69,6 +82,7 @@ export async function sha256(value: string): Promise<string> {
  * Implementación resiliente: lee de meta_capi_config, con fallback a integracao_chave (servico='meta_capi').
  */
 export async function getMetaCapiConfig(companyId: string): Promise<MetaCapiConfig> {
+  const fallbackCurrency = await resolveCompanyDefaultCurrency(companyId);
   const defaultConfig: MetaCapiConfig = {
     ativo: false,
     modo_conexao: "waba_official",
@@ -77,7 +91,7 @@ export async function getMetaCapiConfig(companyId: string): Promise<MetaCapiConf
     page_id: null,
     instagram_account_id: null,
     dataset_id: null,
-    currency: "USD",
+    currency: fallbackCurrency,
     test_event_code: null,
     enable_sha256_fallback: true,
     auto_send_on_stage_change: true,
@@ -101,8 +115,8 @@ export async function getMetaCapiConfig(companyId: string): Promise<MetaCapiConf
         page_id: dedicatedCfg.page_id || null,
         instagram_account_id: dedicatedCfg.instagram_account_id || null,
         dataset_id: dedicatedCfg.dataset_id || null,
-        currency: dedicatedCfg.currency || dedicatedCfg.moeda_padrao || "BRL",
-        moeda_padrao: dedicatedCfg.currency || dedicatedCfg.moeda_padrao || "BRL",
+        currency: dedicatedCfg.currency || dedicatedCfg.moeda_padrao || fallbackCurrency,
+        moeda_padrao: dedicatedCfg.currency || dedicatedCfg.moeda_padrao || fallbackCurrency,
         enviar_somente_com_clique: Boolean(dedicatedCfg.enviar_somente_com_clique),
         test_event_code: dedicatedCfg.test_event_code || null,
         enable_sha256_fallback: dedicatedCfg.enable_sha256_fallback ?? true,
@@ -134,8 +148,8 @@ export async function getMetaCapiConfig(companyId: string): Promise<MetaCapiConf
         page_id: extra.page_id || null,
         instagram_account_id: extra.instagram_account_id || null,
         dataset_id: extra.dataset_id || null,
-        currency: extra.currency || extra.moeda_padrao || "BRL",
-        moeda_padrao: extra.currency || extra.moeda_padrao || "BRL",
+        currency: extra.currency || extra.moeda_padrao || fallbackCurrency,
+        moeda_padrao: extra.currency || extra.moeda_padrao || fallbackCurrency,
         enviar_somente_com_clique: Boolean(extra.enviar_somente_com_clique),
         test_event_code: extra.test_event_code || null,
         enable_sha256_fallback: extra.enable_sha256_fallback ?? true,
@@ -160,7 +174,7 @@ export async function saveMetaCapiConfig(
   cfg: Partial<MetaCapiConfig> & { clear_access_token?: boolean },
 ): Promise<MetaCapiConfig> {
   const current = await getMetaCapiConfig(companyId);
-  const resolvedCurrency = cfg.currency || (cfg as any).moeda_padrao || current.currency || "BRL";
+  const resolvedCurrency = cfg.currency || (cfg as any).moeda_padrao || current.currency || (await resolveCompanyDefaultCurrency(companyId));
 
   const rawIncomingToken = cfg.access_token;
   const shouldClearToken = Boolean(cfg.clear_access_token);
@@ -773,7 +787,7 @@ export async function sendSyntheticMetaTestEvent(params: {
       external_id: [await sha256(params.companyId)],
     },
     custom_data: {
-      currency: params.currency || "BRL",
+      currency: params.currency || "USD",
       value: 1,
       content_name: "CapiConversa Test Ping",
     },

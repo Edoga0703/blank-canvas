@@ -2935,7 +2935,7 @@ registerNode({
       .enum(["Lead", "QualifiedLead", "Schedule", "Purchase", "InitiateCheckout", "CompleteRegistration"])
       .default("QualifiedLead"),
     valueTemplate: z.string().optional().default("{{card.valor}}"),
-    currency: z.string().default("BRL"),
+    currency: z.string().optional(),
   }),
   async execute(ctx, config) {
     const cardId = resolveValidCardId(ctx);
@@ -2952,7 +2952,7 @@ registerNode({
       cardId,
       eventName: config.eventName,
       dedupKey: `auto_${ctx.executionId}_${ctx.nodeId}_${config.eventName}`,
-      ...(value !== undefined ? { value, currency: config.currency || "BRL" } : {}),
+      ...(value !== undefined ? { value, ...(config.currency ? { currency: config.currency } : {}) } : {}),
     } as any);
 
     return {
