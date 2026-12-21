@@ -121,14 +121,19 @@ export const socialTools: ToolDefinition[] = [
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const admin = supabaseAdmin as any;
 
+      const platformFilter = typeof args.platform === "string" && args.platform.trim()
+        ? args.platform.trim().toLowerCase()
+        : null;
+      const fetchLimit = platformFilter ? Math.min(200, limit * 4) : limit;
+
       let q = admin
         .from("content_posts")
         .select(
-          "id, media_url, media_type, base_caption, scheduled_at, timezone, status, source, approval_state, created_at, updated_at, content_post_targets(id, social_account_id, platform, custom_title, custom_caption, status, external_post_id, external_url, error_message, published_at, attempts)",
+          "id, media_url, media_type, base_caption, scheduled_at, timezone, status, source, approval_state, created_at, updated_at, content_post_targets(id, social_account_id, asset_id, platform, custom_title, custom_caption, status, external_post_id, external_url, error_message, published_at, attempts)",
         )
         .eq("company_id", ctx.companyId)
         .order("created_at", { ascending: false })
-        .limit(limit);
+        .limit(fetchLimit);
 
       if (typeof args.status === "string" && args.status.trim()) q = q.eq("status", args.status.trim());
       if (typeof args.approval_state === "string" && args.approval_state.trim()) {
@@ -138,16 +143,14 @@ export const socialTools: ToolDefinition[] = [
       const { data, error } = await q;
       if (error) throw new Error(`Error al listar publicaciones: ${error.message}`);
 
-      const platformFilter = typeof args.platform === "string" && args.platform.trim()
-        ? args.platform.trim().toLowerCase()
-        : null;
-
       let posts = data ?? [];
       if (platformFilter) {
-        posts = posts.filter((p: any) =>
-          Array.isArray(p.content_post_targets) &&
-          p.content_post_targets.some((t: any) => String(t.platform || "").toLowerCase() === platformFilter),
-        );
+        posts = posts
+          .filter((p: any) =>
+            Array.isArray(p.content_post_targets) &&
+            p.content_post_targets.some((t: any) => String(t.platform || "").toLowerCase() === platformFilter),
+          )
+          .slice(0, limit);
       }
 
       return { ok: true, count: posts.length, posts };
@@ -164,20 +167,22 @@ export const socialTools: ToolDefinition[] = [
     inputSchema: {
       type: "object",
       properties: {
-        media_type: { type: "string", enum: ["video", "image", "carousel", "text"] },
-        media_url: { type: "string", description: "URL pública opcional del medio." },
+        media_type: { type: "string", enum: ["video", "image", "text"] },
+        media_url: { type: "string", description: "URL pública HTTPS opcional del medio." },
+        asset_id: { type: "string", description: "UUID opcional de content_assets (R2) en estado ready." },
         base_caption: { type: "string", description: "Copy principal de la publicación." },
-        scheduled_at: { type: "string", description: "Fecha/hora ISO opcional." },
-        timezone: { type: "string", description: "Default America/Caracas o America/Sao_Paulo." },
+        scheduled_at: { type: "string", description: "Fecha/hora ISO futura opcional." },
+        timezone: { type: "string", description: "Default America/Sao_Paulo." },
         idempotency_key: { type: "string", description: "Clave opcional para evitar duplicados." },
         targets: {
           type: "array",
-          description: "Destinos opcionales (si se omite usa instagram y facebook).",
+          description: "Destinos opcionales (si se omite usa las cuentas conectadas de instagram y/o facebook).",
           items: {
             type: "object",
             properties: {
               platform: { type: "string" },
               social_account_id: { type: "string" },
+              asset_id: { type: "string" },
               custom_title: { type: "string" },
               custom_caption: { type: "string" },
               platform_settings: { type: "object" },
@@ -192,18 +197,15 @@ export const socialTools: ToolDefinition[] = [
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const admin = supabaseAdmin as any;
 
-      const mediaType = ["video", "image", "carousel", "text"].includes(String(args.media_type || ""))
+      const mediaType = ["video", "image", "text"].includes(String(args.media_type || ""))
         ? String(args.media_type)
         : "text";
       const baseCaption = typeof args.base_caption === "string" ? args.base_caption.trim() : "";
       const mediaUrl = typeof args.media_url === "string" && args.media_url.trim() ? args.media_url.trim() : null;
+      const primaryAssetId = typeof args.asset_id === "string" && args.asset_id.trim() ? args.asset_id.trim() : null;
       const idempotencyKey = typeof args.idempotency_key === "string" && args.idempotency_key.trim()
         ? args.idempotency_key.trim()
         : null;
-
-      if (!baseCaption && !mediaUrl) {
-        throw new Error("Debes proporcionar base_caption o media_url.");
-      }
 
       if (idempotencyKey) {
         const { data: existing } = await admin
@@ -217,66 +219,159 @@ export const socialTools: ToolDefinition[] = [
         }
       }
 
+      const { data: companyAccounts } = await admin
+        .from("meta_social_accounts")
+        .select("id, network, username, display_name, status")
+        .eq("company_id", ctx.companyId)
+        .neq("status", "disconnected");
+      const activeAccounts = (companyAccounts ?? []) as Array<any>;
+
       const rawTargets = Array.isArray(args.targets) && args.targets.length > 0
         ? args.targets
-        : [{ platform: "instagram" }, { platform: "facebook" }];
+        : activeAccounts
+            .filter((a) => a.network === "instagram" || a.network === "facebook")
+            .slice(0, 2)
+            .map((a) => ({ platform: a.network, social_account_id: a.id }));
 
-      const accountIds = Array.from(
-        new Set(rawTargets.map((t: any) => String(t?.social_account_id || "").trim()).filter(Boolean)),
+      if (!rawTargets.length) {
+        throw new Error("No hay cuentas sociales conectadas. Conecta Instagram o Facebook primero o indica targets explícitos.");
+      }
+
+      // Validar assets R2 referenciados
+      const allAssetIds = Array.from(
+        new Set(
+          [primaryAssetId, ...rawTargets.map((t: any) => (t?.asset_id ? String(t.asset_id).trim() : null))].filter(Boolean) as string[],
+        ),
       );
-      if (accountIds.length > 0) {
-        const { data: accRows, error: accErr } = await admin
-          .from("meta_social_accounts")
-          .select("id, network")
+      if (allAssetIds.length > 0) {
+        const { data: assetRows, error: assetErr } = await admin
+          .from("content_assets")
+          .select("id, state")
           .eq("company_id", ctx.companyId)
-          .in("id", accountIds);
-        if (accErr || !accRows || accRows.length !== accountIds.length) {
-          throw new Error("Una o más cuentas sociales no existen o no pertenecen a esta empresa.");
+          .in("id", allAssetIds);
+        if (assetErr || !assetRows || assetRows.length !== allAssetIds.length) {
+          throw new Error("Uno o más asset_id no existen o no pertenecen a esta empresa.");
         }
+        const notReady = assetRows.find((a: any) => a.state !== "ready");
+        if (notReady) {
+          throw new Error(`El activo de media ${notReady.id} aún no está listo (estado: ${notReady.state}).`);
+        }
+      }
+
+      if (!baseCaption && !mediaUrl && allAssetIds.length === 0) {
+        throw new Error("Debes proporcionar base_caption, media_url o asset_id.");
+      }
+
+      const accById = new Map(activeAccounts.map((a) => [String(a.id), a]));
+      const resolvedTargets: Array<{
+        platform: string;
+        social_account_id: string | null;
+        asset_id: string | null;
+        custom_title: string | null;
+        custom_caption: string | null;
+        platform_settings: Record<string, any>;
+      }> = [];
+
+      for (const raw of rawTargets) {
+        const platform = String(raw?.platform || "").trim().toLowerCase();
+        if (!["instagram", "facebook", "telegram"].includes(platform)) {
+          throw new Error(`Plataforma no soportada para publicación: '${platform}'. Usa instagram, facebook o telegram.`);
+        }
+
+        let socialAccountId = raw?.social_account_id ? String(raw.social_account_id).trim() : null;
+        if (socialAccountId) {
+          const acc = accById.get(socialAccountId);
+          if (!acc) {
+            throw new Error(`La cuenta social ${socialAccountId} no existe, está desconectada o no pertenece a esta empresa.`);
+          }
+          if (String(acc.network).toLowerCase() !== platform) {
+            throw new Error(`La cuenta ${socialAccountId} pertenece a '${acc.network}', incompatible con destino '${platform}'.`);
+          }
+        } else if (platform === "instagram" || platform === "facebook") {
+          const candidates = activeAccounts.filter((a) => String(a.network).toLowerCase() === platform);
+          if (candidates.length === 1) {
+            socialAccountId = String(candidates[0].id);
+          } else if (candidates.length === 0) {
+            throw new Error(`No hay ninguna cuenta activa de ${platform} conectada en esta empresa.`);
+          } else {
+            const labels = candidates.map((c) => `${c.id} (${c.username || c.display_name || platform})`).join(", ");
+            throw new Error(`Hay múltiples cuentas de ${platform}; especifica social_account_id: ${labels}`);
+          }
+        }
+
+        const targetAssetId = raw?.asset_id ? String(raw.asset_id).trim() : primaryAssetId;
+        const caption = (raw?.custom_caption ? String(raw.custom_caption).trim() : "") || baseCaption;
+
+        if (platform === "instagram") {
+          if (mediaType !== "image" && mediaType !== "video") {
+            throw new Error("Instagram solo soporta media_type='image' o 'video'.");
+          }
+          if (!mediaUrl && !targetAssetId) {
+            throw new Error("Instagram requiere media_url o asset_id obligatorio.");
+          }
+          if (caption.length > 2200) {
+            throw new Error("El caption para Instagram excede el límite de 2200 caracteres.");
+          }
+        }
+
+        resolvedTargets.push({
+          platform,
+          social_account_id: socialAccountId,
+          asset_id: targetAssetId,
+          custom_title: raw?.custom_title ? String(raw.custom_title).trim() : null,
+          custom_caption: raw?.custom_caption ? String(raw.custom_caption).trim() : null,
+          platform_settings: raw?.platform_settings && typeof raw.platform_settings === "object" ? raw.platform_settings : {},
+        });
       }
 
       let scheduledUtc: string | null = null;
       if (typeof args.scheduled_at === "string" && args.scheduled_at.trim()) {
         const d = new Date(args.scheduled_at.trim());
         if (Number.isNaN(d.getTime())) throw new Error("scheduled_at no es una fecha ISO válida.");
+        if (d.getTime() <= Date.now()) {
+          throw new Error("scheduled_at debe ser una fecha futura. Omítelo si deseas crear un borrador sin horario.");
+        }
         scheduledUtc = d.toISOString();
       }
 
+      const postPayload: any = {
+        company_id: ctx.companyId,
+        user_id: ctx.userId,
+        media_type: mediaType,
+        media_url: mediaUrl,
+        base_caption: baseCaption || null,
+        scheduled_at: scheduledUtc,
+        timezone: typeof args.timezone === "string" && args.timezone.trim() ? args.timezone.trim() : "America/Sao_Paulo",
+        source: "mcp_ai",
+        status: "draft",
+        approval_state: "awaiting_approval",
+        idempotency_key: idempotencyKey,
+      };
+
       const { data: post, error: postErr } = await admin
         .from("content_posts")
-        .insert({
-          company_id: ctx.companyId,
-          user_id: ctx.userId,
-          media_type: mediaType,
-          media_url: mediaUrl,
-          base_caption: baseCaption || null,
-          scheduled_at: scheduledUtc,
-          timezone: typeof args.timezone === "string" && args.timezone.trim() ? args.timezone.trim() : "America/Sao_Paulo",
-          source: "mcp_ai",
-          status: "draft",
-          approval_state: "awaiting_approval",
-          idempotency_key: idempotencyKey,
-        })
+        .insert(postPayload)
         .select("id, status, approval_state, media_type, scheduled_at, source, created_at")
         .single();
 
       if (postErr || !post) throw new Error(`Error al crear borrador: ${postErr?.message || "fallo en BD"}`);
 
-      const targetRows = rawTargets.map((t: any) => ({
+      const targetRows: any[] = resolvedTargets.map((t) => ({
         post_id: post.id,
         company_id: ctx.companyId,
-        social_account_id: t.social_account_id ? String(t.social_account_id).trim() : null,
-        platform: String(t.platform || "instagram").trim().toLowerCase(),
-        custom_title: t.custom_title ? String(t.custom_title).trim() : null,
-        custom_caption: t.custom_caption ? String(t.custom_caption).trim() : null,
-        platform_settings: t.platform_settings && typeof t.platform_settings === "object" ? t.platform_settings : {},
+        social_account_id: t.social_account_id,
+        asset_id: t.asset_id,
+        platform: t.platform,
+        custom_title: t.custom_title,
+        custom_caption: t.custom_caption,
+        platform_settings: t.platform_settings,
         status: "pending",
       }));
 
       const { data: insertedTargets, error: tErr } = await admin
         .from("content_post_targets")
         .insert(targetRows)
-        .select("id, platform, social_account_id, status");
+        .select("id, platform, social_account_id, asset_id, status");
 
       if (tErr) {
         await admin.from("content_posts").delete().eq("id", post.id).eq("company_id", ctx.companyId);
@@ -290,7 +385,7 @@ export const socialTools: ToolDefinition[] = [
     name: "approve_or_schedule_post",
     title: "Aprobar o programar publicación",
     description:
-      "Aprueba un borrador (approval_state='approved'). Si scheduled_at es futuro queda 'scheduled'; si es inmediato o pasado encola el worker de publicación.",
+      "Aprueba un borrador (approval_state='approved'). Si scheduled_at es futuro queda 'scheduled'; para publicar de inmediato usa publish_now=true o sin scheduled_at.",
     category: "social",
     scope: "social:publish",
     risk: "live_action",
@@ -298,7 +393,8 @@ export const socialTools: ToolDefinition[] = [
       type: "object",
       properties: {
         post_id: { type: "string", description: "UUID del post en content_posts." },
-        scheduled_at: { type: "string", description: "Fecha ISO opcional para programar." },
+        scheduled_at: { type: "string", description: "Fecha ISO futura opcional para programar." },
+        publish_now: { type: "boolean", description: "Si true, ignora scheduled_at previo y publica inmediatamente." },
       },
       required: ["post_id"],
       additionalProperties: false,
@@ -312,7 +408,7 @@ export const socialTools: ToolDefinition[] = [
 
       const { data: existing, error: fErr } = await admin
         .from("content_posts")
-        .select("id, status, scheduled_at, approval_state")
+        .select("id, status, scheduled_at, approval_state, content_post_targets(id, platform, social_account_id)")
         .eq("id", postId)
         .eq("company_id", ctx.companyId)
         .maybeSingle();
@@ -322,24 +418,45 @@ export const socialTools: ToolDefinition[] = [
         throw new Error(`No se puede aprobar una publicación en estado '${existing.status}'.`);
       }
 
-      let targetScheduledAt: string | null = existing.scheduled_at ?? null;
-      if (typeof args.scheduled_at === "string" && args.scheduled_at.trim()) {
+      const targets = Array.isArray(existing.content_post_targets) ? existing.content_post_targets : [];
+      if (!targets.length) {
+        throw new Error("El borrador no tiene destinos configurados en content_post_targets.");
+      }
+      const missingAccount = targets.find(
+        (t: any) => (t.platform === "instagram" || t.platform === "facebook") && !t.social_account_id,
+      );
+      if (missingAccount) {
+        throw new Error(`El destino '${missingAccount.platform}' (${missingAccount.id}) no tiene social_account_id asignado.`);
+      }
+
+      const publishNow = args.publish_now === true;
+      let targetScheduledAt: string | null = publishNow ? null : (existing.scheduled_at ?? null);
+      if (!publishNow && typeof args.scheduled_at === "string" && args.scheduled_at.trim()) {
         const d = new Date(args.scheduled_at.trim());
         if (Number.isNaN(d.getTime())) throw new Error("scheduled_at inválido.");
+        if (d.getTime() <= Date.now()) {
+          throw new Error("scheduled_at está en el pasado. Indica una fecha futura o usa publish_now=true.");
+        }
         targetScheduledAt = d.toISOString();
+      } else if (!publishNow && targetScheduledAt && new Date(targetScheduledAt).getTime() <= Date.now()) {
+        throw new Error(
+          `El borrador tenía un scheduled_at vencido (${targetScheduledAt}). Envía una nueva fecha futura en scheduled_at o publish_now=true.`,
+        );
       }
 
       const isFuture = Boolean(targetScheduledAt && new Date(targetScheduledAt).getTime() > Date.now());
       const nextStatus = isFuture ? "scheduled" : "publishing";
 
+      const updatePayload: any = {
+        approval_state: "approved",
+        status: nextStatus,
+        scheduled_at: targetScheduledAt,
+        updated_at: new Date().toISOString(),
+      };
+
       const { data: updated, error: uErr } = await admin
         .from("content_posts")
-        .update({
-          approval_state: "approved",
-          status: nextStatus,
-          scheduled_at: targetScheduledAt,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updatePayload)
         .eq("id", postId)
         .eq("company_id", ctx.companyId)
         .select("id, status, approval_state, scheduled_at")
@@ -347,13 +464,23 @@ export const socialTools: ToolDefinition[] = [
 
       if (uErr || !updated) throw new Error(`Error al aprobar publicación: ${uErr?.message}`);
 
+      let batch: { processedCount: number; results: any[]; timedOutBudget: boolean } | null = null;
       if (!isFuture) {
         const { processContentTargetsBatch } = await import("@/lib/content/queue.server");
         const workerId = `mcp-approve-${randomUUID().slice(0, 8)}`;
-        await processContentTargetsBatch(workerId, 5, ctx.companyId, postId).catch(() => {});
+        batch = await processContentTargetsBatch(workerId, 5, ctx.companyId, postId);
       }
 
-      return { ok: true, post: updated, mode: isFuture ? "scheduled" : "queued_immediate" };
+      const failedTargets = (batch?.results ?? []).filter(
+        (r: any) => r.status === "failed" || r.status === "failed_terminal",
+      );
+
+      return {
+        ok: failedTargets.length === 0,
+        post: updated,
+        mode: isFuture ? "scheduled" : "queued_immediate",
+        outcomes: batch?.results ?? [],
+      };
     },
   },
   {
@@ -462,9 +589,10 @@ export const socialTools: ToolDefinition[] = [
 
       const { processContentTargetsBatch } = await import("@/lib/content/queue.server");
       const workerId = `mcp-retry-${randomUUID().slice(0, 8)}`;
-      await processContentTargetsBatch(workerId, 1, ctx.companyId, target.post_id).catch(() => {});
+      const batch = await processContentTargetsBatch(workerId, 1, ctx.companyId, target.post_id);
+      const failed = batch.results.some((r: any) => r.status === "failed" || r.status === "failed_terminal");
 
-      return { ok: true, target };
+      return { ok: !failed, target, outcomes: batch.results };
     },
   },
   {
@@ -557,15 +685,18 @@ export const socialTools: ToolDefinition[] = [
 
       const { data: matched } = await commentQuery.limit(1);
       const commentRecord = matched?.[0] ?? null;
+      if (!commentRecord) {
+        throw new Error(`Comentario '${commentId}' no encontrado en meta_content_comments para esta empresa.`);
+      }
 
-      const network = String(args.network || commentRecord?.network || "").trim().toLowerCase();
-      const targetExternalId = commentRecord?.external_comment_id || commentId;
+      const network = String(commentRecord.network || args.network || "").trim().toLowerCase();
+      const targetExternalId = commentRecord.external_comment_id;
 
       if (network === "telegram") {
         const { replyToTelegramPostComment } = await import("@/lib/telegram-comments.server");
         const res = await replyToTelegramPostComment(
           ctx.companyId,
-          commentRecord?.post_id || "",
+          commentRecord.post_id || "",
           targetExternalId,
           message,
         );
@@ -573,7 +704,7 @@ export const socialTools: ToolDefinition[] = [
       }
 
       const channel = await resolveMetaChannelForGateway(admin, ctx.companyId, {
-        socialAccountId: args.social_account_id ? String(args.social_account_id) : commentRecord?.social_account_id,
+        socialAccountId: commentRecord.social_account_id || (args.social_account_id ? String(args.social_account_id) : null),
         network: network || null,
       });
 
@@ -587,29 +718,29 @@ export const socialTools: ToolDefinition[] = [
 
       const nowIso = new Date().toISOString();
       const replyExternalId = String(apiResult?.id || `reply_${targetExternalId}_${Date.now()}`);
-      const net = commentRecord?.network || (channel.provider === "meta_instagram" ? "instagram" : "facebook");
+      const net = commentRecord.network || (channel.provider === "meta_instagram" ? "instagram" : "facebook");
 
       try {
-        await admin.from("meta_content_comments").upsert(
-          {
-            company_id: ctx.companyId,
-            post_id: commentRecord?.post_id ?? null,
-            social_account_id: commentRecord?.social_account_id ?? null,
-            network: net,
-            external_comment_id: replyExternalId,
-            external_post_id: commentRecord?.external_post_id ?? null,
-            parent_external_id: targetExternalId,
-            author_name: "Equipo",
-            author_username: null,
-            text: message,
-            is_own: true,
-            status: "replied",
-            commented_at: nowIso,
-            raw: { reply_mode: "public", replied_by_mcp_token: ctx.tokenPrefix },
-            updated_at: nowIso,
-          },
-          { onConflict: "company_id,network,external_comment_id" },
-        );
+        const replyPayload: any = {
+          company_id: ctx.companyId,
+          post_id: commentRecord.post_id ?? null,
+          social_account_id: commentRecord.social_account_id ?? null,
+          network: net,
+          external_comment_id: replyExternalId,
+          external_post_id: commentRecord.external_post_id ?? null,
+          parent_external_id: targetExternalId,
+          author_name: channel.instance_name || "Page",
+          author_username: null,
+          text: message,
+          is_own: true,
+          status: "replied",
+          commented_at: nowIso,
+          raw: { reply_mode: "public", replied_by_mcp_token: ctx.tokenPrefix },
+          updated_at: nowIso,
+        };
+        await admin.from("meta_content_comments").upsert(replyPayload, {
+          onConflict: "company_id,network,external_comment_id",
+        });
       } catch {
         // best-effort
       }
@@ -675,11 +806,11 @@ export const socialTools: ToolDefinition[] = [
 
       let snapQ = admin
         .from("meta_content_metric_snapshots")
-        .select("post_id, social_account_id, collected_date, likes, comments, shares, saves, reach, impressions, views, total_interactions")
+        .select("post_id, social_account_id, collected_date, collected_at, likes, comments, shares, saves, reach, impressions, views, total_interactions")
         .eq("company_id", ctx.companyId)
         .gte("collected_at", sinceIso)
         .order("collected_at", { ascending: false })
-        .limit(200);
+        .limit(1000);
       if (socialAccountId) snapQ = snapQ.eq("social_account_id", socialAccountId);
 
       let insightsQ = admin
@@ -696,15 +827,24 @@ export const socialTools: ToolDefinition[] = [
         insightsQ,
         admin
           .from("content_attribution_events")
-          .select("id, event_type, evidence_type, confidence, occurred_at, crm_card_id, crm_cards(valor)")
+          .select("id, event_type, evidence_type, confidence, occurred_at, crm_card_id, meta_content_post_id, crm_cards(valor)")
           .eq("company_id", ctx.companyId)
           .gte("occurred_at", sinceIso)
           .order("occurred_at", { ascending: false })
-          .limit(100),
+          .limit(200),
       ]);
 
-      const snapRows = snapshots ?? [];
-      const totals = snapRows.reduce(
+      // Deduplicar: conservar únicamente el snapshot más reciente por post_id
+      const latestByPost = new Map<string, any>();
+      for (const s of snapshots ?? []) {
+        const key = String(s.post_id || "");
+        if (key && !latestByPost.has(key)) {
+          latestByPost.set(key, s);
+        }
+      }
+      const uniqueSnaps = Array.from(latestByPost.values());
+
+      const totals = uniqueSnaps.reduce(
         (acc: any, s: any) => {
           acc.likes += Number(s.likes) || 0;
           acc.comments += Number(s.comments) || 0;
@@ -719,10 +859,18 @@ export const socialTools: ToolDefinition[] = [
         { likes: 0, comments: 0, shares: 0, saves: 0, reach: 0, impressions: 0, views: 0, total_interactions: 0 },
       );
 
+      let filteredAttribution = attribution ?? [];
+      if (socialAccountId && filteredAttribution.length > 0) {
+        const postIdSet = new Set(uniqueSnaps.map((s: any) => String(s.post_id)));
+        filteredAttribution = filteredAttribution.filter(
+          (evt: any) => evt.meta_content_post_id && postIdSet.has(String(evt.meta_content_post_id)),
+        );
+      }
+
       let totalLeads = 0;
       let totalWonDeals = 0;
       let totalAttributedValue = 0;
-      for (const evt of attribution ?? []) {
+      for (const evt of filteredAttribution) {
         if (evt.event_type === "lead_created" || evt.event_type === "messaging_referral") totalLeads++;
         else if (evt.event_type === "deal_won") {
           totalWonDeals++;
@@ -733,17 +881,63 @@ export const socialTools: ToolDefinition[] = [
       return {
         ok: true,
         days,
-        availability: snapRows.length > 0 || (insights ?? []).length > 0 ? "available" : "no_data",
-        snapshots_count: snapRows.length,
+        availability: uniqueSnaps.length > 0 || (insights ?? []).length > 0 ? "available" : "no_data",
+        posts_measured: uniqueSnaps.length,
+        snapshots_count: (snapshots ?? []).length,
         totals,
         insights: insights ?? [],
         attribution: {
           total_leads: totalLeads,
           total_won_deals: totalWonDeals,
           total_attributed_value: totalAttributedValue,
-          events_count: (attribution ?? []).length,
+          events_count: filteredAttribution.length,
         },
       };
+    },
+  },
+  {
+    name: "list_published_social_posts",
+    title: "Listar publicaciones sincronizadas (IG/FB)",
+    description:
+      "Lista publicaciones orgánicas e históricas sincronizadas en meta_content_posts con sus métricas más recientes y enlace permanente.",
+    category: "social",
+    scope: "social:read",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: {
+        network: { type: "string", description: "Filtro opcional: instagram | facebook." },
+        social_account_id: { type: "string", description: "UUID opcional de meta_social_accounts." },
+        format: { type: "string", description: "Filtro opcional: photo | video | reel | story | carousel." },
+        limit: { type: "number", description: "Máximo 50 (default 20)." },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const limit = Math.max(1, Math.min(50, Math.floor(Number(args.limit ?? 20) || 20)));
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const admin = supabaseAdmin as any;
+
+      let q = admin
+        .from("meta_content_posts")
+        .select("id, social_account_id, network, external_post_id, format, media_type, caption, permalink, thumbnail_url, published_at, metrics_latest, last_synced_at")
+        .eq("company_id", ctx.companyId)
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .limit(limit);
+
+      if (typeof args.network === "string" && args.network.trim()) {
+        q = q.eq("network", args.network.trim().toLowerCase());
+      }
+      if (typeof args.social_account_id === "string" && args.social_account_id.trim()) {
+        q = q.eq("social_account_id", args.social_account_id.trim());
+      }
+      if (typeof args.format === "string" && args.format.trim()) {
+        q = q.eq("format", args.format.trim().toLowerCase());
+      }
+
+      const { data, error } = await q;
+      if (error) throw new Error(`Error al listar publicaciones publicadas: ${error.message}`);
+      return { ok: true, count: (data ?? []).length, posts: data ?? [] };
     },
   },
 ];
