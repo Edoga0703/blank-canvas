@@ -472,7 +472,7 @@ export async function runOneAutomationJob(params: {
     console.error(`[runOneAutomationJob] Error en nodo ${node.id}:`, err?.message);
 
     const errMsg = String(err?.message || err);
-    const isOptOutSuppressed = errMsg.startsWith("OPT_OUT_SUPPRESSED:");
+    const isOptOutSuppressed = isTerminalAutomationError(errMsg);
 
     await (supabaseAdmin as any).from("automation_step_runs").insert({
       company_id: job.company_id,
@@ -514,7 +514,7 @@ export async function runOneAutomationJob(params: {
       }
     } else {
       // Reintentar con backoff exponencial
-      const delayMs = Math.min(300_000, Math.pow(2, job.attempts) * 5_000);
+      const delayMs = computeRetryBackoffSeconds(job.attempts) * 1000;
       const nextRunAfter = new Date(Date.now() + delayMs).toISOString();
 
       await (supabaseAdmin as any)
@@ -618,6 +618,15 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
   }
 
   return resumed;
+}
+
+export function isTerminalAutomationError(message: string): boolean {
+  return String(message || "").trim().startsWith("OPT_OUT_SUPPRESSED:");
+}
+
+export function computeRetryBackoffSeconds(attempt: number): number {
+  const safeAttempt = Math.max(0, Math.floor(Number(attempt) || 0));
+  return Math.min(300, Math.pow(2, safeAttempt) * 5);
 }
 
 /**

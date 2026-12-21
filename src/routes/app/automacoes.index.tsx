@@ -86,6 +86,7 @@ import {
   FileCheck2,
   Upload,
   UserCheck,
+  Search,
 } from "lucide-react";
 
 export const Route = createFileRoute("/app/automacoes/")({
@@ -214,6 +215,26 @@ export function AutomacoesPage() {
   const [workflowToDelete, setWorkflowToDelete] = useState<any | null>(null);
   const [deletingWorkflow, setDeletingWorkflow] = useState(false);
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft" | "paused">("all");
+  const [modeFilter, setModeFilter] = useState<"all" | "canvas" | "quick_rule">("all");
+
+  const filteredWorkflows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return workflows.filter((wf) => {
+      if (statusFilter !== "all" && wf.status !== statusFilter) return false;
+      const mode = wf.ui_mode || "canvas";
+      if (modeFilter !== "all" && mode !== modeFilter) return false;
+      if (q) {
+        const hay = `${wf.name || ""} ${wf.description || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [workflows, searchQuery, statusFilter, modeFilter]);
+
+  const hasActiveFilters = searchQuery.trim().length > 0 || statusFilter !== "all" || modeFilter !== "all";
+
   function handleDelete(wf: any) {
     setWorkflowToDelete(wf);
   }
@@ -313,14 +334,82 @@ export function AutomacoesPage() {
 
       {/* Lista de Flujos */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">
             {t("automations.workflows_list_title", undefined, "Seus Fluxos Ativos e Rascunhos")}
           </h2>
           <span className="text-xs text-muted-foreground">
-            {workflows.length} {workflows.length === 1 ? "fluxo" : "fluxos"}
+            {hasActiveFilters
+              ? `${filteredWorkflows.length} / ${workflows.length}`
+              : `${workflows.length} ${workflows.length === 1 ? "fluxo" : "fluxos"}`}
           </span>
         </div>
+
+        {workflows.length > 0 && (
+          <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 p-3 rounded-2xl border bg-card/70">
+            <div className="relative flex-1 min-w-0">
+              <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("automations.filter_search_placeholder", undefined, "Buscar fluxo por nome ou descrição...")}
+                className="pl-9 pr-8 h-9 text-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label={t("automations.filter_clear_search", undefined, "Limpar busca")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
+                <SelectTrigger className="w-[150px] h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("automations.filter_status_all", undefined, "Todos os status")}</SelectItem>
+                  <SelectItem value="published">{t("automations.filter_status_published", undefined, "Publicados")}</SelectItem>
+                  <SelectItem value="draft">{t("automations.filter_status_draft", undefined, "Rascunhos")}</SelectItem>
+                  <SelectItem value="paused">{t("automations.filter_status_paused", undefined, "Pausados")}</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={modeFilter} onValueChange={(v: any) => setModeFilter(v)}>
+                <SelectTrigger className="w-[155px] h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("automations.filter_mode_all", undefined, "Todos os modos")}</SelectItem>
+                  <SelectItem value="canvas">{t("automations.filter_mode_canvas", undefined, "Editor Visual")}</SelectItem>
+                  <SelectItem value="quick_rule">{t("automations.filter_mode_quick_rule", undefined, "Regra Rápida")}</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 text-xs text-muted-foreground"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStatusFilter("all");
+                    setModeFilter("all");
+                  }}
+                >
+                  <X className="size-3.5 mr-1" />
+                  {t("automations.filter_clear_all", undefined, "Limpar filtros")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <div className="flex flex-col items-center justify-center p-16 space-y-3">
@@ -360,9 +449,27 @@ export function AutomacoesPage() {
               </Button>
             </div>
           </div>
+        ) : filteredWorkflows.length === 0 ? (
+          <div className="border border-dashed rounded-2xl p-10 text-center space-y-3 bg-muted/20">
+            <p className="text-sm font-medium text-foreground">
+              {t("automations.filter_empty_title", undefined, "Nenhum fluxo encontrado com os filtros atuais.")}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("all");
+                setModeFilter("all");
+              }}
+            >
+              {t("automations.filter_clear_all", undefined, "Limpar filtros")}
+            </Button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {workflows.map((wf) => {
+            {filteredWorkflows.map((wf) => {
               const isPublished = wf.status === "published";
               const isQuickRule = wf.ui_mode === "quick_rule";
 

@@ -43,6 +43,7 @@ import {
   cancelExecutionFn,
   simulateWorkflowDryRunFn,
   listApprovedHsmTemplatesFn,
+  renameWorkflowFn,
 } from "@/lib/automations/functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +55,16 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage, getSavedCurrency } from "@/lib/i18n/context";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -1441,7 +1452,14 @@ function AutomacaoCanvasInner() {
   const retryExec = useServerFn(retryExecutionFn);
   const cancelExec = useServerFn(cancelExecutionFn);
   const simulateDryRun = useServerFn(simulateWorkflowDryRunFn);
+  const renameWf = useServerFn(renameWorkflowFn);
   const navigate = useNavigate();
+
+  const [lastKnownUpdatedAt, setLastKnownUpdatedAt] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
 
   const [nodeStats, setNodeStats] = useState<Record<string, { succeeded: number; waiting: number; failed: number }>>({});
   const [loadingStats, setLoadingStats] = useState(false);
@@ -1620,8 +1638,9 @@ function AutomacaoCanvasInner() {
     setLoadingStats(true);
     try {
       const statsRes = await getNodeStats({ data: { workflowId, days: 30 } });
-      if (statsRes && (statsRes as any).nodeStats) {
-        setNodeStats((statsRes as any).nodeStats);
+      const resolvedStats = (statsRes as any)?.nodeStats ?? statsRes;
+      if (resolvedStats && typeof resolvedStats === "object" && !Array.isArray(resolvedStats)) {
+        setNodeStats(resolvedStats);
       }
     } catch {
       // Ignora erro de estatísticas
@@ -2093,6 +2112,8 @@ function AutomacaoCanvasInner() {
 
       const resWf = resWfRaw as any;
       setWorkflow(resWf.workflow);
+      setLastKnownUpdatedAt(resWf.workflow?.updated_at ?? null);
+      setDraftName(resWf.workflow?.name || "");
       setVersionNumber(resWf.versionNumber);
       setActiveVersionNumber(resWf.activeVersionNumber || null);
       setHasUnpublishedChanges(resWf.hasUnpublishedChanges);
@@ -2471,17 +2492,68 @@ function AutomacaoCanvasInner() {
     };
   }
 
+  async function handleCommitRename() {
+    const clean = draftName.trim();
+    const currentName = String(workflow?.name || "").trim();
+    if (!clean || clean === currentName) {
+      setDraftName(currentName);
+      setEditingName(false);
+      return;
+    }
+    setRenaming(true);
+    try {
+      const res = await renameWf({ data: { workflowId, name: clean } });
+      setWorkflow((prev: any) => (prev ? { ...prev, name: res.name, updated_at: res.updatedAt } : prev));
+      setLastKnownUpdatedAt(res.updatedAt ?? null);
+      setDraftName(res.name);
+      setEditingName(false);
+      toast.success(
+        tr("Nombre del flujo actualizado.", "Nome do fluxo atualizado.", "Workflow name updated."),
+      );
+    } catch (e: any) {
+      toast.error(
+        e?.message ||
+          tr("Error al renombrar flujo.", "Erro ao renomear fluxo.", "Failed to rename workflow."),
+      );
+    } finally {
+      setRenaming(false);
+    }
+  }
+
   async function handleSaveDraft() {
     setSaving(true);
     try {
       const graph = buildCurrentGraph();
-      const res = await saveDraft({ data: { workflowId, graph, switchUiModeToCanvas: true } });
+      const res = await saveDraft({
+        data: {
+          workflowId,
+          graph,
+          name: (draftName.trim() || workflow?.name || undefined) as string | undefined,
+          switchUiModeToCanvas: true,
+          expectedUpdatedAt: lastKnownUpdatedAt,
+        },
+      });
       toast.success(`Rascunho salvo com sucesso (v${res.versionNumber})`);
       setVersionNumber(res.versionNumber);
       setHasUnpublishedChanges(true);
       setIsDirty(false);
+      if ((res as any).updatedAt) {
+        setLastKnownUpdatedAt((res as any).updatedAt);
+      }
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao salvar rascunho");
+      const msg = String(e?.message || "");
+      if (msg.includes("CONFLICT_STALE_WORKFLOW")) {
+        toast.error(
+          tr(
+            "Este flujo fue modificado en otra pestaña o por otro usuario. Recarga la página antes de guardar para no sobrescribir cambios.",
+            "Este fluxo foi modificado em outra aba ou por outro usuário. Recarregue a página antes de salvar para não sobrescrever alterações.",
+            "This workflow was modified in another tab or by another user. Reload the page before saving to avoid overwriting changes.",
+          ),
+          { duration: 9000 },
+        );
+      } else {
+        toast.error(msg || "Erro ao salvar rascunho");
+      }
     } finally {
       setSaving(false);
     }
@@ -2491,13 +2563,23 @@ function AutomacaoCanvasInner() {
     setPublishing(true);
     try {
       const graph = buildCurrentGraph();
-      const res = await publishWf({ data: { workflowId, graph } });
+      const res = await publishWf({
+        data: {
+          workflowId,
+          graph,
+          name: (draftName.trim() || workflow?.name || undefined) as string | undefined,
+        },
+      });
       toast.success(`Fluxo publicado! Versão ${res.versionNumber} ativa em produção.`);
       setVersionNumber(res.versionNumber);
       setActiveVersionNumber(res.versionNumber);
       setHasUnpublishedChanges(false);
       setIsDirty(false);
-      setWorkflow((prev: any) => ({ ...prev, status: "published" }));
+      setPublishConfirmOpen(false);
+      if ((res as any).updatedAt) {
+        setLastKnownUpdatedAt((res as any).updatedAt);
+      }
+      setWorkflow((prev: any) => ({ ...prev, status: "published", updated_at: (res as any).updatedAt || prev?.updated_at }));
     } catch (e: any) {
       toast.error(e?.message || "Erro ao publicar fluxo");
     } finally {
@@ -2555,7 +2637,44 @@ function AutomacaoCanvasInner() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-semibold text-sm">{workflow?.name || "Editor de Fluxo"}</h2>
+              {editingName ? (
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    disabled={renaming}
+                    autoFocus
+                    maxLength={120}
+                    className="h-7 w-56 text-sm font-semibold px-2"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleCommitRename();
+                      } else if (e.key === "Escape") {
+                        setDraftName(workflow?.name || "");
+                        setEditingName(false);
+                      }
+                    }}
+                    onBlur={() => {
+                      void handleCommitRename();
+                    }}
+                  />
+                  {renaming && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(workflow?.name || "");
+                    setEditingName(true);
+                  }}
+                  title={tr("Haz clic para renombrar", "Clique para renomear", "Click to rename")}
+                  className="group/title inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-muted transition-colors"
+                >
+                  <h2 className="font-semibold text-sm">{workflow?.name || "Editor de Fluxo"}</h2>
+                  <Edit className="size-3 text-muted-foreground opacity-60 group-hover/title:opacity-100" />
+                </button>
+              )}
 
               {/* Badges claros A04: Publicado vs Rascunho vs Alterações sem publicar */}
               {workflow?.status === "published" ? (
@@ -2700,7 +2819,7 @@ function AutomacaoCanvasInner() {
 
           <Button
             size="sm"
-            onClick={handlePublish}
+            onClick={() => setPublishConfirmOpen(true)}
             disabled={saving || publishing}
             className="bg-[var(--brand)] hover:bg-[var(--brand)]/90 text-white gap-1.5 text-xs shadow-sm"
           >
@@ -6163,6 +6282,105 @@ function AutomacaoCanvasInner() {
               </div>
             </DialogContent>
           </Dialog>
+
+          {/* Resumen y confirmación antes de publicar */}
+          <AlertDialog
+            open={publishConfirmOpen}
+            onOpenChange={(open) => {
+              if (!publishing) setPublishConfirmOpen(open);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  <Rocket className="size-4 text-[var(--brand)]" />
+                  {tr(
+                    "Confirmar publicación del flujo",
+                    "Confirmar publicação do fluxo",
+                    "Confirm workflow publication",
+                  )}
+                </AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-3 pt-1 text-xs text-muted-foreground">
+                    <p>
+                      {tr(
+                        "Al publicar, este flujo quedará activo inmediatamente para los contactos reales que cumplan el disparador.",
+                        "Ao publicar, este fluxo ficará ativo imediatamente para contatos reais que acionarem o gatilho.",
+                        "Once published, this workflow becomes active immediately for real contacts matching the trigger.",
+                      )}
+                    </p>
+
+                    <div className="rounded-xl border bg-muted/30 p-3 space-y-2 text-foreground">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">{tr("Flujo", "Fluxo", "Workflow")}</span>
+                        <span className="font-semibold truncate max-w-[220px]">{workflow?.name || "—"}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">{tr("Estructura", "Estrutura", "Structure")}</span>
+                        <span className="font-medium">
+                          {nodes.length} {tr("nodos", "nós", "nodes")} · {edges.length} {tr("conexiones", "conexões", "edges")}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t">
+                        <span className="text-muted-foreground">
+                          {tr("Detener al responder el cliente", "Parar se o cliente responder", "Stop on contact reply")}
+                        </span>
+                        {workflowSettings.stopOnContactReply ? (
+                          <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 border-emerald-300">
+                            {tr("Activo", "Ativo", "Enabled")}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-300">
+                            {tr("Desactivado", "Desativado", "Disabled")}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    {!workflowSettings.stopOnContactReply && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
+                        <span>
+                          {tr(
+                            "El flujo continuará aunque el cliente responda en el chat.",
+                            "O fluxo continuará mesmo se o cliente responder no chat.",
+                            "The workflow will continue even if the contact replies.",
+                          )}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="h-auto p-0 text-xs font-semibold text-amber-900 dark:text-amber-200 underline shrink-0"
+                          onClick={() => {
+                            setPublishConfirmOpen(false);
+                            setSettingsOpen(true);
+                          }}
+                        >
+                          {tr("Configurar", "Configurar", "Configure")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={publishing}>
+                  {tr("Cancelar", "Cancelar", "Cancel")}
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={publishing}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void handlePublish();
+                  }}
+                  className="bg-[var(--brand)] hover:bg-[var(--brand)]/90 text-white"
+                >
+                  {publishing ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Rocket className="size-4 mr-2" />}
+                  {tr("Publicar ahora", "Publicar agora", "Publish now")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
     </div>
   );
 }

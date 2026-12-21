@@ -302,6 +302,7 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
             reentry: "deny_while_active",
             maxRuntimeSeconds: 86400,
             maxSteps: 100,
+            stopOnContactReply: true,
             ...(data.initialGraph.settings || {}),
             ui_mode: uiMode,
           },
@@ -347,7 +348,7 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
             maxRuntimeSeconds: 86400 * 7,
             maxSteps: 100,
             ui_mode: uiMode,
-            stopOnContactReply: false,
+            stopOnContactReply: true,
             stopOnStageIds: [],
             timezone: "America/Sao_Paulo",
           },
@@ -417,27 +418,64 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
     return { id: wf.id };
   });
 
+export const renameWorkflowFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { workflowId: string; name: string }) => {
+    const clean = String(d?.name || "").trim();
+    if (!d?.workflowId || !clean) throw new Error("El nombre del flujo es obligatorio.");
+    if (clean.length > 120) throw new Error("El nombre no puede superar 120 caracteres.");
+    return { workflowId: d.workflowId, name: clean };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const nowIso = new Date().toISOString();
+    const { data: updated, error } = await (supabaseAdmin as any)
+      .from("automation_workflows")
+      .update({ name: data.name, updated_by: context.userId, updated_at: nowIso })
+      .eq("id", data.workflowId)
+      .eq("company_id", companyId)
+      .select("id, name, updated_at")
+      .single();
+
+    if (error || !updated) {
+      throw new Error(`Error al renombrar flujo: ${error?.message || "no encontrado"}`);
+    }
+    return { ok: true, id: updated.id, name: updated.name, updatedAt: updated.updated_at };
+  });
+
 export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { workflowId: string; graph: any; name?: string; description?: string; switchUiModeToCanvas?: boolean; ui_mode?: "quick_rule" | "canvas" }) => {
+  .inputValidator((d: { workflowId: string; graph: any; name?: string; description?: string; switchUiModeToCanvas?: boolean; ui_mode?: "quick_rule" | "canvas"; expectedUpdatedAt?: string | null }) => {
     if (!d?.workflowId || !d?.graph) throw new Error("Datos incompletos");
     return d;
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     const parsedGraph = WorkflowGraphSchema.parse(data.graph);
 
     // Verificar que el flujo pertenezca a la empresa
     const { data: wfCheck, error: checkErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
-      .select("id, ui_mode")
+      .select("id, ui_mode, updated_at")
       .eq("id", data.workflowId)
       .eq("company_id", companyId)
       .maybeSingle();
 
     if (checkErr || !wfCheck) {
       throw new Error("El flujo no existe o no pertenece a esta empresa.");
+    }
+
+    if (
+      data.expectedUpdatedAt &&
+      wfCheck.updated_at &&
+      new Date(wfCheck.updated_at).getTime() !== new Date(data.expectedUpdatedAt).getTime()
+    ) {
+      throw new Error(
+        "CONFLICT_STALE_WORKFLOW: Este flujo fue modificado en otra pestaña o por otro usuario. Recarga el editor antes de guardar para no sobrescribir cambios."
+      );
     }
 
     // El cambio a 'canvas' ocurre exclusivamente si se edita/guarda desde automacoes.$workflowId.tsx (switchUiModeToCanvas: true o graph.settings.ui_mode === 'canvas').
@@ -487,8 +525,9 @@ export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
       throw new Error("No se pudo guardar la versión de borrador tras reintentos.");
     }
 
-    const updates: Record<string, any> = {
-      updated_at: new Date().toISOString(),
+    const updatedAtIso = new Date().toISOString();
+    const updates: any = {
+      updated_at: updatedAtIso,
       updated_by: context.userId,
       ui_mode: targetUiMode,
     };
@@ -511,6 +550,7 @@ export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
       versionId: savedVer.id,
       hasUnpublishedChanges: true,
       ui_mode: targetUiMode,
+      updatedAt: updatedAtIso,
     };
   });
 
@@ -592,11 +632,12 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
 
     // 4. Activar versión en el flujo comprobando resultado de la escritura
     const targetUiMode = parsedGraph.settings.ui_mode || "canvas";
-    const updates: Record<string, any> = {
+    const publishedUpdatedAt = new Date().toISOString();
+    const updates: any = {
       status: "published",
       active_version_id: publishedVer.id,
       ui_mode: targetUiMode,
-      updated_at: new Date().toISOString(),
+      updated_at: publishedUpdatedAt,
       updated_by: context.userId,
     };
     if (data.name?.trim()) {
@@ -624,6 +665,7 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
       versionNumber: publishedVer.version_number,
       versionId: publishedVer.id,
       hasUnpublishedChanges: false,
+      updatedAt: publishedUpdatedAt,
     };
   });
 
