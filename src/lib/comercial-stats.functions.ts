@@ -142,12 +142,25 @@ export const getProductStats = createServerFn({ method: "GET" })
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
 
-    let q = supabase.from("crm_venda").select("item_id, item_nome, valor_cents").eq("company_id", companyId);
-    if (data.from && data.to) q = q.gte("vendido_em", data.from).lt("vendido_em", data.to);
-
-    const [{ data: products }, { data: sales }] = await Promise.all([
-      supabase.from("produto").select("id, preco, nome, categoria, ativo").eq("company_id", companyId),
-      q,
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [products, sales] = await Promise.all([
+      fetchPagedRows<any>(
+        () =>
+          supabase
+            .from("produto")
+            .select("id, preco, nome, categoria, ativo")
+            .eq("company_id", companyId)
+            .order("id", { ascending: true }),
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
+      fetchPagedRows<any>(
+        () => {
+          let sq = supabase.from("crm_venda").select("item_id, item_nome, valor_cents").eq("company_id", companyId);
+          if (data.from && data.to) sq = sq.gte("vendido_em", data.from).lt("vendido_em", data.to);
+          return sq.order("id", { ascending: true });
+        },
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
     ]);
 
 
@@ -161,7 +174,7 @@ export const getProductStats = createServerFn({ method: "GET" })
       return acc;
     }, {});
 
-    let mostSoldName = "Nenhum";
+    let mostSoldName = "";
     let maxSales = 0;
     Object.entries(salesByName).forEach(([nome, count]) => {
       if ((count as number) > maxSales) {
@@ -170,7 +183,7 @@ export const getProductStats = createServerFn({ method: "GET" })
       }
     });
 
-    return { produtosAtivos: productsCount, maisVendido: mostSoldName, receitaProdutos: totalReceita };
+    return { produtosAtivos: productsCount, maisVendido: mostSoldName || "—", receitaProdutos: totalReceita };
   });
 
 export const getProductsPerformance = createServerFn({ method: "GET" })
@@ -180,12 +193,25 @@ export const getProductsPerformance = createServerFn({ method: "GET" })
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
 
-    let q = supabase.from("crm_venda").select("item_id, item_nome, valor_cents").eq("company_id", companyId);
-    if (data.from && data.to) q = q.gte("vendido_em", data.from).lt("vendido_em", data.to);
-
-    const [{ data: products }, { data: sales }] = await Promise.all([
-      supabase.from("produto").select("*").eq("company_id", companyId),
-      q,
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [products, sales] = await Promise.all([
+      fetchPagedRows<any>(
+        () =>
+          supabase
+            .from("produto")
+            .select("*")
+            .eq("company_id", companyId)
+            .order("id", { ascending: true }),
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
+      fetchPagedRows<any>(
+        () => {
+          let sq = supabase.from("crm_venda").select("item_id, item_nome, valor_cents").eq("company_id", companyId);
+          if (data.from && data.to) sq = sq.gte("vendido_em", data.from).lt("vendido_em", data.to);
+          return sq.order("id", { ascending: true });
+        },
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
     ]);
 
 

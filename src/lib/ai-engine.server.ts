@@ -1685,7 +1685,11 @@ export async function processAiResponse(
             (p: any) => String(p.sku || p.id || "").trim().toLowerCase() === String(sku).trim().toLowerCase()
           );
           if (prod) {
-            const precoFmt = prod.preco ? `$ ${prod.preco}` : (prod.preco_cents ? `$ ${(prod.preco_cents / 100).toFixed(2)}` : "");
+            const { getCurrencyMeta } = await import("@/lib/i18n/currencies");
+            const sym = getCurrencyMeta(companyMoeda).symbol;
+            const precoFmt = prod.preco
+              ? `${sym} ${prod.preco}`
+              : (prod.preco_cents ? `${sym} ${(prod.preco_cents / 100).toFixed(2)}` : "");
             const cardCaption = `📦 *${prod.nome}*${precoFmt ? ` — ${precoFmt}` : ""}\n${prod.descricao || ""}`.trim();
             const prodImg = prod.foto_url || prod.imagem_url || null;
             try {

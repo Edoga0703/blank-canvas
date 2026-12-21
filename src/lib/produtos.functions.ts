@@ -32,16 +32,21 @@ export const listProdutos = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { data, error } = await supabase
-      .from("produto")
-      .select("*")
-      .eq("company_id", companyId)
-      .order("ativo", { ascending: false })
-      .order("categoria", { ascending: true, nullsFirst: false })
-      .order("ordem", { ascending: true })
-      .order("nome", { ascending: true });
-    if (error) throw error;
-    return (data ?? []) as Produto[];
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const rows = await fetchPagedRows<Produto>(
+      () =>
+        supabase
+          .from("produto")
+          .select("*")
+          .eq("company_id", companyId)
+          .order("ativo", { ascending: false })
+          .order("categoria", { ascending: true, nullsFirst: false })
+          .order("ordem", { ascending: true })
+          .order("nome", { ascending: true })
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    );
+    return rows;
   });
 
 export const saveProduto = createServerFn({ method: "POST" })
@@ -64,6 +69,8 @@ export const saveProduto = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const tipo: CatalogoTipo = data.tipo === "servico" ? "servico" : "produto";
     const fotosClean = Array.isArray(data.fotos)
       ? data.fotos.map((u) => String(u || "").trim()).filter(Boolean)
@@ -83,8 +90,12 @@ export const saveProduto = createServerFn({ method: "POST" })
       tipo,
       duracao_min: tipo === "servico" ? Math.max(5, Math.round(Number(data.duracao_min) || 30)) : null,
       agendavel: tipo === "servico" ? (data.agendavel ?? true) : false,
-      cor: data.cor || null,
     };
+    if (data.cor !== undefined) {
+      payload.cor = data.cor || null;
+    } else if (!data.id) {
+      payload.cor = null;
+    }
     if (data.id) {
       const { data: row, error } = await supabase
         .from("produto").update(payload).eq("id", data.id).eq("company_id", companyId)
@@ -103,6 +114,8 @@ export const deleteProduto = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const { error } = await supabase.from("produto").delete().eq("id", data.id).eq("company_id", companyId);
     if (error) throw error;
     return { ok: true };
@@ -124,14 +137,21 @@ export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { storeMediaObject, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
 
-    const { data: products, error } = await (supabaseAdmin as any)
-      .from("produto")
-      .select("id, nome, foto_url, fotos")
-      .eq("company_id", companyId);
-    if (error) throw new Error(error.message);
+    const products = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("produto")
+          .select("id, nome, foto_url, fotos")
+          .eq("company_id", companyId)
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    );
 
     const urlCache = new Map<string, string>();
     let migratedProducts = 0;

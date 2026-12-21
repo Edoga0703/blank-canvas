@@ -33,7 +33,8 @@ export const listServicos = createServerFn({ method: "GET" })
       .eq("company_id", companyId)
       .eq("tipo", "servico")
       .order("ativo", { ascending: false })
-      .order("nome", { ascending: true });
+      .order("nome", { ascending: true })
+      .order("id", { ascending: true });
     if (error) throw error;
     return (data ?? []).map(toServico);
   });
@@ -51,6 +52,8 @@ export const saveServico = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const payload: any = {
       company_id: companyId,
       nome: data.nome.trim(),
@@ -79,6 +82,8 @@ export const deleteServico = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const { error } = await supabase
       .from("produto").delete().eq("id", data.id).eq("company_id", companyId).eq("tipo", "servico");
     if (error) throw error;

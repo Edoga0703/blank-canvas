@@ -84,8 +84,22 @@ export const saveAgendamento = createServerFn({ method: "POST" })
     // Se serviço informado, herda duração
     let duracao = data.duracao_min ?? null;
     if (data.servico_id && !duracao) {
-      const { data: sv } = await supabase.from("servico").select("duracao_min").eq("id", data.servico_id).maybeSingle();
-      if (sv) duracao = sv.duracao_min;
+      let { data: sv } = await supabase
+        .from("produto")
+        .select("duracao_min")
+        .eq("id", data.servico_id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (!sv) {
+        const legacy = await supabase
+          .from("servico")
+          .select("duracao_min")
+          .eq("id", data.servico_id)
+          .eq("company_id", companyId)
+          .maybeSingle();
+        sv = legacy.data;
+      }
+      if (sv?.duracao_min) duracao = sv.duracao_min;
     }
     if (tipo === "compromisso" && !duracao) duracao = 30;
 

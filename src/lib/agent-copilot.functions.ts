@@ -1142,11 +1142,23 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
       const items = Array.isArray(action.payload?.items) ? action.payload.items : [];
       if (items.length === 0) throw new Error("Nenhum produto para inserir.");
 
-      const { data: existingProds, error: listProdErr } = await (supabaseAdmin as any)
-        .from("produto")
-        .select("id, nome, sku, ordem, ativo")
-        .eq("company_id", companyId)
-        .order("ordem", { ascending: true });
+      const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+      let existingProds: any[] = [];
+      let listProdErr: any = null;
+      try {
+        existingProds = await fetchPagedRows<any>(
+          () =>
+            (supabaseAdmin as any)
+              .from("produto")
+              .select("id, nome, sku, ordem, ativo")
+              .eq("company_id", companyId)
+              .order("ordem", { ascending: true })
+              .order("id", { ascending: true }),
+          { maxRows: 50_000, pageSize: 1000 },
+        );
+      } catch (err: any) {
+        listProdErr = err;
+      }
 
       if (listProdErr) {
         throw new Error(`Falha ao consultar catálogo atual: ${listProdErr.message}`);
