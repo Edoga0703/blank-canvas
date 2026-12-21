@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T16:01:12.545591+00:00",
+  "generated_at": "2026-12-21T16:32:27.406305+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -2027,7 +2027,7 @@
     },
     {
       "path": "src/lib/knowledge-extract.server.ts",
-      "bytes": 5209
+      "bytes": 5256
     },
     {
       "path": "src/lib/meta-whatsapp.functions.ts",
@@ -2215,7 +2215,7 @@
     },
     {
       "path": "src/lib/google-marketing.server.ts",
-      "bytes": 10460
+      "bytes": 10748
     },
     {
       "path": "src/lib/credits.server.ts",
@@ -3191,15 +3191,15 @@
     },
     {
       "path": "src/lib/storage/google-drive-vault.server.ts",
-      "bytes": 21029
+      "bytes": 21193
     },
     {
       "path": "src/lib/storage/r2.server.ts",
-      "bytes": 21744
+      "bytes": 21869
     },
     {
       "path": "src/lib/storage/storage-pool.server.ts",
-      "bytes": 14211
+      "bytes": 14297
     },
     {
       "path": "src/lib/storage/r2.functions.ts",
@@ -3251,7 +3251,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 66448
+      "bytes": 66662
     },
     {
       "path": "src/lib/automations/types.ts",
@@ -3383,11 +3383,11 @@
     },
     {
       "path": "src/lib/content/providers/tiktok.server.ts",
-      "bytes": 10572
+      "bytes": 10707
     },
     {
       "path": "src/lib/content/providers/youtube.server.ts",
-      "bytes": 9689
+      "bytes": 9867
     },
     {
       "path": "src/lib/content/providers/index.ts",
@@ -17766,6 +17766,10 @@
     {
       "source": "src/lib/automations/functions.ts",
       "target": "@/lib/automations/registry.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "@/lib/supabase-paging.server"
     },
     {
       "source": "src/lib/automations/types.ts",
