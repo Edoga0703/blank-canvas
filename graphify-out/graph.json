@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T20:03:46.092367+00:00",
+  "generated_at": "2026-12-21T20:15:43.550401+00:00",
   "files": [
     {
       "path": "package.json",
@@ -719,7 +719,7 @@
     },
     {
       "path": "src/components/legal-shell.tsx",
-      "bytes": 4709
+      "bytes": 5592
     },
     {
       "path": "src/components/auth-shell.css",
@@ -839,15 +839,15 @@
     },
     {
       "path": "src/routes/termos.tsx",
-      "bytes": 13247
+      "bytes": 13250
     },
     {
       "path": "src/routes/privacidade.tsx",
-      "bytes": 13463
+      "bytes": 14512
     },
     {
       "path": "src/routes/crm-whatsapp-venezuela.tsx",
-      "bytes": 7198
+      "bytes": 7090
     },
     {
       "path": "src/routes/reset-senha.tsx",
@@ -879,31 +879,31 @@
     },
     {
       "path": "src/routes/comparativo.capiconversa-vs-kommo.tsx",
-      "bytes": 4817
+      "bytes": 4773
     },
     {
       "path": "src/routes/crm-whatsapp-pago-movil-venezuela.tsx",
-      "bytes": 6574
+      "bytes": 6568
     },
     {
       "path": "src/routes/whatsapp-api-oficial-coexistencia.tsx",
-      "bytes": 5320
+      "bytes": 5185
     },
     {
       "path": "src/routes/crm-whatsapp-tiendas-delivery-venezuela.tsx",
-      "bytes": 7349
+      "bytes": 7324
     },
     {
       "path": "src/routes/comparativo.capiconversa-vs-manychat.tsx",
-      "bytes": 4775
+      "bytes": 4759
     },
     {
       "path": "src/routes/sitemap[.]xml.ts",
-      "bytes": 3000
+      "bytes": 3096
     },
     {
       "path": "src/routes/comparativo.capiconversa-vs-botconversa.tsx",
-      "bytes": 4817
+      "bytes": 4808
     },
     {
       "path": "src/routes/f.$slug.tsx",
@@ -935,11 +935,11 @@
     },
     {
       "path": "src/routes/exclusao-dados.tsx",
-      "bytes": 9121
+      "bytes": 9439
     },
     {
       "path": "src/routes/mobile.tsx",
-      "bytes": 24240
+      "bytes": 25655
     },
     {
       "path": "src/routes/csat.$token.tsx",
@@ -959,11 +959,11 @@
     },
     {
       "path": "src/routes/reembolso.tsx",
-      "bytes": 2797
+      "bytes": 3104
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 19983
+      "bytes": 19979
     },
     {
       "path": "src/routes/master.tsx",
@@ -2079,7 +2079,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 271684
+      "bytes": 271699
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -3543,7 +3543,7 @@
     },
     {
       "path": "src/components/landing/showcase-copy.ts",
-      "bytes": 9745
+      "bytes": 9770
     },
     {
       "path": "src/components/landing/playback.tsx",
@@ -3563,7 +3563,7 @@
     },
     {
       "path": "src/components/landing/networks.ts",
-      "bytes": 4537
+      "bytes": 4551
     },
     {
       "path": "src/components/landing/product-tour.css",
