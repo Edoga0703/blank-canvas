@@ -1,4 +1,5 @@
 import { isPluginFixo } from "@/lib/plugins-fixos";
+import { useLanguage } from "@/lib/i18n/context";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { StorePlugin } from "@/lib/plugin-store.functions";
@@ -49,6 +50,7 @@ export function PluginTile({
   onInstall: () => void;
   onUninstall?: () => void;
 }) {
+  const { formatCurrency, tr } = useLanguage();
   const cover = p.capa_url || p.icone;
   const emBreve = p.status === "em_breve";
   const [progresso, setProgresso] = useState(0);
@@ -123,7 +125,7 @@ export function PluginTile({
             <span className="text-[11px] font-semibold text-emerald-600">Grátis</span>
           ) : (
             <span className="text-[11px] font-semibold text-primary">
-              R$ {p.preco_mensal.toFixed(2).replace(".", ",")}/mês
+              {formatCurrency(p.preco_mensal)}/{tr("mes", "mês", "mo")}
             </span>
           )}
           {p.assinatura_status === "trial" && p.dias_trial_restantes != null && (
@@ -241,6 +243,7 @@ export function PluginDetailDialog({
   onToggle: (p: StorePlugin, ativo: boolean) => void;
   onRemove: (p: StorePlugin) => void;
 }) {
+  const { formatCurrency, tr } = useLanguage();
   const [idx, setIdx] = useState(0);
   useEffect(() => setIdx(0), [plugin?.id]);
   if (!plugin) return null;
@@ -319,10 +322,18 @@ export function PluginDetailDialog({
               {!plugin.gratuito && plugin.status !== "em_breve" && (
                 <p className="mt-3 text-[11px] text-muted-foreground leading-snug">
                   {plugin.pago_liberado
-                    ? `Assinatura ativa — R$ ${plugin.preco_mensal.toFixed(2).replace(".", ",")}/mês.`
+                    ? tr(
+                          `Suscripción activa — ${formatCurrency(plugin.preco_mensal)}/mes.`,
+                          `Assinatura ativa — ${formatCurrency(plugin.preco_mensal)}/mês.`,
+                          `Active subscription — ${formatCurrency(plugin.preco_mensal)}/mo.`,
+                        )
                     : plugin.assinatura_status === "cancelada"
                       ? "Assinatura cancelada. O acesso segue até o fim do ciclo e seus dados são preservados."
-                      : `R$ ${plugin.preco_mensal.toFixed(2).replace(".", ",")}/mês. Ao adquirir, você será levado ao checkout seguro; a instalação é liberada após a confirmação do pagamento.`}
+                      : tr(
+                          `${formatCurrency(plugin.preco_mensal)}/mes. Al adquirirlo, serás llevado al checkout seguro; la instalación se libera tras la confirmación del pago.`,
+                          `${formatCurrency(plugin.preco_mensal)}/mês. Ao adquirir, você será levado ao checkout seguro; a instalação é liberada após a confirmação do pagamento.`,
+                          `${formatCurrency(plugin.preco_mensal)}/mo. When purchasing, you'll be taken to secure checkout; installation is unlocked after payment confirmation.`,
+                        )}
                 </p>
               )}
 

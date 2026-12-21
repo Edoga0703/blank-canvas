@@ -33,7 +33,7 @@ export const Route = createFileRoute("/app/parceiro")({
 });
 
 function PartnerClientDashboard() {
-  const { t, formatCurrency } = useLanguage();
+  const { t, formatCurrency, formatDate } = useLanguage();
   const load = useServerFn(getPartnerReferralStats);
   const reqWithdraw = useServerFn(requestPartnerWithdrawal);
   const [data, setData] = useState<any>(null);
@@ -204,7 +204,7 @@ function PartnerClientDashboard() {
                     <div className="text-[10px] text-muted-foreground">ID: {ref.company_id.split("-")[0]}</div>
                   </td>
                   <td className="px-6 py-4 text-muted-foreground">
-                    {new Date(ref.created_at).toLocaleDateString("pt-BR")}
+                    {formatDate(ref.created_at)}
                   </td>
                   <td className="px-6 py-4">
                     <Badge variant={ref.company?.status_cobranca === "ativo" ? "default" : "secondary"} className="capitalize">
@@ -262,7 +262,7 @@ function PartnerClientDashboard() {
               </div>
               <div className="flex justify-between border-b pb-2">
                 <span className="text-muted-foreground">Data de Cadastro:</span>
-                <span>{new Date(selectedRef.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" })}</span>
+                <span>{formatDate(selectedRef.created_at, { day: "2-digit", month: "long", year: "numeric" })}</span>
               </div>
               <div className="flex justify-between border-b pb-2">
                 <span className="text-muted-foreground">Status de Cobrança:</span>

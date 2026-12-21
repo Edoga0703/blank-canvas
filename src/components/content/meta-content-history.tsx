@@ -29,6 +29,7 @@ import {
   createLeadFromComment,
 } from "@/lib/telegram-comments.functions";
 import { MetaSocialIntelligence } from "@/components/content/meta-social-intelligence";
+import { getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
 
 type Account = { id: string; network: string; username: string | null; display_name: string | null; status: string; last_synced_at: string | null; last_error: string | null; instance_name: string | null };
 type Metrics = Partial<Record<"likes" | "comments" | "shares" | "saves" | "reach" | "impressions" | "views" | "total_interactions" | "replies" | "avg_watch_time_ms" | "total_watch_time_ms", number | null>>;
@@ -40,7 +41,7 @@ type Post = {
 
 const FORMAT_LABEL: Record<string, string> = { photo: "Foto", video: "Vídeo", reel: "Reel", story: "Story", carousel: "Carrossel", text: "Texto", link: "Link", other: "Outro" };
 const METRIC_LABEL: Record<string, string> = { likes: "Curtidas", comments: "Comentários", shares: "Compart.", saves: "Salvos", reach: "Alcance", impressions: "Impressões", views: "Visualizações", total_interactions: "Interações", replies: "Respostas", avg_watch_time_ms: "Tempo médio (s)", total_watch_time_ms: "Tempo total (min)" };
-const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString("pt-BR"));
+const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString(getLocaleCode(getSavedLanguage())));
 const accountLabel = (a: Account) => {
   const net = a.network === "instagram" ? "Instagram" : a.network === "telegram" ? "Telegram" : a.network === "youtube" ? "YouTube" : a.network === "tiktok" ? "TikTok" : "Facebook";
   const user = a.username ? (a.network === "instagram" || a.network === "telegram" ? `@${a.username}` : a.username) : a.display_name ?? "canal";
@@ -357,7 +358,7 @@ export function MetaContentHistory() {
                 <Badge className="absolute left-2 top-2 gap-1" variant="secondary"><FormatIcon format={p.format} />{FORMAT_LABEL[p.format]}</Badge>
               </div>
               <div className="space-y-1 p-2 text-xs">
-                <div className="line-clamp-1 text-muted-foreground">{p.published_at ? new Date(p.published_at).toLocaleDateString("pt-BR") : "—"} · {p.network === "instagram" ? "IG" : p.network === "telegram" ? "TG" : p.network === "tiktok" ? "TT" : p.network === "youtube" ? "YT" : "FB"}</div>
+                <div className="line-clamp-1 text-muted-foreground">{p.published_at ? new Date(p.published_at).toLocaleDateString(getLocaleCode(getSavedLanguage())) : "—"} · {p.network === "instagram" ? "IG" : p.network === "telegram" ? "TG" : p.network === "tiktok" ? "TT" : p.network === "youtube" ? "YT" : "FB"}</div>
                 <div className="flex gap-3"><span>❤ {fmt(p.metrics_latest?.likes)}</span><span>💬 {fmt(p.metrics_latest?.comments)}</span><span>👁 {fmt(p.metrics_latest?.views ?? p.metrics_latest?.reach)}</span></div>
               </div>
             </button>
@@ -372,7 +373,7 @@ export function MetaContentHistory() {
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpen(p)}>
                   <TableCell className="max-w-[260px]"><div className="flex items-center gap-2"><div className="h-9 w-9 shrink-0 overflow-hidden rounded"><PostMedia post={p} /></div><span className="line-clamp-1">{p.caption || "—"}</span></div></TableCell>
                   <TableCell>{FORMAT_LABEL[p.format]}</TableCell>
-                  <TableCell>{p.published_at ? new Date(p.published_at).toLocaleDateString("pt-BR") : "—"}</TableCell>
+                  <TableCell>{p.published_at ? new Date(p.published_at).toLocaleDateString(getLocaleCode(getSavedLanguage())) : "—"}</TableCell>
                   {(["likes", "comments", "shares", "saves", "reach", "views", "total_interactions"] as const).map((k) => <TableCell key={k} className="text-right">{fmt(p.metrics_latest?.[k])}</TableCell>)}
                 </TableRow>
               ))}
@@ -586,7 +587,7 @@ function PostDetailDialog({ post, account, onClose }: { post: Post | null; accou
                     {top.map((c) => (
                       <li key={c.id} className="rounded-md border p-2 text-sm">
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{c.author_username ? `@${c.author_username}` : c.author_name ?? "—"} · {c.commented_at ? new Date(c.commented_at).toLocaleString("pt-BR") : ""}{c.like_count ? ` · ❤ ${c.like_count}` : ""}{c.status === "hidden" ? " · oculto" : ""}</span>
+                          <span>{c.author_username ? `@${c.author_username}` : c.author_name ?? "—"} · {c.commented_at ? new Date(c.commented_at).toLocaleString(getLocaleCode(getSavedLanguage())) : ""}{c.like_count ? ` · ❤ ${c.like_count}` : ""}{c.status === "hidden" ? " · oculto" : ""}</span>
                           {c.status === "lead_created" && <Badge variant="secondary" className="h-4 text-[10px] px-1 bg-primary/10 text-primary">Lead no CRM</Badge>}
                         </div>
                         <div className="mt-1">{c.text}</div>
@@ -716,7 +717,7 @@ export function MetaDiagnosticsPanel() {
 function formatOperationalDate(value: string | null | undefined) {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("pt-BR");
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(getLocaleCode(getSavedLanguage()));
 }
 
 function MetaOperationsPanel() {

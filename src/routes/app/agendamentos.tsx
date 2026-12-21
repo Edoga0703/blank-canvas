@@ -73,7 +73,7 @@ function horariosDe(prof: Profissional | undefined, empresa: BusinessHours | nul
 }
 
 function AgendamentosPage() {
-  const { t } = useLanguage();
+  const { t, formatDate } = useLanguage();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const isMobile = useIsMobile();
@@ -390,9 +390,9 @@ function AgendamentosPage() {
 
   const tituloPeriodo =
     search.modo === "mes"
-      ? dia.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+      ? formatDate(dia, { month: "long", year: "numeric" })
       : search.modo === "semana"
-        ? `${inicioSemana(dia).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })} — ${addDias(inicioSemana(dia), 6).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}`
+        ? `${formatDate(inicioSemana(dia), { day: "2-digit", month: "short" })} — ${formatDate(addDias(inicioSemana(dia), 6), { day: "2-digit", month: "short" })}`
         : fmtDataLonga(dia);
 
   function navegar(delta: number) {

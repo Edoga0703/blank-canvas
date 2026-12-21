@@ -33,7 +33,7 @@ import { IntegracoesTab } from "@/components/config/integracoes-tab";
 import { FormulariosTab } from "@/components/config/formularios-tab";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { useLanguage } from "@/lib/i18n/context";
+import { useLanguage, getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
 import { Globe } from "lucide-react";
 import { MeuPlanoPanel } from "@/components/billing/meu-plano-panel";
 import { cancelMySubscription, reactivateMySubscription } from "@/lib/subscription.functions";
@@ -820,6 +820,7 @@ export function isUnlimited(n: number | null | undefined) {
 }
 
 function UsageBar({ used, total, label, loaded = true, tone = "primary" }: { used: number; total: number; label: string; loaded?: boolean; tone?: "primary" | "warn" | "danger" }) {
+  const { formatNumber } = useLanguage();
   const unlimited = isUnlimited(total);
   const pct = unlimited ? 0 : total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
   const auto = pct >= 100 ? "danger" : pct >= 80 ? "warn" : tone;
@@ -830,7 +831,7 @@ function UsageBar({ used, total, label, loaded = true, tone = "primary" }: { use
         <span className="text-muted-foreground truncate">{label}</span>
         {loaded ? (
           <span className="font-medium tabular-nums whitespace-nowrap shrink-0">
-            {used.toLocaleString("pt-BR")}{unlimited ? " • " : ` / ${total.toLocaleString("pt-BR")}`}
+            {formatNumber(used)}{unlimited ? " • " : ` / ${formatNumber(total)}`}
             {unlimited && <InfinityIcon className="inline-block size-3 -mt-0.5" />}
             {unlimited && <span className="ml-1">ilimitado</span>}
           </span>
@@ -848,6 +849,7 @@ function UsageBar({ used, total, label, loaded = true, tone = "primary" }: { use
 
 function AiUsageReadOnlyCard({ companyId }: { companyId?: string | null }) {
   const fetchAiUsage = useServerFn(getMyCompanyAiUsageFn);
+  const { formatNumber, tr } = useLanguage();
   const [aiUsage, setAiUsage] = useState<any | null>(null);
   const [saldo, setSaldo] = useState<number>(0);
 
@@ -872,22 +874,22 @@ function AiUsageReadOnlyCard({ companyId }: { companyId?: string | null }) {
           Consumo de Inteligência Artificial (Últimos 30 dias)
         </h3>
         <Badge variant="outline" className="text-xs">
-          Saldo atual: {saldo.toLocaleString("pt-BR")} créditos
+          {tr("Saldo actual", "Saldo atual", "Current balance")}: {formatNumber(saldo)} {tr("créditos", "créditos", "credits")}
         </Badge>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-lg border p-3 bg-muted/20">
           <div className="text-xs text-muted-foreground">Chamadas de IA</div>
-          <div className="text-xl font-bold mt-0.5">{Number(aiUsage?.totals?.requests ?? 0).toLocaleString("pt-BR")}</div>
+          <div className="text-xl font-bold mt-0.5">{formatNumber(Number(aiUsage?.totals?.requests ?? 0))}</div>
         </div>
         <div className="rounded-lg border p-3 bg-muted/20">
           <div className="text-xs text-muted-foreground">Créditos consumidos</div>
-          <div className="text-xl font-bold mt-0.5">{Number(aiUsage?.totals?.credits_charged ?? 0).toLocaleString("pt-BR")}</div>
+          <div className="text-xl font-bold mt-0.5">{formatNumber(Number(aiUsage?.totals?.credits_charged ?? 0))}</div>
         </div>
         <div className="rounded-lg border p-3 bg-muted/20">
           <div className="text-xs text-muted-foreground">Tokens processados</div>
           <div className="text-xl font-bold mt-0.5">
-            {(Number(aiUsage?.totals?.input_tokens ?? 0) + Number(aiUsage?.totals?.output_tokens ?? 0)).toLocaleString("pt-BR")}
+            {formatNumber(Number(aiUsage?.totals?.input_tokens ?? 0) + Number(aiUsage?.totals?.output_tokens ?? 0))}
           </div>
         </div>
       </div>
@@ -896,6 +898,7 @@ function AiUsageReadOnlyCard({ companyId }: { companyId?: string | null }) {
 }
 
 function PlanoCard({ company, sub }: { company: any; sub: any }) {
+  const { formatDate, formatNumber, tr } = useLanguage();
   const fetchAiUsage = useServerFn(getMyCompanyAiUsageFn);
   const [creditos, setCreditos] = useState<{ saldo: number; resetam_em: string | null }>({ saldo: 0, resetam_em: null });
   const [consumidos, setConsumidos] = useState(0);
@@ -986,7 +989,7 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
             <AlertTriangle className="size-4 mt-0.5" />
             <div>
               {pctIA >= 100
-                ? <>Créditos de IA esgotados. A IA foi pausada — o atendimento humano continua normal. Renovam em {resetIA ? new Date(resetIA).toLocaleDateString("pt-BR") : "breve"}.</>
+                ? <>{tr("Créditos de IA agotados. La IA fue pausada — la atención humana continúa normal. Se renuevan el", "Créditos de IA esgotados. A IA foi pausada — o atendimento humano continua normal. Renovam em", "AI credits depleted. AI was paused — human support continues normally. Renews on")} {resetIA ? formatDate(resetIA) : tr("breve", "breve", "soon")}.</>
                 : <>Você já usou <b>{Math.round(pctIA)}%</b> dos créditos de IA deste ciclo.</>}
             </div>
           </div>
@@ -1003,7 +1006,7 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
             Consumo de Inteligência Artificial (Últimos 30 dias)
           </h3>
           <Badge variant="outline" className="text-xs">
-            Saldo atual: {Number(creditos.saldo ?? 0).toLocaleString("pt-BR")} créditos
+            {tr("Saldo actual", "Saldo atual", "Current balance")}: {formatNumber(Number(creditos.saldo ?? 0))} {tr("créditos", "créditos", "credits")}
           </Badge>
         </div>
 
@@ -1011,22 +1014,22 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
           <div className="rounded-lg border p-3 bg-muted/20">
             <div className="text-xs text-muted-foreground">Chamadas de IA</div>
             <div className="text-xl font-bold mt-0.5">
-              {Number(aiUsage?.totals?.requests ?? 0).toLocaleString("pt-BR")}
+              {formatNumber(Number(aiUsage?.totals?.requests ?? 0))}
             </div>
           </div>
           <div className="rounded-lg border p-3 bg-muted/20">
             <div className="text-xs text-muted-foreground">Créditos consumidos</div>
             <div className="text-xl font-bold mt-0.5">
-              {Number(aiUsage?.totals?.credits_charged ?? 0).toLocaleString("pt-BR")}
+              {formatNumber(Number(aiUsage?.totals?.credits_charged ?? 0))}
             </div>
           </div>
           <div className="rounded-lg border p-3 bg-muted/20">
             <div className="text-xs text-muted-foreground">Tokens processados</div>
             <div className="text-xl font-bold mt-0.5">
-              {(
+              {formatNumber(
                 Number(aiUsage?.totals?.input_tokens ?? 0) +
                 Number(aiUsage?.totals?.output_tokens ?? 0)
-              ).toLocaleString("pt-BR")}
+              )}
             </div>
           </div>
         </div>
@@ -1122,7 +1125,7 @@ function fmtStatus(s: InvoiceRow["status"]): { label: string; cls: string } {
 }
 
 function InvoicesCard() {
-  const { currency: activeCurrency } = useLanguage();
+  const { currency: activeCurrency, formatDate, tr } = useLanguage();
   const fetcher = useServerFn(listMyInvoices);
   const receiptFn = useServerFn(getReceiptData);
   const chargeReceiptFn = useServerFn(getChargeReceipt);
@@ -1176,7 +1179,7 @@ function InvoicesCard() {
   function exportarCSV() {
     const head = ["Data", "Provedor", "Evento", "Valor", "Status", "Forma", "ID"];
     const linhas = filtradas.map((r) => [
-      new Date(r.created_at).toLocaleDateString("pt-BR"),
+      formatDate(r.created_at),
       r.provider,
       r.event_label,
       r.amount_cents != null ? (r.amount_cents / 100).toFixed(2) : "",
@@ -1243,7 +1246,7 @@ function InvoicesCard() {
               return (
                 <div key={r.id} className="rounded-lg border p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-muted-foreground">{new Date(r.created_at).toLocaleDateString("pt-BR")}</span>
+                    <span className="text-xs text-muted-foreground">{formatDate(r.created_at)}</span>
                     <Badge className={`${st.cls} text-[10px]`}>{st.label}</Badge>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2">
@@ -1285,7 +1288,7 @@ function InvoicesCard() {
                   const st = fmtStatus(r.status);
                   return (
                     <tr key={r.id} className="border-b last:border-0">
-                      <td className="py-2 px-1 whitespace-nowrap">{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
+                      <td className="py-2 px-1 whitespace-nowrap">{formatDate(r.created_at)}</td>
                       <td className="py-2 px-1">
                         <div>{r.event_label}</div>
                         <div className="text-[11px] text-muted-foreground capitalize">{r.provider}</div>
@@ -1326,6 +1329,7 @@ function CancelSubscriptionButton({
   periodEnd: string | null;
   onChanged: () => void;
 }) {
+  const { formatDate, tr } = useLanguage();
   const cancelFn = useServerFn(cancelMySubscription);
   const reactivateFn = useServerFn(reactivateMySubscription);
 
@@ -1336,7 +1340,7 @@ function CancelSubscriptionButton({
     const msg = isTrial
       ? "Cancelar seu teste agora? Você perderá o acesso imediatamente."
       : `Cancelar sua assinatura? Você mantém acesso até ${
-          periodEnd ? new Date(periodEnd).toLocaleDateString("pt-BR") : "o fim do período"
+          periodEnd ? formatDate(periodEnd) : tr("el fin del período", "o fim do período", "the end of the period")
         } e não haverá nova cobrança.`;
     if (!window.confirm(msg)) return;
     setBusy(true);
@@ -1368,7 +1372,7 @@ function CancelSubscriptionButton({
     return (
       <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs space-y-2">
         <div className="text-amber-900">
-          Cancelamento agendado{periodEnd ? ` para ${new Date(periodEnd).toLocaleDateString("pt-BR")}` : ""}.
+          {tr("Cancelación programada", "Cancelamento agendado", "Cancellation scheduled")}{periodEnd ? ` ${tr("para el", "para", "for")} ${formatDate(periodEnd)}` : ""}.
         </div>
         <Button variant="outline" size="sm" className="w-full" onClick={handleReactivate} disabled={busy}>
           {busy ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : null}
@@ -1753,7 +1757,7 @@ function SugestoesCard({ companyId, userId }: { companyId: string | undefined; u
                   <Badge variant="secondary" className="text-[10px]">{r.category}</Badge>
                   <span className={`text-[10px] px-2 py-0.5 rounded-full ${statusColors[r.status] ?? "bg-zinc-100 text-zinc-700"}`}>{r.status}</span>
                   <span className="text-[11px] text-muted-foreground ml-auto">
-                    {new Date(r.created_at).toLocaleString("pt-BR")}
+                    {new Date(r.created_at).toLocaleString(getLocaleCode(getSavedLanguage()))}
                   </span>
                 </div>
                 {r.title && <div className="text-sm font-medium mb-1">{r.title}</div>}

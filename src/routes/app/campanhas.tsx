@@ -692,6 +692,7 @@ function CampanhasPage() {
 }
 
 function Kpi({ icon, value, label, tint }: { icon: React.ReactNode; value: number; label: string; tint: string }) {
+  const { formatNumber } = useLanguage();
   const tints: Record<string, string> = {
     violet: "bg-violet-100 text-violet-600",
     emerald: "bg-emerald-100 text-emerald-600",
@@ -704,7 +705,7 @@ function Kpi({ icon, value, label, tint }: { icon: React.ReactNode; value: numbe
     <Card className="p-3 flex items-center gap-3">
       <span className={`grid place-items-center size-9 rounded-lg ${tints[tint] ?? tints.violet}`}>{icon}</span>
       <div className="min-w-0">
-        <div className="text-lg font-semibold tabular-nums">{value.toLocaleString("pt-BR")}</div>
+        <div className="text-lg font-semibold tabular-nums">{formatNumber(value)}</div>
         <div className="text-[11px] text-muted-foreground truncate">{label}</div>
       </div>
     </Card>
@@ -712,6 +713,7 @@ function Kpi({ icon, value, label, tint }: { icon: React.ReactNode; value: numbe
 }
 
 function StatCard({ value, label, tint }: { value: number; label: string; tint: string }) {
+  const { formatNumber } = useLanguage();
   const tints: Record<string, string> = {
     slate: "bg-slate-50 text-slate-900",
     emerald: "bg-emerald-50 text-emerald-700",
@@ -720,7 +722,7 @@ function StatCard({ value, label, tint }: { value: number; label: string; tint: 
   };
   return (
     <div className={`rounded-lg p-4 text-center ${tints[tint]}`}>
-      <div className="text-2xl font-bold">{value.toLocaleString("pt-BR")}</div>
+      <div className="text-2xl font-bold">{formatNumber(value)}</div>
       <div className="text-xs opacity-80">{label}</div>
     </div>
   );

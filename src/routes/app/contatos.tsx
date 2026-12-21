@@ -41,7 +41,7 @@ type SortDir = "asc" | "desc";
 const PAGE_SIZE = 25;
 
 function ContatosPage() {
-  const { t, formatCurrency, formatDate, currencySymbol, localeCode } = useLanguage();
+  const { t, formatCurrency, formatDate, formatNumber, currencySymbol, localeCode } = useLanguage();
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id;
   const canExport = hasPermission((ctx as any).permissions, "crm.import_export");
@@ -337,7 +337,7 @@ function ContatosPage() {
           etapa: stages.find((s) => s.id === c.stage_id)?.nome ?? "",
           responsavel: members.find((m) => m.user_id === c.owner_id)?.nome ?? members.find((m) => m.user_id === c.owner_id)?.email ?? "",
           valor: c.valor != null && c.valor !== "" ? Number(c.valor) : null,
-          ultima: c.ultima_em ? new Date(c.ultima_em).toLocaleString("pt-BR") : "",
+          ultima: c.ultima_em ? new Date(c.ultima_em).toLocaleString(localeCode) : "",
           bloqueado: blockMap.has(c.numero) ? "Sim" : "Não",
           extras: (c.campos_extras?.respostas ?? []).map((r: any) => `${r.label}: ${r.valor}`).join(" | "),
         }));
@@ -680,6 +680,7 @@ function ContatosPage() {
 }
 
 function KpiCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: "brand" | "ok" | "warn" }) {
+  const { formatNumber } = useLanguage();
   const styles = {
     brand: "bg-primary/10 text-primary",
     ok: "bg-emerald-50 text-emerald-700",
@@ -690,7 +691,7 @@ function KpiCard({ icon, label, value, tone }: { icon: React.ReactNode; label: s
       <div className={`size-7 sm:size-10 rounded-lg sm:rounded-xl grid place-items-center shrink-0 ${styles}`}>{icon}</div>
       <div className="min-w-0">
         <div className="text-[10px] sm:text-xs text-muted-foreground truncate">{label}</div>
-        <div className="text-lg sm:text-2xl font-extrabold tabular-nums leading-tight">{value.toLocaleString("pt-BR")}</div>
+        <div className="text-lg sm:text-2xl font-extrabold tabular-nums leading-tight">{formatNumber(value)}</div>
       </div>
 
     </div>

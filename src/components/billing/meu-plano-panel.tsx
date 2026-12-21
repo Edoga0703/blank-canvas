@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 export function MeuPlanoPanel() {
-  const { currency: activeCurrency } = useLanguage();
+  const { currency: activeCurrency, formatDate, formatNumber, tr } = useLanguage();
   const brl = (cents: number, moeda?: string | null) =>
     formatCurrencyCode(Number(cents || 0) / 100, moeda || data?.plano?.moeda || activeCurrency);
   const summaryFn = useServerFn(getMyBillingSummary);
@@ -168,7 +168,7 @@ export function MeuPlanoPanel() {
               </Badge>
               {proxima && (
                 <Badge className="bg-primary-foreground/15 hover:bg-primary-foreground/15 text-primary-foreground border-0">
-                  Renova em {new Date(proxima).toLocaleDateString("pt-BR")}
+                  {tr("Renueva el", "Renova em", "Renews on")} {formatDate(proxima)}
                 </Badge>
               )}
               <Badge className="bg-primary-foreground/15 hover:bg-primary-foreground/15 text-primary-foreground border-0">
@@ -182,7 +182,7 @@ export function MeuPlanoPanel() {
                   <Sparkles className="size-3.5 mr-1" />
                   {creditosIlimitados
                     ? "Créditos de IA ilimitados"
-                    : `${Math.max(0, Number(data.creditosIA.saldo ?? 0)).toLocaleString("pt-BR")} créditos de IA disponíveis`}
+                    : `${formatNumber(Math.max(0, Number(data.creditosIA.saldo ?? 0)))} ${tr("créditos de IA disponibles", "créditos de IA disponíveis", "AI credits available")}`}
                 </Badge>
               )}
             </div>
@@ -213,7 +213,7 @@ export function MeuPlanoPanel() {
             <h2 className="font-semibold text-lg">Forma de pagamento</h2>
             <p className="text-sm text-muted-foreground">
               Método atual: <b className="text-foreground">{metodoAtual}</b>
-              {proxima && <> · próxima cobrança em {new Date(proxima).toLocaleDateString("pt-BR")}</>}
+              {proxima && <> · {tr("próximo cobro el", "próxima cobrança em", "next charge on")} {formatDate(proxima)}</>}
             </p>
           </div>
           <Badge variant="secondary" className="capitalize">{providerLabel}</Badge>

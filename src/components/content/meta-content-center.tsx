@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { listMetaChannels } from "@/lib/meta.functions";
+import { getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
 import {
   getMetaContentPost,
   getMetaPostInsights,
@@ -174,7 +175,7 @@ function commentAuthor(comment: MetaComment) {
 function formatDate(value?: string) {
   if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("pt-BR");
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(getLocaleCode(getSavedLanguage()));
 }
 
 export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSelection }: Props) {
@@ -213,9 +214,9 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
   );
 
   const filteredPosts = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("pt-BR");
+    const query = search.trim().toLowerCase();
     if (!query) return posts;
-    return posts.filter((post) => postText(post).toLocaleLowerCase("pt-BR").includes(query));
+    return posts.filter((post) => postText(post).toLowerCase().includes(query));
   }, [posts, search]);
 
   const refreshChannels = useCallback(async () => {
@@ -725,7 +726,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                              stat.name === "ig_reels_video_view_total_time" ? "Tempo total (ms)" :
                              stat.title}
                           </span>
-                          <span className="text-sm font-semibold">{stat.value.toLocaleString("pt-BR")}</span>
+                          <span className="text-sm font-semibold">{stat.value.toLocaleString(getLocaleCode(getSavedLanguage()))}</span>
                         </div>
                       ))}
                     </div>
