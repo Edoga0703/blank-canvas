@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T14:20:55.053985+00:00",
+  "generated_at": "2026-12-21T14:30:50.139344+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2391,7 +2391,7 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 110483
+      "bytes": 110676
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2411,7 +2411,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 191337
+      "bytes": 191753
     },
     {
       "path": "src/routes/app/parceiro.tsx",
