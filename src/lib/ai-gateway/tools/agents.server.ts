@@ -6,6 +6,28 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const SENSITIVE_KEY_RE =
+  /(authorization|api[-_]?key|x-api-key|secret|token|password|passwd|bearer|private[-_]?key|credential)/i;
+
+function redactSensitiveSecrets(value: unknown, depth = 0): any {
+  if (depth > 8 || value === null || value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveSecrets(item, depth + 1));
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (SENSITIVE_KEY_RE.test(k) && v !== null && v !== undefined && v !== "") {
+        out[k] = typeof v === "object" ? redactSensitiveSecrets(v, depth + 1) : "[REDACTED]";
+      } else {
+        out[k] = redactSensitiveSecrets(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 export const agentTools: ToolDefinition[] = [
   {
     name: "list_agents",
@@ -38,7 +60,7 @@ export const agentTools: ToolDefinition[] = [
         nome_agente: row.nome_agente,
         tipo: row.tipo,
         is_default: Boolean(row.is_default),
-        canais_ativos: row.canais_ativos ?? {},
+        canais_ativos: redactSensitiveSecrets(row.canais_ativos ?? {}),
         ai_provider: row.ai_provider,
         ai_model: row.ai_model,
         active_version: Number(row.active_version || 1),
@@ -94,16 +116,23 @@ export const agentTools: ToolDefinition[] = [
       if (error) throw new Error(`Error al consultar agente: ${error.message}`);
       if (!row) throw new Error("Agente no encontrado en esta empresa.");
 
-      const effective = resolveEffectiveAgentRow(row);
-      const { draft_config, ...published } = row;
+      const safeCanais = redactSensitiveSecrets(row.canais_ativos ?? {});
+      const effectiveRaw = resolveEffectiveAgentRow(row);
+      const { draft_config, ...publishedRaw } = row;
+
+      const published = { ...publishedRaw, canais_ativos: safeCanais };
+      const effective =
+        effectiveRaw && typeof effectiveRaw === "object"
+          ? { ...effectiveRaw, canais_ativos: safeCanais }
+          : effectiveRaw;
 
       return {
         ok: true,
         agent_id: row.id,
         published,
-        draft_config: draft_config ?? null,
+        draft_config: draft_config ? redactSensitiveSecrets(draft_config) : null,
         effective,
-        canais_ativos: row.canais_ativos ?? {},
+        canais_ativos: safeCanais,
         recent_versions: versions ?? [],
       };
     },
@@ -199,7 +228,12 @@ export const agentTools: ToolDefinition[] = [
         throw new Error(`Error al crear agente: ${error.message}`);
       }
 
-      return { ok: true, agent: created };
+      return {
+        ok: true,
+        agent: created
+          ? { ...created, canais_ativos: redactSensitiveSecrets(created.canais_ativos ?? {}) }
+          : created,
+      };
     },
   },
   {
@@ -272,7 +306,7 @@ export const agentTools: ToolDefinition[] = [
 
       if (updErr) throw new Error(`Error al actualizar canales: ${updErr.message}`);
 
-      return { ok: true, agent_id: agentId, canais_ativos: nextCanais };
+      return { ok: true, agent_id: agentId, canais_ativos: redactSensitiveSecrets(nextCanais) };
     },
   },
   {

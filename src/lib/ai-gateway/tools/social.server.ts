@@ -91,7 +91,11 @@ export const socialTools: ToolDefinition[] = [
 
       const { data, error } = await q;
       if (error) throw new Error(`Error al listar cuentas sociales: ${error.message}`);
-      return { ok: true, count: (data ?? []).length, accounts: data ?? [] };
+      const accounts = ((data ?? []) as Array<Record<string, any>>).map((acc) => ({
+        ...acc,
+        username: acc.username || acc.display_name || null,
+      }));
+      return { ok: true, count: accounts.length, accounts };
     },
   },
   {

@@ -106,7 +106,10 @@ export const analyticsTools: ToolDefinition[] = [
         },
         channels: {
           messaging_instances: instances ?? [],
-          social_accounts: socialAccounts ?? [],
+          social_accounts: ((socialAccounts ?? []) as Array<Record<string, any>>).map((acc) => ({
+            ...acc,
+            username: acc.username || acc.display_name || null,
+          })),
         },
       };
     },

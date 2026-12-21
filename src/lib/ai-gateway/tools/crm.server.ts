@@ -103,7 +103,7 @@ export const crmTools: ToolDefinition[] = [
   {
     name: "get_lead_profile",
     title: "Obtener ficha de lead",
-    description: "Devuelve la ficha completa de un lead por id o numero.",
+    description: "Devuelve la ficha completa de un lead por id, lead_id o numero.",
     category: "crm",
     scope: "crm:read",
     risk: "read",
@@ -111,14 +111,15 @@ export const crmTools: ToolDefinition[] = [
       type: "object",
       properties: {
         id: { type: "string", description: "UUID del lead." },
+        lead_id: { type: "string", description: "Alias opcional de id (UUID del lead)." },
         numero: { type: "string", description: "Número del lead." },
       },
       additionalProperties: false,
     },
     handler: async (ctx, args) => {
-      const id = args.id ? String(args.id).trim() : "";
+      const id = String(args.id || args.lead_id || "").trim();
       const numero = args.numero ? String(args.numero).trim() : "";
-      if (!id && !numero) throw new Error("Debes enviar id o numero.");
+      if (!id && !numero) throw new Error("Debes enviar id, lead_id o numero.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       let query = (supabaseAdmin as any)

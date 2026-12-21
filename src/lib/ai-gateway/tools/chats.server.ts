@@ -39,12 +39,53 @@ export const chatTools: ToolDefinition[] = [
       const { data, error } = await query.order("ultima_em", { ascending: false }).limit(limit);
       if (error) throw new Error(`Error al listar conversaciones: ${error.message}`);
 
-      const rows = data ?? [];
+      const rows = (data ?? []) as Array<Record<string, any>>;
+      const stageIds = Array.from(
+        new Set(rows.map((r) => r.stage_id).filter((v): v is string => typeof v === "string" && v.length > 0)),
+      );
+      const ownerIds = Array.from(
+        new Set(rows.map((r) => r.owner_id).filter((v): v is string => typeof v === "string" && v.length > 0)),
+      );
+
+      const [{ data: stagesData }, { data: ownersData }] = await Promise.all([
+        stageIds.length > 0
+          ? (supabaseAdmin as any)
+              .from("crm_stage")
+              .select("id, nome")
+              .eq("company_id", ctx.companyId)
+              .in("id", stageIds)
+          : Promise.resolve({ data: [] }),
+        ownerIds.length > 0
+          ? (supabaseAdmin as any)
+              .from("profiles")
+              .select("user_id, nome_completo, nome, email")
+              .in("user_id", ownerIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const stageNameById = new Map<string, string>(
+        ((stagesData ?? []) as Array<{ id: string; nome?: string | null }>).map((s) => [
+          s.id,
+          String(s.nome || ""),
+        ]),
+      );
+      const ownerNameById = new Map<string, string>(
+        ((ownersData ?? []) as Array<{ user_id: string; nome_completo?: string | null; nome?: string | null; email?: string | null }>).map(
+          (o) => [o.user_id, String(o.nome_completo || o.nome || o.email || "")],
+        ),
+      );
+
+      const enriched = rows.map((r) => ({
+        ...r,
+        stage_name: r.stage_id ? stageNameById.get(r.stage_id) || null : null,
+        owner_name: r.owner_id ? ownerNameById.get(r.owner_id) || null : null,
+      }));
+
       return {
         ok: true,
-        count: rows.length,
-        next_cursor: rows.length === limit ? rows[rows.length - 1]?.ultima_em ?? null : null,
-        conversations: rows,
+        count: enriched.length,
+        next_cursor: enriched.length === limit ? rows[rows.length - 1]?.ultima_em ?? null : null,
+        conversations: enriched,
       };
     },
   },
