@@ -1,6 +1,9 @@
 import { getActiveInstance, waSendText } from "./wa-dispatch.server";
 
+const TIME_BUDGET_MS = 18_000;
+
 export async function executeAgendamentosDispatch() {
+  const startedAt = Date.now();
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
   const nowIso = new Date().toISOString();
@@ -14,7 +17,12 @@ export async function executeAgendamentosDispatch() {
   if (error) throw error;
 
   const results: any[] = [];
+  let timeBudgetReached = false;
   for (const row of rows ?? []) {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+      timeBudgetReached = true;
+      break;
+    }
     try {
       const inst = await getActiveInstance(row.company_id);
       if (!inst) throw new Error("Nenhuma conexão ativa de mensageria encontrada");
@@ -60,5 +68,5 @@ export async function executeAgendamentosDispatch() {
     }
   }
 
-  return { ok: true, processed: results.length, results };
+  return { ok: true, processed: results.length, timeBudgetReached, results };
 }

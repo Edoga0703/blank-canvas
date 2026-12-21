@@ -72,6 +72,7 @@ const migrationPairs = [
   "20261219090000_harden_security_definer_rpcs_and_notificacao_tipo.sql",
   "20261220010000_add_oficial_meta_coexistence.sql",
   "20261220020000_team_performance_rpc.sql",
+  "20261221010000_maintenance_cleanup_notificacao.sql",
 ];
 
 let migrationsOk = true;

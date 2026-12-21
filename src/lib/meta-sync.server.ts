@@ -501,7 +501,10 @@ export async function syncMetaChannel(admin: Admin, instance: MetaInstance, opti
   return result;
 }
 
+const META_SYNC_TIME_BUDGET_MS = 18_000;
+
 export async function syncMetaChannels(admin: Admin, options?: { full?: boolean; limit?: number }) {
+  const startedAt = Date.now();
   const { data: instances, error } = await admin
     .from("whatsapp_instances")
     .select("id,company_id,user_id,instance_name,instance_token,provider,phone_number_id")
@@ -510,6 +513,9 @@ export async function syncMetaChannels(admin: Admin, options?: { full?: boolean;
   if (error) throw error;
   const results: SyncResult[] = [];
   for (const instance of instances ?? []) {
+    if (results.length > 0 && Date.now() - startedAt > META_SYNC_TIME_BUDGET_MS) {
+      break;
+    }
     results.push(await syncMetaChannel(admin, instance as MetaInstance, options));
   }
   return results;

@@ -269,7 +269,12 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
 }
 
 /** Cron: processa cards prontos para disparo. */
-export async function processKanbanReguas(admin: Admin): Promise<{ processed: number; results: any[] }> {
+const KANBAN_REGUAS_TIME_BUDGET_MS = 18_000;
+
+export async function processKanbanReguas(
+  admin: Admin,
+): Promise<{ processed: number; timeBudgetReached?: boolean; results: any[] }> {
+  const startedAt = Date.now();
   // Cards com régua ativa (limite pra não estourar)
   // Só etapas com régua ativa entram na fila — evita gastar o limite do lote
   // com cards parados em etapas sem automação (bug: leads novos nunca eram alcançados).
@@ -278,7 +283,7 @@ export async function processKanbanReguas(admin: Admin): Promise<{ processed: nu
     .select("id")
     .eq("regua_ativa", true);
   const stageIds = (activeStages ?? []).map((s: any) => s.id);
-  if (!stageIds.length) return { processed: 0, results: [] };
+  if (!stageIds.length) return { processed: 0, timeBudgetReached: false, results: [] };
 
   const { data: cards, error } = await admin
     .from("crm_cards")
@@ -288,11 +293,16 @@ export async function processKanbanReguas(admin: Admin): Promise<{ processed: nu
     // Prioriza quem ainda não recebeu nada e quem entrou há mais tempo.
     .order("regua_ultimo_disparo_em", { ascending: true, nullsFirst: true })
     .order("entrou_stage_em", { ascending: true })
-    .limit(2000);
+    .limit(500);
   if (error) throw error;
 
   const results: any[] = [];
+  let timeBudgetReached = false;
   for (const card of (cards ?? []) as any[]) {
+    if (Date.now() - startedAt > KANBAN_REGUAS_TIME_BUDGET_MS) {
+      timeBudgetReached = true;
+      break;
+    }
     try {
       const result = await processKanbanReguaCard(admin, card as KanbanCardRow);
       if (result) results.push(result);
@@ -300,7 +310,7 @@ export async function processKanbanReguas(admin: Admin): Promise<{ processed: nu
       results.push({ id: card.id, error: String(e?.message || e).slice(0, 300) });
     }
   }
-  return { processed: results.length, results };
+  return { processed: results.length, timeBudgetReached, results };
 }
 
 /** Processa imediatamente a régua do card atual de um contato. */
