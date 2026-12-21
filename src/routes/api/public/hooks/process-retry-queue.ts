@@ -55,10 +55,14 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
     else p.audio = freshUrl;
   }
 
-  const isMetaProvider = /meta|instagram|messenger/i.test(provider);
+  const isSocialMetaProvider =
+    provider === "meta_instagram" ||
+    provider === "meta_messenger" ||
+    provider === "instagram" ||
+    provider === "messenger";
   const isTelegram = provider === "telegram";
 
-  if (!isMetaProvider && !isTelegram) {
+  if (!isSocialMetaProvider && !isTelegram) {
     const { normalizeBrPhone } = await import("@/lib/br-phone");
     const digits = (normalizeBrPhone(rawNumero) || rawNumero).replace(/\D/g, "");
     if (!/^[1-9]\d{7,14}$/.test(digits)) {
@@ -69,7 +73,7 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
 
   try {
     const { waSendText, waSendMedia, waSendAudio } = await import("@/lib/wa-dispatch.server");
-    const effectiveProvider = isMetaProvider
+    const effectiveProvider = isSocialMetaProvider
       ? (/instagram/i.test(provider) ? ("meta_instagram" as const) : ("meta_messenger" as const))
       : isTelegram
         ? ("telegram" as const)

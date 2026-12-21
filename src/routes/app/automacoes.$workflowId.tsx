@@ -3771,7 +3771,7 @@ function AutomacaoCanvasPage() {
                           {(auxData.instances || [])
                             .filter((i: any) => {
                               const p = String(i.provider || "").toLowerCase();
-                              return p.includes("meta") || p.includes("instagram") || p.includes("messenger");
+                              return p === "meta_instagram" || p === "meta_messenger" || p === "instagram" || p === "messenger";
                             })
                             .map((inst: any) => (
                               <SelectItem key={inst.id} value={inst.id}>
@@ -3814,7 +3814,7 @@ function AutomacaoCanvasPage() {
                               ((selectedNode.data.config as any)?.instanceId as string) ||
                               auxData.instances.find((i: any) => {
                                 const p = String(i.provider || "").toLowerCase();
-                                return p.includes("meta") || p.includes("instagram") || p.includes("messenger");
+                                return p === "meta_instagram" || p === "meta_messenger" || p === "instagram" || p === "messenger";
                               })?.id;
 
                             if (!instId) {

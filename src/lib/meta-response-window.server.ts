@@ -20,15 +20,28 @@ export async function getMetaResponseWindow(admin: any, input: {
   contactId: string;
   now?: Date;
 }): Promise<MetaResponseWindow> {
-  const { data, error } = await admin.from("mensagens")
+  const isWaProvider = input.provider === "oficial_meta" || input.provider === "dapi_official";
+  let contactVariants: string[] = [input.contactId];
+  if (isWaProvider && !/[a-zA-Z]/.test(input.contactId)) {
+    const { phoneVariants } = await import("@/lib/br-phone");
+    const v = phoneVariants(input.contactId);
+    if (v.length > 0) contactVariants = Array.from(new Set([input.contactId, ...v]));
+  }
+
+  let q = admin
+    .from("mensagens")
     .select("created_at,provider_timestamp")
     .eq("company_id", input.companyId)
     .eq("provider", input.provider)
-    .eq("numero", input.contactId)
     .eq("direcao", "entrada")
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(1);
+
+  q = contactVariants.length > 1
+    ? q.in("numero", contactVariants)
+    : q.eq("numero", contactVariants[0]);
+
+  const { data, error } = await q.maybeSingle();
   if (error) throw error;
 
   const raw = data?.provider_timestamp ?? data?.created_at ?? null;

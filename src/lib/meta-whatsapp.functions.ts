@@ -24,7 +24,7 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
     if (!NUMERIC_META_ID_RE.test(wabaId)) {
       throw new Error("wabaId inválido (esperado apenas dígitos)");
     }
-    if (!NUMERIC_META_ID_RE.test(phoneNumberId)) {
+    if (phoneNumberId && !NUMERIC_META_ID_RE.test(phoneNumberId)) {
       throw new Error("phoneNumberId inválido (esperado apenas dígitos)");
     }
     return { code, wabaId, phoneNumberId, displayName };
@@ -38,6 +38,7 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       {
         metaWaExchangeCode,
         metaWaGetPhoneStatus,
+        metaWaListWabaPhoneNumbers,
         metaWaSubscribeWaba,
         metaWaTriggerCoexistenceSync,
       },
@@ -50,14 +51,38 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
 
     await assertPermission(context.supabase, companyId, context.userId, "conexao.manage");
 
-    const instanceName = `meta_wa_${data.phoneNumberId}`;
+    const { accessToken } = await metaWaExchangeCode(data.code);
+    await metaWaSubscribeWaba(data.wabaId, accessToken);
+
+    // Autodescubrimiento server-side si Meta omitió phone_number_id en el postMessage de Coexistencia
+    let resolvedPhoneNumberId = data.phoneNumberId;
+    let discoveredPhone: {
+      id: string;
+      display_phone_number?: string;
+      verified_name?: string;
+      is_on_biz_app?: boolean;
+      platform_type?: string;
+    } | null = null;
+
+    if (!resolvedPhoneNumberId) {
+      const phones = await metaWaListWabaPhoneNumbers(data.wabaId, accessToken).catch(() => []);
+      discoveredPhone = phones.find((p) => p.is_on_biz_app) ?? phones[0] ?? null;
+      resolvedPhoneNumberId = String(discoveredPhone?.id ?? "").trim();
+      if (!NUMERIC_META_ID_RE.test(resolvedPhoneNumberId)) {
+        throw new Error(
+          "Meta não retornou o Phone Number ID para esta conta WABA. Verifique se o número foi vinculado no popup e tente novamente.",
+        );
+      }
+    }
+
+    const instanceName = `meta_wa_${resolvedPhoneNumberId}`;
 
     // Consultas parametrizadas separadas para evitar interpolación en .or() y colisión cross-tenant UNIQUE(instance_name)
     const [{ data: byPhoneId }, { data: byInstName }] = await Promise.all([
       (supabaseAdmin as any)
         .from("whatsapp_instances")
         .select("id, company_id, provider")
-        .eq("phone_number_id", data.phoneNumberId)
+        .eq("phone_number_id", resolvedPhoneNumberId)
         .limit(1)
         .maybeSingle(),
       (supabaseAdmin as any)
@@ -90,10 +115,8 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       await assertWithinLimit(companyId, "instancias_oficiais", 1, context.userId);
     }
 
-    const { accessToken } = await metaWaExchangeCode(data.code);
-    await metaWaSubscribeWaba(data.wabaId, accessToken);
-
-    const phoneStatus = await metaWaGetPhoneStatus(data.phoneNumberId, accessToken).catch(() => null);
+    const phoneStatus =
+      (await metaWaGetPhoneStatus(resolvedPhoneNumberId, accessToken).catch(() => null)) ?? discoveredPhone;
     const cleanNum = String(phoneStatus?.display_phone_number || "").replace(/\D/g, "") || null;
     const isCoex = Boolean(phoneStatus?.is_on_biz_app);
     const nowIso = new Date().toISOString();
@@ -110,8 +133,8 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       instance_token: accessToken,
       waba_id: data.wabaId,
       messaging_account_id: data.wabaId,
-      phone_number_id: data.phoneNumberId,
-      external_connection_id: data.phoneNumberId,
+      phone_number_id: resolvedPhoneNumberId,
+      external_connection_id: resolvedPhoneNumberId,
       coexistence_enabled: isCoex,
       last_phone_activity_at: nowIso,
       webhook_configured_at: nowIso,
@@ -137,12 +160,14 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       instanceId = ins.id;
     }
 
-    const syncResult = await metaWaTriggerCoexistenceSync(data.phoneNumberId, accessToken);
+    const syncResult = isCoex
+      ? await metaWaTriggerCoexistenceSync(resolvedPhoneNumberId, accessToken)
+      : { contacts: { ok: false, error: "not_coexistence" }, history: { ok: false, error: "not_coexistence" } };
 
     return {
       ok: true,
       instanceId,
-      phoneNumberId: data.phoneNumberId,
+      phoneNumberId: resolvedPhoneNumberId,
       wabaId: data.wabaId,
       isCoexistence: isCoex,
       platformType: phoneStatus?.platform_type ?? null,

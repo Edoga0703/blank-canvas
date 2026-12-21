@@ -63,13 +63,18 @@ export function normalizePhone(raw: unknown, fallbackCountryCode?: string): stri
   if (!d) return "";
   d = d.replace(/^0+/, "");
 
+  // 0. Limpieza de 0 troncal después de código de país Venezuela (+58 0414... / 580414... -> 58414...)
+  if (d.length === 13 && /^580(412|414|416|422|424|426|2\d{2})\d{7}$/.test(d)) {
+    return "58" + d.slice(3);
+  }
+
   // 1. Números internacionales que inician con '+' explícito (E.164: 8 a 15 dígitos)
   if (hasExplicitPlus && d.length >= 8 && d.length <= 15) {
     return d;
   }
 
-  // 2. Números locales de Venezuela sin DDI (10 dígitos empezando por 412, 414, 416, 424, 426)
-  if (d.length === 10 && /^(412|414|416|424|426)/.test(d)) {
+  // 2. Números locales de Venezuela sin DDI (10 dígitos empezando por 412, 414, 416, 422, 424, 426)
+  if (d.length === 10 && /^(412|414|416|422|424|426)/.test(d)) {
     return "58" + d;
   }
 
@@ -169,12 +174,30 @@ export function phoneVariants(raw: string): string[] {
   const norm = normalizeBrPhone(base);
   if (norm) out.add(norm);
   for (const n of [...out]) {
-    if (!n.startsWith("55")) continue;
-    const local = n.slice(2);
-    const ddd = local.slice(0, 2);
-    const ass = local.slice(2);
-    if (ass.length === 9 && ass.startsWith("9")) out.add("55" + ddd + ass.slice(1));
-    if (ass.length === 8 && /[6-9]/.test(ass[0]!)) out.add("55" + ddd + "9" + ass);
+    // Brasil: celular con y sin 9º dígito (55 + DDD + 8/9 dígitos)
+    if (n.startsWith("55")) {
+      const local = n.slice(2);
+      const ddd = local.slice(0, 2);
+      const ass = local.slice(2);
+      if (ass.length === 9 && ass.startsWith("9")) out.add("55" + ddd + ass.slice(1));
+      if (ass.length === 8 && /[6-9]/.test(ass[0]!)) out.add("55" + ddd + "9" + ass);
+    }
+    // México: Meta Cloud API envía 521 + 10 dígitos (13), E.164 estándar es 52 + 10 dígitos (12)
+    if (n.startsWith("521") && n.length === 13) {
+      out.add("52" + n.slice(3));
+    } else if (n.startsWith("52") && !n.startsWith("521") && n.length === 12) {
+      out.add("521" + n.slice(2));
+    }
+    // Argentina: Meta Cloud API envía 549 + 10 dígitos (13), E.164 estándar es 54 + 10 dígitos (12)
+    if (n.startsWith("549") && n.length === 13) {
+      out.add("54" + n.slice(3));
+    } else if (n.startsWith("54") && !n.startsWith("549") && n.length === 12) {
+      out.add("549" + n.slice(2));
+    }
+    // Venezuela: variante con 0 troncal por si existe registro antiguo en BD
+    if (n.startsWith("580") && n.length === 13) {
+      out.add("58" + n.slice(3));
+    }
   }
   return [...out];
 }

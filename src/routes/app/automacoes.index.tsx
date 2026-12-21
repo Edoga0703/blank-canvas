@@ -915,7 +915,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
   const metaInstances = useMemo(() => {
     return (connections.instances || []).filter((i: any) => {
       const p = String(i.provider || "").toLowerCase();
-      const isMeta = p.includes("meta") || p.includes("instagram") || p.includes("messenger");
+      const isMeta = p === "meta_instagram" || p === "meta_messenger" || p === "instagram" || p === "messenger";
       const isConnected = !i.status || ["connected", "open", "ativo", "ready"].includes(String(i.status).toLowerCase());
       return isMeta && isConnected;
     });
@@ -2237,7 +2237,7 @@ function TemplateConfigModal({
     if (template.channelRequired === "meta") {
       return (connections.instances || []).filter((i: any) => {
         const p = String(i.provider || "").toLowerCase();
-        return (p.includes("meta") || p.includes("instagram") || p.includes("messenger")) && isConn(i);
+        return (p === "meta_instagram" || p === "meta_messenger" || p === "instagram" || p === "messenger") && isConn(i);
       });
     }
     if (template.channelRequired === "whatsapp_or_meta") {

@@ -369,6 +369,25 @@ export async function metaWaGetPhoneStatus(phoneNumberId: string, token: string)
   );
 }
 
+export type MetaWabaPhoneNumber = {
+  id: string;
+  display_phone_number?: string;
+  verified_name?: string;
+  is_on_biz_app?: boolean;
+  platform_type?: string;
+};
+
+export async function metaWaListWabaPhoneNumbers(
+  wabaId: string,
+  token: string,
+): Promise<MetaWabaPhoneNumber[]> {
+  const res = await graphRequest<{ data?: MetaWabaPhoneNumber[] }>(
+    `/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type&limit=25`,
+    { method: "GET", token },
+  );
+  return Array.isArray(res?.data) ? res.data : [];
+}
+
 /** Dispara os 2 syncs únicos obrigatórios de Coexistência (janela máxima de 24h pós-onboarding). */
 export async function metaWaTriggerCoexistenceSync(phoneNumberId: string, token: string) {
   const results: Record<string, { ok: boolean; error?: string }> = {};

@@ -256,7 +256,7 @@ export function MetaWhatsAppCoexistencePanel({
           const phoneNumberId = String(parsed?.data?.phone_number_id || "").trim();
           if (wabaId) signupDataRef.current.wabaId = wabaId;
           if (phoneNumberId) signupDataRef.current.phoneNumberId = phoneNumberId;
-          if (signupDataRef.current.wabaId && signupDataRef.current.phoneNumberId && signupWaiterRef.current) {
+          if (signupDataRef.current.wabaId && signupWaiterRef.current) {
             const resolveWaiter = signupWaiterRef.current;
             signupWaiterRef.current = null;
             resolveWaiter();
@@ -275,7 +275,7 @@ export function MetaWhatsAppCoexistencePanel({
     };
   }, [copy.metaOnboardingError]);
 
-  function waitForSignupData(timeoutMs = 3000): Promise<void> {
+  function waitForSignupData(timeoutMs = 5000): Promise<void> {
     if (signupDataRef.current.wabaId && signupDataRef.current.phoneNumberId) {
       return Promise.resolve();
     }
@@ -305,9 +305,9 @@ export function MetaWhatsAppCoexistencePanel({
 
       const extras =
         config.embeddedSignupVersion === "v5"
-          ? { version: "v5", setup: {}, sessionInfoVersion: "3" }
+          ? { version: "v5", setup: {} }
           : {
-              feature: "whatsapp_embedded_signup",
+              setup: {},
               featureType: "whatsapp_business_app_onboarding",
               sessionInfoVersion: 3,
             };
@@ -325,11 +325,11 @@ export function MetaWhatsAppCoexistencePanel({
 
             if (!signupDataRef.current.wabaId || !signupDataRef.current.phoneNumberId) {
               setStatusMsg(copy.waitingMetaIds);
-              await waitForSignupData(3000);
+              await waitForSignupData(5000);
             }
 
             const { wabaId, phoneNumberId } = signupDataRef.current;
-            if (!wabaId || !phoneNumberId) {
+            if (!wabaId) {
               setBusy(false);
               setStatusMsg(null);
               setError(copy.missingIds);
@@ -342,7 +342,7 @@ export function MetaWhatsAppCoexistencePanel({
                 data: {
                   code,
                   wabaId,
-                  phoneNumberId,
+                  phoneNumberId: phoneNumberId || "",
                   displayName: displayName.trim() || copy.defaultDisplayName,
                 },
               });

@@ -626,12 +626,12 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
     const quoted = resolvedReply.quoted;
 
     // Fallback inteligente: se a preferencial dapi_official estiver fora da janela 24h (e sem seleção explícita), mas houver dapi não-oficial conectada
-    if (!data.instanceId && inst.provider === "dapi_official") {
+    if (!data.instanceId && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
       try {
         const { getMetaResponseWindow } = await import("./meta-response-window.server");
         const win = await getMetaResponseWindow(sbAdmin, {
           companyId,
-          provider: "dapi_official",
+          provider: inst.provider as "dapi_official" | "oficial_meta",
           contactId: data.numero,
         });
         if (!win.open) {
@@ -854,12 +854,12 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
     const validReplyId = resolvedReply.validReplyId;
     const replyExternalId = resolvedReply.whatsappMessageId;
 
-    if (!data.instanceId && !isGroup && inst.provider === "dapi_official") {
+    if (!data.instanceId && !isGroup && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
       try {
         const { getMetaResponseWindow } = await import("./meta-response-window.server");
         const win = await getMetaResponseWindow(sbAdmin, {
           companyId,
-          provider: "dapi_official",
+          provider: inst.provider as "dapi_official" | "oficial_meta",
           contactId: data.numero,
         });
         if (!win.open) {
@@ -1058,10 +1058,10 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     const isGroupMedia = data.numero.includes("@g.us");
-    if (!data.instanceId && !isGroupMedia && inst.provider === "dapi_official") {
+    if (!data.instanceId && !isGroupMedia && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
       try {
         const { getMetaResponseWindow } = await import("./meta-response-window.server");
-        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: "dapi_official", contactId: data.numero });
+        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: inst.provider as "dapi_official" | "oficial_meta", contactId: data.numero });
         if (!win.open) {
           const { data: fallbackRows } = await sbAdmin
             .from("whatsapp_instances")
@@ -1301,10 +1301,10 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
     await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     const isGroupAudio = data.numero.includes("@g.us");
-    if (!data.instanceId && !isGroupAudio && inst.provider === "dapi_official") {
+    if (!data.instanceId && !isGroupAudio && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
       try {
         const { getMetaResponseWindow } = await import("./meta-response-window.server");
-        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: "dapi_official", contactId: data.numero });
+        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: inst.provider as "dapi_official" | "oficial_meta", contactId: data.numero });
         if (!win.open) {
           const { data: fallbackRows } = await sbAdmin
             .from("whatsapp_instances")
