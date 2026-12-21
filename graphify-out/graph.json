@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T19:30:40.991625+00:00",
+  "generated_at": "2026-12-21T19:43:05.545889+00:00",
   "files": [
     {
       "path": "package.json",
@@ -99,7 +99,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 121951
+      "bytes": 123694
     },
     {
       "path": ".lovable/project.json",
@@ -344,6 +344,10 @@
     {
       "path": "docs/sql/20261029140000_automations_remediation.sql",
       "bytes": 2533
+    },
+    {
+      "path": "docs/sql/20261221030000_revoke_whatsapp_instance_token_from_authenticated.sql",
+      "bytes": 2303
     },
     {
       "path": "docs/sql/20261220010000_add_oficial_meta_coexistence.sql",
@@ -835,11 +839,11 @@
     },
     {
       "path": "src/routes/termos.tsx",
-      "bytes": 13071
+      "bytes": 13247
     },
     {
       "path": "src/routes/privacidade.tsx",
-      "bytes": 12878
+      "bytes": 13463
     },
     {
       "path": "src/routes/crm-whatsapp-venezuela.tsx",
@@ -852,6 +856,10 @@
     {
       "path": "src/routes/crm-whatsapp-clinicas-salud-venezuela.tsx",
       "bytes": 6653
+    },
+    {
+      "path": "src/routes/privacy.ts",
+      "bytes": 335
     },
     {
       "path": "src/routes/trocar-senha.tsx",
@@ -906,6 +914,14 @@
       "bytes": 2703
     },
     {
+      "path": "src/routes/terms.ts",
+      "bytes": 328
+    },
+    {
+      "path": "src/routes/refund.ts",
+      "bytes": 332
+    },
+    {
       "path": "src/routes/rastreo-anuncios-meta-ads-whatsapp.tsx",
       "bytes": 6564
     },
@@ -947,7 +963,7 @@
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 17695
+      "bytes": 19983
     },
     {
       "path": "src/routes/master.tsx",
@@ -1399,7 +1415,7 @@
     },
     {
       "path": "src/lib/telegram.functions.ts",
-      "bytes": 5541
+      "bytes": 5631
     },
     {
       "path": "src/lib/plugin-store.functions.ts",
@@ -1899,7 +1915,7 @@
     },
     {
       "path": "src/lib/meta.functions.ts",
-      "bytes": 9834
+      "bytes": 9838
     },
     {
       "path": "src/lib/plan-checkout.functions.ts",
@@ -3515,7 +3531,7 @@
     },
     {
       "path": "src/components/landing/geo-page-layout.tsx",
-      "bytes": 14561
+      "bytes": 15418
     },
     {
       "path": "src/components/landing/showcase.tsx",
@@ -3842,6 +3858,10 @@
       "bytes": 2533
     },
     {
+      "path": "supabase/migrations/20261221030000_revoke_whatsapp_instance_token_from_authenticated.sql",
+      "bytes": 2303
+    },
+    {
       "path": "supabase/migrations/20261220010000_add_oficial_meta_coexistence.sql",
       "bytes": 1451
     },
@@ -4033,11 +4053,19 @@
     },
     {
       "source": "src/routeTree.gen.ts",
+      "target": "./routes/privacy"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
       "target": "./routes/rastreo-anuncios-meta-ads-whatsapp"
     },
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/reembolso"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/refund"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -4050,6 +4078,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/termos"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/terms"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -5112,6 +5144,14 @@
       "target": "@/components/landing/geo-page-layout"
     },
     {
+      "source": "src/routes/privacy.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/privacy.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
       "source": "src/routes/trocar-senha.tsx",
       "target": "@tanstack/react-router"
     },
@@ -5294,6 +5334,22 @@
     {
       "source": "src/routes/esqueci-senha.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/routes/terms.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/terms.ts",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/routes/refund.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/refund.ts",
+      "target": "@tanstack/react-start"
     },
     {
       "source": "src/routes/rastreo-anuncios-meta-ads-whatsapp.tsx",
@@ -7922,6 +7978,10 @@
     {
       "source": "src/lib/telegram.functions.ts",
       "target": "./telegram.server"
+    },
+    {
+      "source": "src/lib/telegram.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/telegram.functions.ts",
