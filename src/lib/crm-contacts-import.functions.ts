@@ -2,12 +2,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "@/lib/company-cache";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import {
-  previewContactsImport,
-  executeContactsImport,
-  type RawContactInput,
-  type NormalizedContactItem,
+import type {
+  RawContactInput,
+  NormalizedContactItem,
 } from "./crm-contacts-import.server";
 
 /**
@@ -28,6 +25,7 @@ export const previewContactsImportFn = createServerFn({ method: "POST" })
     const rawList = Array.isArray(data.rawList) ? data.rawList : [];
     const defaultCountryDdi = (data.defaultCountryDdi || "58").replace(/\D/g, "") || "58";
 
+    const { previewContactsImport } = await import("./crm-contacts-import.server");
     const preview = await previewContactsImport(companyId, rawList, defaultCountryDdi);
     return preview;
   });
@@ -54,6 +52,7 @@ export const executeContactsImportFn = createServerFn({ method: "POST" })
     const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
     await assertCompanyCanWrite(companyId);
 
+    const { executeContactsImport } = await import("./crm-contacts-import.server");
     const result = await executeContactsImport(companyId, context.userId, contacts);
     return result;
   });
@@ -66,6 +65,7 @@ export const getGoogleContactsStatusFn = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) return { isConnected: false, email: null };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: gi } = await (supabaseAdmin as any)
       .from("google_integration")
@@ -93,6 +93,7 @@ export const syncGoogleContactsNowFn = createServerFn({ method: "POST" })
     const { assertPermission } = await import("@/lib/permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "crm.import_export");
 
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { fetchGoogleContacts } = await import("@/lib/google.server");
     const fetchRes = await fetchGoogleContacts(supabaseAdmin, companyId);
 
@@ -107,6 +108,7 @@ export const syncGoogleContactsNowFn = createServerFn({ method: "POST" })
 
     const rawList = fetchRes.contacts || [];
     const defaultCountryDdi = (data?.defaultCountryDdi || "58").replace(/\D/g, "") || "58";
+    const { previewContactsImport } = await import("./crm-contacts-import.server");
     const preview = await previewContactsImport(companyId, rawList, defaultCountryDdi);
 
     return {

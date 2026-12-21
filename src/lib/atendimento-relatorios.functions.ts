@@ -165,11 +165,20 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
     const inicio = `${data.de}T00:00:00.000Z`;
     const fim = `${data.ate}T23:59:59.999Z`;
 
-    const [{ data: cards }, { data: relatorios }, { data: analises }, { data: members }, { data: departments }] = await Promise.all([
-      context.supabase.from("crm_cards")
-        .select("id,numero,nome,owner_id,department_id,status,ultima_em,ultima_direcao,ultima_mensagem,primeiro_contato_em")
-        .eq("company_id", companyId).gte("ultima_em", inicio).lte("ultima_em", fim)
-        .order("ultima_em", { ascending: false }).limit(2000),
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [cards, { data: relatorios }, { data: analises }, { data: members }, { data: departments }] = await Promise.all([
+      fetchPagedRows<any>(
+        () =>
+          context.supabase
+            .from("crm_cards")
+            .select("id,numero,nome,owner_id,department_id,status,ultima_em,ultima_direcao,ultima_mensagem,primeiro_contato_em")
+            .eq("company_id", companyId)
+            .gte("ultima_em", inicio)
+            .lte("ultima_em", fim)
+            .order("ultima_em", { ascending: false })
+            .order("id", { ascending: true }),
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
       context.supabase.from("atendimento_relatorio").select("*").eq("company_id", companyId)
         .gte("finalizado_em", inicio).lte("finalizado_em", fim).order("finalizado_em", { ascending: false }),
       context.supabase.from("atendimento_live_analise").select("*").eq("company_id", companyId),
@@ -266,12 +275,17 @@ export const listarContatosEnvioRelatorio = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (role !== "owner" && role !== "admin") throw new Error("Acesso restrito à gestão.");
-    const { data, error } = await context.supabase.from("crm_cards")
-      .select("id,numero,nome")
-      .eq("company_id", companyId)
-      .not("numero", "like", "%@g.us%")
-      .order("nome", { ascending: true })
-      .limit(2000);
-    if (error) throw new Error(error.message);
-    return (data ?? []).map((card: any) => ({ id: card.id, numero: card.numero, nome: card.nome }));
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const data = await fetchPagedRows<any>(
+      () =>
+        context.supabase
+          .from("crm_cards")
+          .select("id,numero,nome")
+          .eq("company_id", companyId)
+          .not("numero", "like", "%@g.us%")
+          .order("nome", { ascending: true })
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    );
+    return data.map((card: any) => ({ id: card.id, numero: card.numero, nome: card.nome }));
   });

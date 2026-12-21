@@ -48,19 +48,22 @@ export const getCsatReport = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    let q = supabaseAdmin
-      .from("csat_response")
-      .select("id, contato_nome, numero, score, comentario, enviado_em, respondido_em, enviado_por")
-      .eq("company_id", companyId)
-      .gte("enviado_em", desde)
-      .order("enviado_em", { ascending: false })
-      .limit(1000);
-
-    if (!isAdmin) q = q.eq("enviado_por", userId);
-    else if (data?.atendenteId) q = q.eq("enviado_por", data.atendenteId);
-
-    const { data: rows, error } = await q;
-    if (error) throw new Error(error.message);
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const rows = await fetchPagedRows<any>(
+      () => {
+        let q = supabaseAdmin
+          .from("csat_response")
+          .select("id, contato_nome, numero, score, comentario, enviado_em, respondido_em, enviado_por")
+          .eq("company_id", companyId)
+          .gte("enviado_em", desde)
+          .order("enviado_em", { ascending: false })
+          .order("id", { ascending: true });
+        if (!isAdmin) q = q.eq("enviado_por", userId);
+        else if (data?.atendenteId) q = q.eq("enviado_por", data.atendenteId);
+        return q;
+      },
+      { maxRows: 50_000, pageSize: 1000 },
+    );
 
     const ids = Array.from(new Set((rows ?? []).map((r: any) => r.enviado_por).filter(Boolean))) as string[];
     const nameById = new Map<string, string>();

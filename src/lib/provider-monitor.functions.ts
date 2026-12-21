@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { collectProvidersHealth, saveProviderCapacityConfig, type ProvidersHealthResult } from "@/lib/provider-monitor.server";
+import type { ProvidersHealthResult } from "@/lib/provider-monitor.server";
 
 export type { ProviderHealth, ProviderKey, ProvidersHealthResult } from "@/lib/provider-monitor.server";
 export type { WhatsappFleet, FleetInstance } from "@/lib/whatsapp-fleet.server";
@@ -10,6 +10,7 @@ export const getProvidersHealth = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<ProvidersHealthResult> => {
     const { data: isSuper } = await context.supabase.rpc("is_super_admin");
     if (!isSuper) throw new Error("Acesso restrito ao super admin");
+    const { collectProvidersHealth } = await import("@/lib/provider-monitor.server");
     return collectProvidersHealth();
   });
 
@@ -30,5 +31,6 @@ export const setProviderCapacity = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { data: isSuper } = await context.supabase.rpc("is_super_admin");
     if (!isSuper) throw new Error("Acesso restrito ao super admin");
+    const { saveProviderCapacityConfig } = await import("@/lib/provider-monitor.server");
     return { capacity: await saveProviderCapacityConfig(data.capacity) };
   });

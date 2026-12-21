@@ -1,8 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "@/lib/company-cache";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { getUserEffectivePermissions } from "@/lib/permissions.server";
 import { hasPermission } from "@/lib/permissions";
 
 export interface MessageSearchResult {
@@ -29,6 +27,8 @@ export async function requireConversationAccess(
   userId: string,
   numero: string,
 ): Promise<boolean> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { getUserEffectivePermissions } = await import("@/lib/permissions.server");
   const [{ data: company }, resolved] = await Promise.all([
     supabaseAdmin
       .from("company")
@@ -81,6 +81,8 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
     }
 
     // Verificar se a empresa está em modo operacional e se o usuário possui 'conversas.view_all'
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getUserEffectivePermissions } = await import("@/lib/permissions.server");
     const [{ data: company }, resolved] = await Promise.all([
       supabaseAdmin
         .from("company")
@@ -255,6 +257,8 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
       return { contacts: [], hasMore: false };
     }
 
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getUserEffectivePermissions } = await import("@/lib/permissions.server");
     const [{ data: company }, resolved] = await Promise.all([
       supabaseAdmin
         .from("company")
@@ -344,6 +348,8 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getUserEffectivePermissions } = await import("@/lib/permissions.server");
 
     const [{ data: company }, resolved] = await Promise.all([
       supabaseAdmin
@@ -466,6 +472,7 @@ export const fetchMessagesForContact = createServerFn({ method: "POST" })
 
     // Blindagem de permissão: bloqueia atendente de abrir conversas que não são suas
     await requireConversationAccess(companyId, userId, data.numero);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const MSG_COLS =
       "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id,raw_payload";

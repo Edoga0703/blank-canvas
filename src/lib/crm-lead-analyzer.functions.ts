@@ -2,10 +2,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { analyzeLeadInternal } from "./crm-lead-analyzer.server";
-import { moveCardToStage, pickLeadOwner } from "./crm-engine.server";
-import { processKanbanReguaForNumero } from "./kanban-engine.server";
 
 export const analyzeLeadNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -15,6 +11,7 @@ export const analyzeLeadNow = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { analyzeLeadInternal } = await import("./crm-lead-analyzer.server");
     return analyzeLeadInternal(companyId, data.cardId, 2);
   });
 
@@ -28,6 +25,9 @@ export const applyStageMovement = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { moveCardToStage, pickLeadOwner } = await import("./crm-engine.server");
+    const { processKanbanReguaForNumero } = await import("./kanban-engine.server");
 
     const [{ data: card }, { data: targetStage }] = await Promise.all([
       supabaseAdmin

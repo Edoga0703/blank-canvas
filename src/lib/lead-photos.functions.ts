@@ -24,15 +24,21 @@ export const backfillLeadPhotos = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { syncLeadPhoto, leadPhotoSignature } = await import("@/lib/lead-photo.server");
 
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+
     // 1. Reassina URLs antigas (foto já está no storage, só falta a assinatura)
     let resigned = 0;
-    const { data: legacy } = await (supabaseAdmin as any)
-      .from("crm_cards")
-      .select("id,numero,foto_url")
-      .eq("company_id", companyId)
-      .like("foto_url", "/api/public/lead-photo%")
-      .limit(2000);
-    for (const r of legacy ?? []) {
+    const legacy = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("id,numero,foto_url")
+          .eq("company_id", companyId)
+          .like("foto_url", "/api/public/lead-photo%")
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    );
+    for (const r of legacy) {
       if (String(r.foto_url).includes("&s=")) continue;
       const n = String(r.numero || "").replace(/\D/g, "");
       if (!n) continue;
@@ -53,14 +59,18 @@ export const backfillLeadPhotos = createServerFn({ method: "POST" })
     if (!token) return { ok: resigned > 0, processed: 0, updated: resigned, resigned, motivo: resigned ? undefined : "sem conexão ativa" };
 
 
-    const { data: cards } = await (supabaseAdmin as any)
-      .from("crm_cards")
-      .select("id,numero,foto_url,foto_atualizada_em")
-      .eq("company_id", companyId)
-      .order("ultima_em", { ascending: false, nullsFirst: false })
-      .limit(1500);
+    const cards = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("id,numero,foto_url,foto_atualizada_em")
+          .eq("company_id", companyId)
+          .order("ultima_em", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    );
 
-    const pend = (cards ?? []).filter(
+    const pend = cards.filter(
       (c: any) => !(String(c.foto_url || "").startsWith("/api/public/lead-photo") && String(c.foto_url).includes("&s=")),
     ).slice(0, limit);
 

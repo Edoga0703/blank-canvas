@@ -1,8 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { assertPermission } from "./permissions.server";
 import { hasPermission } from "./permissions";
 
 const KANBAN_CARD_COLS =
@@ -31,6 +29,7 @@ export type StageStatRow = {
 };
 
 async function resolveBoardVisibility(companyId: string, userId: string, perms: { role: string | null; isSuperAdmin: boolean; permissions: Record<string, boolean> }) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const canViewAllLeads =
     perms.role === "owner" ||
     perms.role === "admin" ||
@@ -97,6 +96,8 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const perms = await assertPermission(supabase, companyId, userId, "crm.view");
 
@@ -266,6 +267,8 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const perms = await assertPermission(supabase, companyId, userId, "crm.view");
     const vis = await resolveBoardVisibility(companyId, userId, perms);

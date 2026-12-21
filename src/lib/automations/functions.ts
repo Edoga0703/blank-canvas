@@ -949,15 +949,20 @@ export const getWorkflowNodeStatsFn = createServerFn({ method: "GET" })
     const days = data.days && data.days > 0 ? data.days : 30;
     const cutoffIso = new Date(Date.now() - days * 86_400_000).toISOString();
 
-    const { data: execs, error: execErr } = await (supabaseAdmin as any)
-      .from("automation_executions")
-      .select("id")
-      .eq("company_id", companyId)
-      .eq("workflow_id", data.workflowId)
-      .gte("created_at", cutoffIso)
-      .limit(1000);
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const execs = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("automation_executions")
+          .select("id")
+          .eq("company_id", companyId)
+          .eq("workflow_id", data.workflowId)
+          .gte("created_at", cutoffIso)
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    ).catch(() => [] as any[]);
 
-    if (execErr || !execs || execs.length === 0) {
+    if (!execs || execs.length === 0) {
       return {};
     }
 
@@ -967,13 +972,18 @@ export const getWorkflowNodeStatsFn = createServerFn({ method: "GET" })
     const chunkSize = 200;
     for (let i = 0; i < execIds.length; i += chunkSize) {
       const chunk = execIds.slice(i, i + chunkSize);
-      const { data: steps, error: stepErr } = await (supabaseAdmin as any)
-        .from("automation_step_runs")
-        .select("node_id, status")
-        .eq("company_id", companyId)
-        .in("execution_id", chunk);
+      const steps = await fetchPagedRows<any>(
+        () =>
+          (supabaseAdmin as any)
+            .from("automation_step_runs")
+            .select("node_id, status")
+            .eq("company_id", companyId)
+            .in("execution_id", chunk)
+            .order("id", { ascending: true }),
+        { maxRows: 50_000, pageSize: 1000 },
+      ).catch(() => null);
 
-      if (stepErr || !steps) continue;
+      if (!steps) continue;
 
       for (const s of steps) {
         const nid = s.node_id;

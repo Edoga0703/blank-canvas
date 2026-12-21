@@ -2,16 +2,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "@/lib/company-cache";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import {
-  getCrmCopilotContext,
-  buildCrmCopilotSystemPrompt,
-  parseCrmCopilotOutput,
-  type CrmCopilotActionProposal,
-  type CrmCopilotTurnResult,
+import type {
+  CrmCopilotActionProposal,
+  CrmCopilotTurnResult,
 } from "./crm-copilot.server";
 import type { ChatMsg } from "./lovable-ai.server";
-import { moveCardToStage, pickLeadOwner } from "./crm-engine.server";
 import { extractCleanStageName, resolveStageAiMeta, packStageAiMeta } from "./crm-stage-meta";
 
 export interface CrmCopilotChatMessage {
@@ -464,6 +459,7 @@ export async function executeCrmCopilotActionInternal(
 
     if (!destStage) throw new Error(`Etapa de destino no encontrada (${targetStageId || targetStageName}).`);
 
+    const { moveCardToStage, pickLeadOwner } = await import("./crm-engine.server");
     const extra: Record<string, any> = {};
     if (!card.owner_id && destStage.modo_atendimento === "manual") {
       const assignedOwner = await pickLeadOwner(adminSupabase, companyId, destStage.id);
@@ -844,6 +840,12 @@ export const askCrmCopilot = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<CrmCopilotTurnResult> => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const {
+      getCrmCopilotContext,
+      buildCrmCopilotSystemPrompt,
+      parseCrmCopilotOutput,
+    } = await import("./crm-copilot.server");
 
     const crmCtx = await getCrmCopilotContext(supabaseAdmin, companyId, data.pipelineId, data.cardId);
     const systemPrompt = buildCrmCopilotSystemPrompt(crmCtx);
@@ -910,6 +912,7 @@ export const executeCrmCopilotAction = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return await executeCrmCopilotActionInternal(
       supabaseAdmin,
       companyId,
@@ -942,6 +945,7 @@ export const executeAllCrmCopilotActions = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const results: { ok: boolean; message: string }[] = [];
 
     for (const action of data.actions) {

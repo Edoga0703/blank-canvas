@@ -697,14 +697,19 @@ async function runAccountSync(admin: Admin, account: SocialAccount, options: Con
   const maxMediaArchives = Math.min(Math.max(options.maxMediaArchives ?? (options.full ? 50 : 10), 0), 100);
   let mediaArchiveAttempts = 0;
 
-  const { data: repliedRows } = await admin
-    .from("meta_content_comments")
-    .select("external_comment_id")
-    .eq("company_id", account.company_id)
-    .eq("network", account.network)
-    .eq("status", "replied")
-    .limit(5000);
-  const repliedCommentIds = new Set<string>((repliedRows ?? []).map((r: any) => String(r.external_comment_id)));
+  const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+  const repliedRows = await fetchPagedRows<any>(
+    () =>
+      admin
+        .from("meta_content_comments")
+        .select("external_comment_id")
+        .eq("company_id", account.company_id)
+        .eq("network", account.network)
+        .eq("status", "replied")
+        .order("id", { ascending: true }),
+    { maxRows: 50_000, pageSize: 1000 },
+  );
+  const repliedCommentIds = new Set<string>(repliedRows.map((r: any) => String(r.external_comment_id)));
 
   // Estado del circuit breaker por cuenta.
   let halt: Issue | null = null; // token vencido / rate limit: corta todo lo opcional

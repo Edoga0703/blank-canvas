@@ -922,21 +922,33 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
         ? new Date(reset.getTime() - 30 * 24 * 60 * 60 * 1000)
         : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
-      const [led, u, i, usageRes] = await Promise.all([
-        supabase
-          .from("credit_ledger")
-          .select("delta")
-          .eq("company_id", company.id)
-          .lt("delta", 0)
-          .gte("created_at", inicioCiclo.toISOString())
-          .limit(5000),
+      const [ledRows, u, i, usageRes] = await Promise.all([
+        (async () => {
+          const all: any[] = [];
+          const pageSize = 1000;
+          const maxRows = 50_000;
+          for (let offset = 0; offset < maxRows; offset += pageSize) {
+            const { data: batch, error } = await supabase
+              .from("credit_ledger")
+              .select("delta")
+              .eq("company_id", company.id)
+              .lt("delta", 0)
+              .gte("created_at", inicioCiclo.toISOString())
+              .order("id", { ascending: true })
+              .range(offset, offset + pageSize - 1);
+            if (error || !batch) break;
+            all.push(...batch);
+            if (batch.length < pageSize) break;
+          }
+          return all;
+        })(),
         supabase.from("company_user").select("user_id", { count: "exact", head: true }).eq("company_id", company.id).eq("ativo", true),
         supabase.from("whatsapp_instances").select("instance_name", { count: "exact", head: true }).eq("company_id", company.id),
         fetchAiUsage({ data: { days: 30 } }).catch(() => null),
       ]);
 
       setCreditos({ saldo: comp.data?.creditos_saldo ?? 0, resetam_em: comp.data?.creditos_resetam_em ?? null });
-      setConsumidos((led.data ?? []).reduce((acc: number, r: any) => acc + Math.abs(Number(r.delta ?? 0)), 0));
+      setConsumidos(ledRows.reduce((acc: number, r: any) => acc + Math.abs(Number(r.delta ?? 0)), 0));
       setUsuarios(u.count ?? 0);
       setConexoes(i.count ?? 0);
       if (usageRes) setAiUsage(usageRes);

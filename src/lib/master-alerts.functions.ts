@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { collectMasterAlerts, type MasterAlertsResult } from "@/lib/master-alerts.server";
+import type { MasterAlertsResult } from "@/lib/master-alerts.server";
 
 export type { MasterAlert, MasterAlertGroup, MasterAlertLevel, MasterAlertsResult } from "@/lib/master-alerts.server";
 
@@ -23,6 +23,7 @@ export const getMasterAlerts = createServerFn({ method: "POST" })
     try {
       const { data: isSuper } = await context.supabase.rpc("is_super_admin");
       if (!isSuper) return empty;
+      const { collectMasterAlerts } = await import("@/lib/master-alerts.server");
       return await collectMasterAlerts();
     } catch (error) {
       console.error("[getMasterAlerts]", error);

@@ -174,20 +174,25 @@ export const getAgendaData = createServerFn({ method: "POST" })
     const from = data.from ?? new Date(Date.now() - 60 * 864e5).toISOString();
     const to = data.to ?? new Date(Date.now() + 180 * 864e5).toISOString();
 
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+
     // Funções individuais: atendente vê apenas a própria agenda.
-    const itensQuery = (() => {
-      let q = supabase
-        .from("mensagem_agendada")
-        .select("*")
-        .eq("company_id", c.companyId)
-        .is("parent_id", null)
-        .gte("agendado_para", from)
-        .lte("agendado_para", to);
-      if ((c as any).onlyMine) {
-        q = q.or(`profissional_id.eq.${c.userId},created_by.eq.${c.userId}`);
-      }
-      return q.order("agendado_para", { ascending: true }).limit(2000);
-    })();
+    const itensQuery = fetchPagedRows<any>(
+      () => {
+        let q = supabase
+          .from("mensagem_agendada")
+          .select("*")
+          .eq("company_id", c.companyId)
+          .is("parent_id", null)
+          .gte("agendado_para", from)
+          .lte("agendado_para", to);
+        if ((c as any).onlyMine) {
+          q = q.or(`profissional_id.eq.${c.userId},created_by.eq.${c.userId}`);
+        }
+        return q.order("agendado_para", { ascending: true }).order("id", { ascending: true });
+      },
+      { maxRows: 50_000, pageSize: 1000 },
+    ).then((data) => ({ data, error: null as any }));
 
     const [itens, bloqueios, membros, cfg, tipos, servicos, conexao, google, locais] = await Promise.all([
       itensQuery,
