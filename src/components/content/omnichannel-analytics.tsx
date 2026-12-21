@@ -48,12 +48,14 @@ import {
 } from "@/lib/omnichannel-content.functions";
 import { syncMetaContentHistory } from "@/lib/meta-history.functions";
 import type { SocialAccount } from "@/lib/social-content.types";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface Props {
   accounts: SocialAccount[];
 }
 
 export function OmnichannelAnalytics({ accounts }: Props) {
+  const { tr, localeCode } = useLanguage();
   // Filtros de tempo e origem de postagem
   const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d" | "90d" | "year">("30d");
   const [originFilter, setOriginFilter] = useState<"all" | "crm" | "external">("all");
@@ -84,14 +86,34 @@ export function OmnichannelAnalytics({ accounts }: Props) {
     try {
       const res = await syncFn({ data: { full: false } });
       if (res?.ok) {
-        toast.success("Métricas sincronizadas com a Meta!");
+        toast.success(
+          tr(
+            "¡Métricas sincronizadas con Meta!",
+            "Métricas sincronizadas com a Meta!",
+            "Metrics synced with Meta!",
+          ),
+        );
         const fresh = await getIntelFn({ data: { socialAccountId: null } });
         if (fresh) setRealIntel(fresh);
       } else {
-        toast.error(res?.error || "Erro ao sincronizar dados da Meta.");
+        toast.error(
+          res?.error ||
+            tr(
+              "Error al sincronizar datos de Meta.",
+              "Erro ao sincronizar dados da Meta.",
+              "Failed to sync Meta data.",
+            ),
+        );
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha na sincronização.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error en la sincronización.",
+            "Falha na sincronização.",
+            "Sync failed.",
+          ),
+      );
     } finally {
       setIsSyncing(false);
     }
@@ -118,36 +140,36 @@ export function OmnichannelAnalytics({ accounts }: Props) {
 
   const isRealData = realIntel?.availability === "available" && !!realIntel?.kpis;
 
-  // Nome e identificador dinâmicos da empresa
   const companyHandle = useMemo(() => {
     const acc = accounts.find((a) => a.username);
-    return acc?.username ? `@${acc.username.replace(/^@/, "")}` : "@suaempresa";
+    return acc?.username ? `@${acc.username.replace(/^@/, "")}` : "@account";
   }, [accounts]);
 
   const companyName = useMemo(() => {
     const acc = accounts.find((a) => a.display_name);
-    return acc?.display_name || "Sua Empresa";
-  }, [accounts]);
+    return acc?.display_name || tr("Tu Empresa", "Sua Empresa", "Your Company");
+  }, [accounts, tr]);
 
-  // Multiplicadores dinâmicos apenas para projeções ilustrativas quando não houver dados reais
-  const multiplier = useMemo(() => {
-    switch (timeRange) {
-      case "today":
-        return 0.08;
-      case "7d":
-        return 0.35;
-      case "30d":
-        return 1.0;
-      case "90d":
-        return 2.8;
-      case "year":
-        return 9.4;
-      default:
-        return 1.0;
-    }
-  }, [timeRange]);
+  // Filtro real por ventana temporal sobre posts sincronizados
+  const postsInRange = useMemo(() => {
+    const raw = Array.isArray(realIntel?.posts) ? realIntel!.posts! : [];
+    if (!raw.length) return [];
+    const daysMap: Record<typeof timeRange, number> = {
+      today: 1,
+      "7d": 7,
+      "30d": 30,
+      "90d": 90,
+      year: 365,
+    };
+    const cutoff = Date.now() - daysMap[timeRange] * 86_400_000;
+    return raw.filter((p: any) => {
+      if (!p.published_at) return true;
+      const ts = new Date(p.published_at).getTime();
+      return Number.isNaN(ts) || ts >= cutoff;
+    });
+  }, [realIntel?.posts, timeRange]);
 
-  // Métricas por rede social (reais ou demonstrativas com rótulo explícito)
+  // Métricas 100% reales separadas por red (cero números inventados)
   const profileMetrics = useMemo(() => {
     const accountList = realIntel?.accounts?.length ? realIntel.accounts : accounts;
     const igAcc = accountList.find((a: any) => a.network === "instagram");
@@ -157,38 +179,60 @@ export function OmnichannelAnalytics({ accounts }: Props) {
     const fbFollowers = Number(fbAcc?.followers) || 0;
     const totalCalc = igFollowers + fbFollowers;
 
+    const sumNetwork = (net: "instagram" | "facebook") => {
+      let views = 0;
+      let interactions = 0;
+      for (const p of postsInRange) {
+        if (p.network !== net) continue;
+        const m = p.metrics_latest && typeof p.metrics_latest === "object" ? p.metrics_latest : {};
+        views += Number(m.views ?? m.impressions ?? m.reach ?? 0);
+        interactions +=
+          Number(m.total_interactions) ||
+          (Number(m.likes) || 0) + (Number(m.comments) || 0) + (Number(m.shares) || 0) + (Number(m.saves) || 0);
+      }
+      return { views, interactions };
+    };
+
+    const igStats = sumNetwork("instagram");
+    const fbStats = sumNetwork("facebook");
+    const activeLabel = tr("Activo (Meta API)", "Ativo (Meta API)", "Active (Meta API)");
+    const disconnectedLabel = tr("No conectado", "Não conectado", "Not connected");
+
     return [
       {
         platform: "instagram",
         name: "Instagram",
-        username: igAcc?.username ? `@${igAcc.username.replace(/^@/, "")}` : (companyHandle || "@empresa"),
+        username: igAcc?.username ? `@${igAcc.username.replace(/^@/, "")}` : companyHandle,
         followers: igFollowers,
-        views: isRealData ? (Number(realIntel?.kpis?.totalImpressions) || 0) : Math.round(68400 * multiplier),
-        interactions: isRealData ? (Number(realIntel?.kpis?.totalInteractions) || 0) : Math.round(5100 * multiplier),
+        views: igStats.views,
+        interactions: igStats.interactions,
         leads: Math.round(realAttribution?.summary?.totalLeads || 0),
-        growth: isRealData ? "Ativo (Meta API)" : "+450 este mês",
+        growth: igAcc ? activeLabel : disconnectedLabel,
         icon: InstagramGlyph,
         color: "text-[#E1306C]",
         badgeBg: "bg-[#E1306C]/10 border-[#E1306C]/20 text-[#E1306C]",
         sharePercent: totalCalc > 0 ? Math.round((igFollowers / totalCalc) * 100) : 0,
-        role: "Construção de Marca & Fechamento Direto",
-        conversionRate: "18.5%",
+        role: tr("Marca y Direct", "Construção de Marca & Direct", "Brand & Direct"),
+        conversionRate:
+          realAttribution?.summary?.hasEvidence && igStats.views > 0
+            ? `${((realAttribution.summary.totalLeads / igStats.views) * 100).toFixed(2)}%`
+            : "—",
       },
       {
         platform: "facebook",
         name: "Facebook Page",
         username: fbAcc?.display_name || companyHandle || "Facebook",
         followers: fbFollowers,
-        views: isRealData ? (Number(fbAcc?.impressions) || 0) : Math.round(32000 * multiplier),
-        interactions: 0,
+        views: fbStats.views || Number(fbAcc?.impressions) || 0,
+        interactions: fbStats.interactions,
         leads: 0,
-        growth: isRealData ? "Ativo (Meta API)" : "+210 este mês",
+        growth: fbAcc ? activeLabel : disconnectedLabel,
         icon: FacebookGlyph,
         color: "text-[#0084FF]",
         badgeBg: "bg-[#0084FF]/10 border-[#0084FF]/20 text-[#0084FF]",
         sharePercent: totalCalc > 0 ? Math.round((fbFollowers / totalCalc) * 100) : 0,
-        role: "Público Maduro & Messenger",
-        conversionRate: "9.8%",
+        role: tr("Página y Messenger", "Página & Messenger", "Page & Messenger"),
+        conversionRate: "—",
       },
       {
         platform: "tiktok",
@@ -198,12 +242,12 @@ export function OmnichannelAnalytics({ accounts }: Props) {
         views: 0,
         interactions: 0,
         leads: 0,
-        growth: "Não conectado",
+        growth: disconnectedLabel,
         icon: TikTokGlyph,
         color: "text-foreground",
         badgeBg: "bg-foreground/10 border-foreground/20 text-foreground",
         sharePercent: 0,
-        role: "Disponível para Conexão",
+        role: tr("Disponible para conectar", "Disponível para Conexão", "Available to connect"),
         conversionRate: "—",
       },
       {
@@ -214,117 +258,99 @@ export function OmnichannelAnalytics({ accounts }: Props) {
         views: 0,
         interactions: 0,
         leads: 0,
-        growth: "Não conectado",
+        growth: disconnectedLabel,
         icon: YouTubeGlyph,
         color: "text-[#FF0000]",
         badgeBg: "bg-[#FF0000]/10 border-[#FF0000]/20 text-[#FF0000]",
         sharePercent: 0,
-        role: "Disponível para Conexão",
+        role: tr("Disponible para conectar", "Disponível para Conexão", "Available to connect"),
         conversionRate: "—",
       },
     ];
-  }, [accounts, realIntel, isRealData, companyHandle, companyName, multiplier, realAttribution]);
+  }, [accounts, realIntel, postsInRange, companyHandle, companyName, realAttribution, tr]);
 
-  // Sumas Totais Consolidadas — Prioriza valores reais do banco se disponíveis
   const totalFollowers = isRealData
-    ? realIntel!.kpis.totalFollowers
+    ? Number(realIntel!.kpis.totalFollowers) || 0
     : profileMetrics.reduce((acc, m) => acc + m.followers, 0);
 
-  const totalViews = isRealData
-    ? realIntel!.kpis.totalImpressions
-    : profileMetrics.reduce((acc, m) => acc + m.views, 0);
+  const totalViews = postsInRange.length > 0
+    ? profileMetrics.reduce((acc, m) => acc + m.views, 0)
+    : Number(realIntel?.kpis?.totalImpressions) || 0;
 
-  const totalInteractions = isRealData
-    ? realIntel!.kpis.totalInteractions
-    : profileMetrics.reduce((acc, m) => acc + m.interactions, 0);
+  const totalInteractions = postsInRange.length > 0
+    ? profileMetrics.reduce((acc, m) => acc + m.interactions, 0)
+    : Number(realIntel?.kpis?.totalInteractions) || 0;
 
-  // Atribuição de leads reais do CRM
-  const totalLeads = realAttribution?.summary.hasEvidence
-    ? realAttribution.summary.totalLeads
-    : (isRealData ? 0 : profileMetrics.reduce((acc, m) => acc + m.leads, 0));
+  const totalLeads = realAttribution?.summary?.hasEvidence ? realAttribution.summary.totalLeads : 0;
+  const totalWonDeals = realAttribution?.summary?.totalWonDeals ?? 0;
+  const totalAttributedValue = realAttribution?.summary?.totalAttributedValue ?? 0;
 
-  const totalWonDeals = realAttribution?.summary.totalWonDeals ?? 0;
-  const totalAttributedValue = realAttribution?.summary.totalAttributedValue ?? 0;
+  const estimatedRevenueText =
+    realAttribution?.summary?.hasEvidence && totalAttributedValue > 0
+      ? `$${totalAttributedValue.toLocaleString(localeCode)} USD`
+      : tr("Sin ventas atribuidas aún", "Sem vendas atribuídas ainda", "No attributed sales yet");
 
-  // Receita mensurada verificável — nunca multiplicada por constantes fictícias
-  const estimatedRevenueText = realAttribution?.summary.hasEvidence && totalAttributedValue > 0
-    ? `$${totalAttributedValue.toLocaleString()} USD (Fechamentos Reais)`
-    : isRealData
-      ? "Sem vendas atribuídas ainda"
-      : `Projeção Comercial em Avaliação`;
-
-  // Histórico de Posts Multicanal com Rastreamento Unificado
+  // Historial real de posts sincronizados (vacío si no hay datos; nunca un post falso)
   const omnichannelPosts = useMemo(() => {
-    if (realIntel?.posts && realIntel.posts.length > 0) {
-      return realIntel.posts.slice(0, 20).map((p: any, idx: number) => {
-        const metrics = p.metrics_latest && typeof p.metrics_latest === "object" ? p.metrics_latest : {};
-        const likes = Number(metrics.likes) || 0;
-        const comments = Number(metrics.comments) || 0;
-        const shares = Number(metrics.shares) || 0;
-        const totalInt = Number(metrics.total_interactions) || (likes + comments + shares);
-        const firstLine = p.caption?.split("\n")[0]?.trim() || `Publicação no ${p.network === "instagram" ? "Instagram" : "Facebook"}`;
-        const title = firstLine.length > 70 ? `${firstLine.slice(0, 67)}…` : firstLine;
-        const dateStr = p.published_at
-          ? new Date(p.published_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" })
-          : "Sincronizado recentemente";
+    if (!postsInRange.length) return [];
 
-        const isIg = p.network === "instagram";
-        const platformName = isIg ? "Instagram" : "Facebook";
+    return postsInRange.slice(0, 20).map((p: any, idx: number) => {
+      const metrics = p.metrics_latest && typeof p.metrics_latest === "object" ? p.metrics_latest : {};
+      const likes = Number(metrics.likes) || 0;
+      const comments = Number(metrics.comments) || 0;
+      const shares = Number(metrics.shares) || 0;
+      const saves = Number(metrics.saves) || 0;
+      const views = Number(metrics.views ?? metrics.impressions ?? metrics.reach ?? 0);
+      const totalInt = Number(metrics.total_interactions) || likes + comments + shares + saves;
 
-        return {
-          id: p.id || `post-${idx}`,
-          title,
-          date: `${dateStr} • ${platformName}`,
-          isCrmPublished: false,
-          masterType: p.format === "video" || p.format === "reel" ? "video" : "image",
-          totalViews: metrics.views ? `${metrics.views}` : `${totalInt * 3 + 12}`,
-          totalInteractions: `${totalInt}`,
-          cpsScore: Math.min(99, Math.max(70, 72 + totalInt * 2)),
-          topPlatform: platformName,
-          permalink: p.permalink,
-          mediaUrl: p.thumbnail_url || p.media_url,
-          aiInsight: `Publicação real registrada na Meta com ${likes} curtidas e ${comments} comentários. ${totalInt > 10 ? "Excelente tração e retenção de comunidade." : "Boa visibilidade orgânica inicial no perfil."}`,
-          breakdown: [
-            {
-              platform: p.network,
-              name: platformName,
-              views: metrics.views ? `${metrics.views}` : `${totalInt * 3 + 12}`,
-              likes: `${likes}`,
-              leads: comments > 0 ? comments : 1,
-              retention: "68%",
-              sharePct: 100,
-            },
-          ],
-        };
-      });
-    }
+      const firstLine =
+        p.caption?.split("\n")[0]?.trim() ||
+        tr(
+          `Publicación en ${p.network === "instagram" ? "Instagram" : "Facebook"}`,
+          `Publicação no ${p.network === "instagram" ? "Instagram" : "Facebook"}`,
+          `Post on ${p.network === "instagram" ? "Instagram" : "Facebook"}`,
+        );
+      const title = firstLine.length > 70 ? `${firstLine.slice(0, 67)}…` : firstLine;
+      const dateStr = p.published_at
+        ? new Date(p.published_at).toLocaleDateString(localeCode, { day: "2-digit", month: "short", year: "numeric" })
+        : tr("Sincronizado recientemente", "Sincronizado recentemente", "Recently synced");
 
-    const accountList = realIntel?.accounts?.length ? realIntel.accounts : accounts;
-    const igAcc = accountList.find((a: any) => a.network === "instagram");
-    const igHandle = igAcc?.username ? `@${igAcc.username.replace(/^@/, "")}` : (companyHandle || "@empresa");
-    const totalViews = String(Number(realIntel?.kpis?.totalImpressions) || 0);
-    const totalInts = String(Number(realIntel?.kpis?.totalInteractions) || 0);
+      const isIg = p.network === "instagram";
+      const platformName = isIg ? "Instagram" : "Facebook";
+      const engagementRate = views > 0 ? Math.min(100, Math.round((totalInt / views) * 100)) : 0;
 
-    return [
-      {
-        id: "post-1",
-        title: "Sincronização de Publicações Recentes",
-        date: "Sincronizado via Meta Graph API",
-        isCrmPublished: false,
-        masterType: "image",
-        totalViews,
-        totalInteractions: totalInts,
-        cpsScore: 89,
-        topPlatform: "Instagram",
-        aiInsight: `Dados reais consolidados diretamente a partir da conta oficial ${igHandle}.`,
+      return {
+        id: p.id || `post-${idx}`,
+        title,
+        date: `${dateStr} • ${platformName}`,
+        isCrmPublished: Boolean(p.crm_post_id),
+        masterType: p.format === "video" || p.format === "reel" ? "video" : "image",
+        totalViews: views.toLocaleString(localeCode),
+        totalInteractions: totalInt.toLocaleString(localeCode),
+        cpsScore: engagementRate,
+        topPlatform: platformName,
+        permalink: p.permalink,
+        mediaUrl: p.thumbnail_url || p.media_url,
+        aiInsight: tr(
+          `Publicación sincronizada con ${likes} me gusta, ${comments} comentarios y ${saves} guardados.`,
+          `Publicação sincronizada com ${likes} curtidas, ${comments} comentários e ${saves} salvamentos.`,
+          `Synced post with ${likes} likes, ${comments} comments, and ${saves} saves.`,
+        ),
         breakdown: [
-          { platform: "instagram", name: "Instagram", views: totalViews, likes: totalInts, leads: Math.round(realAttribution?.summary?.totalLeads || 0), retention: "68%", sharePct: 100 },
+          {
+            platform: p.network,
+            name: platformName,
+            views: views.toLocaleString(localeCode),
+            likes: likes.toLocaleString(localeCode),
+            leads: comments,
+            retention: views > 0 ? `${((totalInt / views) * 100).toFixed(1)}%` : "—",
+            sharePct: 100,
+          },
         ],
-      },
-    ];
-  }, [realIntel, accounts, companyHandle, realAttribution]);
+      };
+    });
+  }, [postsInRange, localeCode, tr]);
 
-  // Filtragem dos posts por origem
   const filteredPosts = useMemo(() => {
     return omnichannelPosts.filter((p) => {
       if (originFilter === "crm" && !p.isCrmPublished) return false;
@@ -333,131 +359,156 @@ export function OmnichannelAnalytics({ accounts }: Props) {
     });
   }, [omnichannelPosts, originFilter]);
 
-  // Insights Estratégicos & Recomendações
   const strategicInsights = useMemo(() => {
     const accountList = realIntel?.accounts?.length ? realIntel.accounts : accounts;
     const igAcc = accountList.find((a: any) => a.network === "instagram");
-    const igHandle = igAcc?.username ? `@${igAcc.username.replace(/^@/, "")}` : (companyHandle || "@empresa");
-    const totalInt = isRealData ? (Number(realIntel?.kpis?.totalInteractions) || 0) : 0;
-    const totalFol = isRealData ? (Number(realIntel?.kpis?.totalFollowers) || 0) : 0;
+    const igHandle = igAcc?.username ? `@${igAcc.username.replace(/^@/, "")}` : companyHandle;
 
     return [
       {
         type: "action",
-        title: "Recomendação de Próxima Ação (Next Best Action)",
+        title: tr("Resumen de Actividad Sincronizada", "Resumo de Atividade Sincronizada", "Synced Activity Summary"),
         icon: Target,
         color: "text-primary",
         border: "border-primary/30",
         bg: "bg-primary/5",
-        badge: "Alta Prioridade",
-        text: `Com ${totalFol.toLocaleString()} seguidores ativos no Instagram e Facebook, suas postagens recentes registraram ${totalInt} interações. Recomendamos publicar novo conteúdo às Quinta-feiras às 18:30 para maximizar o alcance e acelerar contatos no Direct.`,
+        badge: tr("Datos reales", "Dados reais", "Real data"),
+        text: tr(
+          `Con ${totalFollowers.toLocaleString(localeCode)} seguidores registrados y ${postsInRange.length} publicaciones en el período, se acumulan ${totalInteractions.toLocaleString(localeCode)} interacciones reales.`,
+          `Com ${totalFollowers.toLocaleString(localeCode)} seguidores registrados e ${postsInRange.length} publicações no período, foram registradas ${totalInteractions.toLocaleString(localeCode)} interações reais.`,
+          `With ${totalFollowers.toLocaleString(localeCode)} followers and ${postsInRange.length} posts in this range, you have ${totalInteractions.toLocaleString(localeCode)} real interactions.`,
+        ),
       },
       {
         type: "conversion",
-        title: "Conversão Direta para WhatsApp & Direct",
+        title: tr("Atribución a Direct y WhatsApp", "Conversão Direta para WhatsApp & Direct", "Direct & WhatsApp Attribution"),
         icon: Lightbulb,
         color: "text-emerald-500",
         border: "border-emerald-500/30",
         bg: "bg-emerald-500/5",
-        badge: "Insight de Performance",
-        text: `O Instagram (${igHandle}) concentra a maior intenção de compra da sua marca. Usuários que comentam nas publicações fecham negócios com maior rapidez quando convidados a continuar a conversa no Direct ou WhatsApp.`,
-      },
-      {
-        type: "warning",
-        title: "Frequência e Consistência de Publicações",
-        icon: AlertTriangle,
-        color: "text-amber-500",
-        border: "border-amber-500/30",
-        bg: "bg-amber-500/5",
-        badge: "Oportunidade",
-        text: `Manter ao menos 3 publicações semanais no Instagram e Facebook reativa os clientes frios e mantém sua marca no topo do algoritmo de recomendações da Meta.`,
-      },
-      {
-        type: "channel",
-        title: "Estratégia Unificada Capiconversa",
-        icon: Sparkles,
-        color: "text-blue-500",
-        border: "border-blue-500/30",
-        bg: "bg-blue-500/5",
-        badge: "Omnicanal",
-        text: `Suas contas de Instagram e Facebook estão totalmente conectadas e sincronizadas com a Meta Graph API, garantindo que métricas, comentários e mensagens sejam consolidados em tempo real.`,
+        badge: tr("CRM", "CRM", "CRM"),
+        text: tr(
+          `Cuenta principal monitoreada: ${igHandle}. Los leads atribuidos verificables aparecen en el resumen superior cuando los comentarios o DMs se vinculan a oportunidades del CRM.`,
+          `Conta principal monitorada: ${igHandle}. Os leads atribuídos verificáveis aparecem no resumo superior quando comentários ou DMs viram oportunidades no CRM.`,
+          `Primary monitored account: ${igHandle}. Verified attributed leads appear above whenever comments or DMs convert into CRM opportunities.`,
+        ),
       },
     ];
-  }, [isRealData, realIntel, accounts, companyHandle]);
+  }, [realIntel, accounts, companyHandle, totalFollowers, postsInRange.length, totalInteractions, localeCode, tr]);
 
-  // Benchmarking por Formato
-  const formatBenchmarks = [
-    {
-      format: "Reels & Vídeos Curtos (Instagram & Facebook)",
-      share: "86% do alcance global",
-      cps: 94,
-      leadsRatio: "15.4%",
-      icon: Film,
-      hint: "Principal formato para atrair novos clientes que ainda não seguiam seu perfil.",
-    },
-    {
-      format: "Fotos & Banners (Feed Instagram / Facebook)",
-      share: "9% do alcance global",
-      cps: 72,
-      leadsRatio: "8.1%",
-      icon: ImageIcon,
-      hint: "Excelente para comunicar avisos urgentes, promoções e produtos com clareza.",
-    },
-    {
-      format: "Carrosséis & Álbuns de Imagens",
-      share: "5% do alcance global",
-      cps: 82,
-      leadsRatio: "11.6%",
-      icon: Layers,
-      hint: "Gera a maior quantidade de comentários e salvamentos para consulta posterior.",
-    },
-  ];
-
-  const bestHours = [
-    { day: "Segunda-feira", time: "18:30 - 20:00", score: "88/100", hint: "Pico de visualizações no Instagram", platform: "Instagram" },
-    { day: "Terça-feira", time: "19:00 - 21:00", score: "92/100", hint: "Maior engajamento no Facebook", platform: "Facebook" },
-    { day: "Quinta-feira", time: "18:00 - 20:30", score: "96/100", hint: "Melhor dia para ofertas e conversões comerciais", platform: "Geral" },
-    { day: "Sábado", time: "13:30 - 16:00", score: "98/100", hint: "Maior taxa de compartilhamentos e mensagens diretas", platform: "Instagram" },
-  ];
-
-  // Copiar resumo executivo para WhatsApp ou relatório
-  const handleCopySummary = () => {
-    if (!isRealData) {
-      const summary = `📊 *RELATÓRIO PRELIMINAR DE REDES SOCIAIS (PROJEÇÃO DEMO)*\n⚠️ *Aviso de Homologação:* Este relatório apresenta métricas estimadas de demonstração. Dados oficiais de produção são consolidados após conexão com permissões de leitura das APIs.\n\nEmpresa: ${companyName}\nPeríodo: ${timeRange.toUpperCase()}\n\n👥 Audiência Projetada: ${totalFollowers.toLocaleString()} seguidores\n👀 Visualizações Estimadas: ${totalViews.toLocaleString()}\n💬 Interações Totais: ${totalInteractions.toLocaleString()}\n🎯 Oportunidades: ${totalLeads} leads projetados\n\nRelatório gerado pelo Capiconversa CRM (Ambiente de Demonstração).`;
-      navigator.clipboard.writeText(summary);
-      toast.info("Relatório de projeção copiado com aviso de homologação obrigatório.");
-      return;
+  // Benchmarking real por formato a partir de postsInRange
+  const formatBenchmarks = useMemo(() => {
+    const buckets = {
+      video: { count: 0, views: 0, interactions: 0 },
+      image: { count: 0, views: 0, interactions: 0 },
+      carousel: { count: 0, views: 0, interactions: 0 },
+    };
+    for (const p of postsInRange) {
+      const m = p.metrics_latest && typeof p.metrics_latest === "object" ? p.metrics_latest : {};
+      const views = Number(m.views ?? m.impressions ?? m.reach ?? 0);
+      const ints = Number(m.total_interactions) || (Number(m.likes) || 0) + (Number(m.comments) || 0) + (Number(m.shares) || 0) + (Number(m.saves) || 0);
+      const fmt = String(p.format || "").toLowerCase();
+      const key = fmt === "video" || fmt === "reel" ? "video" : fmt === "carousel" ? "carousel" : "image";
+      buckets[key].count += 1;
+      buckets[key].views += views;
+      buckets[key].interactions += ints;
     }
+    const allViews = buckets.video.views + buckets.image.views + buckets.carousel.views;
+    const pct = (v: number) => (allViews > 0 ? `${Math.round((v / allViews) * 100)}%` : "0%");
+    const eng = (i: number, v: number) => (v > 0 ? `${((i / v) * 100).toFixed(1)}%` : "—");
 
-    const summary = `📊 *RELATÓRIO EXECUTIVO DE REDES SOCIAIS & INTELIGÊNCIA COMERCIAL*\nEmpresa: ${companyName}\nPeríodo: ${timeRange.toUpperCase()}\n\n👥 Audiência Consolidada: ${totalFollowers.toLocaleString()} seguidores\n👀 Visualizações / Impressões Reais: ${totalViews.toLocaleString()}\n💬 Interações Registradas: ${totalInteractions.toLocaleString()}\n🎯 Leads Atribuídos no CRM: ${totalLeads}\n💰 Receita Atribuída Confirmada: ${totalAttributedValue > 0 ? `$${totalAttributedValue.toLocaleString()} USD` : "Sem vendas confirmadas no período"}\n\nRelatório auditado gerado pelo Capiconversa CRM.`;
+    return [
+      {
+        format: tr("Reels y Videos Cortos", "Reels & Vídeos Curtos", "Reels & Short Videos"),
+        share: `${pct(buckets.video.views)} (${buckets.video.count})`,
+        cps: buckets.video.views > 0 ? Math.min(100, Math.round((buckets.video.interactions / buckets.video.views) * 100)) : 0,
+        leadsRatio: eng(buckets.video.interactions, buckets.video.views),
+        icon: Film,
+        hint: tr("Rendimiento calculado sobre tus videos y reels sincronizados.", "Desempenho calculado sobre seus vídeos e reels sincronizados.", "Calculated from your synced videos and reels."),
+      },
+      {
+        format: tr("Fotos e Imágenes", "Fotos & Imagens", "Photos & Images"),
+        share: `${pct(buckets.image.views)} (${buckets.image.count})`,
+        cps: buckets.image.views > 0 ? Math.min(100, Math.round((buckets.image.interactions / buckets.image.views) * 100)) : 0,
+        leadsRatio: eng(buckets.image.interactions, buckets.image.views),
+        icon: ImageIcon,
+        hint: tr("Rendimiento calculado sobre tus publicaciones de imagen.", "Desempenho calculado sobre suas publicações de imagem.", "Calculated from your synced image posts."),
+      },
+      {
+        format: tr("Carruseles", "Carrosséis", "Carousels"),
+        share: `${pct(buckets.carousel.views)} (${buckets.carousel.count})`,
+        cps: buckets.carousel.views > 0 ? Math.min(100, Math.round((buckets.carousel.interactions / buckets.carousel.views) * 100)) : 0,
+        leadsRatio: eng(buckets.carousel.interactions, buckets.carousel.views),
+        icon: Layers,
+        hint: tr("Rendimiento calculado sobre tus álbumes y carruseles.", "Desempenho calculado sobre seus álbuns e carrosséis.", "Calculated from your synced carousel posts."),
+      },
+    ];
+  }, [postsInRange, tr]);
+
+  // Mejores horarios reales desde backend (realIntel.heatmapBestHours)
+  const bestHours = useMemo(() => {
+    const raw = Array.isArray(realIntel?.heatmapBestHours) ? realIntel!.heatmapBestHours : [];
+    return raw.slice(0, 4).map((slot: any) => ({
+      day: slot.dayLabel || slot.day || tr("Horario pico", "Horário pico", "Peak slot"),
+      time: slot.hourLabel || (slot.hour != null ? `${String(slot.hour).padStart(2, "0")}:00` : "—"),
+      score: slot.avgInteractions != null ? `${Math.round(Number(slot.avgInteractions))} int.` : "—",
+      hint: tr(
+        `Basado en ${slot.postsCount ?? slot.sampleSize ?? 1} publicación(es) sincronizada(s).`,
+        `Baseado em ${slot.postsCount ?? slot.sampleSize ?? 1} publicação(ões) sincronizada(s).`,
+        `Based on ${slot.postsCount ?? slot.sampleSize ?? 1} synced post(s).`,
+      ),
+      platform: slot.platform || "Meta",
+    }));
+  }, [realIntel?.heatmapBestHours, tr]);
+
+  const handleCopySummary = () => {
+    const summary = tr(
+      `📊 *REPORTE DE REDES SOCIALES*\nEmpresa: ${companyName}\nPeríodo: ${timeRange.toUpperCase()}\n\n👥 Audiencia: ${totalFollowers.toLocaleString(localeCode)}\n👀 Visualizaciones: ${totalViews.toLocaleString(localeCode)}\n💬 Interacciones: ${totalInteractions.toLocaleString(localeCode)}\n🎯 Leads atribuidos: ${totalLeads}\n💰 Ingresos atribuidos: ${estimatedRevenueText}`,
+      `📊 *RELATÓRIO DE REDES SOCIAIS*\nEmpresa: ${companyName}\nPeríodo: ${timeRange.toUpperCase()}\n\n👥 Audiência: ${totalFollowers.toLocaleString(localeCode)}\n👀 Visualizações: ${totalViews.toLocaleString(localeCode)}\n💬 Interações: ${totalInteractions.toLocaleString(localeCode)}\n🎯 Leads atribuídos: ${totalLeads}\n💰 Receita atribuída: ${estimatedRevenueText}`,
+      `📊 *SOCIAL MEDIA REPORT*\nCompany: ${companyName}\nRange: ${timeRange.toUpperCase()}\n\n👥 Audience: ${totalFollowers.toLocaleString(localeCode)}\n👀 Views: ${totalViews.toLocaleString(localeCode)}\n💬 Interactions: ${totalInteractions.toLocaleString(localeCode)}\n🎯 Attributed leads: ${totalLeads}\n💰 Attributed revenue: ${estimatedRevenueText}`,
+    );
     navigator.clipboard.writeText(summary);
-    toast.success("Relatório executivo copiado para a área de transferência!");
+    toast.success(
+      tr(
+        "Resumen copiado al portapapeles.",
+        "Relatório copiado para a área de transferência!",
+        "Summary copied to clipboard!",
+      ),
+    );
   };
 
   return (
     <div className="space-y-6">
-      {/* Banner de Demonstração / Homologação */}
+      {/* Banner de Estado de Sincronização */}
       {isRealData ? (
         <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-900 dark:text-emerald-200">
           <ShieldCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
             <span className="font-bold uppercase tracking-wider text-[10px] mr-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20">
-              DADOS REAIS SINCRONIZADOS
+              {tr("DATOS REALES SINCRONIZADOS", "DADOS REAIS SINCRONIZADOS", "REAL SYNCED DATA")}
             </span>
             <span>
-              Métricas reais agregadas a partir de contas conectadas com permissão de Insights e eventos verificáveis do CRM.
+              {tr(
+                "Métricas reales agregadas de cuentas conectadas con permisos de Insights y eventos verificables del CRM.",
+                "Métricas reais agregadas a partir de contas conectadas com permissão de Insights e eventos verificáveis do CRM.",
+                "Real metrics aggregated from connected accounts with Insights permissions and verifiable CRM events.",
+              )}
             </span>
           </div>
         </div>
       ) : (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-900 dark:text-amber-200">
-          <Sparkles className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-muted/50 border border-[color:var(--hairline)] text-xs text-muted-foreground">
+          <Info className="size-4 shrink-0 text-primary" />
           <div>
-            <span className="font-bold uppercase tracking-wider text-[10px] mr-1.5 px-1.5 py-0.5 rounded bg-amber-500/20">
-              MODO DEMONSTRAÇÃO / DADOS SIMULADOS
+            <span className="font-bold uppercase tracking-wider text-[10px] mr-1.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+              {tr("SIN MÉTRICAS AÚN", "SEM MÉTRICAS AINDA", "NO METRICS YET")}
             </span>
             <span>
-              Nenhuma conta conectada possui histórico de Insights coletado para este período. Os valores abaixo são projeções ilustrativas para avaliação visual da interface.
+              {tr(
+                "Sin métricas sincronizadas aún — haz clic en Sincronizar Meta.",
+                "Sem métricas sincronizadas ainda — clique em Sincronizar Meta.",
+                "No synced metrics yet — click Sync Meta.",
+              )}
             </span>
           </div>
         </div>
@@ -468,14 +519,24 @@ export function OmnichannelAnalytics({ accounts }: Props) {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-foreground">
-              Painel Geral de Redes & Inteligência Capiconversa
+              {tr(
+                "Panel General de Redes e Inteligencia",
+                "Painel Geral de Redes & Inteligência",
+                "Social Networks & Intelligence",
+              )}
             </h2>
-            <Badge variant="outline" className={`text-[10px] font-bold uppercase ${isRealData ? "text-emerald-600 border-emerald-500/30" : "text-amber-600 border-amber-500/30"}`}>
-              {isRealData ? "Métricas Reais" : "Projeção Simulada"}
+            <Badge variant="outline" className={`text-[10px] font-bold uppercase ${isRealData ? "text-emerald-600 border-emerald-500/30" : "text-muted-foreground border-[color:var(--hairline)]"}`}>
+              {isRealData
+                ? tr("Métricas Reales", "Métricas Reais", "Real Metrics")
+                : tr("Sin Datos", "Sem Dados", "No Data")}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Métricas unificadas com rastreamento diferencial para conteúdos publicados via CRM.
+            {tr(
+              "Métricas unificadas con seguimiento diferencial para contenidos publicados vía CRM.",
+              "Métricas unificadas com rastreamento diferencial para conteúdos publicados via CRM.",
+              "Unified metrics with tracking for content published through the CRM.",
+            )}
           </p>
         </div>
 
@@ -563,10 +624,12 @@ export function OmnichannelAnalytics({ accounts }: Props) {
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
             <BarChart3 className="size-3.5 text-primary" />
-            <span>Sumas Totais Consolidadas {!isRealData && "(Valores de Demonstração)"}</span>
+            <span>{tr("Sumas Totales Consolidadas", "Sumas Totais Consolidadas", "Consolidated Totals")}</span>
           </h3>
           <span className="text-[11px] text-muted-foreground">
-            {isRealData ? "Métricas agregadas sem duplicações artificiais" : "Valores ilustrativos em homologação"}
+            {isRealData
+              ? tr("Métricas agregadas sin duplicaciones", "Métricas agregadas sem duplicações artificiais", "Aggregated metrics without duplication")
+              : tr("Conecta y sincroniza Meta para ver datos reales", "Conecte e sincronize a Meta para ver dados reais", "Connect and sync Meta to see real data")}
           </span>
         </div>
 
@@ -574,42 +637,42 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           {/* Total Visualizações */}
           <div className="p-4 rounded-2xl bg-[var(--panel)] border border-[color:var(--hairline)] shadow-sm space-y-1">
             <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-xs font-medium">Visualizações {!isRealData && "(Simulado)"}</span>
+              <span className="text-xs font-medium">{tr("Visualizaciones", "Visualizações", "Views")}</span>
               <Eye className="size-4 text-primary" />
             </div>
             <div className="text-2xl font-extrabold text-foreground tracking-tight">
-              {totalViews.toLocaleString()}
+              {totalViews.toLocaleString(localeCode)}
             </div>
             <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-              <span>{isRealData ? "Impressões / Views apuradas" : "+34.8% estimado vs. anterior"}</span>
+              <span>{tr("Impresiones / Views reales", "Impressões / Views apuradas", "Measured impressions / views")}</span>
             </p>
           </div>
 
           {/* Total Seguidores / Audiência */}
           <div className="p-4 rounded-2xl bg-[var(--panel)] border border-[color:var(--hairline)] shadow-sm space-y-1">
             <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-xs font-medium">Audiência Global {!isRealData && "(Simulado)"}</span>
+              <span className="text-xs font-medium">{tr("Audiencia Global", "Audiência Global", "Total Audience")}</span>
               <Users className="size-4 text-primary" />
             </div>
             <div className="text-2xl font-extrabold text-foreground tracking-tight">
-              {totalFollowers.toLocaleString()}
+              {totalFollowers.toLocaleString(localeCode)}
             </div>
             <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-              <span>{isRealData ? "Soma de seguidores registrados" : "Projeção multicanal"}</span>
+              <span>{tr("Seguidores registrados", "Soma de seguidores registrados", "Registered followers")}</span>
             </p>
           </div>
 
           {/* Total Interações */}
           <div className="p-4 rounded-2xl bg-[var(--panel)] border border-[color:var(--hairline)] shadow-sm space-y-1">
             <div className="flex items-center justify-between text-muted-foreground">
-              <span className="text-xs font-medium">Interações Totais {!isRealData && "(Simulado)"}</span>
+              <span className="text-xs font-medium">{tr("Interacciones Totales", "Interações Totais", "Total Interactions")}</span>
               <MessageSquare className="size-4 text-primary" />
             </div>
             <div className="text-2xl font-extrabold text-foreground tracking-tight">
-              {totalInteractions.toLocaleString()}
+              {totalInteractions.toLocaleString(localeCode)}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Curtidas, comentários e shares
+              {tr("Me gusta, comentarios, shares y guardados", "Curtidas, comentários, shares e salvamentos", "Likes, comments, shares, and saves")}
             </p>
           </div>
 
@@ -705,7 +768,24 @@ export function OmnichannelAnalytics({ accounts }: Props) {
 
         {/* Cards de Publicações com Diferencial e Gráfico de Barras */}
         <div className="space-y-3">
-          {filteredPosts.map((post) => {
+          {filteredPosts.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[var(--panel)] border border-dashed border-[color:var(--hairline)] text-center space-y-2">
+              <p className="text-sm font-semibold text-foreground">
+                {tr(
+                  "No hay publicaciones sincronizadas en este período",
+                  "Nenhuma publicação sincronizada neste período",
+                  "No synced posts in this date range",
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {tr(
+                  "Haz clic en Sincronizar Meta para importar tu historial de Instagram y Facebook.",
+                  "Clique em Sincronizar Meta para importar seu histórico do Instagram e Facebook.",
+                  "Click Sync Meta to import your Instagram and Facebook history.",
+                )}
+              </p>
+            </div>
+          ) : filteredPosts.map((post) => {
             const isSelected = selectedPostDetail === post.id;
 
             return (
@@ -989,6 +1069,15 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           </span>
         </div>
 
+        {bestHours.length === 0 ? (
+          <p className="text-xs text-muted-foreground py-3">
+            {tr(
+              "Sincroniza publicaciones para calcular tus mejores horarios reales.",
+              "Sincronize publicações para calcular seus melhores horários reais.",
+              "Sync posts to calculate your real peak hours.",
+            )}
+          </p>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {bestHours.map((bh, idx) => (
             <div
@@ -1004,6 +1093,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
             </div>
           ))}
         </div>
+        )}
       </div>
     </div>
   );

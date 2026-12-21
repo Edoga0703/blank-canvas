@@ -119,7 +119,7 @@ function PlatformIcon({ platform, className = "size-4" }: { platform: SocialPlat
 }
 
 export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: string }) {
-  const { t } = useLanguage();
+  const { t, localeCode } = useLanguage();
   const [comments, setComments] = useState<ExtendedComment[]>([]);
   const [relatedComments, setRelatedComments] = useState<ExtendedComment[]>([]);
   const [postsList, setPostsList] = useState<PostSummary[]>([]);
@@ -877,7 +877,7 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
                         </span>
                         {root.postPublishedAt && (
                           <span className="text-[11px] text-muted-foreground">
-                            {new Date(root.postPublishedAt).toLocaleDateString()}
+                            {new Date(root.postPublishedAt).toLocaleDateString(localeCode)}
                           </span>
                         )}
                       </div>
@@ -989,7 +989,7 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
                             )}
                             <span className="text-[10.5px] text-muted-foreground">
                               {node.commented_at
-                                ? new Date(node.commented_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                                ? new Date(node.commented_at).toLocaleTimeString(localeCode, { hour: "2-digit", minute: "2-digit" })
                                 : ""}
                             </span>
                             {node.isJustSent && (

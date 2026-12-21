@@ -9,6 +9,7 @@ import {
 import { Instagram, Loader2, Facebook } from "lucide-react";
 import { toast } from "sonner";
 import { listMetaOAuthTargets, connectMetaOAuthTargets } from "@/lib/meta-oauth.functions";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Target = {
   pageId: string;
@@ -20,11 +21,11 @@ type Target = {
 };
 
 /**
- * Processa o retorno do login da Meta (?meta=selecionar&session=...) e abre a
- * seleção de Páginas/contas do Instagram. Sem UI própria — as contas conectadas
- * aparecem dentro dos cards de plugin em Conexões.
+ * Procesa el retorno del login de Meta (?meta=selecionar&session=...) y abre la
+ * selección de Páginas de Facebook / cuentas de Instagram vinculadas.
  */
 export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) {
+  const { tr } = useLanguage();
   const loadTargets = useServerFn(listMetaOAuthTargets);
   const connectTargets = useServerFn(connectMetaOAuthTargets);
 
@@ -39,7 +40,12 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
     const params = new URLSearchParams(window.location.search);
     const meta = params.get("meta");
     if (!meta) return;
-    if (meta === "erro") toast.error(params.get("msg") || "Falha ao conectar com a Meta.");
+    if (meta === "erro") {
+      toast.error(
+        params.get("msg") ||
+          tr("Error al conectar con Meta.", "Falha ao conectar com a Meta.", "Failed to connect with Meta."),
+      );
+    }
     if (meta === "selecionar" && params.get("session")) {
       const handle = params.get("session")!;
       setTimeout(() => void openSelection(handle), 100);
@@ -55,20 +61,29 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
     try {
       const r: any = await loadTargets({ data: { session: handle } } as any);
       if (!r?.ok) {
-        toast.error(r?.error || "Sessão expirada.");
+        toast.error(r?.error || tr("Sesión expirada.", "Sessão expirada.", "Session expired."));
         setSession(null);
         return;
       }
       const found: Target[] = r.targets ?? [];
       if (!found.length) {
-        toast.error("Nenhuma Página do Facebook foi encontrada nessa conta.");
+        toast.error(
+          tr(
+            "No se encontró ninguna Página de Facebook en esta cuenta.",
+            "Nenhuma Página do Facebook foi encontrada nessa conta.",
+            "No Facebook Pages were found on this account.",
+          ),
+        );
         setSession(null);
         return;
       }
       setTargets(found);
       setSelected(found.map((t) => t.pageId));
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao carregar as Páginas.");
+      toast.error(
+        e?.message ||
+          tr("Error al cargar las Páginas.", "Falha ao carregar as Páginas.", "Failed to load Pages."),
+      );
       setSession(null);
     } finally {
       setLoading(false);
@@ -81,12 +96,28 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
     try {
       const r: any = await connectTargets({ data: { session, pageIds: selected, withInstagram } } as any);
       if (!r?.ok) {
-        toast.error(r?.error || "Não foi possível conectar.");
+        toast.error(
+          r?.error || tr("No fue posible conectar.", "Não foi possível conectar.", "Could not connect."),
+        );
         return;
       }
-      toast.success(`${r.connected?.length ?? 0} canal(is) conectado(s).`);
+      const count = r.connected?.length ?? 0;
+      toast.success(
+        tr(
+          `${count} canal(es) conectado(s).`,
+          `${count} canal(is) conectado(s).`,
+          `${count} channel(s) connected.`,
+        ),
+      );
       if (r.skipped?.length) {
-        toast.warning(`Limite do plano: ${r.skipped.length} conta(s) não conectada(s) — 1 por canal.`);
+        const skippedCount = r.skipped.length;
+        toast.warning(
+          tr(
+            `Límite del plan: ${skippedCount} cuenta(s) no conectada(s) — 1 por canal.`,
+            `Limite do plano: ${skippedCount} conta(s) não conectada(s) — 1 por canal.`,
+            `Plan limit: ${skippedCount} account(s) skipped — 1 per channel.`,
+          ),
+        );
       }
       for (const w of (r.warnings ?? []) as string[]) {
         toast.warning(w, { duration: 12000 });
@@ -95,7 +126,9 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
       setTargets([]);
       onConnected?.();
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível conectar.");
+      toast.error(
+        e?.message || tr("No fue posible conectar.", "Não foi possível conectar.", "Could not connect."),
+      );
     } finally {
       setSaving(false);
     }
@@ -105,9 +138,15 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
     <Dialog open={!!session} onOpenChange={(o) => { if (!o) { setSession(null); setTargets([]); } }}>
       <DialogContent className="sm:max-w-md max-h-[85vh] overflow-hidden flex flex-col">
         <DialogHeader>
-          <DialogTitle>Escolha o que conectar</DialogTitle>
+          <DialogTitle>
+            {tr("Elige qué conectar", "Escolha o que conectar", "Choose what to connect")}
+          </DialogTitle>
           <DialogDescription>
-            Selecione as Páginas do Facebook que devem receber mensagens no Capiconversa.
+            {tr(
+              "Selecciona las Páginas de Facebook que deben conectarse en CapiConversa.",
+              "Selecione as Páginas do Facebook que devem conectar-se no Capiconversa.",
+              "Select the Facebook Pages to connect to CapiConversa.",
+            )}
           </DialogDescription>
         </DialogHeader>
         {loading ? (
@@ -152,7 +191,9 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
                           <span className="truncate">@{t.igUsername}</span>
                         </>
                       ) : (
-                        <span className="truncate">Apenas Messenger</span>
+                        <span className="truncate">
+                          {tr("Solo Messenger / Facebook", "Apenas Messenger / Facebook", "Messenger / Facebook only")}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -170,16 +211,22 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
                 className="size-4 shrink-0"
               />
               <span className="flex-1 min-w-0">
-                Conectar também o Instagram Direct vinculado (recomendado para atendimento multicanal)
+                {tr(
+                  "Conectar también el Instagram Business vinculado (recomendado para atención y publicaciones)",
+                  "Conectar também o Instagram Business vinculado (recomendado para atendimento e publicações)",
+                  "Also connect the linked Instagram Business account (recommended for inbox & publishing)",
+                )}
               </span>
             </label>
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={() => { setSession(null); setTargets([]); }}>Cancelar</Button>
+          <Button variant="outline" onClick={() => { setSession(null); setTargets([]); }}>
+            {tr("Cancelar", "Cancelar", "Cancel")}
+          </Button>
           <Button onClick={handleConfirm} disabled={saving || !selected.length}>
             {saving && <Loader2 className="size-4 mr-1.5 animate-spin" />}
-            Conectar
+            {tr("Conectar", "Conectar", "Connect")}
           </Button>
         </DialogFooter>
       </DialogContent>

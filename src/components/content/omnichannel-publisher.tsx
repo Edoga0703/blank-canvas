@@ -54,6 +54,7 @@ import {
   completeContentAssetFn,
 } from "@/lib/omnichannel-content.functions";
 import type { SocialAccount, SocialPlatform } from "@/lib/social-content.types";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface Props {
   accounts: SocialAccount[];
@@ -118,6 +119,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
     return map;
   }, [accounts]);
 
+  const { tr } = useLanguage();
   // Apenas redes realmente conectadas e ativas aparecem como destino
   const availablePlatforms = useMemo(
     () => PUBLISHABLE_PLATFORMS.filter((p) => (activeAccountsByPlatform[p]?.length ?? 0) > 0),
@@ -283,33 +285,81 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         },
       });
 
-      if (prepared?.uploadUrl) {
-        const putRes = await fetch(prepared.uploadUrl, {
+      if (!prepared?.uploadUrl) {
+        throw new Error(
+          tr(
+            "No se recibió URL de carga para el archivo.",
+            "Não foi possível obter a URL de envio do arquivo.",
+            "Upload URL was not returned for the file.",
+          ),
+        );
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60_000);
+      let putRes: Response;
+      try {
+        putRes = await fetch(prepared.uploadUrl, {
           method: "PUT",
           headers: { "Content-Type": file.type },
           body: file,
+          signal: controller.signal,
         });
-
-        if (putRes.ok) {
-          // Validação HEAD no R2 promovendo o ativo para state: 'ready'
-          const readyAsset = await completeAssetFn({
-            data: { assetId: prepared.assetId },
-          });
-
-          setAssetId(readyAsset.id);
-          setMediaUrl(URL.createObjectURL(file));
-          toast.success(
-            isVid
-              ? "Vídeo carregado e verificado no R2 (bitrate e resolução originais preservados)!"
-              : "Imagem de alta resolução carregada e verificada com sucesso!",
-          );
-          setUploading(false);
-          return;
-        }
+      } finally {
+        clearTimeout(timeoutId);
       }
+
+      if (!putRes.ok) {
+        throw new Error(
+          tr(
+            `Error al subir el archivo al almacenamiento (HTTP ${putRes.status}).`,
+            `Falha ao enviar o arquivo ao armazenamento (HTTP ${putRes.status}).`,
+            `Failed to upload file to storage (HTTP ${putRes.status}).`,
+          ),
+        );
+      }
+
+      // Validação HEAD no R2 promovendo o ativo para state: 'ready'
+      const readyAsset = await completeAssetFn({
+        data: { assetId: prepared.assetId },
+      });
+
+      if (mediaUrl && mediaUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(mediaUrl);
+      }
+      setAssetId(readyAsset.id);
+      setMediaUrl(URL.createObjectURL(file));
+      toast.success(
+        isVid
+          ? tr(
+              "¡Video cargado y verificado en R2 con calidad original!",
+              "Vídeo carregado e verificado no R2 (qualidade original preservada)!",
+              "Video uploaded and verified in R2!",
+            )
+          : tr(
+              "¡Imagen cargada y verificada correctamente!",
+              "Imagem de alta resolução carregada e verificada com sucesso!",
+              "Image uploaded and verified successfully!",
+            ),
+      );
+      return;
     } catch (err: any) {
       console.error("Falha no upload do ativo:", err);
-      toast.error(err?.message || "Falha no envio do arquivo para o armazenamento.");
+      const isAbort = err?.name === "AbortError";
+      toast.error(
+        isAbort
+          ? tr(
+              "Tiempo de espera agotado al subir el archivo (60 s). Intenta nuevamente.",
+              "Tempo limite excedido ao enviar o arquivo (60 s). Tente novamente.",
+              "File upload timed out (60 s). Please try again.",
+            )
+          : err?.message ||
+              tr(
+                "Error al subir el archivo al almacenamiento.",
+                "Falha no envio do arquivo para o armazenamento.",
+                "Failed to upload file to storage.",
+              ),
+      );
     } finally {
       setUploading(false);
     }
@@ -317,11 +367,19 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
 
   // Carregar mídia de demonstração para testes instantâneos
   const handleLoadDemoMedia = (type: "video" | "image") => {
+    if (mediaUrl && mediaUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(mediaUrl);
+    }
+    setAssetId(null);
     setMediaType(type);
     setMediaUrl(DEMO_MEDIA_SAMPLES[type]);
     setMediaFile(null);
     setIsPlaying(true);
-    toast.success(`Mídia de demonstração (${type === "video" ? "Vídeo 9:16" : "Imagem Promocional"}) ativada!`);
+    toast.success(
+      type === "video"
+        ? tr("Video de demostración 9:16 activado.", "Mídia de demonstração (Vídeo 9:16) ativada!", "Demo 9:16 video loaded!")
+        : tr("Imagen de demostración activada.", "Mídia de demonstração (Imagem Promocional) ativada!", "Demo image loaded!"),
+    );
   };
 
   // Inserir Emoji na posição do cursor
@@ -379,36 +437,118 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
     }
   };
 
-  // Validação em tempo real
+  // Validação em tempo real (espelha regras do backend V20A-2)
   const validationErrors = useMemo(() => {
     const errors: string[] = [];
     if (availablePlatforms.length === 0) {
-      errors.push("Conecte uma rede social ativa em Conexões para publicar.");
+      errors.push(
+        tr(
+          "Conecta una red social activa en Conexiones para publicar.",
+          "Conecte uma rede social ativa em Conexões para publicar.",
+          "Connect an active social account in Connections to publish.",
+        ),
+      );
       return errors;
     }
-    if (!selectedPlatforms.length) errors.push("Selecione ao menos uma rede social.");
-    if (!mediaUrl && !baseCaption.trim()) errors.push("Adicione um vídeo/foto ou um texto.");
-    if (selectedPlatforms.includes("youtube") && !youtubeTitle.trim()) {
-      errors.push("YouTube exige um título obrigatório (máx. 100 car.).");
+    if (!selectedPlatforms.length) {
+      errors.push(
+        tr(
+          "Selecciona al menos una red social.",
+          "Selecione ao menos uma rede social.",
+          "Select at least one social network.",
+        ),
+      );
     }
-    if (selectedPlatforms.includes("instagram") && !mediaUrl) {
-      errors.push("Instagram exige imagem ou vídeo para publicação.");
+    if (!mediaUrl && !baseCaption.trim()) {
+      errors.push(
+        tr(
+          "Agrega un video/foto o un texto.",
+          "Adicione um vídeo/foto ou um texto.",
+          "Add a photo/video or caption text.",
+        ),
+      );
+    }
+    if (selectedPlatforms.includes("youtube") && !youtubeTitle.trim()) {
+      errors.push(
+        tr(
+          "YouTube requiere un título obligatorio (máx. 100 car.).",
+          "YouTube exige um título obrigatório (máx. 100 car.).",
+          "YouTube requires a title (max 100 chars).",
+        ),
+      );
+    }
+    if (selectedPlatforms.includes("instagram")) {
+      if (!mediaUrl) {
+        errors.push(
+          tr(
+            "Instagram requiere una imagen o video para publicar.",
+            "Instagram exige imagem ou vídeo para publicação.",
+            "Instagram requires an image or video to publish.",
+          ),
+        );
+      }
+      if (baseCaption.trim().length > 2200) {
+        errors.push(
+          tr(
+            "Instagram permite hasta 2.200 caracteres en la descripción.",
+            "Instagram permite até 2.200 caracteres na legenda.",
+            "Instagram allows up to 2,200 characters in captions.",
+          ),
+        );
+      }
     }
     if (selectedPlatforms.includes("telegram")) {
       const len = baseCaption.trim().length;
       if (!mediaUrl && !len) {
-        errors.push("Telegram exige texto ou mídia para publicação.");
+        errors.push(
+          tr(
+            "Telegram requiere texto o multimedia para publicar.",
+            "Telegram exige texto ou mídia para publicação.",
+            "Telegram requires text or media to publish.",
+          ),
+        );
       } else if (mediaUrl && len > 1024) {
-        errors.push("Telegram permite até 1024 caracteres quando há foto ou vídeo.");
+        errors.push(
+          tr(
+            "Telegram permite hasta 1024 caracteres cuando hay foto o video.",
+            "Telegram permite até 1024 caracteres quando há foto ou vídeo.",
+            "Telegram allows up to 1,024 characters with photo or video.",
+          ),
+        );
       } else if (!mediaUrl && len > 4096) {
-        errors.push("Telegram permite até 4096 caracteres em mensagens de texto.");
+        errors.push(
+          tr(
+            "Telegram permite hasta 4096 caracteres en mensajes de texto.",
+            "Telegram permite até 4096 caracteres em mensagens de texto.",
+            "Telegram allows up to 4,096 characters in text messages.",
+          ),
+        );
       }
     }
-    if (isScheduled && (!scheduledDate || !scheduledTime)) {
-      errors.push("Defina a data e horário para a programação.");
+    if (isScheduled) {
+      if (!scheduledDate || !scheduledTime) {
+        errors.push(
+          tr(
+            "Define la fecha y hora para programar la publicación.",
+            "Defina a data e horário para a programação.",
+            "Set a date and time to schedule the post.",
+          ),
+        );
+      } else {
+        const ts = new Date(`${scheduledDate}T${scheduledTime}:00`).getTime();
+        if (Number.isNaN(ts) || ts < Date.now() - 60_000) {
+          errors.push(
+            tr(
+              "La fecha programada debe ser futura.",
+              "A data e horário agendados devem estar no futuro.",
+              "The scheduled date and time must be in the future.",
+            ),
+          );
+        }
+      }
     }
     return errors;
-  }, [availablePlatforms.length, selectedPlatforms, mediaUrl, baseCaption, youtubeTitle, isScheduled, scheduledDate, scheduledTime]);
+  }, [availablePlatforms.length, selectedPlatforms, mediaUrl, baseCaption, youtubeTitle, isScheduled, scheduledDate, scheduledTime, tr]);
 
   const isValid = validationErrors.length === 0;
 
@@ -425,6 +565,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         ? new Date(`${scheduledDate}T${scheduledTime}:00`).toISOString()
         : null;
 
+      const visitPrefix = tr("👉 Accede:", "👉 Acesse:", "👉 Visit:");
       const targets = selectedPlatforms.map((platform) => {
         const list = activeAccountsByPlatform[platform] ?? [];
         const preferredId = selectedAccountIdByPlatform[platform];
@@ -434,7 +575,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           socialAccountId: acc?.id ?? null,
           customTitle: platform === "youtube" ? youtubeTitle : undefined,
           customCaption: platform === "facebook" && facebookLink
-            ? `${baseCaption}\n\n👉 Acesse: ${facebookLink}`
+            ? `${baseCaption}\n\n${visitPrefix} ${facebookLink}`
             : baseCaption,
           platformSettings: {
             privacy_level: platform === "tiktok" ? tiktokPrivacy : undefined,
@@ -457,7 +598,13 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
 
       if (res?.ok) {
         if (isScheduled) {
-          toast.success("Publicação agendada com sucesso para os canais selecionados!");
+          toast.success(
+            tr(
+              "¡Publicación programada con éxito para los canales seleccionados!",
+              "Publicação agendada com sucesso para os canais selecionados!",
+              "Post scheduled successfully for the selected channels!",
+            ),
+          );
         } else {
           const results = res.results || [];
           const publishedCount = results.filter((r) => r.status === "published").length;
@@ -466,27 +613,59 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           const inProgressCount = results.filter((r) => ["processing", "retry_wait", "pending", "leased"].includes(r.status)).length;
 
           if (publishedCount > 0 && failedCount === 0 && awaitingCreatorCount === 0 && inProgressCount === 0) {
-            toast.success(`Publicado com sucesso em ${publishedCount} ${publishedCount === 1 ? "canal" : "canais"}!`);
+            toast.success(
+              tr(
+                `¡Publicado con éxito en ${publishedCount} ${publishedCount === 1 ? "canal" : "canales"}!`,
+                `Publicado com sucesso em ${publishedCount} ${publishedCount === 1 ? "canal" : "canais"}!`,
+                `Published successfully to ${publishedCount} ${publishedCount === 1 ? "channel" : "channels"}!`,
+              ),
+            );
           } else if (awaitingCreatorCount > 0 && failedCount === 0 && publishedCount === 0) {
-            toast.info("Enviado para a caixa de entrada do TikTok. O criador deve concluir a postagem no aplicativo.");
+            toast.info(
+              tr(
+                "Enviado a la bandeja de TikTok. El creador debe completar la publicación en la app.",
+                "Enviado para a caixa de entrada do TikTok. O criador deve concluir a postagem no aplicativo.",
+                "Sent to TikTok inbox. The creator must finish posting in the TikTok app.",
+              ),
+            );
           } else if (publishedCount > 0 || awaitingCreatorCount > 0) {
             const failedNames = results
               .filter((r) => ["failed", "failed_terminal"].includes(r.status))
               .map((r) => r.platform)
               .join(", ");
-            const detail = failedNames ? ` (falha em: ${failedNames})` : "";
-            toast.warning(`Publicação parcial concluída${detail}. Verifique os detalhes no histórico.`);
+            const detail = failedNames ? ` (${failedNames})` : "";
+            toast.warning(
+              tr(
+                `Publicación parcial completada${detail}. Revisa los detalles en el historial.`,
+                `Publicação parcial concluída${detail}. Verifique os detalhes no histórico.`,
+                `Partially published${detail}. Check details in history.`,
+              ),
+            );
           } else if (inProgressCount > 0 && failedCount === 0) {
-            toast.info("Publicação em processamento assíncrono. Acompanhe a confirmação no histórico.");
+            toast.info(
+              tr(
+                "Publicación en procesamiento asíncrono. Sigue la confirmación en el historial.",
+                "Publicação em processamento assíncrono. Acompanhe a confirmação no histórico.",
+                "Post is processing asynchronously. Track confirmation in history.",
+              ),
+            );
           } else {
-            const firstError = results.find((r) => r.error)?.error || "Erro no envio.";
-            toast.error(`Falha ao publicar nos canais: ${firstError}`);
+            const firstError = results.find((r) => r.error)?.error || tr("Error en el envío.", "Erro no envio.", "Publishing error.");
+            toast.error(
+              tr(
+                `Error al publicar en los canales: ${firstError}`,
+                `Falha ao publicar nos canais: ${firstError}`,
+                `Failed to publish to channels: ${firstError}`,
+              ),
+            );
           }
         }
         onPublished?.();
       }
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao publicar conteúdo.");
+      toast.error(
+        e?.message || tr("Error al publicar contenido.", "Erro ao publicar conteúdo.", "Failed to publish content."),
+      );
     } finally {
       setSubmitting(false);
     }
