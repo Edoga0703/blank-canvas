@@ -68,7 +68,7 @@ export const Route = createFileRoute("/app/agente")({
 type AgentTipo = "qualificacao" | "followup" | "posvenda";
 
 function AgentePage() {
-  const { t, tr, language } = useLanguage();
+  const { t, tr, language, localeCode } = useLanguage();
   const briefPlaceholder = t(
     "ai.brief_placeholder",
     undefined,
@@ -667,8 +667,8 @@ function AgentePage() {
       if (key === "enabled") {
         toast.success(
           val
-            ? language === "es" ? "Agente IA encendido" : "Agente IA ligado"
-            : language === "es" ? "Agente IA apagado (no responderá en ningún canal)" : "Agente IA desligado (não responderá em nenhum canal)",
+            ? tr("Agente IA encendido", "Agente IA ligado", "AI Agent enabled")
+            : tr("Agente IA apagado (no responderá en ningún canal)", "Agente IA desligado (não responderá em nenhum canal)", "AI Agent disabled (will not reply on any channel)"),
         );
       } else {
         const labels: Record<string, string> = {
@@ -679,8 +679,8 @@ function AgentePage() {
         };
         toast.success(
           val
-            ? `${labels[key]} ${language === "es" ? "activado para este agente" : "ativado para este agente"}`
-            : `${labels[key]} ${language === "es" ? "desactivado para este agente" : "desativado para este agente"}`,
+            ? `${labels[key]} ${tr("activado para este agente", "ativado para este agente", "enabled for this agent")}`
+            : `${labels[key]} ${tr("desactivado para este agente", "desativado para este agente", "disabled for this agent")}`,
         );
       }
     } catch (e: any) {
@@ -696,7 +696,7 @@ function AgentePage() {
             }
           : prev,
       );
-      toast.error(mensagemErroSessao(e, language === "es" ? "No se pudo cambiar el estado del canal" : "Falha ao atualizar canal"));
+      toast.error(mensagemErroSessao(e, tr("No se pudo cambiar el estado del canal", "Falha ao atualizar canal", "Failed to update channel")));
     } finally {
       setTogglingChannels(false);
     }
@@ -1102,7 +1102,7 @@ function AgentePage() {
   async function saveTeach() {
     if (!companyId || !cfg) return;
     const txt = teachText.trim();
-    if (!txt) return toast.error(language === "es" ? "Escribe lo que la IA debe aprender." : "Escreva o que a IA deve aprender.");
+    if (!txt) return toast.error(tr("Escribe lo que la IA debe aprender.", "Escreva o que a IA deve aprender.", "Write what the AI should learn."));
     setTeachSaving(true);
     try {
       const nextLivre = (livre?.trim() ? livre.trim() + "\n\n" : "") + txt;
@@ -1131,11 +1131,11 @@ function AgentePage() {
         });
       } catch {}
 
-      toast.success(language === "es" ? "Conocimiento añadido — el agente ya lo sabe." : "Conhecimento adicionado — o agente já sabe disso.");
+      toast.success(tr("Conocimiento añadido — el agente ya lo sabe.", "Conhecimento adicionado — o agente já sabe disso.", "Knowledge added — the agent now knows this."));
       setTeachOpen(false);
       setTeachText("");
     } catch (e: any) {
-      toast.error(e?.message || (language === "es" ? "Fallo al guardar conocimiento" : "Falha ao salvar conhecimento"));
+      toast.error(e?.message || tr("Fallo al guardar conocimiento", "Falha ao salvar conhecimento", "Failed to save knowledge"));
     } finally {
       setTeachSaving(false);
     }
@@ -1527,9 +1527,11 @@ function AgentePage() {
     if (target === "advanced") {
       if (!planCaps.modules.agente_avancado) {
         toast.info(
-          language === "es"
-            ? "El Modo Avanzado (herramientas verificadas, reglas granulares y canales extra) está disponible desde el plan Business."
-            : "O Modo Avançado está disponível a partir do plano Business.",
+          tr(
+            "El Modo Avanzado (herramientas verificadas, reglas granulares y canales extra) está disponible desde el plan Business.",
+            "O Modo Avançado está disponível a partir do plano Business.",
+            "Advanced Mode (verified tools, granular rules, and extra channels) is available from the Business plan.",
+          ),
         );
         return;
       }
@@ -1560,9 +1562,11 @@ function AgentePage() {
         prev ? { ...prev, studio_mode: "simple", active_version: res?.activeVersion ?? prev.active_version } : prev,
       );
       toast.success(
-        language === "es"
-          ? "Cambiado a Modo Simple. Se guardó un respaldo en Versiones."
-          : "Alterado para Modo Simple com backup em Versões.",
+        tr(
+          "Cambiado a Modo Simple. Se guardó un respaldo en Versiones.",
+          "Alterado para Modo Simple com backup em Versões.",
+          "Switched to Simple Mode. A backup was saved in Versions.",
+        ),
       );
       setConfirmSimpleOpen(false);
     } catch (err: any) {
@@ -1609,9 +1613,9 @@ function AgentePage() {
             />
             <span className="text-[10px] text-muted-foreground font-medium">
               {!isAgentEnabled
-                ? `${cfg?.nome_agente || "Agente"} ${language === "es" ? "apagado (solo pruebas)" : "desligado (apenas testes)"}`
+                ? `${cfg?.nome_agente || "Agente"} ${tr("apagado (solo pruebas)", "desligado (apenas testes)", "off (test only)")}`
                 : activeChannelsCount === 0
-                  ? `${cfg?.nome_agente || "Agente"} ${language === "es" ? "sin canales activos (solo pruebas)" : "sem canais ativos (apenas testes)"}`
+                  ? `${cfg?.nome_agente || "Agente"} ${tr("sin canales activos (solo pruebas)", "sem canais ativos (apenas testes)", "no active channels (test only)")}`
                   : `${cfg?.nome_agente || t("ai.agent", undefined, "Agente")} ${t("ai.is_active", undefined, "está activo")}`}
             </span>
           </div>
@@ -1828,7 +1832,7 @@ function AgentePage() {
             onClick={async () => {
               const lastAssistantIdx = chat.map(m => m.role).lastIndexOf("assistant");
               if (lastAssistantIdx === -1) {
-                toast.error(language === "es" ? "Ninguna respuesta de la IA para marcar como correcta." : "Nenhuma resposta da IA para marcar como correta.");
+                toast.error(tr("Ninguna respuesta de la IA para marcar como correcta.", "Nenhuma resposta da IA para marcar como correta.", "No AI reply to mark as correct."));
                 return;
               }
               const userMsg = chat.slice(0, lastAssistantIdx).reverse().find(m => m.role === "user");
@@ -1838,9 +1842,9 @@ function AgentePage() {
               setCfg((prev: any) => ({ ...prev, exemplos_few_shot: nextExamples }));
               try {
                 await saveExample({ data: { tipo, cliente: clientText, agente: agentText, agentId: activeAgentId || undefined } });
-                toast.success(language === "es" ? "¡Respuesta guardada como ejemplo de entrenamiento de la IA!" : "Resposta salva como exemplo de treinamento da IA!");
+                toast.success(tr("¡Respuesta guardada como ejemplo de entrenamiento de la IA!", "Resposta salva como exemplo de treinamento da IA!", "Reply saved as an AI training example!"));
               } catch {
-                toast.success(language === "es" ? "¡Respuesta marcada como correcta en los ejemplos!" : "Resposta marcada como correta nos exemplos!");
+                toast.success(tr("¡Respuesta marcada como correcta en los ejemplos!", "Resposta marcada como correta nos exemplos!", "Reply marked as correct in examples!"));
               }
             }}
             className="text-[10px] h-8 gap-1.5 border-green-500/30 text-green-700 dark:text-green-300 hover:bg-green-500/10 cursor-pointer"
@@ -1853,7 +1857,7 @@ function AgentePage() {
             onClick={() => {
               const lastAssistantIdx = chat.map(m => m.role).lastIndexOf("assistant");
               if (lastAssistantIdx === -1) {
-                toast.error(language === "es" ? "Ninguna respuesta de la IA para corregir aún." : "Nenhuma resposta da IA para corrigir ainda.");
+                toast.error(tr("Ninguna respuesta de la IA para corregir aún.", "Nenhuma resposta da IA para corrigir ainda.", "No AI reply to correct yet."));
                 return;
               }
               openCorrect(lastAssistantIdx);
@@ -3427,7 +3431,7 @@ function AgentePage() {
                     <p className="text-xs text-muted-foreground">{log.detalhes?.descricao || log.detalhes?.message || JSON.stringify(log.detalhes || {})}</p>
                   </div>
                   <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                    {new Date(log.created_at).toLocaleString(language === "es" ? "es-ES" : language === "en" ? "en-US" : "pt-BR")}
+                    {new Date(log.created_at).toLocaleString(localeCode)}
                   </span>
                 </div>
               ))
