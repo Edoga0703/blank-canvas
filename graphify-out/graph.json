@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T13:20:14.422144+00:00",
+  "generated_at": "2026-12-21T13:35:00.543391+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2431,7 +2431,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 203656
+      "bytes": 205455
     },
     {
       "path": "src/routes/app/treinamentos.$courseId.tsx",
@@ -2863,7 +2863,7 @@
     },
     {
       "path": "src/components/agente/agent-secretary-panel.tsx",
-      "bytes": 15461
+      "bytes": 16269
     },
     {
       "path": "src/components/agente/avatar-builder.tsx",
@@ -2879,7 +2879,7 @@
     },
     {
       "path": "src/components/agente/agent-analytics-panel.tsx",
-      "bytes": 12766
+      "bytes": 13197
     },
     {
       "path": "src/components/agente/avatar-library.ts",
@@ -2887,11 +2887,11 @@
     },
     {
       "path": "src/components/agente/agent-simple-mode.tsx",
-      "bytes": 20591
+      "bytes": 22078
     },
     {
       "path": "src/components/agente/agent-tools-panel.tsx",
-      "bytes": 10857
+      "bytes": 11418
     },
     {
       "path": "src/components/agente/agent-avatar.tsx",
@@ -2899,7 +2899,7 @@
     },
     {
       "path": "src/components/agente/agent-versions-dialog.tsx",
-      "bytes": 7180
+      "bytes": 7788
     },
     {
       "path": "src/components/crm/lead-ad-referral-card.tsx",
