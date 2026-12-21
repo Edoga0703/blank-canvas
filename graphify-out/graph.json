@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T13:55:38.338569+00:00",
+  "generated_at": "2026-12-21T14:20:55.053985+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2367,7 +2367,7 @@
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
-      "bytes": 26668
+      "bytes": 26632
     },
     {
       "path": "src/routes/app/automacoes.tsx",
@@ -2395,7 +2395,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 37679
+      "bytes": 37728
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -2407,7 +2407,7 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 38808
+      "bytes": 38872
     },
     {
       "path": "src/routes/app/crm.tsx",
@@ -2415,11 +2415,11 @@
     },
     {
       "path": "src/routes/app/parceiro.tsx",
-      "bytes": 13820
+      "bytes": 13780
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 86401
+      "bytes": 86915
     },
     {
       "path": "src/routes/app/comercial.tsx",
@@ -2839,7 +2839,7 @@
     },
     {
       "path": "src/components/content/meta-content-center.tsx",
-      "bytes": 33113
+      "bytes": 33209
     },
     {
       "path": "src/components/content/omnichannel-comments-inbox.tsx",
@@ -2847,7 +2847,7 @@
     },
     {
       "path": "src/components/content/meta-content-history.tsx",
-      "bytes": 49713
+      "bytes": 49913
     },
     {
       "path": "src/components/content/omnichannel-analytics.tsx",
@@ -3095,7 +3095,7 @@
     },
     {
       "path": "src/components/billing/meu-plano-panel.tsx",
-      "bytes": 17710
+      "bytes": 17824
     },
     {
       "path": "src/components/chat/grupo-details-panel.tsx",
@@ -3423,7 +3423,7 @@
     },
     {
       "path": "src/components/plugins/plugin-detail-dialog.tsx",
-      "bytes": 19100
+      "bytes": 19885
     },
     {
       "path": "src/components/plugins/google-marketing-panel.tsx",
@@ -17825,6 +17825,10 @@
     },
     {
       "source": "src/components/content/meta-content-center.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/content/meta-content-center.tsx",
       "target": "@/lib/meta-content.functions"
     },
     {
@@ -17950,6 +17954,10 @@
     {
       "source": "src/components/content/meta-content-history.tsx",
       "target": "@/components/content/meta-social-intelligence"
+    },
+    {
+      "source": "src/components/content/meta-content-history.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/content/omnichannel-analytics.tsx",
@@ -22222,6 +22230,10 @@
     {
       "source": "src/components/plugins/plugin-detail-dialog.tsx",
       "target": "@/lib/plugins-fixos"
+    },
+    {
+      "source": "src/components/plugins/plugin-detail-dialog.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/plugins/plugin-detail-dialog.tsx",
