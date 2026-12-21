@@ -217,6 +217,7 @@ export async function getAgentCopilotContext(
     { data: stages },
     { data: suggestions },
     { data: waInstances },
+    { data: compRow },
   ] = await Promise.all([
     resolveTargetAgent(supabase, companyId, agentId, tipo),
     supabase
@@ -243,6 +244,11 @@ export async function getAgentCopilotContext(
       .select("id, instance_name, status, numero")
       .eq("company_id", companyId)
       .limit(5),
+    supabase
+      .from("company")
+      .select("moeda")
+      .eq("id", companyId)
+      .maybeSingle(),
   ]);
 
   const pendingSuggestions = (suggestions ?? [])
@@ -333,13 +339,16 @@ export function buildCopilotSystemPrompt(context: {
   agentTools?: any[];
   recentTraces?: Array<{ route: string; error: string; latency_ms: number | null; created_at: string }>;
   channels: any;
+  moeda?: string;
 }): string {
   const agent = context.agent || {};
   const produtos = context.produtos || [];
   const suggestions = context.pendingSuggestions || [];
 
+  const moedaCode = String(context.moeda || "USD").trim().toUpperCase();
+  const sym = moedaCode === "BRL" ? "R$" : moedaCode === "EUR" ? "€" : "$";
   const catalogSummary = produtos.length > 0
-    ? produtos.map((p) => `- ${p.nome}${p.sku ? ` [SKU: ${p.sku}]` : ""}: $${p.preco} (${p.categoria || "Geral"}) ${p.ativo ? "[Activo]" : "[Inactivo]"}`).join("\n")
+    ? produtos.map((p) => `- ${p.nome}${p.sku ? ` [SKU: ${p.sku}]` : ""}: ${sym} ${p.preco} (${p.categoria || "Geral"}) ${p.ativo ? "[Activo]" : "[Inactivo]"}`).join("\n")
     : "Sin productos registrados en el catálogo.";
 
   const pendingSuggestionsSummary = suggestions.length > 0

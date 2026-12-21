@@ -137,17 +137,12 @@ export async function getCrmCopilotContext(
       : Promise.resolve({ data: null }),
     supabase
       .from("produto")
-      .select("id, nome, preco, categoria, sku, agendavel, tipo")
+      .select("id, nome, preco, categoria, sku, agendavel, duracao_min, tipo")
       .eq("company_id", companyId)
       .eq("ativo", true)
       .order("ordem", { ascending: true })
       .limit(30),
-    supabase
-      .from("servico")
-      .select("id, nome, valor_cents, duracao_min")
-      .eq("company_id", companyId)
-      .eq("ativo", true)
-      .limit(20),
+    Promise.resolve({ data: [] as any[] }),
     supabase
       .from("agent_config")
       .select("nome_agente, nome_empresa, sobre_empresa, descricao_negocio, como_vender, diferenciais, cupom, formas_pagamento, faq")
@@ -228,10 +223,14 @@ export function buildCrmCopilotSystemPrompt(context: {
     ? stages.map((s) => `• ${s.nome}: ${s.card_count || 0} tarjeta(s)`).join(" | ")
     : "Sin tarjetas registradas.";
 
-  // Resumen compacto de catálogo (productos y servicios)
+  // Resumen compacto de catálogo (productos y servicios unificados desde public.produto)
   let catalogSummary = "";
-  const prodsList = (produtos || []).map((p: any) => `* "${p.nome}" (${p.categoria || "General"}): $${Number(p.preco || 0).toLocaleString("en-US")}${p.agendavel ? " [Cita Previa]" : ""}`);
-  const servsList = (servicos || []).map((s: any) => `* Serv. "${s.nome}": $${(Number(s.valor_cents || 0) / 100).toLocaleString("en-US")} (${s.duracao_min} min)`);
+  const prodsList = (produtos || [])
+    .filter((p: any) => p.tipo !== "servico")
+    .map((p: any) => `* "${p.nome}" (${p.categoria || "General"}): $${Number(p.preco || 0).toLocaleString("en-US")}${p.agendavel ? " [Cita Previa]" : ""}`);
+  const servsList = (produtos || [])
+    .filter((p: any) => p.tipo === "servico")
+    .map((s: any) => `* Serv. "${s.nome}": $${Number(s.preco || 0).toLocaleString("en-US")} (${s.duracao_min ?? 30} min)`);
   const allItems = [...prodsList, ...servsList];
   catalogSummary = allItems.length > 0 ? allItems.join("\n") : "(Sin productos o servicios activos en catálogo)";
 

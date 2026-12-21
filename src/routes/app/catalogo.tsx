@@ -20,7 +20,7 @@ export const Route = createFileRoute("/app/catalogo")({
 });
 
 function Page() {
-  const { t, formatCurrency } = useLanguage();
+  const { t, tr, formatCurrency } = useLanguage();
   const ctx = Route.useRouteContext() as any;
   const companyId = ctx?.company?.id as string | undefined;
   const list = useServerFn(listProdutos);
@@ -62,7 +62,7 @@ function Page() {
 
   async function reload() {
     setLoading(true);
-    try { setRows(await list()); } catch (e: any) { toast.error(e?.message ?? "Erro"); }
+    try { setRows(await list()); } catch (e: any) { toast.error(e?.message ?? tr("Error", "Erro", "Error")); }
     finally { setLoading(false); }
   }
   useEffect(() => { void reload(); }, []);
@@ -79,19 +79,19 @@ function Page() {
     );
     const map = new Map<string, Produto[]>();
     for (const r of filtered) {
-      const cat = r.categoria || ((r.tipo ?? "produto") === "servico" ? "Serviços" : "Sem categoria");
+      const cat = r.categoria || ((r.tipo ?? "produto") === "servico" ? tr("Servicios", "Serviços", "Services") : tr("Sin categoría", "Sem categoria", "Uncategorized"));
       const arr = map.get(cat) || [];
       arr.push(r);
       map.set(cat, arr);
     }
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [rows, search, tipoFiltro]);
+  }, [rows, search, tipoFiltro, tr]);
 
 
   async function handleDelete(id: string) {
-    if (!confirm("Excluir este produto do catálogo?")) return;
-    try { await del({ data: { id } }); toast.success("Excluído"); void reload(); }
-    catch (e: any) { toast.error(e?.message ?? "Erro"); }
+    if (!confirm(tr("¿Eliminar este producto del catálogo?", "Excluir este produto do catálogo?", "Delete this item from the catalog?"))) return;
+    try { await del({ data: { id } }); toast.success(tr("Eliminado", "Excluído", "Deleted")); void reload(); }
+    catch (e: any) { toast.error(e?.message ?? tr("Error", "Erro", "Error")); }
   }
 
   return (
@@ -99,7 +99,7 @@ function Page() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="font-display text-[26px] font-extrabold tracking-tight flex items-center gap-2">
-            {t("catalog.title", undefined, "Catálogo")} <HelpTip text="Cadastre produtos e serviços com foto, preço e duração. É a fonte única usada pela IA, pelo Comercial e pelos Agendamentos." />
+            {t("catalog.title", undefined, "Catálogo")} <HelpTip text={tr("Registra productos y servicios con foto, precio y duración. Es la fuente única usada por la IA, Comercial y Agendamientos.", "Cadastre produtos e serviços com foto, preço e duração. É a fonte única usada pela IA, pelo Comercial e pelos Agendamentos.", "Register products and services with photo, price and duration. Single source used by AI, Sales and Scheduling.")} />
           </h1>
           <p className="text-sm text-muted-foreground">{t("catalog.subtitle", undefined, "Produtos e serviços em um só lugar — usados pela IA, pelo Comercial e pelos Agendamentos.")}</p>
         </div>
@@ -147,7 +147,7 @@ function Page() {
 
 
       {loading ? (
-        <div className="flex items-center gap-2 text-muted-foreground py-8"><Loader2 className="size-4 animate-spin" /> Carregando...</div>
+        <div className="flex items-center gap-2 text-muted-foreground py-8"><Loader2 className="size-4 animate-spin" /> {tr("Cargando...", "Carregando...", "Loading...")}</div>
       ) : grouped.length === 0 ? (
         <div className="rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] p-12 text-center text-muted-foreground text-sm">
           {t("catalog.no_products", undefined, "Nenhum produto ainda. Clique em Novo produto para começar.")}
@@ -180,7 +180,7 @@ function Page() {
                       {!p.ativo && (
                         <span className="absolute top-2 left-2 text-[10px] font-bold uppercase bg-black/70 text-white px-2 py-0.5 rounded">{t("catalog.inactive", undefined, "Inativo")}</span>
                       )}
-                      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+                      <div className="absolute top-2 right-2 flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
                         <Button size="icon" variant="secondary" className="size-7" onClick={() => setEditing(p)}>
                           <Pencil className="size-3.5" />
                         </Button>

@@ -59,7 +59,7 @@ export const catalogTools: ToolDefinition[] = [
         ativo: { type: "boolean" },
         sku: { type: "string" },
         categoria: { type: "string" },
-        tipo: { type: "string", description: "producto | servico" },
+        tipo: { type: "string", description: "produto | servico" },
         duracao_min: { type: "number" },
         agendavel: { type: "boolean" },
         ordem: { type: "number" },
@@ -75,8 +75,21 @@ export const catalogTools: ToolDefinition[] = [
       for (const key of ["nome", "descricao", "sku", "categoria", "tipo", "foto_url"] as const) {
         if (args[key] !== undefined) fields[key] = args[key] === null ? null : String(args[key]).trim();
       }
+      if (fields.tipo !== undefined && fields.tipo !== null) {
+        const rawTipo = String(fields.tipo).toLowerCase();
+        fields.tipo = rawTipo === "servico" || rawTipo === "servicio" || rawTipo === "service" ? "servico" : "produto";
+      }
       for (const key of ["preco", "duracao_min", "ordem"] as const) {
         if (args[key] !== undefined) fields[key] = args[key] === null ? null : Number(args[key]);
+      }
+      if (fields.preco !== undefined && fields.preco !== null) {
+        fields.preco = Math.max(0, Number(fields.preco) || 0);
+      }
+      if (fields.duracao_min !== undefined && fields.duracao_min !== null) {
+        fields.duracao_min = Math.max(5, Math.round(Number(fields.duracao_min) || 30));
+      }
+      if (fields.foto_url !== undefined) {
+        fields.fotos = fields.foto_url ? [fields.foto_url] : [];
       }
       for (const key of ["ativo", "agendavel"] as const) {
         if (typeof args[key] === "boolean") fields[key] = args[key];
@@ -148,7 +161,7 @@ export const catalogTools: ToolDefinition[] = [
   {
     name: "list_services",
     title: "Listar servicios",
-    description: "Lista los servicios configurados en public.servico para la empresa.",
+    description: "Lista los servicios configurados en public.produto (tipo = 'servico') para la empresa.",
     category: "catalog",
     scope: "catalog:read",
     risk: "read",
@@ -162,22 +175,33 @@ export const catalogTools: ToolDefinition[] = [
     handler: async (ctx, args) => {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       let q = (supabaseAdmin as any)
-        .from("servico")
-        .select("id, nome, duracao_min, valor_cents, cor, ativo, updated_at")
+        .from("produto")
+        .select("id, nome, duracao_min, preco, cor, ativo, updated_at")
         .eq("company_id", ctx.companyId)
+        .eq("tipo", "servico")
         .order("nome", { ascending: true })
+        .order("id", { ascending: true })
         .limit(200);
       if (args.active_only === true) q = q.eq("ativo", true);
 
       const { data, error } = await q;
       if (error) throw new Error(`Error al listar servicios: ${error.message}`);
-      return { ok: true, count: (data ?? []).length, services: data ?? [] };
+      const services = (data ?? []).map((r: any) => ({
+        id: r.id,
+        nome: r.nome,
+        duracao_min: r.duracao_min ?? 30,
+        valor_cents: Math.round((Number(r.preco) || 0) * 100),
+        cor: r.cor ?? null,
+        ativo: Boolean(r.ativo),
+        updated_at: r.updated_at,
+      }));
+      return { ok: true, count: services.length, services };
     },
   },
   {
     name: "upsert_service",
     title: "Crear o actualizar servicio",
-    description: "Crea (sin id) o actualiza (con id) un servicio en public.servico restringido a la empresa.",
+    description: "Crea (sin id) o actualiza (con id) un servicio en public.produto (tipo = 'servico') restringido a la empresa.",
     category: "catalog",
     scope: "catalog:write",
     risk: "write",
@@ -203,37 +227,50 @@ export const catalogTools: ToolDefinition[] = [
         nome,
         updated_at: new Date().toISOString(),
       };
-      if (args.duracao_min !== undefined) payload.duracao_min = Number(args.duracao_min);
-      if (args.valor_cents !== undefined) payload.valor_cents = Number(args.valor_cents);
+      if (args.duracao_min !== undefined) payload.duracao_min = Math.max(5, Math.round(Number(args.duracao_min) || 30));
+      if (args.valor_cents !== undefined) payload.preco = Math.max(0, Math.round(Number(args.valor_cents) || 0)) / 100;
       if (args.cor !== undefined) payload.cor = args.cor ? String(args.cor).trim() : null;
       if (typeof args.ativo === "boolean") payload.ativo = args.ativo;
+
+      const mapRow = (r: any) => ({
+        id: r.id,
+        nome: r.nome,
+        duracao_min: r.duracao_min ?? 30,
+        valor_cents: Math.round((Number(r.preco) || 0) * 100),
+        cor: r.cor ?? null,
+        ativo: Boolean(r.ativo),
+        updated_at: r.updated_at,
+      });
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
       if (id) {
         const { data, error } = await (supabaseAdmin as any)
-          .from("servico")
+          .from("produto")
           .update(payload)
           .eq("id", id)
           .eq("company_id", ctx.companyId)
-          .select("id, nome, duracao_min, valor_cents, cor, ativo, updated_at")
+          .eq("tipo", "servico")
+          .select("id, nome, duracao_min, preco, cor, ativo, updated_at")
           .maybeSingle();
         if (error) throw new Error(`Error al actualizar servicio: ${error.message}`);
         if (!data) throw new Error("Servicio no encontrado en esta empresa.");
-        return { ok: true, created: false, service: data };
+        return { ok: true, created: false, service: mapRow(data) };
       }
 
       const { data, error } = await (supabaseAdmin as any)
-        .from("servico")
+        .from("produto")
         .insert({
           company_id: ctx.companyId,
           ativo: true,
+          tipo: "servico",
+          agendavel: true,
           ...payload,
         })
-        .select("id, nome, duracao_min, valor_cents, cor, ativo, updated_at")
+        .select("id, nome, duracao_min, preco, cor, ativo, updated_at")
         .single();
       if (error) throw new Error(`Error al crear servicio: ${error.message}`);
-      return { ok: true, created: true, service: data };
+      return { ok: true, created: true, service: mapRow(data) };
     },
   },
 ];

@@ -139,13 +139,8 @@ export async function gatherLeadComprehensiveContext(
       .order("ordem", { ascending: true })
       .limit(30),
 
-    // 2. Catálogo: Servicios
-    client
-      .from("servico")
-      .select("id, nome, valor_cents, duracao_min")
-      .eq("company_id", companyId)
-      .eq("ativo", true)
-      .limit(20),
+    // 2. Catálogo unificado: servicios ahora viven en public.produto (tipo = 'servico')
+    Promise.resolve({ data: [] as any[] }),
 
     // 3. Notas internas del equipo de ventas
     client
@@ -271,26 +266,19 @@ export async function gatherLeadComprehensiveContext(
   const agentRules = rulesRes.status === "fulfilled" && rulesRes.value?.data ? rulesRes.value.data : null;
   const companyMoeda = companyRes.status === "fulfilled" && companyRes.value?.data?.moeda ? String(companyRes.value.data.moeda) : null;
 
-  // Buscar coincidencia en catálogo
+  // Buscar coincidencia en catálogo unificado (public.produto)
   let matchedItem: ComprehensiveLeadData["matchedItem"] = null;
   if (card.item_id || card.item_nome) {
-    const foundProd = produtos.find((p: any) => p.id === card.item_id || (card.item_nome && p.nome?.toLowerCase() === String(card.item_nome).toLowerCase()));
+    const foundProd = produtos.find(
+      (p: any) => p.id === card.item_id || (card.item_nome && p.nome?.toLowerCase() === String(card.item_nome).toLowerCase()),
+    );
     if (foundProd) {
       matchedItem = {
         nome: foundProd.nome,
         preco: Number(foundProd.preco) || null,
-        tipo: "produto",
+        tipo: foundProd.tipo === "servico" ? "servico" : "produto",
         agendavel: Boolean(foundProd.agendavel),
       };
-    } else {
-      const foundServ = servicos.find((s: any) => s.id === card.item_id || (card.item_nome && s.nome?.toLowerCase() === String(card.item_nome).toLowerCase()));
-      if (foundServ) {
-        matchedItem = {
-          nome: foundServ.nome,
-          preco: foundServ.valor_cents ? foundServ.valor_cents / 100 : null,
-          tipo: "servico",
-        };
-      }
     }
   }
 

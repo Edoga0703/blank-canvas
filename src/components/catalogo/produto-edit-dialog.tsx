@@ -25,7 +25,7 @@ export function ProdutoEditDialog({
   onSaved: () => void;
   onSave: (args: { data: any }) => Promise<any>;
 }) {
-  const { t, currencySymbol, language } = useLanguage();
+  const { t, tr, currencySymbol } = useLanguage();
   const [nome, setNome] = useState(initial.nome || "");
   const [preco, setPreco] = useState<string>(initial.preco != null ? String(initial.preco) : "");
   const [descricao, setDescricao] = useState(initial.descricao || "");
@@ -53,13 +53,13 @@ export function ProdutoEditDialog({
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(new Error("Falha ao ler arquivo local."));
+      reader.onerror = () => reject(new Error(tr("Error al leer el archivo local.", "Falha ao ler arquivo local.", "Failed to read local file.")));
       reader.readAsDataURL(file);
     });
   }
 
   async function handleUpload(filesInput: FileList | File[]) {
-    if (!companyId) { toast.error("Empresa não identificada"); return; }
+    if (!companyId) { toast.error(tr("Empresa no identificada", "Empresa não identificada", "Company not identified")); return; }
     const list = Array.from(filesInput);
     if (!list.length) return;
     setUploading(true);
@@ -67,6 +67,14 @@ export function ProdutoEditDialog({
       const uploadedUrls: string[] = [];
       for (const f of list) {
         const mimeType = f.type || "image/jpeg";
+        if (!mimeType.startsWith("image/")) {
+          toast.error(tr("Solo se permiten imágenes.", "Apenas imagens são permitidas.", "Only image files are allowed."));
+          continue;
+        }
+        if (f.size > 25 * 1024 * 1024) {
+          toast.error(tr("La imagen supera el máximo de 25 MB.", "A imagem excede o limite de 25 MB.", "Image exceeds the 25 MB limit."));
+          continue;
+        }
         const target = await prepareUploadFn({
           data: {
             fileName: f.name,
@@ -79,6 +87,7 @@ export function ProdutoEditDialog({
         try {
           const putRes = await fetch(target.uploadUrl, {
             method: "PUT",
+            signal: AbortSignal.timeout(30_000),
             headers: { "Content-Type": target.mimeType || mimeType },
             body: f,
           });
@@ -107,19 +116,25 @@ export function ProdutoEditDialog({
         }
       }
 
-      setFotos((prev) => {
-        const next = [...prev, ...uploadedUrls];
-        if (!fotoUrl && next.length > 0) setFotoUrl(next[0]!);
-        return next;
-      });
+      setFotos((prev) => [...prev, ...uploadedUrls]);
 
       if (!fotoUrl && uploadedUrls.length > 0) {
         setFotoUrl(uploadedUrls[0]!);
       }
 
-      toast.success(list.length > 1 ? `${list.length} fotos carregadas com sucesso` : "Foto carregada com sucesso");
+      if (uploadedUrls.length > 0) {
+        toast.success(
+          list.length > 1
+            ? tr(
+                `${uploadedUrls.length} fotos subidas con éxito`,
+                `${uploadedUrls.length} fotos carregadas com sucesso`,
+                `${uploadedUrls.length} photos uploaded successfully`,
+              )
+            : tr("Foto subida con éxito", "Foto carregada com sucesso", "Photo uploaded successfully"),
+        );
+      }
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha no upload");
+      toast.error(e?.message ?? tr("Error al subir la foto", "Falha no upload", "Upload failed"));
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -129,7 +144,7 @@ export function ProdutoEditDialog({
   function handleSetPrincipal(url: string) {
     setFotoUrl(url);
     setFotos((prev) => [url, ...prev.filter((u) => u !== url)]);
-    toast.success("Foto principal atualizada");
+    toast.success(tr("Foto principal actualizada", "Foto principal atualizada", "Cover photo updated"));
   }
 
   function handleRemoveFoto(url: string) {
@@ -140,15 +155,32 @@ export function ProdutoEditDialog({
     }
   }
 
+  function parseLocalePrice(raw: string): number {
+    const cleaned = String(raw || "").replace(/[^\d.,-]/g, "").trim();
+    if (!cleaned) return 0;
+    const lastDot = cleaned.lastIndexOf(".");
+    const lastComma = cleaned.lastIndexOf(",");
+    let normalized = cleaned;
+    if (lastDot !== -1 && lastComma !== -1) {
+      normalized = lastComma > lastDot
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+    } else if (lastComma !== -1) {
+      normalized = cleaned.replace(",", ".");
+    }
+    const n = Number(normalized);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+
   async function submit() {
-    if (!nome.trim()) { toast.error("Informe o nome do item"); return; }
+    if (!nome.trim()) { toast.error(tr("Ingresa el nombre del ítem", "Informe o nome do item", "Enter the item name")); return; }
     setSaving(true);
     try {
       const cover = fotoUrl || fotos[0] || null;
       await onSave({ data: {
         id: initial.id,
         nome: nome.trim(),
-        preco: Number(String(preco).replace(",", ".")) || 0,
+        preco: parseLocalePrice(preco),
         descricao: descricao.trim() || null,
         categoria: categoria.trim() || null,
         sku: sku.trim() || null,
@@ -158,11 +190,12 @@ export function ProdutoEditDialog({
         tipo,
         duracao_min: tipo === "servico" ? Number(duracaoMin) || null : null,
         agendavel: tipo === "servico" ? agendavel : false,
+        cor: initial.cor ?? null,
       } });
-      toast.success("Salvo");
+      toast.success(tr("Guardado", "Salvo", "Saved"));
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao salvar");
+      toast.error(e?.message ?? tr("Error al guardar", "Erro ao salvar", "Failed to save"));
     } finally {
       setSaving(false);
     }
