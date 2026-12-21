@@ -105,6 +105,7 @@ export class TikTokPublisherAdapter implements SocialPublisherAdapter {
     ) {
       try {
         const refreshRes = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+          signal: AbortSignal.timeout(15_000),
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({
@@ -175,6 +176,7 @@ export class TikTokPublisherAdapter implements SocialPublisherAdapter {
       };
 
       const initRes = await fetch(endpoint, {
+        signal: AbortSignal.timeout(15_000),
         method: "POST",
         headers: {
           Authorization: `Bearer ${activeToken}`,
@@ -258,6 +260,7 @@ export class TikTokPublisherAdapter implements SocialPublisherAdapter {
     }
 
     const statusRes = await fetch("https://open.tiktokapis.com/v2/post/publish/status/fetch/", {
+      signal: AbortSignal.timeout(15_000),
       method: "POST",
       headers: {
         Authorization: `Bearer ${activeToken}`,

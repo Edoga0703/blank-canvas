@@ -85,6 +85,7 @@ export async function tokenValido(supabase: any, companyId: string, servico: Ser
   if (!conta.refresh_token) return null;
   const { id, secret } = googleClient();
   const r = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(15_000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -108,6 +109,7 @@ export async function tokenValido(supabase: any, companyId: string, servico: Ser
 export async function trocarCodigo(code: string, redirectUri: string) {
   const { id, secret } = googleClient();
   const r = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(15_000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -125,6 +127,7 @@ export async function trocarCodigo(code: string, redirectUri: string) {
   try {
     const info = await (
       await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+        signal: AbortSignal.timeout(15_000),
         headers: { authorization: `Bearer ${tok.access_token}` },
       })
     ).json();
@@ -169,6 +172,7 @@ export async function atualizarSelecao(
 
 export async function ga4Propriedades(token: string) {
   const r = await fetch("https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200", {
+    signal: AbortSignal.timeout(15_000),
     headers: { authorization: `Bearer ${token}` },
   });
   const j = await r.json();
@@ -184,6 +188,7 @@ export async function ga4Propriedades(token: string) {
 
 export async function ga4Relatorio(token: string, propertyId: string, dias: number) {
   const r = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`, {
+    signal: AbortSignal.timeout(15_000),
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({
@@ -242,7 +247,7 @@ function adsHeaders(token: string, loginCustomerId?: string) {
 }
 
 export async function adsContas(token: string) {
-  const r = await fetch(`${ADS_API}/customers:listAccessibleCustomers`, { headers: adsHeaders(token) });
+  const r = await fetch(`${ADS_API}/customers:listAccessibleCustomers`, { headers: adsHeaders(token) , signal: AbortSignal.timeout(15_000) });
   const j = await r.json();
   if (!r.ok) throw new Error(j?.error?.message ?? "Não foi possível listar as contas do Google Ads.");
   return ((j?.resourceNames ?? []) as string[]).map((n) => {
@@ -262,6 +267,7 @@ export async function adsResumo(token: string, customerId: string, dias: number,
     LIMIT 15`;
 
   const r = await fetch(`${ADS_API}/customers/${cid}/googleAds:search`, {
+    signal: AbortSignal.timeout(15_000),
     method: "POST",
     headers: adsHeaders(token, loginCustomerId),
     body: JSON.stringify({ query }),

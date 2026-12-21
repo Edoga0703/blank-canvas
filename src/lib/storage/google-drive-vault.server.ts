@@ -211,7 +211,7 @@ async function ensureDriveSubfolder(
   );
   const searchRes = await fetch(
     `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&supportsAllDrives=true&includeItemsFromAllDrives=true&pageSize=1`,
-    { headers: { Authorization: `Bearer ${token}` } },
+    { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) },
   );
 
   if (searchRes.ok) {
@@ -227,6 +227,7 @@ async function ensureDriveSubfolder(
     "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id",
     {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -274,6 +275,7 @@ async function uploadFileToDrive(
     "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,size",
     {
       method: "POST",
+      signal: AbortSignal.timeout(60_000),
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": `multipart/related; boundary=${boundary}`,
@@ -402,7 +404,7 @@ export async function runColdArchiveToGoogleDrive(options?: {
     if (!att.storage_key || att.storage_key.includes("/catalog/")) continue;
     try {
       const downloadUrl = await resolveR2DownloadUrlAsync(att.storage_key, 300, att.storage_account_id);
-      const r2Res = await fetch(downloadUrl);
+      const r2Res = await fetch(downloadUrl, { signal: AbortSignal.timeout(60_000) });
       if (!r2Res.ok) {
         errors.push(`${att.file_name || att.id}: R2 HTTP ${r2Res.status}`);
         continue;

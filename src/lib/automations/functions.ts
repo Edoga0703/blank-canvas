@@ -1506,13 +1506,18 @@ export const listCommentAutomationsFn = createServerFn({ method: "GET" })
 
     if (commentWorkflows.length > 0) {
       const wfIds = commentWorkflows.map((w) => w.id);
-      const { data: execs } = await admin
-        .from("automation_executions")
-        .select("workflow_id,created_at")
-        .eq("company_id", companyId)
-        .in("workflow_id", wfIds)
-        .order("created_at", { ascending: false })
-        .limit(500);
+      const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+      const execs = await fetchPagedRows<any>(
+        () =>
+          admin
+            .from("automation_executions")
+            .select("workflow_id,created_at")
+            .eq("company_id", companyId)
+            .in("workflow_id", wfIds)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true }),
+        { maxRows: 50_000, pageSize: 1000 },
+      );
       const countMap = new Map<string, { count: number; last: string | null }>();
       for (const ex of execs ?? []) {
         const cur = countMap.get(ex.workflow_id) || { count: 0, last: null };

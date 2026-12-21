@@ -133,6 +133,7 @@ export async function storeMediaObject(input: {
   const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
   const response = await fetch(endpoint, {
+    signal: AbortSignal.timeout(30_000),
     method: "PUT",
     headers: {
       Authorization: authorization,
@@ -396,6 +397,7 @@ export async function deleteR2Object(
   const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
   const res = await fetch(endpoint, {
+    signal: AbortSignal.timeout(30_000),
     method: "DELETE",
     headers: {
       Authorization: authorization,
@@ -472,6 +474,7 @@ export async function measureR2BucketUsage(storageAccountId?: string | null): Pr
     const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
     const res = await fetch(`https://${host}${canonicalUri}?${canonicalQuery}`, {
+      signal: AbortSignal.timeout(30_000),
       method: "GET",
       headers: {
         Authorization: authorization,

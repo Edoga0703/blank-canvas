@@ -340,6 +340,7 @@ export async function testR2Connection(credentials: {
     const authHeader = `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId.trim()}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
     const putRes = await fetch(endpoint, {
+      signal: AbortSignal.timeout(20_000),
       method: "PUT",
       headers: {
         Authorization: authHeader,
@@ -360,6 +361,7 @@ export async function testR2Connection(credentials: {
     const delAuth = `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId.trim()}/${scope}, SignedHeaders=${signedHeaders}, Signature=${delSig}`;
 
     await fetch(endpoint, {
+      signal: AbortSignal.timeout(20_000),
       method: "DELETE",
       headers: {
         Authorization: delAuth,

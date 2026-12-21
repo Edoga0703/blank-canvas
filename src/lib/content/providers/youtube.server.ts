@@ -132,6 +132,7 @@ export class YouTubePublisherAdapter implements SocialPublisherAdapter {
     if (credentials.refresh_token && (!activeToken || (credentials.expires_at && credentials.expires_at < Date.now() + 60000))) {
       try {
         const refreshRes = await fetch("https://oauth2.googleapis.com/token", {
+          signal: AbortSignal.timeout(15_000),
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({
@@ -171,6 +172,7 @@ export class YouTubePublisherAdapter implements SocialPublisherAdapter {
     try {
       // 2. Inicia upload resumable no YouTube Data API v3
       const initRes = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+        signal: AbortSignal.timeout(15_000),
         method: "POST",
         headers: {
           Authorization: `Bearer ${activeToken}`,
@@ -197,7 +199,7 @@ export class YouTubePublisherAdapter implements SocialPublisherAdapter {
       }
 
       // 3. Obtém stream/buffer da mídia duradoura
-      const mediaResponse = await fetch(mediaUrl);
+      const mediaResponse = await fetch(mediaUrl, { signal: AbortSignal.timeout(60_000) });
       if (!mediaResponse.ok) {
         throw new RetryableProviderError(`Falha temporária ao baixar mídia para envio: ${mediaResponse.statusText}`, "MEDIA_FETCH_FAILED");
       }
@@ -206,6 +208,7 @@ export class YouTubePublisherAdapter implements SocialPublisherAdapter {
 
       // 4. Envia bytes para o endpoint resumable do YouTube
       const uploadRes = await fetch(uploadUrl, {
+        signal: AbortSignal.timeout(60_000),
         method: "PUT",
         headers: {
           "Content-Type": "video/mp4",
