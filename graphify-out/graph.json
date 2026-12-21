@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T14:30:50.139344+00:00",
+  "generated_at": "2026-12-21T15:33:25.114654+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1119,7 +1119,7 @@
     },
     {
       "path": "src/lib/meta-content-sync.server.ts",
-      "bytes": 62789
+      "bytes": 62974
     },
     {
       "path": "src/lib/team.functions.ts",
@@ -1131,7 +1131,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.functions.ts",
-      "bytes": 7168
+      "bytes": 7224
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
@@ -1215,7 +1215,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 19159
+      "bytes": 19781
     },
     {
       "path": "src/lib/billing.functions.ts",
@@ -1227,7 +1227,7 @@
     },
     {
       "path": "src/lib/crm-kanban.functions.ts",
-      "bytes": 13804
+      "bytes": 14071
     },
     {
       "path": "src/lib/forward.functions.ts",
@@ -1283,7 +1283,7 @@
     },
     {
       "path": "src/lib/lead-photos.functions.ts",
-      "bytes": 4880
+      "bytes": 5188
     },
     {
       "path": "src/lib/meta-content.functions.ts",
@@ -1343,7 +1343,7 @@
     },
     {
       "path": "src/lib/provider-monitor.functions.ts",
-      "bytes": 1822
+      "bytes": 1946
     },
     {
       "path": "src/lib/sector-assignment.server.ts",
@@ -1459,7 +1459,7 @@
     },
     {
       "path": "src/lib/csat-reports.functions.ts",
-      "bytes": 4973
+      "bytes": 5150
     },
     {
       "path": "src/lib/google-marketing.server.ts",
@@ -1555,7 +1555,7 @@
     },
     {
       "path": "src/lib/crm-contacts-import.functions.ts",
-      "bytes": 4987
+      "bytes": 5283
     },
     {
       "path": "src/lib/lead-forms.functions.ts",
@@ -1599,7 +1599,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 45680
+      "bytes": 45923
     },
     {
       "path": "src/lib/department-menu.server.ts",
@@ -1647,7 +1647,7 @@
     },
     {
       "path": "src/lib/crm-copilot.functions.ts",
-      "bytes": 31141
+      "bytes": 31404
     },
     {
       "path": "src/lib/google.server.ts",
@@ -1835,7 +1835,7 @@
     },
     {
       "path": "src/lib/master-alerts.functions.ts",
-      "bytes": 1131
+      "bytes": 1192
     },
     {
       "path": "src/lib/google-marketing.functions.ts",
@@ -1855,7 +1855,7 @@
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
-      "bytes": 14762
+      "bytes": 15167
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
@@ -2139,7 +2139,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 66105
+      "bytes": 66448
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2419,7 +2419,7 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 86915
+      "bytes": 87410
     },
     {
       "path": "src/routes/app/comercial.tsx",
@@ -5984,6 +5984,10 @@
       "target": "@/lib/storage/r2.server"
     },
     {
+      "source": "src/lib/meta-content-sync.server.ts",
+      "target": "@/lib/supabase-paging.server"
+    },
+    {
       "source": "src/lib/team.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -6097,11 +6101,11 @@
     },
     {
       "source": "src/lib/crm-lead-analyzer.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./crm-lead-analyzer.server"
     },
     {
       "source": "src/lib/crm-lead-analyzer.functions.ts",
-      "target": "./crm-lead-analyzer.server"
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/crm-lead-analyzer.functions.ts",
@@ -6669,6 +6673,10 @@
     },
     {
       "source": "src/lib/message-search.functions.ts",
+      "target": "@/lib/permissions"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6677,7 +6685,31 @@
     },
     {
       "source": "src/lib/message-search.functions.ts",
-      "target": "@/lib/permissions"
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/message-search.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/billing.functions.ts",
@@ -6729,6 +6761,14 @@
     },
     {
       "source": "src/lib/crm-kanban.functions.ts",
+      "target": "./permissions"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6737,7 +6777,11 @@
     },
     {
       "source": "src/lib/crm-kanban.functions.ts",
-      "target": "./permissions"
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-kanban.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/forward.functions.ts",
@@ -7082,6 +7126,10 @@
     {
       "source": "src/lib/lead-photos.functions.ts",
       "target": "@/lib/lead-photo.server"
+    },
+    {
+      "source": "src/lib/lead-photos.functions.ts",
+      "target": "@/lib/supabase-paging.server"
     },
     {
       "source": "src/lib/lead-photos.functions.ts",
@@ -7573,7 +7621,15 @@
     },
     {
       "source": "src/lib/provider-monitor.functions.ts",
+      "target": "@/lib/provider-monitor.server"
+    },
+    {
+      "source": "src/lib/provider-monitor.functions.ts",
       "target": "@/lib/whatsapp-fleet.server"
+    },
+    {
+      "source": "src/lib/provider-monitor.functions.ts",
+      "target": "@/lib/provider-monitor.server"
     },
     {
       "source": "src/lib/provider-monitor.functions.ts",
@@ -8014,6 +8070,10 @@
     {
       "source": "src/lib/csat-reports.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/csat-reports.functions.ts",
+      "target": "@/lib/supabase-paging.server"
     },
     {
       "source": "src/lib/google-marketing.server.ts",
@@ -8865,7 +8925,11 @@
     },
     {
       "source": "src/lib/crm-contacts-import.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./crm-contacts-import.server"
+    },
+    {
+      "source": "src/lib/crm-contacts-import.functions.ts",
+      "target": "@/lib/permissions.server"
     },
     {
       "source": "src/lib/crm-contacts-import.functions.ts",
@@ -8877,19 +8941,31 @@
     },
     {
       "source": "src/lib/crm-contacts-import.functions.ts",
-      "target": "@/lib/permissions.server"
-    },
-    {
-      "source": "src/lib/crm-contacts-import.functions.ts",
       "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/crm-contacts-import.functions.ts",
+      "target": "./crm-contacts-import.server"
+    },
+    {
+      "source": "src/lib/crm-contacts-import.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-contacts-import.functions.ts",
       "target": "@/lib/permissions.server"
     },
     {
       "source": "src/lib/crm-contacts-import.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/crm-contacts-import.functions.ts",
       "target": "@/lib/google.server"
+    },
+    {
+      "source": "src/lib/crm-contacts-import.functions.ts",
+      "target": "./crm-contacts-import.server"
     },
     {
       "source": "src/lib/lead-forms.functions.ts",
@@ -9105,6 +9181,10 @@
     },
     {
       "source": "src/lib/agenda.functions.ts",
+      "target": "@/lib/supabase-paging.server"
+    },
+    {
+      "source": "src/lib/agenda.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -9249,6 +9329,26 @@
     },
     {
       "source": "src/lib/crm-copilot.functions.ts",
+      "target": "./crm-copilot.server"
+    },
+    {
+      "source": "src/lib/crm-copilot.functions.ts",
+      "target": "./lovable-ai.server"
+    },
+    {
+      "source": "src/lib/crm-copilot.functions.ts",
+      "target": "./crm-stage-meta"
+    },
+    {
+      "source": "src/lib/crm-copilot.functions.ts",
+      "target": "./crm-engine.server"
+    },
+    {
+      "source": "src/lib/crm-copilot.functions.ts",
+      "target": "./agent-sandbox.server"
+    },
+    {
+      "source": "src/lib/crm-copilot.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -9261,19 +9361,11 @@
     },
     {
       "source": "src/lib/crm-copilot.functions.ts",
-      "target": "./crm-engine.server"
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/crm-copilot.functions.ts",
-      "target": "./crm-stage-meta"
-    },
-    {
-      "source": "src/lib/crm-copilot.functions.ts",
-      "target": "./agent-sandbox.server"
-    },
-    {
-      "source": "src/lib/crm-copilot.functions.ts",
-      "target": "./lovable-ai.server"
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/google.server.ts",
@@ -10252,6 +10344,10 @@
       "target": "@/lib/master-alerts.server"
     },
     {
+      "source": "src/lib/master-alerts.functions.ts",
+      "target": "@/lib/master-alerts.server"
+    },
+    {
       "source": "src/lib/google-marketing.functions.ts",
       "target": "@tanstack/react-start"
     },
@@ -10345,7 +10441,15 @@
     },
     {
       "source": "src/lib/atendimento-relatorios.functions.ts",
+      "target": "@/lib/supabase-paging.server"
+    },
+    {
+      "source": "src/lib/atendimento-relatorios.functions.ts",
       "target": "./atendimento-live-analysis.server"
+    },
+    {
+      "source": "src/lib/atendimento-relatorios.functions.ts",
+      "target": "@/lib/supabase-paging.server"
     },
     {
       "source": "src/lib/crm-lead-context.server.ts",
@@ -11686,6 +11790,10 @@
     {
       "source": "src/lib/automations/functions.ts",
       "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "@/lib/supabase-paging.server"
     },
     {
       "source": "src/lib/automations/functions.ts",
