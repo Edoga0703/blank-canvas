@@ -1559,7 +1559,7 @@ registerNode({
           .from("automation_executions")
           .update({ card_id: existingCard.id })
           .eq("id", ctx.executionId);
-      } catch {}
+      } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
 
       return {
         kind: "next",
@@ -1649,7 +1649,7 @@ registerNode({
         .from("automation_executions")
         .update({ card_id: createdCard.id })
         .eq("id", ctx.executionId);
-    } catch {}
+    } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
 
     return {
       kind: "next",
@@ -1720,7 +1720,7 @@ registerNode({
     try {
       const { markContentCommentReplied } = await import("@/lib/meta-content-sync.server");
       await markContentCommentReplied(supabaseAdmin as any, ctx.companyId, commentId);
-    } catch {}
+    } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
 
     return {
       kind: "next",
@@ -1779,7 +1779,7 @@ registerNode({
       try {
         const { markContentCommentReplied } = await import("@/lib/meta-content-sync.server");
         await markContentCommentReplied(supabaseAdmin as any, ctx.companyId, commentId);
-      } catch {}
+      } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
     } catch (err: any) {
       // Manejo estricto de errores permanentes de Meta Graph API:
       // Ventana de 7 días expirada, DMs cerrados, comentario inexistente o private reply ya enviado
@@ -1832,7 +1832,7 @@ registerNode({
             .from("automation_executions")
             .update({ card_id: existingCard.id })
             .eq("id", ctx.executionId);
-        } catch {}
+        } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
 
         // Si la tarjeta actual se acababa de crear como temporal en crm.ensure_lead, limpiarla
         if (tempCardId) {
@@ -1857,7 +1857,7 @@ registerNode({
                 .delete()
                 .eq("id", tempCardId)
                 .eq("company_id", ctx.companyId);
-            } catch {}
+            } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
           }
         }
 
@@ -1872,7 +1872,7 @@ registerNode({
             })
             .eq("id", existingCard.id)
             .eq("company_id", ctx.companyId);
-        } catch {}
+        } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
       } else if (activeCardId) {
         // No hay tarjeta duplicada: actualizar el número con recipient_id
         try {
@@ -1886,7 +1886,7 @@ registerNode({
             })
             .eq("id", activeCardId)
             .eq("company_id", ctx.companyId);
-        } catch {}
+        } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
 
         if (ctx.context.card) {
           ctx.context.card.numero = recipientId;
@@ -1922,7 +1922,7 @@ registerNode({
           .from("automation_executions")
           .update({ external_conversation_id: recipientId })
           .eq("id", ctx.executionId);
-      } catch {}
+      } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
       ctx.externalConversationId = recipientId;
 
       // Tomar control temporal de la conversación (lease de 10 minutos liberado automáticamente al finalizar el flujo)
@@ -1935,7 +1935,7 @@ registerNode({
           cardId: activeCardId || null,
           leaseMinutes: 10,
         });
-      } catch {}
+      } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
     }
 
     return {
@@ -2494,7 +2494,7 @@ registerNode({
             ref_id: `auto_notify:${ctx.executionId}:${ctx.nodeId}`,
             created_at: new Date().toISOString(),
           });
-        } catch {}
+        } catch (err) { console.warn("[automations/registry] suppressed error:", err); }
       }
     }
 

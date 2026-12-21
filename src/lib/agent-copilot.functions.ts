@@ -14,12 +14,9 @@ async function requireAdminCompany(supabase: any, userId: string): Promise<strin
   );
   return companyId as string;
 }
-import {
-  getAgentCopilotContext,
-  buildCopilotSystemPrompt,
-  parseCopilotOutput,
-  type CopilotActionProposal,
-  type CopilotTurnResult,
+import type {
+  CopilotActionProposal,
+  CopilotTurnResult,
 } from "./agent-copilot.server";
 import type { ChatMsg } from "./lovable-ai.server";
 
@@ -148,7 +145,7 @@ async function resolveCopilotModelConfig(
       .eq("key", "global_ai_config")
       .maybeSingle();
     gVal = (globalSettings?.value as Record<string, any>) || {};
-  } catch {}
+  } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
   const copilotProvider = String(gVal.copilot_provider || "").trim().toLowerCase();
   const copilotModel = String(gVal.copilot_model || "").trim();
@@ -269,7 +266,7 @@ function buildToolSandboxRequest(params: {
           }
         }
         testUrl = parsedUrl.toString();
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
     }
     return { url: testUrl, method, body: undefined };
   }
@@ -325,6 +322,7 @@ export const getOrCreateCopilotSession = createServerFn({ method: "POST" })
     const companyId = await requireAdminCompany(supabase, userId);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
     const { resolveTargetAgent, sanitizeCopilotProposalsForStorage } = await import("./agent-copilot.server");
     const cfg = await resolveTargetAgent(supabaseAdmin, companyId, data.agentId, data.tipo);
 
@@ -414,6 +412,7 @@ export const updateCopilotMessageProposalState = createServerFn({ method: "POST"
     const companyId = await requireAdminCompany(supabase, userId);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
     const {
       sanitizeCopilotProposalsForStorage,
       sanitizeSandboxResultForStorage,
@@ -503,6 +502,9 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
     const {
       redactCopilotSecretsInText,
       sanitizeCopilotProposalsForStorage,
+      getAgentCopilotContext,
+      buildCopilotSystemPrompt,
+      parseCopilotOutput,
     } = await import("./agent-copilot.server");
 
     // 1. Obtém contexto completo do agente e catálogo
@@ -552,7 +554,7 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
           sessionId = createdSession.id;
           currentTitle = createdSession.title ?? null;
         }
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
     }
 
     // 3. Procesar adjuntos vía Storage (máx. 2, sin base64 en el turno)
@@ -650,7 +652,7 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
             .select("id")
             .single();
           userMessageId = insUser?.id ?? null;
-        } catch {}
+        } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
       }
 
       try {
@@ -668,7 +670,7 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
           .select("id")
           .single();
         assistantMessageId = insAsst?.id ?? null;
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
       try {
         const sessionUpdate: Record<string, any> = { updated_at: nowIso };
@@ -684,7 +686,7 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
           .update(sessionUpdate)
           .eq("id", sessionId)
           .eq("company_id", companyId);
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
     }
 
     return {
@@ -739,6 +741,7 @@ export const enqueueAgentCopilotJob = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
 
     const agentCtx = await getAgentCopilotContext(supabase, companyId, data.agentId, data.tipo);
     const systemPrompt = buildCopilotSystemPrompt(agentCtx);
@@ -927,6 +930,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
     const { action } = data;
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
     const { resolveTargetAgent } = await import("./agent-copilot.server");
     const { mergeAgentDraftOverlay, resolveEffectiveAgentRow } = await import("./agent-versions.server");
     const rawCfg = await resolveTargetAgent(supabaseAdmin, companyId, data.agentId, data.tipo);
@@ -961,7 +965,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
           userId,
           label: versionLabel,
         });
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
     }
 
     if (action.type === "rule") {
@@ -1002,7 +1006,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             applied_at: new Date().toISOString(),
           },
         });
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
       return {
         ok: true,
@@ -1044,7 +1048,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             applied_at: nowIso,
           },
         });
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
       return {
         ok: true,
@@ -1124,7 +1128,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             resolved_at: nowIso,
           },
         });
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
       return {
         ok: true,
@@ -1310,7 +1314,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             saved: savedProds,
           },
         });
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
       return {
         ok: true,
@@ -1434,7 +1438,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             }
             headers = mergedHeaders;
           }
-        } catch {}
+        } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
       }
 
       // Exigir verificación HTTP 2xx previa (si no viene ya verificada del Sandbox, probar ahora)
@@ -1586,7 +1590,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             applied_at: nowIso,
           },
         });
-      } catch {}
+      } catch (err) { console.warn("[agent-copilot] suppressed error:", err); }
 
       return {
         ok: true,
@@ -1667,6 +1671,7 @@ export const auditAgentRules = createServerFn({ method: "POST" })
     const companyId = await requireAdminCompany(supabase, userId);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
     const { resolveTargetAgent } = await import("./agent-copilot.server");
     const cfg = await resolveTargetAgent(supabaseAdmin, companyId, data.agentId, data.tipo);
     if (!cfg || !cfg.regras_rigidas?.trim()) {
@@ -1739,6 +1744,7 @@ export const listAgentTools = createServerFn({ method: "POST" })
     const companyId = await requireAdminCompany(supabase, userId);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
     const { resolveTargetAgent } = await import("./agent-copilot.server");
     const { sanitizeToolForClient } = await import("./agent-tools.server");
 
@@ -1776,6 +1782,7 @@ export const toggleAgentTool = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
 
     const { data: updated, error } = await (supabaseAdmin as any)
       .from("agent_tools")
@@ -1813,6 +1820,7 @@ export const deleteAgentTool = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
 
     const { error } = await (supabaseAdmin as any)
       .from("agent_tools")

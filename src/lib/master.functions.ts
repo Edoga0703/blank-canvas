@@ -339,7 +339,7 @@ export const updateSubscriberSubscription = createServerFn({ method: "POST" })
         acao: "subscription_update", recurso: "subscription",
         detalhes: { planId: data.planId, ciclo: data.ciclo, status: data.status, valor_customizado_cents: data.valor_customizado_cents, extend_trial_days: data.extend_trial_days, extend_access_days: data.extend_access_days, extra_usuarios: data.extra_usuarios, extra_conexoes: data.extra_conexoes, creditos_saldo: data.creditos_saldo, cortesia: data.cortesia },
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true };
   });
@@ -375,7 +375,7 @@ export const sendSubscriberResetLink = createServerFn({ method: "POST" })
         company_id: data.companyId, user_id: context.userId, actor_email: (prof as any)?.email ?? null,
         acao: "password_reset_sent", recurso: "auth", detalhes: { target_email: email },
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { ok: true, email };
   });
 
@@ -393,7 +393,7 @@ export const cancelSubscriber = createServerFn({ method: "POST" })
         company_id: data.companyId, user_id: context.userId, actor_email: (prof as any)?.email ?? null,
         acao: "subscription_cancel", recurso: "subscription", detalhes: {},
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { ok: true };
   });
 
@@ -500,7 +500,7 @@ export const suspendCompany = createServerFn({ method: "POST" })
         company_id: data.companyId, user_id: context.userId, actor_email: (prof as any)?.email ?? null,
         acao: data.suspend ? "company_suspend" : "company_unsuspend", recurso: "company", detalhes: {},
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { ok: true };
   });
 
@@ -548,7 +548,7 @@ export const extendTrial = createServerFn({ method: "POST" })
         company_id: data.companyId, user_id: context.userId, actor_email: (prof as any)?.email ?? null,
         acao: "trial_extend", recurso: "company", detalhes: { days: data.days, trial_ate: next.toISOString() },
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { trial_ate: next.toISOString() };
   });
 
@@ -920,7 +920,7 @@ export const resendSignupConfirmation = createServerFn({ method: "POST" })
       await (supabaseAdmin.from("audit_log") as any).insert({
         user_id: context.userId, acao: "signup_resend", recurso: "auth", detalhes: { target_email: data.email },
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { ok: true };
   });
 
@@ -936,7 +936,7 @@ export const confirmSignupManually = createServerFn({ method: "POST" })
       await (supabaseAdmin.from("audit_log") as any).insert({
         user_id: context.userId, acao: "signup_confirm_manual", recurso: "auth", detalhes: { target_user_id: data.userId },
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { ok: true };
   });
 
@@ -956,7 +956,7 @@ export const setUserPassword = createServerFn({ method: "POST" })
       await (supabaseAdmin.from("audit_log") as any).insert({
         user_id: context.userId, acao: "password_set_by_admin", recurso: "auth", detalhes: { target_user_id: data.userId },
       });
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
     return { ok: true };
   });
 
@@ -1194,7 +1194,7 @@ export const provisionSignupCompany = createServerFn({ method: "POST" })
         acao: "signup_provision_company", recurso: "company",
         detalhes: { target_user_id: data.userId, trialDays: data.trialDays },
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true, companyId: comp.id as string, alreadyExisted: false };
   });
@@ -1238,7 +1238,7 @@ export const reopenOnboarding = createServerFn({ method: "POST" })
         company_id: data.companyId, user_id: context.userId,
         acao: "onboarding_reopen", recurso: "company", detalhes: { trialDays: data.trialDays },
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true, trial_ate: trialEnd };
   });
@@ -1347,7 +1347,7 @@ export const markCompanyPaidManual = createServerFn({ method: "POST" })
           confirmado_em: new Date().toISOString(),
         } as any,
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     try {
       const { data: prof } = await supabaseAdmin.from("profiles").select("email").eq("user_id", context.userId).maybeSingle();
@@ -1359,7 +1359,7 @@ export const markCompanyPaidManual = createServerFn({ method: "POST" })
         recurso: "subscription",
         detalhes: { dias: data.dias, valor_cents: valor, observacao: data.observacao } as any,
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true, ate: fim.toISOString(), valor_cents: valor };
   });
@@ -1459,7 +1459,7 @@ export const masterAddCompanyUserFn = createServerFn({ method: "POST" })
         recurso: "company_user",
         detalhes: { target_user_id: targetUserId, email: data.email, role: data.role } as any,
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true, userId: targetUserId, tempPassword };
   });
@@ -1531,7 +1531,7 @@ export const masterUpdateCompanyUserFn = createServerFn({ method: "POST" })
         recurso: "company_user",
         detalhes: { target_user_id: data.userId, ...patch } as any,
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true };
   });
@@ -1595,7 +1595,7 @@ export const masterRemoveCompanyUserFn = createServerFn({ method: "POST" })
         recurso: "company_user",
         detalhes: { target_user_id: data.userId } as any,
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true };
   });
@@ -1656,7 +1656,7 @@ export const masterResetAnyUserPasswordFn = createServerFn({ method: "POST" })
         recurso: "company_user",
         detalhes: { target_user_id: data.userId, email: (prof as any)?.email ?? null } as any,
       } as any);
-    } catch {}
+    } catch (err) { console.warn("[master] suppressed error:", err); }
 
     return { ok: true, tempPassword: password, userEmail: (prof as any)?.email ?? null };
   });

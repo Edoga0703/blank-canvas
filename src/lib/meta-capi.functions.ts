@@ -2,17 +2,21 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
-import {
-  getMetaCapiConfig,
-  saveMetaCapiConfig,
-  discoverOrCreateMetaDataset,
-  sendMetaConversionForLead,
-  sendSyntheticMetaTestEvent,
-  META_BUSINESS_MESSAGING_EVENTS,
-  META_CAPI_GRAPH_VERSION,
-  type MetaCapiConfig,
-  type MetaMessagingEventName,
+import type {
+  MetaCapiConfig,
+  MetaMessagingEventName,
 } from "./meta-capi.server";
+
+const ALLOWED_META_MESSAGING_EVENTS = new Set<string>([
+  "LeadSubmitted",
+  "Purchase",
+  "QualifiedLead",
+  "InitiateCheckout",
+  "AddToCart",
+  "ViewContent",
+  "Subscribe",
+  "CompleteRegistration",
+]);
 
 async function assertCompanyAdminOrOwner(companyId: string, userId: string): Promise<void> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -47,6 +51,7 @@ export const getMetaCapiConfigFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { getMetaCapiConfig } = await import("./meta-capi.server");
     const cfg = await getMetaCapiConfig(companyId);
     return maskConfigToken(cfg);
   });
@@ -57,6 +62,7 @@ export const saveMetaCapiConfigFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdminOrOwner(companyId, context.userId);
+    const { saveMetaCapiConfig } = await import("./meta-capi.server");
     const saved = await saveMetaCapiConfig(companyId, data);
     return maskConfigToken(saved);
   });
@@ -67,6 +73,7 @@ export const autoDiscoverMetaDatasetFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdminOrOwner(companyId, context.userId);
+    const { getMetaCapiConfig, discoverOrCreateMetaDataset, saveMetaCapiConfig } = await import("./meta-capi.server");
     const cfg = await getMetaCapiConfig(companyId);
 
     const incomingToken =
@@ -107,6 +114,7 @@ export const testMetaCapiConnectionFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdminOrOwner(companyId, context.userId);
+    const { getMetaCapiConfig, discoverOrCreateMetaDataset, saveMetaCapiConfig, sendSyntheticMetaTestEvent, META_CAPI_GRAPH_VERSION } = await import("./meta-capi.server");
     const cfg = await getMetaCapiConfig(companyId);
 
     const incomingToken =
@@ -173,7 +181,7 @@ export const sendManualLeadConversionFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { cardId: string; eventName: MetaMessagingEventName; value?: number }) => {
     if (!d?.cardId || !d?.eventName) throw new Error("cardId y eventName son requeridos");
-    if (!META_BUSINESS_MESSAGING_EVENTS.includes(d.eventName)) {
+    if (!ALLOWED_META_MESSAGING_EVENTS.has(d.eventName)) {
       throw new Error(`Evento Meta CAPI inválido: ${d.eventName}`);
     }
     if (d.value !== undefined && (!Number.isFinite(Number(d.value)) || Number(d.value) < 0)) {
@@ -183,6 +191,10 @@ export const sendManualLeadConversionFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { sendMetaConversionForLead, META_BUSINESS_MESSAGING_EVENTS } = await import("./meta-capi.server");
+    if (!META_BUSINESS_MESSAGING_EVENTS.includes(data.eventName)) {
+      throw new Error(`Evento Meta CAPI inválido: ${data.eventName}`);
+    }
     return sendMetaConversionForLead({
       companyId,
       cardId: data.cardId,

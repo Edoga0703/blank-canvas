@@ -192,7 +192,7 @@ export async function createAndNotifyApprovalRequest(
       if (existing?.id) {
         return { ok: true, approval: existing, notifiedCount: 0, deduplicated: true };
       }
-    } catch {}
+    } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
   }
 
   let agentRow = params.agent || null;
@@ -205,7 +205,7 @@ export async function createAndNotifyApprovalRequest(
         .eq("id", params.agentId)
         .maybeSingle();
       agentRow = data;
-    } catch {}
+    } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
   }
 
   let inserted: any = null;
@@ -347,7 +347,7 @@ export async function resolveApprovalRequest(
         .from("agent_approval_requests")
         .update({ status: "expired", resolved_by: "system_expired", resolved_at: nowIso })
         .eq("id", approval.id);
-    } catch {}
+    } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
     return {
       ok: false,
       summaryText: `La solicitud ${approval.short_code} ya expiró.`,
@@ -407,7 +407,7 @@ export async function resolveApprovalRequest(
           .update({ payload: updatedPayload })
           .eq("id", updated.id);
         updated.payload = updatedPayload;
-      } catch {}
+      } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
 
       try {
         await admin
@@ -422,7 +422,7 @@ export async function resolveApprovalRequest(
           })
           .eq("company_id", companyId)
           .eq("numero", updated.lead_numero);
-      } catch {}
+      } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
     } else if (updated.kind === "payment_receipt") {
       try {
         await admin
@@ -437,7 +437,7 @@ export async function resolveApprovalRequest(
           })
           .eq("company_id", companyId)
           .eq("numero", updated.lead_numero);
-      } catch {}
+      } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
     }
   } else {
     try {
@@ -453,7 +453,7 @@ export async function resolveApprovalRequest(
         })
         .eq("company_id", companyId)
         .eq("numero", updated.lead_numero);
-    } catch {}
+    } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
   }
 
   const label = updated.lead_nome ? `${updated.lead_nome} (${updated.lead_numero})` : updated.lead_numero;
@@ -513,7 +513,7 @@ function getTodayUtcRangeForTimezone(timezone: string): { todayIsoDate: string; 
       Number(map.second),
     );
     offsetMs = asUtc - midnightGuess.getTime();
-  } catch {}
+  } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
   const startUtc = new Date(midnightGuess.getTime() - offsetMs);
   const endUtc = new Date(startUtc.getTime() + 24 * 60 * 60_000);
   const yesterdayStartUtc = new Date(startUtc.getTime() - 24 * 60 * 60_000);
@@ -612,7 +612,7 @@ export async function buildExecutiveSnapshot(
             ultima_mensagem: c.ultima_mensagem ?? null,
           });
         }
-      } catch {}
+      } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
     }
   }
 
@@ -731,7 +731,7 @@ export async function handleSecretaryMessage(
           acao: "ai_secretary_turn",
           detalhes: { ownerPhone, mode: "hitl_shortcut", code: `AP-${explicitDigits}`, decision, ok: res.ok },
         });
-      } catch {}
+      } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
       return { handled: true, mode: "hitl_shortcut", reply: res.summaryText };
     }
 
@@ -764,7 +764,7 @@ export async function handleSecretaryMessage(
           acao: "ai_secretary_turn",
           detalhes: { ownerPhone, mode: "hitl_single_shortcut", code: pendingList[0].short_code, decision, ok: res.ok },
         });
-      } catch {}
+      } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
       return { handled: true, mode: "hitl_single_shortcut", reply: res.summaryText };
     }
 
@@ -954,7 +954,7 @@ REGLAS ESTRICTAS:
         actionType: executedActionType,
       },
     });
-  } catch {}
+  } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
 
   if (llmUsed) {
     await debitAiCredits(admin, companyId, 1, "ai_secretary", agent?.id ?? undefined);
