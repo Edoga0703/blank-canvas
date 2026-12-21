@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const {
             getActiveInstance, waSendText, waSendMedia, waSendTemplate, waPresenceTyping,
-            spin, normalizeBrNumber, inWindow, warmupLimit,
+            spin, normalizeBrNumber, inWindow, warmupLimit, localDateYmd,
           } = await import("@/lib/wa-dispatch.server");
 
           // Promove agendadas que chegaram a hora
@@ -40,7 +40,6 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             .limit(10);
 
           const processed: any[] = [];
-          const hoje = new Date().toISOString().slice(0, 10);
 
           for (const c of (due ?? []) as any[]) {
             if (Date.now() - startedAt >= maxTimeMs - 800) break;
@@ -61,7 +60,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             }
             if (!claimedCampaign) continue;
 
-            // 1) Instância ativa e conectada (prioriza c.whatsapp_instance_id se definida na campanha)
+            // 1) Instância ativa e conectada (se a campanha definiu whatsapp_instance_id, NUNCA faz fallback para outro número)
             let inst = null;
             if (c.whatsapp_instance_id) {
               const { data: specificInst } = await supabaseAdmin
@@ -84,39 +83,45 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                   waba_id: specificInst.waba_id ?? null,
                 };
               }
-            }
-            if (!inst) {
+              if (!inst || inst.paused) {
+                processed.push({ id: c.id, skipped: "instancia_especifica_indisponivel" });
+                await supabaseAdmin.from("campaign").update({
+                  proximo_envio_em: new Date(Date.now() + 120_000).toISOString(),
+                }).eq("id", c.id);
+                continue;
+              }
+            } else {
               inst = await getActiveInstance(c.company_id);
-            }
-            if (!inst || inst.paused) {
-              processed.push({ id: c.id, skipped: "sem_whatsapp" });
-              // adia 2min para tentar de novo
-              await supabaseAdmin.from("campaign").update({
-                proximo_envio_em: new Date(Date.now() + 120000).toISOString(),
-              }).eq("id", c.id);
-              continue;
+              if (!inst || inst.paused) {
+                processed.push({ id: c.id, skipped: "sem_whatsapp" });
+                await supabaseAdmin.from("campaign").update({
+                  proximo_envio_em: new Date(Date.now() + 120_000).toISOString(),
+                }).eq("id", c.id);
+                continue;
+              }
             }
 
             // 2) Janela horária
             const dias = ((c.janela_dias ?? [1, 2, 3, 4, 5]) as number[]);
             const tz = c.timezone || "America/Sao_Paulo";
             if (!inWindow(tz, dias, c.janela_hora_ini || "09:00", c.janela_hora_fim || "18:00")) {
-              // adia 15min
               await supabaseAdmin.from("campaign").update({
-                proximo_envio_em: new Date(Date.now() + 15 * 60000).toISOString(),
+                proximo_envio_em: new Date(Date.now() + 15 * 60_000).toISOString(),
               }).eq("id", c.id);
               processed.push({ id: c.id, skipped: "fora_janela" });
               continue;
             }
 
-            // 3) Reset contador diário se virou o dia
+            // 3) Reset contador diário se virou o dia no fuso da campanha
+            const hojeLocal = localDateYmd(tz);
             let enviadosHoje = c.enviados_hoje ?? 0;
             let dataContador = c.enviados_hoje_data;
-            if (dataContador !== hoje) {
+            if (dataContador !== hojeLocal) {
               enviadosHoje = 0;
-              dataContador = hoje;
+              dataContador = hojeLocal;
               await supabaseAdmin.from("campaign").update({
-                enviados_hoje: 0, enviados_hoje_data: hoje,
+                enviados_hoje: 0,
+                enviados_hoje_data: hojeLocal,
               }).eq("id", c.id);
             }
 
@@ -147,6 +152,24 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               .limit(batchSize);
 
             if (!pending || pending.length === 0) {
+              const { data: futureRetry } = await supabaseAdmin
+                .from("campaign_target")
+                .select("proxima_em")
+                .eq("campaign_id", c.id)
+                .eq("status", "pendente")
+                .gt("proxima_em", nowIso)
+                .order("proxima_em", { ascending: true })
+                .limit(1)
+                .maybeSingle();
+
+              if (futureRetry?.proxima_em) {
+                await supabaseAdmin.from("campaign").update({
+                  proximo_envio_em: futureRetry.proxima_em,
+                }).eq("id", c.id);
+                processed.push({ id: c.id, skipped: "aguardando_backoff", nextAt: futureRetry.proxima_em });
+                continue;
+              }
+
               await supabaseAdmin.from("campaign").update({
                 status: "concluida",
                 concluido_em: new Date().toISOString(),
@@ -249,6 +272,18 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                   .maybeSingle();
                 if (bodyErr) console.warn("[process-campaigns] hsm lookup by corpo error:", bodyErr.message);
                 hsmTpl = (byBody as any) ?? null;
+
+                if (!hsmTpl && rawMsg.trim() && rawMsg.trim() !== rawMsg) {
+                  const { data: byBodyTrim } = await supabaseAdmin
+                    .from("message_hsm_template")
+                    .select("nome, idioma, corpo")
+                    .eq("company_id", c.company_id)
+                    .eq("status", "aprovado")
+                    .eq("corpo", rawMsg.trim())
+                    .limit(1)
+                    .maybeSingle();
+                  hsmTpl = (byBodyTrim as any) ?? null;
+                }
               }
             }
 
@@ -282,8 +317,11 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               }
 
               try {
-                // 9) Spintax
-                const texto = spin(String(c.mensagem || "")).replace(/\{\{nome\}\}/gi, t.contato_nome || "");
+                // 9) Spintax + variáveis de nome (PT/ES/EN)
+                const texto = spin(String(c.mensagem || "")).replace(
+                  /\{\{\s*(?:nome|nombre|name)\s*\}\}/gi,
+                  t.contato_nome || "",
+                );
 
                 // 10) Presence "digitando..." (sin setTimeout bloqueante para no provocar timeouts 524)
                 if (c.simular_digitacao) {
@@ -298,9 +336,18 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                   const components = hasVars
                     ? [{ type: "body", parameters: [{ type: "text", text: t.contato_nome || "Cliente" }] }]
                     : [];
+                  const fallbackHsmLang =
+                    tz.startsWith("America/Sao_Paulo") ||
+                    tz.startsWith("America/Fortaleza") ||
+                    tz.startsWith("America/Recife") ||
+                    tz.startsWith("America/Bahia") ||
+                    tz.startsWith("America/Manaus") ||
+                    tz.startsWith("America/Belem")
+                      ? "pt_BR"
+                      : "es";
                   sendResp = await waSendTemplate(inst, numero, {
                     name: hsmTpl.nome,
-                    language: hsmTpl.idioma || "pt_BR",
+                    language: hsmTpl.idioma || fallbackHsmLang,
                     components,
                   });
                 } else if (c.midia_url_v2 && c.midia_tipo) {
@@ -388,7 +435,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               total_enviados: totalEnviados,
               total_falhas: (c.total_falhas ?? 0) + falhas,
               enviados_hoje: enviadosHoje + enviados,
-              enviados_hoje_data: hoje,
+              enviados_hoje_data: hojeLocal,
               proximo_envio_em: new Date(Date.now() + nextDelaySeg * 1000).toISOString(),
             }).eq("id", c.id);
 

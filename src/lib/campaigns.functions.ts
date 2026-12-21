@@ -36,13 +36,18 @@ export const getCampaign = createServerFn({ method: "POST" })
     await assertPermission(supabase, companyId, userId, "campanhas.manage");
     const { data: c } = await supabase.from("campaign").select("*").eq("id", data.id).eq("company_id", companyId).maybeSingle();
     if (!c) throw new Error("Campanha não encontrada.");
-    const { data: targets } = await supabase
-      .from("campaign_target")
-      .select("*")
-      .eq("campaign_id", data.id)
-      .order("created_at", { ascending: true })
-      .limit(500);
-    return { campaign: c, targets: targets ?? [] };
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const targets = await fetchAllPagedRows<any>((from, to, withCount) =>
+      supabase
+        .from("campaign_target")
+        .select("*", withCount ? { count: "exact" } : undefined)
+        .eq("campaign_id", data.id)
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    return { campaign: c, targets };
   });
 
 export const listAvailableTags = createServerFn({ method: "GET" })
@@ -79,7 +84,8 @@ export const previewAudience = createServerFn({ method: "POST" })
         let q = supabase
           .from("crm_cards")
           .select("numero, nome, tags", withCount ? { count: "exact" } : undefined)
-          .eq("company_id", companyId);
+          .eq("company_id", companyId)
+          .not("numero", "like", "%@g.us%");
         if (data.tags && data.tags.length) q = q.overlaps("tags", data.tags);
         return q.order("id", { ascending: true }).range(from, to);
       }),
@@ -209,10 +215,59 @@ export const saveCampaign = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "campanhas.manage");
+    const hasCustomTargets = data.custom_targets !== undefined;
     const cleanCustom = (data.custom_targets ?? [])
       .map((r) => ({ numero: normalizeBr(String(r.numero || "")), nome: r.nome ?? null }))
       .filter((r) => r.numero);
-    const payload: any = {
+
+    if (data.id) {
+      const updatePayload: any = {
+        nome: data.nome,
+        mensagem: data.mensagem,
+      };
+      if (data.descricao !== undefined) updatePayload.descricao = data.descricao ?? null;
+      if (data.agendado_para !== undefined) updatePayload.agendado_para = data.agendado_para || null;
+      if (data.filtro_tags !== undefined) updatePayload.filtro_tags = data.filtro_tags ?? [];
+      if (data.intervalo_min_seg !== undefined) {
+        updatePayload.intervalo_min_seg = Math.max(2, data.intervalo_min_seg);
+      }
+      if (data.intervalo_max_seg !== undefined) {
+        const minRef = updatePayload.intervalo_min_seg ?? data.intervalo_min_seg ?? 5;
+        updatePayload.intervalo_max_seg = Math.max(minRef, data.intervalo_max_seg);
+      }
+      if (data.pausa_apos_envios !== undefined) updatePayload.pausa_apos_envios = Math.max(0, data.pausa_apos_envios);
+      if (data.pausa_duracao_min !== undefined) updatePayload.pausa_duracao_min = Math.max(1, data.pausa_duracao_min);
+      if (data.janela_dias !== undefined) updatePayload.janela_dias = data.janela_dias;
+      if (data.janela_hora_ini !== undefined) updatePayload.janela_hora_ini = data.janela_hora_ini;
+      if (data.janela_hora_fim !== undefined) updatePayload.janela_hora_fim = data.janela_hora_fim;
+      if (data.timezone !== undefined) updatePayload.timezone = data.timezone;
+      if (data.limite_diario !== undefined) updatePayload.limite_diario = Math.max(10, data.limite_diario);
+      if (data.aquecimento_ativo !== undefined) updatePayload.aquecimento_ativo = !!data.aquecimento_ativo;
+      if (data.aquecimento_dia_inicio !== undefined) updatePayload.aquecimento_dia_inicio = data.aquecimento_dia_inicio ?? null;
+      if (data.simular_digitacao !== undefined) updatePayload.simular_digitacao = data.simular_digitacao;
+      if (data.pular_ativos_dias !== undefined) updatePayload.pular_ativos_dias = Math.max(0, data.pular_ativos_dias);
+      if (data.midia_url_v2 !== undefined) updatePayload.midia_url_v2 = data.midia_url_v2 ?? null;
+      if (data.midia_tipo !== undefined) updatePayload.midia_tipo = data.midia_tipo ?? null;
+      if (data.midia_nome !== undefined) updatePayload.midia_nome = data.midia_nome ?? null;
+      if (data.origem_destinatarios !== undefined) updatePayload.origem_destinatarios = data.origem_destinatarios;
+      if (hasCustomTargets) updatePayload.custom_targets = cleanCustom;
+      if (data.whatsapp_instance_id !== undefined) updatePayload.whatsapp_instance_id = data.whatsapp_instance_id ?? null;
+      if (data.velocidade_msg_seg !== undefined) {
+        updatePayload.velocidade_msg_seg = Math.max(1, Math.min(60, data.velocidade_msg_seg));
+      }
+
+      const { data: row, error } = await supabase
+        .from("campaign")
+        .update(updatePayload)
+        .eq("id", data.id)
+        .eq("company_id", companyId)
+        .select("*")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return row;
+    }
+
+    const insertPayload: any = {
       company_id: companyId,
       created_by: userId,
       nome: data.nome,
@@ -242,12 +297,11 @@ export const saveCampaign = createServerFn({ method: "POST" })
       velocidade_msg_seg: Math.max(1, Math.min(60, data.velocidade_msg_seg ?? 20)),
     };
 
-    if (data.id) {
-      const { data: row, error } = await supabase.from("campaign").update(payload).eq("id", data.id).eq("company_id", companyId).select("*").maybeSingle();
-      if (error) throw new Error(error.message);
-      return row;
-    }
-    const { data: row, error } = await supabase.from("campaign").insert(payload).select("*").maybeSingle();
+    const { data: row, error } = await supabase
+      .from("campaign")
+      .insert(insertPayload)
+      .select("*")
+      .maybeSingle();
     if (error) throw new Error(error.message);
     return row;
   });
@@ -257,15 +311,25 @@ export const uploadCampaignMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { fileName: string; mime: string; base64: string }) => d)
   .handler(async ({ context, data }) => {
-    const { userId } = context;
-    const companyId = await resolveCompanyId(context.supabase, userId);
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "campanhas.manage");
+
+    const cleanBase64 = String(data.base64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+    if (!cleanBase64) throw new Error("Arquivo inválido.");
+    const bytes = Buffer.from(cleanBase64, "base64");
+    const MAX_BYTES = 25 * 1024 * 1024;
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) {
+      throw new Error("Arquivo excede o limite máximo de 25 MB.");
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const bytes = Buffer.from(data.base64, "base64");
-    const safe = data.fileName.replace(/[^\w.\-]+/g, "_");
+    const safe = String(data.fileName || "media").replace(/[^\w.\-]+/g, "_");
     const path = `${companyId}/${Date.now()}_${safe}`;
     const { error: upErr } = await supabaseAdmin.storage
       .from("campaign-media")
-      .upload(path, bytes, { contentType: data.mime, upsert: false });
+      .upload(path, bytes, { contentType: data.mime || "application/octet-stream", upsert: false });
     if (upErr) throw new Error(upErr.message);
     const { data: signed, error: sErr } = await supabaseAdmin.storage
       .from("campaign-media").createSignedUrl(path, 60 * 60 * 24 * 365);
@@ -316,6 +380,7 @@ export const startCampaign = createServerFn({ method: "POST" })
           .from("crm_cards")
           .select("numero, nome, tags")
           .eq("company_id", companyId)
+          .not("numero", "like", "%@g.us%")
           .order("id", { ascending: true })
           .range(fromIdx, fromIdx + pageSize - 1);
         if ((c.filtro_tags ?? []).length) q = q.overlaps("tags", c.filtro_tags as string[]);
@@ -336,7 +401,7 @@ export const startCampaign = createServerFn({ method: "POST" })
     }
     if (map.size === 0) throw new Error("Nenhum contato encontrado para disparo.");
 
-    await supabase.from("campaign_target").delete().eq("campaign_id", c.id);
+    await supabase.from("campaign_target").delete().eq("campaign_id", c.id).eq("company_id", companyId);
     const inserts = Array.from(map.entries()).map(([numero, nome]) => ({
       campaign_id: c.id,
       company_id: companyId,
@@ -349,6 +414,8 @@ export const startCampaign = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
     }
 
+    const { localDateYmd } = await import("./wa-dispatch.server");
+    const hojeLocal = localDateYmd(c.timezone || "America/Sao_Paulo");
     const proximo = c.agendado_para && new Date(c.agendado_para) > new Date() ? c.agendado_para : new Date().toISOString();
     const status = c.agendado_para && new Date(c.agendado_para) > new Date() ? "agendada" : "enviando";
     const { error } = await supabase.from("campaign").update({
@@ -357,11 +424,11 @@ export const startCampaign = createServerFn({ method: "POST" })
       total_enviados: 0,
       total_falhas: 0,
       enviados_hoje: 0,
-      enviados_hoje_data: new Date().toISOString().slice(0, 10),
+      enviados_hoje_data: hojeLocal,
       iniciado_em: new Date().toISOString(),
       proximo_envio_em: proximo,
       concluido_em: null,
-    }).eq("id", c.id);
+    }).eq("id", c.id).eq("company_id", companyId);
     if (error) throw new Error(error.message);
     return { ok: true, total: inserts.length };
   });
@@ -404,11 +471,28 @@ export const listBlocklist = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const [{ data: opt }, { data: blk }] = await Promise.all([
-      supabase.from("campaign_optout").select("*").eq("company_id", companyId).order("created_at", { ascending: false }),
-      supabase.from("campaign_blocklist").select("*").eq("company_id", companyId).order("created_at", { ascending: false }),
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const [opt, blk] = await Promise.all([
+      fetchAllPagedRows<any>((from, to, withCount) =>
+        supabase
+          .from("campaign_optout")
+          .select("*", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      fetchAllPagedRows<any>((from, to, withCount) =>
+        supabase
+          .from("campaign_blocklist")
+          .select("*", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", companyId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
     ]);
-    return { optouts: opt ?? [], blocklist: blk ?? [] };
+    return { optouts: opt, blocklist: blk };
   });
 
 export const addBlock = createServerFn({ method: "POST" })
@@ -417,6 +501,8 @@ export const addBlock = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "campanhas.manage");
     const numero = normalizeBr(data.numero);
     if (!numero) throw new Error("Número inválido.");
     const { error } = await supabase.from("campaign_blocklist").insert({
@@ -432,6 +518,8 @@ export const removeBlock = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "campanhas.manage");
     const table = data.tipo === "optout" ? "campaign_optout" : "campaign_blocklist";
     const { error } = await supabase.from(table).delete().eq("id", data.id).eq("company_id", companyId);
     if (error) throw new Error(error.message);

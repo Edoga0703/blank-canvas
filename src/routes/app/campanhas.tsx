@@ -64,37 +64,46 @@ type Connection = {
   instance_name: string;
   display_name: string | null;
   numero: string | null;
+  provider?: string | null;
   provider_type: string;
   status: string;
   paused: boolean;
 };
 type Template = { id: string; atalho: string; texto: string };
 
-function providerLabel(pt: string) {
-  if (pt === "oficial_meta") return "API Oficial (Meta Direto)";
-  if (pt === "dapi_official" || pt === "official") return "API Oficial (D-API)";
-  return "WhatsApp (D-API)";
-}
-
-function relativeTime(iso?: string | null) {
+function toLocalDatetimeInput(iso?: string | null): string {
   if (!iso) return "";
-  const diff = Date.now() - new Date(iso).getTime();
-  const s = Math.floor(diff / 1000);
-  if (s < 60) return "há instantes";
-  const m = Math.floor(s / 60);
-  if (m < 60) return `há ${m} min`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `há ${h} h`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `há ${d} dia${d > 1 ? "s" : ""}`;
-  const M = Math.floor(d / 30);
-  if (M < 12) return `há ${M} mese${M > 1 ? "s" : ""}`;
-  return new Date(iso).toLocaleDateString();
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function CampanhasPage() {
-  const { t } = useLanguage();
+  const { t, tr, localeCode } = useLanguage();
   const getStatusLabel = (s: string) => t(`campaigns.status_${s}`, undefined, STATUS_LABEL[s] || s);
+
+  const providerLabel = (pt: string) => {
+    if (pt === "oficial_meta") return tr("API Oficial (Meta Directo)", "API Oficial (Meta Direto)", "Official API (Meta Direct)");
+    if (pt === "dapi_official" || pt === "official") return tr("API Oficial (D-API)", "API Oficial (D-API)", "Official API (D-API)");
+    return "WhatsApp (D-API)";
+  };
+
+  const relativeTime = (iso?: string | null) => {
+    if (!iso) return "";
+    const diff = Date.now() - new Date(iso).getTime();
+    const s = Math.floor(diff / 1000);
+    if (s < 60) return tr("hace unos segundos", "há instantes", "just now");
+    const m = Math.floor(s / 60);
+    if (m < 60) return tr(`hace ${m} min`, `há ${m} min`, `${m}m ago`);
+    const h = Math.floor(m / 60);
+    if (h < 24) return tr(`hace ${h} h`, `há ${h} h`, `${h}h ago`);
+    const d = Math.floor(h / 24);
+    if (d < 30) return tr(`hace ${d} día${d > 1 ? "s" : ""}`, `há ${d} dia${d > 1 ? "s" : ""}`, `${d}d ago`);
+    const M = Math.floor(d / 30);
+    if (M < 12) return tr(`hace ${M} mes${M > 1 ? "es" : ""}`, `há ${M} ${M > 1 ? "meses" : "mês"}`, `${M}mo ago`);
+    return new Date(iso).toLocaleDateString(localeCode);
+  };
   const list = useServerFn(listCampaigns);
   const save = useServerFn(saveCampaign);
   const remove = useServerFn(deleteCampaign);
@@ -167,7 +176,7 @@ function CampanhasPage() {
       nome: c.nome ?? "",
       descricao: c.descricao ?? "",
       mensagem: c.mensagem ?? "",
-      agendado_para: c.agendado_para ? String(c.agendado_para).slice(0, 16) : "",
+      agendado_para: c.agendado_para ?? "",
       filtro_tags: Array.isArray(c.filtro_tags) ? c.filtro_tags : [],
       intervalo_min_seg: c.intervalo_min_seg ?? 5,
       intervalo_max_seg: c.intervalo_max_seg ?? 20,
@@ -182,7 +191,10 @@ function CampanhasPage() {
       aquecimento_dia_inicio: c.aquecimento_dia_inicio ?? null,
       simular_digitacao: c.simular_digitacao !== false,
       pular_ativos_dias: c.pular_ativos_dias ?? 15,
-      origem_destinatarios: c.origem_destinatarios ?? "tags",
+      midia_url_v2: c.midia_url_v2 ?? null,
+      midia_tipo: c.midia_tipo ?? null,
+      midia_nome: c.midia_nome ?? null,
+      origem_destinatarios: c.origem_destinatarios ?? "crm",
       custom_targets: Array.isArray(c.custom_targets) ? c.custom_targets : [],
       whatsapp_instance_id: c.whatsapp_instance_id ?? conns[0]?.id ?? null,
       velocidade_msg_seg: c.velocidade_msg_seg ?? 20,
@@ -199,6 +211,7 @@ function CampanhasPage() {
       timezone: "America/Sao_Paulo", limite_diario: 200,
       aquecimento_ativo: false, aquecimento_dia_inicio: null,
       simular_digitacao: true, pular_ativos_dias: 15,
+      midia_url_v2: null, midia_tipo: null, midia_nome: null,
       origem_destinatarios: "csv", custom_targets: [],
       whatsapp_instance_id: conns[0]?.id ?? null,
       velocidade_msg_seg: 20,
@@ -225,7 +238,7 @@ function CampanhasPage() {
             for (const cell of r) {
               const s = String(cell ?? "").trim();
               const digits = s.replace(/\D/g, "");
-              if (!numero && digits.length >= 8) numero = digits;
+              if (!numero && digits.length >= 8 && digits.length <= 15) numero = digits;
               else if (!nome && s && !/^[\d\s()+\-]+$/.test(s)) nome = s;
             }
             if (numero && !/^numero$|^phone$|^telefone$/i.test(numero)) {
@@ -242,10 +255,15 @@ function CampanhasPage() {
   async function handleFileUpload(file: File) {
     try {
       const parsed = await parseFile(file);
-      if (parsed.length === 0) { toast.error("Nenhum contato válido encontrado no arquivo"); return; }
+      if (parsed.length === 0) {
+        toast.error(tr("No se encontró ningún contacto válido en el archivo", "Nenhum contato válido encontrado no arquivo", "No valid contacts found in file"));
+        return;
+      }
       setEditing((p: any) => ({ ...p, custom_targets: parsed, origem_destinatarios: "csv" }));
-      toast.success(`${parsed.length} contatos importados`);
-    } catch (e: any) { toast.error(e?.message ?? "Falha ao ler arquivo"); }
+      toast.success(tr(`${parsed.length} contactos importados`, `${parsed.length} contatos importados`, `${parsed.length} contacts imported`));
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al leer el archivo", "Falha ao ler arquivo", "Failed to read file"));
+    }
   }
 
   function downloadTemplateCsv() {
@@ -262,29 +280,48 @@ function CampanhasPage() {
       const r: any = await getOne({ data: { id } });
       const header = "numero,nome,status,enviado_em,erro\n";
       const body = (r.targets ?? [])
-        .map((t: any) => [t.contato_numero, JSON.stringify(t.contato_nome ?? ""), t.status, t.enviado_em ?? "", JSON.stringify(t.ultimo_erro ?? "")].join(","))
+        .map((t: any) => [
+          t.contato_numero,
+          JSON.stringify(t.contato_nome ?? ""),
+          t.status,
+          t.enviado_em ?? "",
+          JSON.stringify(t.erro ?? ""),
+        ].join(","))
         .join("\n");
       const blob = new Blob([header + body], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url; a.download = `campanha_${r.campaign.nome}.csv`; a.click();
       URL.revokeObjectURL(url);
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao exportar"); }
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al exportar", "Erro ao exportar", "Export failed"));
+    }
   }
 
   async function openDetails(id: string) {
     try {
       const r: any = await getOne({ data: { id } });
       setDetails(r.campaign);
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao carregar"); }
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al cargar", "Erro ao carregar", "Failed to load"));
+    }
   }
 
   async function handleSave() {
-    if (!editing?.nome?.trim()) { toast.error("Informe o nome da campanha"); return; }
-    if (!editing?.whatsapp_instance_id) { toast.error("Selecione uma conexão WhatsApp"); return; }
+    if (!editing?.nome?.trim()) {
+      toast.error(tr("Ingresa el nombre de la campaña", "Informe o nome da campanha", "Enter the campaign name"));
+      return;
+    }
+    if (!editing?.whatsapp_instance_id) {
+      toast.error(tr("Selecciona una conexión de WhatsApp", "Selecione uma conexão WhatsApp", "Select a WhatsApp connection"));
+      return;
+    }
     const template = (isOfficial ? hsmTpls : tpls).find((t) => t.id === editing.template_id);
     const mensagem = editing.mensagem?.trim() || template?.texto?.trim() || "";
-    if (!mensagem) { toast.error("Escreva uma mensagem ou selecione um template"); return; }
+    if (!mensagem) {
+      toast.error(tr("Escribe un mensaje o selecciona un template", "Escreva uma mensagem ou selecione um template", "Write a message or select a template"));
+      return;
+    }
     try {
       await save({ data: {
         id: editing.id,
@@ -293,32 +330,49 @@ function CampanhasPage() {
         mensagem,
         agendado_para: editing.agendado_para || null,
         filtro_tags: editing.filtro_tags ?? [],
-        janela_dias: editing.janela_dias ?? [1,2,3,4,5],
+        intervalo_min_seg: editing.intervalo_min_seg,
+        intervalo_max_seg: editing.intervalo_max_seg,
+        pausa_apos_envios: editing.pausa_apos_envios,
+        pausa_duracao_min: editing.pausa_duracao_min,
+        janela_dias: editing.janela_dias ?? [1, 2, 3, 4, 5],
         janela_hora_ini: editing.janela_hora_ini || "09:00",
         janela_hora_fim: editing.janela_hora_fim || "18:00",
         timezone: editing.timezone || "America/Sao_Paulo",
+        limite_diario: editing.limite_diario,
+        aquecimento_ativo: editing.aquecimento_ativo,
+        aquecimento_dia_inicio: editing.aquecimento_dia_inicio,
+        simular_digitacao: editing.simular_digitacao,
+        pular_ativos_dias: editing.pular_ativos_dias,
+        midia_url_v2: editing.midia_url_v2,
+        midia_tipo: editing.midia_tipo,
+        midia_nome: editing.midia_nome,
         origem_destinatarios: editing.origem_destinatarios || "csv",
         custom_targets: editing.custom_targets ?? [],
         whatsapp_instance_id: editing.whatsapp_instance_id,
         velocidade_msg_seg: Number(editing.velocidade_msg_seg) || 20,
       } as any });
-      toast.success("Campanha salva");
+      toast.success(tr("Campaña guardada", "Campanha salva", "Campaign saved"));
       setOpen(false);
       await refresh();
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao salvar"); }
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al guardar", "Erro ao salvar", "Failed to save"));
+    }
   }
 
   async function handleStart(id: string) {
     try {
       const r: any = await start({ data: { id } });
-      toast.success(`Campanha iniciada — ${r.total} destinatários`);
+      toast.success(tr(`Campaña iniciada — ${r.total} destinatarios`, `Campanha iniciada — ${r.total} destinatários`, `Campaign started — ${r.total} recipients`));
       setConfirmStart(null);
       await refresh();
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao iniciar"); }
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al iniciar", "Erro ao iniciar", "Failed to start"));
+    }
   }
 
   const selectedConn = conns.find((c) => c.id === editing?.whatsapp_instance_id);
-  const isOfficial = selectedConn?.provider_type === "dapi_official" || selectedConn?.provider_type === "oficial_meta" || selectedConn?.provider_type === "official";
+  const selectedProvider = selectedConn?.provider || selectedConn?.provider_type || "";
+  const isOfficial = selectedProvider === "dapi_official" || selectedProvider === "oficial_meta" || selectedProvider === "official";
   const activeTpls = isOfficial ? hsmTpls : tpls;
 
   useEffect(() => {
@@ -452,11 +506,11 @@ function CampanhasPage() {
                       </Button>
                     )}
                     {(c.status === "agendada" || c.status === "enviando" || c.status === "pausada") && (
-                      <Button size="icon" variant="ghost" title={t("campaigns.cancel", undefined, "Cancelar")} onClick={async () => { if (confirm("Cancelar campanha?")) { await cancel({ data: { id: c.id } }); await refresh(); } }}>
+                      <Button size="icon" variant="ghost" title={t("campaigns.cancel", undefined, "Cancelar")} onClick={async () => { if (confirm(tr("¿Cancelar campaña?", "Cancelar campanha?", "Cancel campaign?"))) { await cancel({ data: { id: c.id } }); await refresh(); } }}>
                         <X className="size-4" />
                       </Button>
                     )}
-                    <Button size="icon" variant="ghost" className="text-red-600" title={t("campaigns.delete", undefined, "Excluir")} onClick={async () => { if (confirm("Excluir campanha?")) { await remove({ data: { id: c.id } }); await refresh(); } }}>
+                    <Button size="icon" variant="ghost" className="text-red-600" title={t("campaigns.delete", undefined, "Excluir")} onClick={async () => { if (confirm(tr("¿Eliminar campaña?", "Excluir campanha?", "Delete campaign?"))) { await remove({ data: { id: c.id } }); await refresh(); } }}>
                       <Trash2 className="size-4" />
                     </Button>
                     <Button size="icon" variant="ghost" onClick={() => exportCampaignCsv(c.id)}>
@@ -487,17 +541,17 @@ function CampanhasPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <Label>{t("campaigns.campaign_name", undefined, "Nome da Campanha")} *</Label>
-                  <Input value={editing.nome} onChange={(e) => setEditing({ ...editing, nome: e.target.value })} placeholder="Ex.: Promoção Black Friday" />
+                  <Input value={editing.nome} onChange={(e) => setEditing({ ...editing, nome: e.target.value })} placeholder={tr("Ej.: Promoción Black Friday", "Ex.: Promoção Black Friday", "E.g.: Black Friday Promo")} />
                 </div>
                 <div>
                   <Label>{t("campaigns.description", undefined, "Descrição")}</Label>
-                  <Input value={editing.descricao ?? ""} onChange={(e) => setEditing({ ...editing, descricao: e.target.value })} placeholder="Opcional..." />
+                  <Input value={editing.descricao ?? ""} onChange={(e) => setEditing({ ...editing, descricao: e.target.value })} placeholder={tr("Opcional...", "Opcional...", "Optional...")} />
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <Label>{t("campaigns.contacts_list", undefined, "Lista de Contatos")} <span className="text-muted-foreground font-normal">(opcional)</span></Label>
+                  <Label>{t("campaigns.contacts_list", undefined, "Lista de Contatos")} <span className="text-muted-foreground font-normal">({tr("opcional", "opcional", "optional")})</span></Label>
                 </div>
                 <label className="border-2 border-dashed rounded-md p-6 text-center cursor-pointer hover:bg-muted/40 block">
                   <Upload className="size-5 mx-auto mb-2 text-muted-foreground" />
@@ -520,13 +574,13 @@ function CampanhasPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <Label>{t("campaigns.whatsapp_connection", undefined, "Conexão WhatsApp")} *</Label>
-                  <Select value={editing.whatsapp_instance_id ?? ""} onValueChange={(v) => setEditing({ ...editing, whatsapp_instance_id: v })}>
+                  <Select value={editing.whatsapp_instance_id ?? ""} onValueChange={(v) => setEditing({ ...editing, whatsapp_instance_id: v, template_id: "" })}>
                     <SelectTrigger><SelectValue placeholder={t("campaigns.select_connection", undefined, "Selecionar conexão")} /></SelectTrigger>
                     <SelectContent>
                       {conns.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">{t("campaigns.no_active_connection", undefined, "Nenhuma conexão ativa")}</div>}
                       {conns.map((c) => (
                         <SelectItem key={c.id} value={c.id}>
-                          {(c.display_name || c.instance_name)} — {providerLabel(c.provider_type)}{c.numero ? ` · ${c.numero}` : ""}
+                          {(c.display_name || c.instance_name)} — {providerLabel(c.provider || c.provider_type)}{c.numero ? ` · ${c.numero}` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -535,8 +589,8 @@ function CampanhasPage() {
                 <div>
                   <Label>{isOfficial ? t("campaigns.template_hsm", undefined, "Template HSM (aprovado pela Meta)") : t("campaigns.template", undefined, "Template")}</Label>
                   <Select value={editing.template_id ?? ""} onValueChange={(v) => {
-                    const t = (isOfficial ? hsmTpls : tpls).find((x) => x.id === v);
-                    setEditing({ ...editing, template_id: v, mensagem: t?.texto ?? editing.mensagem });
+                    const tpl = (isOfficial ? hsmTpls : tpls).find((x) => x.id === v);
+                    setEditing({ ...editing, template_id: v === "none" ? "" : v, mensagem: tpl?.texto ?? editing.mensagem });
                   }}>
                     <SelectTrigger><SelectValue placeholder={isOfficial ? t("campaigns.select_template", undefined, "Selecione um template aprovado") : t("campaigns.none_use_message", undefined, "Nenhum (usar mensagem)")} /></SelectTrigger>
                     <SelectContent>
@@ -544,27 +598,26 @@ function CampanhasPage() {
                       {isOfficial && activeTpls.length === 0 && (
                         <div className="px-2 py-1.5 text-xs text-muted-foreground">{t("campaigns.no_approved_templates", undefined, "Nenhum template aprovado — crie em Templates")}</div>
                       )}
-                      {activeTpls.map((t) => (
-                        <SelectItem key={t.id} value={t.id}>{t.atalho}</SelectItem>
+                      {activeTpls.map((tpl) => (
+                        <SelectItem key={tpl.id} value={tpl.id}>{tpl.atalho}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
-
               </div>
 
               <div>
                 <Label>{t("campaigns.message", undefined, "Mensagem")} *</Label>
                 <Textarea rows={4} value={editing.mensagem} onChange={(e) => setEditing({ ...editing, mensagem: e.target.value })} placeholder={t("campaigns.type_message", undefined, "Digite a mensagem...")} />
-                {!isOfficial && (
+                {isOfficial && !editing.template_id && (
                   <p className="mt-1 text-[11px] text-amber-600 flex items-center gap-1">
-                    <AlertTriangle className="size-3" /> {t("campaigns.no_template_warning", undefined, "Sem template, só funciona para contatos ativos nas últimas 24h")}
+                    <AlertTriangle className="size-3" /> {t("campaigns.no_template_warning", undefined, tr("Sin template aprobado, solo funciona para contactos activos en las últimas 24h", "Sem template aprovado, só funciona para contatos ativos nas últimas 24h", "Without an approved template, it only works for contacts active in the last 24h"))}
                   </p>
                 )}
               </div>
 
               <div>
-                <Label>{t("campaigns.filter_by_tags", undefined, "Segmentar por Tags")} <span className="text-muted-foreground font-normal">(opcional)</span></Label>
+                <Label>{t("campaigns.filter_by_tags", undefined, "Segmentar por Tags")} <span className="text-muted-foreground font-normal">({tr("opcional", "opcional", "optional")})</span></Label>
                 <Select
                   value=""
                   onValueChange={(v) => {
@@ -605,15 +658,18 @@ function CampanhasPage() {
                   </div>
                 )}
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Crie novas tags no módulo <b>CRM</b> ao editar um lead.
+                  {tr("Crea nuevas etiquetas en el módulo CRM al editar un lead.", "Crie novas tags no módulo CRM ao editar um lead.", "Create new tags in the CRM module when editing a lead.")}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <Label>{t("campaigns.schedule_for", undefined, "Agendar para")}</Label>
-                  <Input type="datetime-local" value={editing.agendado_para ? String(editing.agendado_para).slice(0, 16) : ""}
-                    onChange={(e) => setEditing({ ...editing, agendado_para: e.target.value ? new Date(e.target.value).toISOString() : "" })} />
+                  <Input
+                    type="datetime-local"
+                    value={toLocalDatetimeInput(editing.agendado_para)}
+                    onChange={(e) => setEditing({ ...editing, agendado_para: e.target.value ? new Date(e.target.value).toISOString() : "" })}
+                  />
                   <p className="text-[11px] text-muted-foreground mt-1">{t("campaigns.schedule_tip", undefined, "Deixe vazio para iniciar manualmente")}</p>
                 </div>
                 <div>

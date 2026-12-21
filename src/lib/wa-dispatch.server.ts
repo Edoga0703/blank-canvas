@@ -628,7 +628,7 @@ export async function waSendTemplate(
 // -------- helpers usados pelo motor de campanha --------
 
 export function spin(text: string): string {
-  return text.replace(/\{([^{}]+)\}/g, (_m, group: string) => {
+  return text.replace(/\{([^{}]*\|[^{}]*)\}/g, (_m, group: string) => {
     const opts = group.split("|");
     return opts[Math.floor(Math.random() * opts.length)] ?? "";
   });
@@ -638,15 +638,47 @@ export function normalizeBrNumber(raw: string): string {
   return normalizeBrPhone(raw);
 }
 
+export function localDateYmd(tz: string, date: Date = new Date()): string {
+  const safeTz = tz || "America/Sao_Paulo";
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: safeTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  }
+}
+
 export function localParts(tz: string) {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz, hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit",
-  });
-  const parts = fmt.formatToParts(new Date());
+  const buildParts = (zone: string) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).formatToParts(new Date());
+
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = buildParts(tz || "America/Sao_Paulo");
+  } catch {
+    parts = buildParts("America/Sao_Paulo");
+  }
+
   const wdMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  const wd = wdMap[parts.find(p => p.type === "weekday")?.value ?? "Mon"] ?? new Date().getDay();
-  const h = Number(parts.find(p => p.type === "hour")?.value ?? 0);
-  const m = Number(parts.find(p => p.type === "minute")?.value ?? 0);
+  const wd = wdMap[parts.find((p) => p.type === "weekday")?.value ?? "Mon"] ?? new Date().getDay();
+  const rawH = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const h = rawH === 24 ? 0 : rawH;
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   return { weekday: wd, minutes: h * 60 + m };
 }
 
