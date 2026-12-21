@@ -489,6 +489,49 @@ try {
   report("Validador Estático de Colunas PostgREST", false, e.message);
 }
 
+// ── Candado i18n: evitar ternarios binarios (es ? ... : pt) en módulos migrados ──
+try {
+  const i18nProtectedFiles = [
+    "src/routes/app/agente.tsx",
+    "src/components/agente/agent-simple-mode.tsx",
+    "src/components/agente/agent-secretary-panel.tsx",
+    "src/components/agente/agent-analytics-panel.tsx",
+    "src/components/agente/agent-tools-panel.tsx",
+    "src/components/agente/agent-versions-dialog.tsx",
+    "src/routes/app/crm.tsx",
+    "src/components/crm/lead-drawer.tsx",
+    "src/routes/app/conexao.tsx",
+    "src/routes/app/automacoes.index.tsx",
+    "src/routes/app/automacoes.$workflowId.tsx",
+  ];
+  const binaryTernaryRe = /(?:language\s*===\s*["']es["']\s*\?|isEs\s*\?)/g;
+  const i18nViolations = [];
+  for (const rel of i18nProtectedFiles) {
+    const abs = path.join(rootDir, rel);
+    if (!fs.existsSync(abs)) continue;
+    const text = fs.readFileSync(abs, "utf8");
+    const lines = text.split(/\r?\n/);
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx];
+      if (!binaryTernaryRe.test(line)) continue;
+      binaryTernaryRe.lastIndex = 0;
+      const ctx = `${line}\n${lines[idx + 1] ?? ""}`;
+      if (!/language\s*===\s*["']en["']|\bisEn\b/.test(ctx)) {
+        i18nViolations.push(`${rel}:${idx + 1}: ${line.trim().slice(0, 90)}`);
+      }
+    }
+  }
+  report(
+    "Candado i18n (0 ternarios binarios es/pt sin rama en)",
+    i18nViolations.length === 0,
+    i18nViolations.length === 0
+      ? `0 violaciones en ${i18nProtectedFiles.length} archivos protegidos`
+      : `${i18nViolations.length} violación(es):\n      ${i18nViolations.slice(0, 15).join("\n      ")}`
+  );
+} catch (e) {
+  report("Candado i18n", false, e.message);
+}
+
 console.log("==================================================================");
 if (hasErrors) {
   console.error(" STATUS: FALHA NA VERIFICAÇÃO PRÉ-DEPLOY ");

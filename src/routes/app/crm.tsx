@@ -141,7 +141,7 @@ let crmCache: {
 } | null = null;
 
 function KanbanPage() {
-  const { t, translateDefaultStageName, translateDefaultPipelineName, formatDate, formatTime, formatCurrency } = useLanguage();
+  const { t, tr, localeCode, translateDefaultStageName, translateDefaultPipelineName, formatDate, formatTime, formatCurrency } = useLanguage();
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id ?? "";
   const userId = ctx.user.id;
@@ -835,11 +835,15 @@ function KanbanPage() {
 
         await supabase.from("lead_evento").insert({
           company_id: companyId, card_id: pendingLoss.cardId, tipo: "agendamento",
-          descricao: `Retorno agendado para ${new Date(lossReturnDate).toLocaleString("pt-BR")} na etapa ${stages.find(s => s.id === lossReturnStage)?.nome}`,
+          descricao: tr(
+            `Seguimiento programado para ${new Date(lossReturnDate).toLocaleString(localeCode)} en la etapa ${stages.find(s => s.id === lossReturnStage)?.nome}`,
+            `Retorno agendado para ${new Date(lossReturnDate).toLocaleString(localeCode)} na etapa ${stages.find(s => s.id === lossReturnStage)?.nome}`,
+            `Follow-up scheduled for ${new Date(lossReturnDate).toLocaleString(localeCode)} in stage ${stages.find(s => s.id === lossReturnStage)?.nome}`,
+          ),
         });
       }
 
-      toast.success("Lead movido para perda");
+      toast.success(tr("Lead movido a perdido", "Lead movido para perda", "Lead moved to lost"));
       setPendingLoss(null);
       await loadAll(companyId);
     } catch (e: any) {

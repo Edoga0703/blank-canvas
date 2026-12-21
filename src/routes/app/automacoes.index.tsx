@@ -84,7 +84,7 @@ export const Route = createFileRoute("/app/automacoes/")({
 
 export function AutomacoesPage() {
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
 
   const listWorkflows = useServerFn(listWorkflowsFn);
   const getWorkflow = useServerFn(getWorkflowFn);
@@ -578,7 +578,7 @@ interface WorkflowTemplatesGalleryProps {
 }
 
 function WorkflowTemplatesGallery({ connections, onSelectTemplate }: WorkflowTemplatesGalleryProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
 
   const templates = [
     {
@@ -718,7 +718,7 @@ interface QuickRulesModalProps {
 }
 
 function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWorkflow }: QuickRulesModalProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const createWorkflow = useServerFn(createWorkflowFn);
   const publishWorkflow = useServerFn(publishWorkflowFn);
   const listMetaPosts = useServerFn(listMetaPostsForInstanceFn);
@@ -777,7 +777,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
     actionType: "text" | "ai" | "human";
     replyText?: string;
   }>>([
-    { id: "opt_1", label: "Consultar Preços & Planos", actionType: "text", replyText: "Nossos planos começam a partir de R$ 97/mês com suporte incluso." },
+    { id: "opt_1", label: tr("Consultar Precios y Planes", "Consultar Preços & Planos", "Check Prices & Plans"), actionType: "text", replyText: tr("Nuestros planes comienzan desde $97/mes con soporte incluido.", "Nossos planos começam a partir de $97/mês com suporte incluso.", "Our plans start at $97/mo with support included.") },
     { id: "opt_2", label: "Falar com Atendente", actionType: "human", replyText: "" },
     { id: "opt_3", label: "Tirar Dúvidas com IA", actionType: "ai", replyText: "" },
   ]);
@@ -2221,7 +2221,7 @@ function TemplateConfigModal({
   connections,
   onCreated,
 }: TemplateConfigModalProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const createWorkflow = useServerFn(createWorkflowFn);
 
   const [title, setTitle] = useState(template.title);
