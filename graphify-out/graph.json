@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T19:19:13.538147+00:00",
+  "generated_at": "2026-12-21T19:30:40.991625+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2267,7 +2267,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/social.server.ts",
-      "bytes": 30816
+      "bytes": 40159
     },
     {
       "path": "src/lib/ai-gateway/tools/agenda.server.ts",
@@ -12638,6 +12638,10 @@
     {
       "source": "src/lib/ai-gateway/tools/social.server.ts",
       "target": "@/lib/telegram-comments.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/social.server.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/ai-gateway/tools/social.server.ts",
