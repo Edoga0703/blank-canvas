@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T12:38:36.352865+00:00",
+  "generated_at": "2026-12-21T00:09:32.247510+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2243,7 +2243,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/agents.server.ts",
-      "bytes": 37635
+      "bytes": 39000
     },
     {
       "path": "src/lib/ai-gateway/tools/finance.server.ts",
@@ -2255,7 +2255,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/social.server.ts",
-      "bytes": 30661
+      "bytes": 30816
     },
     {
       "path": "src/lib/ai-gateway/tools/agenda.server.ts",
@@ -2267,11 +2267,11 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/analytics.server.ts",
-      "bytes": 14885
+      "bytes": 15033
     },
     {
       "path": "src/lib/ai-gateway/tools/crm.server.ts",
-      "bytes": 22799
+      "bytes": 22915
     },
     {
       "path": "src/lib/ai-gateway/tools/knowledge.server.ts",
@@ -2279,7 +2279,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/chats.server.ts",
-      "bytes": 15514
+      "bytes": 17186
     },
     {
       "path": "src/assets/avatars/av-m2.png.asset.json",
