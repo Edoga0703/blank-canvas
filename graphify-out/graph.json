@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T02:32:59.642438+00:00",
+  "generated_at": "2026-12-21T02:43:37.774684+00:00",
   "files": [
     {
       "path": "package.json",
@@ -316,6 +316,10 @@
     {
       "path": "docs/sql/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
       "bytes": 2673
+    },
+    {
+      "path": "docs/sql/20261221010000_maintenance_cleanup_notificacao.sql",
+      "bytes": 8778
     },
     {
       "path": "docs/sql/20261127020000_ai_engine_p0_hardening_and_debounce.sql",
@@ -1403,7 +1407,7 @@
     },
     {
       "path": "src/lib/meta-sync.server.ts",
-      "bytes": 21305
+      "bytes": 21481
     },
     {
       "path": "src/lib/error-page.ts",
@@ -1499,7 +1503,7 @@
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
-      "bytes": 2185
+      "bytes": 2403
     },
     {
       "path": "src/lib/whatsapp-fleet.server.ts",
@@ -1787,7 +1791,7 @@
     },
     {
       "path": "src/lib/kanban-engine.server.ts",
-      "bytes": 16092
+      "bytes": 16397
     },
     {
       "path": "src/lib/credits.functions.ts",
@@ -3792,6 +3796,10 @@
     {
       "path": "supabase/migrations/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
       "bytes": 2673
+    },
+    {
+      "path": "supabase/migrations/20261221010000_maintenance_cleanup_notificacao.sql",
+      "bytes": 8778
     },
     {
       "path": "supabase/migrations/20261215010000_crm_kanban_performance.sql",
