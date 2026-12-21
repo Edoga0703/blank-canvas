@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T19:43:05.545889+00:00",
+  "generated_at": "2026-12-21T20:03:46.092367+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2847,7 +2847,7 @@
     },
     {
       "path": "src/components/content/omnichannel-publisher.tsx",
-      "bytes": 62535
+      "bytes": 68645
     },
     {
       "path": "src/components/content/meta-social-intelligence.tsx",
@@ -2859,7 +2859,7 @@
     },
     {
       "path": "src/components/content/omnichannel-comments-inbox.tsx",
-      "bytes": 66875
+      "bytes": 66905
     },
     {
       "path": "src/components/content/meta-content-history.tsx",
@@ -2867,7 +2867,7 @@
     },
     {
       "path": "src/components/content/omnichannel-analytics.tsx",
-      "bytes": 47328
+      "bytes": 52946
     },
     {
       "path": "src/components/support/support-config-dialog.tsx",
@@ -3095,7 +3095,7 @@
     },
     {
       "path": "src/components/conexao/meta-connect-dialog.tsx",
-      "bytes": 7456
+      "bytes": 12565
     },
     {
       "path": "src/components/conexao/nova-conexao-dialog.tsx",
@@ -3107,7 +3107,7 @@
     },
     {
       "path": "src/components/conexao/meta-oauth-handler.tsx",
-      "bytes": 7701
+      "bytes": 9482
     },
     {
       "path": "src/components/conexao/group-manager-dialog.tsx",
@@ -18160,6 +18160,10 @@
       "target": "@/lib/social-content.types"
     },
     {
+      "source": "src/components/content/omnichannel-publisher.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/content/meta-social-intelligence.tsx",
       "target": "react"
     },
@@ -18410,6 +18414,10 @@
     {
       "source": "src/components/content/omnichannel-analytics.tsx",
       "target": "@/lib/social-content.types"
+    },
+    {
+      "source": "src/components/content/omnichannel-analytics.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/support/support-config-dialog.tsx",
@@ -20784,6 +20792,10 @@
       "target": "@/lib/meta-oauth.functions"
     },
     {
+      "source": "src/components/conexao/meta-connect-dialog.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/conexao/nova-conexao-dialog.tsx",
       "target": "react"
     },
@@ -20918,6 +20930,10 @@
     {
       "source": "src/components/conexao/meta-oauth-handler.tsx",
       "target": "@/lib/meta-oauth.functions"
+    },
+    {
+      "source": "src/components/conexao/meta-oauth-handler.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/conexao/group-manager-dialog.tsx",
