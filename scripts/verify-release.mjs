@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { execSync } from "node:child_process";
 
 const rootDir = process.cwd();
@@ -74,6 +75,7 @@ const migrationPairs = [
   "20261220020000_team_performance_rpc.sql",
   "20261221010000_maintenance_cleanup_notificacao.sql",
   "20261221020000_normalize_agent_config_idioma_default.sql",
+  "20261221030000_revoke_whatsapp_instance_token_from_authenticated.sql",
 ];
 
 let migrationsOk = true;
@@ -113,11 +115,29 @@ report(
 const blacklistedPatterns = [
   /eyJyb2xlIjoic2VydmljZV9yb2xl/,          // Hardcoded Service Role JWT
   /sb_secret_[A-Za-z0-9_-]{12,}/,          // Hardcoded Supabase Secret Key
-  /capiversa-mtproto-dev-secret-2026/,     // Hardcoded Gateway Secret
-  /capiconversa_cron_secret_7f8a9b2c3d4e5f60/, // Hardcoded Cron Secret
-  /capiconversa_media_signing_secret_998877/,  // Hardcoded Media Secret
-  /098aeda184429bc8201ba60d88116821906397caa5fd5b935b615318a245da03/, // Hardcoded D-API Secret
 ];
+
+// SHA-256 de segredos legados proibidos (sem expor literais no repositório)
+const blacklistedTokenSha256 = new Set([
+  "988abf08e2365831683e49abdbb5f154771682c66a2604cc1c01eb091d106e6a", // Legacy Gateway Secret
+  "8988ceb194000f51c71eda16e236f48065360c9a8f689ca72f44942059e14614", // Legacy Cron Secret
+  "608ad239339c1d8c41c5417e9c6f2ff77335ee183791ddad52e93ad6ebddf8bc", // Legacy Media Secret
+  "a29dffa27d7b4e81c473ea4e7cf4bf07c4a9e27b6807a463cb5532751c0b12c4", // Legacy D-API Secret
+]);
+
+function detectSecretLeak(content) {
+  for (const needle of blacklistedPatterns) {
+    if (needle.test(content)) return String(needle);
+  }
+  const candidates = content.match(/[A-Za-z0-9_-]{32,80}/g);
+  if (candidates) {
+    for (const token of candidates) {
+      const digest = crypto.createHash("sha256").update(token).digest("hex");
+      if (blacklistedTokenSha256.has(digest)) return `sha256:${digest.slice(0, 12)}`;
+    }
+  }
+  return null;
+}
 
 function scanCodeDir(dir, exts = [".ts", ".tsx", ".js", ".mjs"]) {
   const res = [];
@@ -146,10 +166,9 @@ for (const file of sourceFiles) {
   if (file.endsWith("verify-release.mjs")) continue;
   if (!fs.existsSync(file)) continue;
   const content = fs.readFileSync(file, "utf8");
-  for (const needle of blacklistedPatterns) {
-    if (needle.test(content)) {
-      sourceLeaks.push({ file: path.relative(rootDir, file), needle: String(needle) });
-    }
+  const hit = detectSecretLeak(content);
+  if (hit) {
+    sourceLeaks.push({ file: path.relative(rootDir, file), needle: hit });
   }
 }
 
@@ -177,10 +196,9 @@ if (fs.existsSync(outputDir)) {
   let bundleLeaks = [];
   for (const f of allBundles) {
     const c = fs.readFileSync(f, "utf8");
-    for (const needle of blacklistedPatterns) {
-      if (needle.test(c)) {
-        bundleLeaks.push({ file: path.relative(rootDir, f), needle: String(needle) });
-      }
+    const hit = detectSecretLeak(c);
+    if (hit) {
+      bundleLeaks.push({ file: path.relative(rootDir, f), needle: hit });
     }
   }
 

@@ -30,7 +30,8 @@ export const connectTelegram = createServerFn({ method: "POST" })
     const instanceName = `tg_${me.id}`;
     const webhookToken = crypto.randomUUID().replace(/-/g, "");
 
-    const { error } = await (supabase as any).from("whatsapp_instances").upsert(
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any).from("whatsapp_instances").upsert(
       {
         company_id: companyId,
         user_id: userId,

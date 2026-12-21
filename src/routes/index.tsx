@@ -457,59 +457,90 @@ function Faq() {
 }
 
 function Footer() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
+  const year = new Date().getFullYear();
+
   return (
     <footer className="border-t border-black/5 bg-white">
-      <div className="cc-wrap py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="flex items-center gap-3">
-          <a href="/" className="cc-brand">
-            <CapiWordmark />
-          </a>
-          <span className="text-sm text-[#46635b]">© {new Date().getFullYear()}</span>
+      <div className="cc-wrap py-10 flex flex-col gap-6">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <a href="/" className="cc-brand">
+              <CapiWordmark />
+            </a>
+            <span className="text-sm text-[#46635b]">© {year}</span>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#46635b]">
+            <a href="/crm-whatsapp-venezuela" className="hover:text-[#334155]">
+              CRM WhatsApp Venezuela
+            </a>
+            <a href="/crm-whatsapp-pago-movil-venezuela" className="hover:text-[#334155]">
+              Pagar en Bs / Pago Móvil
+            </a>
+            <a href="/crm-whatsapp-tiendas-delivery-venezuela" className="hover:text-[#334155]">
+              Tiendas y Delivery
+            </a>
+            <a href="/crm-whatsapp-clinicas-salud-venezuela" className="hover:text-[#334155]">
+              Clínicas y Salud
+            </a>
+            <a href="/rastreo-anuncios-meta-ads-whatsapp" className="hover:text-[#334155]">
+              Rastreo Meta Ads
+            </a>
+            <a href="/agente-ia-whatsapp" className="hover:text-[#334155]">
+              Agente IA WhatsApp
+            </a>
+            <a href="/whatsapp-api-oficial-coexistencia" className="hover:text-[#334155]">
+              API Oficial y Coexistencia
+            </a>
+            <a href="/comparativo/capiconversa-vs-botconversa" className="hover:text-[#334155]">
+              vs BotConversa
+            </a>
+            <a href="/comparativo/capiconversa-vs-kommo" className="hover:text-[#334155]">
+              vs Kommo
+            </a>
+            <a href="/comparativo/capiconversa-vs-manychat" className="hover:text-[#334155]">
+              vs ManyChat
+            </a>
+            <a href="/termos" className="hover:text-[#334155]">
+              {t("landing.footer_terms", undefined, "Términos")}
+            </a>
+            <a href="/privacidade" className="hover:text-[#334155]">
+              {t("landing.footer_privacy", undefined, "Privacidad")}
+            </a>
+            <a href="/reembolso" className="hover:text-[#334155]">
+              {t("landing.footer_refund", undefined, "Reembolso")}
+            </a>
+            <a href="/exclusao-dados" className="hover:text-[#334155]">
+              {tr("Eliminación de datos", "Exclusão de dados", "Data Deletion")}
+            </a>
+            <a href="/entrar?modo=login" className="hover:text-[#334155]">
+              {t("auth.enter", undefined, "Entrar")}
+            </a>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#46635b]">
-          <a href="/crm-whatsapp-venezuela" className="hover:text-[#334155]">
-            CRM WhatsApp Venezuela
-          </a>
-          <a href="/crm-whatsapp-pago-movil-venezuela" className="hover:text-[#334155]">
-            Pagar en Bs / Pago Móvil
-          </a>
-          <a href="/crm-whatsapp-tiendas-delivery-venezuela" className="hover:text-[#334155]">
-            Tiendas y Delivery
-          </a>
-          <a href="/crm-whatsapp-clinicas-salud-venezuela" className="hover:text-[#334155]">
-            Clínicas y Salud
-          </a>
-          <a href="/rastreo-anuncios-meta-ads-whatsapp" className="hover:text-[#334155]">
-            Rastreo Meta Ads
-          </a>
-          <a href="/agente-ia-whatsapp" className="hover:text-[#334155]">
-            Agente IA WhatsApp
-          </a>
-          <a href="/whatsapp-api-oficial-coexistencia" className="hover:text-[#334155]">
-            API Oficial y Coexistencia
-          </a>
-          <a href="/comparativo/capiconversa-vs-botconversa" className="hover:text-[#334155]">
-            vs BotConversa
-          </a>
-          <a href="/comparativo/capiconversa-vs-kommo" className="hover:text-[#334155]">
-            vs Kommo
-          </a>
-          <a href="/comparativo/capiconversa-vs-manychat" className="hover:text-[#334155]">
-            vs ManyChat
-          </a>
-          <a href="/termos" className="hover:text-[#334155]">
-            {t("landing.footer_terms", undefined, "Términos")}
-          </a>
-          <a href="/privacidade" className="hover:text-[#334155]">
-            {t("landing.footer_privacy", undefined, "Privacidad")}
-          </a>
-          <a href="/reembolso" className="hover:text-[#334155]">
-            {t("landing.footer_refund", undefined, "Reembolso")}
-          </a>
-          <a href="/entrar?modo=login" className="hover:text-[#334155]">
-            {t("auth.enter", undefined, "Entrar")}
-          </a>
+
+        <div className="border-t border-black/5 pt-5 text-xs leading-relaxed text-[#58706b] space-y-1.5">
+          <p>
+            {tr(
+              "CapiConversa es un producto de Thunderbolt Agency Isabel, operado por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil.",
+              "CapiConversa é um produto da Thunderbolt Agency Isabel, operado por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil.",
+              "CapiConversa is a product of Thunderbolt Agency Isabel, operated by 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brazil.",
+            )}
+          </p>
+          <p>
+            {tr(
+              "Contacto: soporte@capiconversa.com · Privacidad: privacidade@capiconversa.com",
+              "Contato: suporte@capiconversa.com · Privacidade: privacidade@capiconversa.com",
+              "Contact: soporte@capiconversa.com · Privacy: privacidade@capiconversa.com",
+            )}
+          </p>
+          <p>
+            {tr(
+              `© ${year} 61.447.916 Isabel Vatanabe. Todos los derechos reservados. WhatsApp, Instagram, Messenger y Meta son marcas de Meta Platforms, Inc. CapiConversa no está afiliada, asociada ni respaldada por Meta.`,
+              `© ${year} 61.447.916 Isabel Vatanabe. Todos os direitos reservados. WhatsApp, Instagram, Messenger e Meta são marcas da Meta Platforms, Inc. CapiConversa não é afiliada, associada nem endossada pela Meta.`,
+              `© ${year} 61.447.916 Isabel Vatanabe. All rights reserved. WhatsApp, Instagram, Messenger, and Meta are trademarks of Meta Platforms, Inc. CapiConversa is not affiliated with, associated with, or endorsed by Meta.`,
+            )}
+          </p>
         </div>
       </div>
     </footer>

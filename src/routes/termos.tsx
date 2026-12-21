@@ -32,7 +32,7 @@ function TermosPage() {
       <section>
         <h2>1. Aceptación y Objeto</h2>
         <p>
-          Los presentes Términos y Condiciones (en adelante, los "Términos") regulan el acceso, registro y uso de la plataforma de software como servicio (SaaS) comercializada bajo el nombre <strong>{BRAND_NAME}</strong> (el "Servicio"), operada por sus titulares legítimos (en adelante, "nosotros" o la "Compañía").
+          Los presentes Términos y Condiciones (en adelante, los "Términos") regulan el acceso, registro y uso de la plataforma de software como servicio (SaaS) comercializada bajo el nombre <strong>{BRAND_NAME}</strong> (el "Servicio"), operada por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, con domicilio en Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil, bajo el nombre comercial Thunderbolt Agency Isabel (en adelante, "nosotros" o la "Compañía").
         </p>
         <p>
           Al crear una cuenta, iniciar sesión, suscribirse a cualquiera de nuestros planes o hacer uso de las funcionalidades del Servicio, usted (en adelante, el "Cliente" o el "Usuario") declara ser mayor de edad, contar con las facultades legales suficientes para obligar a la entidad que representa y manifiesta su aceptación plena y sin reservas de estos Términos, así como de nuestra <Link to="/privacidade" className="text-primary hover:underline font-medium">Política de Privacidad</Link>. Si no está de acuerdo, deberá abstenerse de utilizar la Plataforma.

@@ -99,13 +99,13 @@ export const connectMetaChannel = createServerFn({ method: "POST" })
     };
 
     if (existing?.id) {
-      const { error } = await (supabase as any)
+      const { error } = await (sbAdminTok as any)
         .from("whatsapp_instances")
         .update(payload)
         .eq("id", existing.id);
       if (error) throw new Error(error.message);
     } else {
-      const { error } = await (supabase as any).from("whatsapp_instances").insert(payload);
+      const { error } = await (sbAdminTok as any).from("whatsapp_instances").insert(payload);
       if (error) throw new Error(error.message);
     }
 

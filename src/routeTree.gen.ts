@@ -23,11 +23,14 @@ import { Route as MasterRouteImport } from './routes/master'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MobileRouteImport } from './routes/mobile'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RastreoAnunciosMetaAdsWhatsappRouteImport } from './routes/rastreo-anuncios-meta-ads-whatsapp'
 import { Route as ReembolsoRouteImport } from './routes/reembolso'
+import { Route as RefundRouteImport } from './routes/refund'
 import { Route as ResetSenhaRouteImport } from './routes/reset-senha'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TrocarSenhaRouteImport } from './routes/trocar-senha'
 import { Route as WhatsappApiOficialCoexistenciaRouteImport } from './routes/whatsapp-api-oficial-coexistencia'
 import { Route as AppAgendamentosRouteImport } from './routes/app/agendamentos'
@@ -214,6 +217,11 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
   path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RastreoAnunciosMetaAdsWhatsappRoute =
   RastreoAnunciosMetaAdsWhatsappRouteImport.update({
     id: '/rastreo-anuncios-meta-ads-whatsapp',
@@ -223,6 +231,11 @@ const RastreoAnunciosMetaAdsWhatsappRoute =
 const ReembolsoRoute = ReembolsoRouteImport.update({
   id: '/reembolso',
   path: '/reembolso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundRoute = RefundRouteImport.update({
+  id: '/refund',
+  path: '/refund',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetSenhaRoute = ResetSenhaRouteImport.update({
@@ -238,6 +251,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
 const TermosRoute = TermosRouteImport.update({
   id: '/termos',
   path: '/termos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrocarSenhaRoute = TrocarSenhaRouteImport.update({
@@ -851,11 +869,14 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/mobile': typeof MobileRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/privacy': typeof PrivacyRoute
   '/rastreo-anuncios-meta-ads-whatsapp': typeof RastreoAnunciosMetaAdsWhatsappRoute
   '/reembolso': typeof ReembolsoRoute
+  '/refund': typeof RefundRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
+  '/terms': typeof TermsRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
@@ -983,11 +1004,14 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/mobile': typeof MobileRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/privacy': typeof PrivacyRoute
   '/rastreo-anuncios-meta-ads-whatsapp': typeof RastreoAnunciosMetaAdsWhatsappRoute
   '/reembolso': typeof ReembolsoRoute
+  '/refund': typeof RefundRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
+  '/terms': typeof TermsRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
@@ -1115,11 +1139,14 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/mobile': typeof MobileRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/privacy': typeof PrivacyRoute
   '/rastreo-anuncios-meta-ads-whatsapp': typeof RastreoAnunciosMetaAdsWhatsappRoute
   '/reembolso': typeof ReembolsoRoute
+  '/refund': typeof RefundRoute
   '/reset-senha': typeof ResetSenhaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
+  '/terms': typeof TermsRoute
   '/trocar-senha': typeof TrocarSenhaRoute
   '/whatsapp-api-oficial-coexistencia': typeof WhatsappApiOficialCoexistenciaRoute
   '/app/agendamentos': typeof AppAgendamentosRoute
@@ -1250,11 +1277,14 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/mobile'
     | '/privacidade'
+    | '/privacy'
     | '/rastreo-anuncios-meta-ads-whatsapp'
     | '/reembolso'
+    | '/refund'
     | '/reset-senha'
     | '/sitemap.xml'
     | '/termos'
+    | '/terms'
     | '/trocar-senha'
     | '/whatsapp-api-oficial-coexistencia'
     | '/app/agendamentos'
@@ -1382,11 +1412,14 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/mobile'
     | '/privacidade'
+    | '/privacy'
     | '/rastreo-anuncios-meta-ads-whatsapp'
     | '/reembolso'
+    | '/refund'
     | '/reset-senha'
     | '/sitemap.xml'
     | '/termos'
+    | '/terms'
     | '/trocar-senha'
     | '/whatsapp-api-oficial-coexistencia'
     | '/app/agendamentos'
@@ -1513,11 +1546,14 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/mobile'
     | '/privacidade'
+    | '/privacy'
     | '/rastreo-anuncios-meta-ads-whatsapp'
     | '/reembolso'
+    | '/refund'
     | '/reset-senha'
     | '/sitemap.xml'
     | '/termos'
+    | '/terms'
     | '/trocar-senha'
     | '/whatsapp-api-oficial-coexistencia'
     | '/app/agendamentos'
@@ -1647,11 +1683,14 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   MobileRoute: typeof MobileRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
+  PrivacyRoute: typeof PrivacyRoute
   RastreoAnunciosMetaAdsWhatsappRoute: typeof RastreoAnunciosMetaAdsWhatsappRoute
   ReembolsoRoute: typeof ReembolsoRoute
+  RefundRoute: typeof RefundRoute
   ResetSenhaRoute: typeof ResetSenhaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermosRoute: typeof TermosRoute
+  TermsRoute: typeof TermsRoute
   TrocarSenhaRoute: typeof TrocarSenhaRoute
   WhatsappApiOficialCoexistenciaRoute: typeof WhatsappApiOficialCoexistenciaRoute
   ComparativoCapiconversaVsBotconversaRoute: typeof ComparativoCapiconversaVsBotconversaRoute
@@ -1811,6 +1850,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rastreo-anuncios-meta-ads-whatsapp': {
       id: '/rastreo-anuncios-meta-ads-whatsapp'
       path: '/rastreo-anuncios-meta-ads-whatsapp'
@@ -1823,6 +1869,13 @@ declare module '@tanstack/react-router' {
       path: '/reembolso'
       fullPath: '/reembolso'
       preLoaderRoute: typeof ReembolsoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refund': {
+      id: '/refund'
+      path: '/refund'
+      fullPath: '/refund'
+      preLoaderRoute: typeof RefundRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-senha': {
@@ -1844,6 +1897,13 @@ declare module '@tanstack/react-router' {
       path: '/termos'
       fullPath: '/termos'
       preLoaderRoute: typeof TermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/trocar-senha': {
@@ -2806,11 +2866,14 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   MobileRoute: MobileRoute,
   PrivacidadeRoute: PrivacidadeRoute,
+  PrivacyRoute: PrivacyRoute,
   RastreoAnunciosMetaAdsWhatsappRoute: RastreoAnunciosMetaAdsWhatsappRoute,
   ReembolsoRoute: ReembolsoRoute,
+  RefundRoute: RefundRoute,
   ResetSenhaRoute: ResetSenhaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermosRoute: TermosRoute,
+  TermsRoute: TermsRoute,
   TrocarSenhaRoute: TrocarSenhaRoute,
   WhatsappApiOficialCoexistenciaRoute: WhatsappApiOficialCoexistenciaRoute,
   ComparativoCapiconversaVsBotconversaRoute:

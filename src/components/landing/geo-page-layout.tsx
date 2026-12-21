@@ -338,11 +338,23 @@ export function GeoArticlePage({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e0e9e6] pt-4 text-xs text-[#58706b]">
             <span>© {new Date().getFullYear()} {brand.name} · Venezuela y América Latina</span>
-            <div className="flex gap-4">
+            <div className="flex flex-wrap gap-4">
               <a href="/termos" className="hover:text-[#076850]">Términos</a>
               <a href="/privacidade" className="hover:text-[#076850]">Privacidad</a>
               <a href="/reembolso" className="hover:text-[#076850]">Reembolso</a>
+              <a href="/exclusao-dados" className="hover:text-[#076850]">Eliminación de datos</a>
             </div>
+          </div>
+          <div className="space-y-1 text-[11px] leading-relaxed text-[#58706b]">
+            <p>
+              CapiConversa es un producto de Thunderbolt Agency Isabel, operado por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil.
+            </p>
+            <p>
+              Contacto: soporte@capiconversa.com · Privacidad: privacidade@capiconversa.com
+            </p>
+            <p>
+              © {new Date().getFullYear()} 61.447.916 Isabel Vatanabe. Todos los derechos reservados. WhatsApp, Instagram, Messenger y Meta son marcas de Meta Platforms, Inc. CapiConversa no está afiliada, asociada ni respaldada por Meta.
+            </p>
           </div>
         </div>
       </footer>

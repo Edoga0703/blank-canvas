@@ -7,6 +7,7 @@ import { LegalShell } from "@/components/legal-shell";
 const BRAND_NAME = "Capiconversa";
 const SITE_URL = "https://capiconversa.com";
 const SUPPORT_EMAIL = "soporte@capiconversa.com";
+const PRIVACY_EMAIL = "privacidade@capiconversa.com";
 const PRIV_URL = `${SITE_URL}/privacidade`;
 const PRIV_TITLE = `Política de Privacidad — ${BRAND_NAME}`;
 const PRIV_DESC = `Conozca cómo ${BRAND_NAME} recopila, utiliza y protege sus datos personales, garantizando el estricto cumplimiento con las directrices de Meta WhatsApp Business y normativas de privacidad.`;
@@ -32,7 +33,7 @@ function PrivacidadePage() {
       <section>
         <h2>1. Identificación y Roles en el Tratamiento de Datos</h2>
         <p>
-          La presente Política de Privacidad describe el tratamiento de datos personales realizado a través de la plataforma <strong>{BRAND_NAME}</strong> (en adelante, el "Servicio" o la "Plataforma").
+          La presente Política de Privacidad describe el tratamiento de datos personales realizado a través de la plataforma <strong>{BRAND_NAME}</strong> (en adelante, el "Servicio" o la "Plataforma"), producto comercializado bajo el nombre comercial <strong>Thunderbolt Agency Isabel</strong> y operado por <strong>61.447.916 Isabel Vatanabe</strong>, CNPJ <strong>61.447.916/0001-89</strong>, con domicilio en Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil.
         </p>
         <p>
           En el marco de la prestación de nuestros servicios de software CRM y gestión de comunicaciones empresariales:
@@ -176,10 +177,15 @@ function PrivacidadePage() {
           Dado que {BRAND_NAME} actúa como Encargado del Tratamiento respecto a las conversaciones de los clientes finales, las solicitudes recibidas de personas que interactúan con una empresa usuaria serán canalizadas al Cliente correspondiente (Responsable del Tratamiento).
         </p>
         <p>
-          Para solicitudes relativas a la cuenta de usuario en la Plataforma, puede comunicarse formalmente a nuestro canal de privacidad:{" "}
+          Para solicitudes relativas a la cuenta de usuario en la Plataforma o el ejercicio de derechos de privacidad y LGPD, puede comunicarse formalmente a nuestro canal de privacidad:{" "}
+          <a href={`mailto:${PRIVACY_EMAIL}`} className="text-primary hover:underline font-medium">
+            {PRIVACY_EMAIL}
+          </a>{" "}
+          (soporte general:{" "}
           <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary hover:underline font-medium">
             {SUPPORT_EMAIL}
-          </a>.
+          </a>
+          ).
         </p>
       </section>
 
