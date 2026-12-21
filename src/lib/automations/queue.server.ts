@@ -547,66 +547,70 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
 
   let resumed = 0;
   for (const exec of waitingList) {
-    const { data: ver } = await (supabaseAdmin as any)
-      .from("automation_workflow_versions")
-      .select("graph")
-      .eq("id", exec.workflow_version_id)
-      .eq("company_id", exec.company_id)
-      .maybeSingle();
-
-    const graph = ver?.graph as WorkflowGraph | undefined;
-    const currentNode = graph?.nodes?.find((n) => n.id === exec.current_node_id);
-
-    let targetPort = "next";
-    if (
-      currentNode?.type === "messaging.wait_for_reply" ||
-      currentNode?.type === "messaging.send_interactive" ||
-      currentNode?.type === "messaging.collect_input"
-    ) {
-      targetPort = "timeout";
-    }
-
-    const outEdge = graph?.edges?.find(
-      (e) => e.source === exec.current_node_id && (e.sourcePort === targetPort || (!e.sourcePort && targetPort === "next"))
-    );
-
-    if (outEdge?.target) {
-      const { data: woke, error: wakeErr } = await (supabaseAdmin as any)
-        .rpc("automation_resume_waiting", {
-          p_company_id: exec.company_id,
-          p_execution_id: exec.id,
-          p_expected_node: exec.current_node_id,
-          p_target_node: outEdge.target,
-          p_job_key: "job_" + exec.id + "_" + outEdge.target + "_wake_" + targetPort,
-          p_context_patch: {},
-          p_require_due: true,
-        });
-      if (wakeErr) throw wakeErr;
-      if (woke) resumed++;
-    } else {
-      const { data: claimedEnd } = await (supabaseAdmin as any)
-        .from("automation_executions")
-        .update({
-          status: "succeeded",
-          wake_at: null,
-          finished_at: nowIso,
-        })
-        .eq("id", exec.id)
-        .eq("status", "waiting")
-        .select("id")
+    try {
+      const { data: ver } = await (supabaseAdmin as any)
+        .from("automation_workflow_versions")
+        .select("graph")
+        .eq("id", exec.workflow_version_id)
+        .eq("company_id", exec.company_id)
         .maybeSingle();
 
-      if (!claimedEnd) continue;
+      const graph = ver?.graph as WorkflowGraph | undefined;
+      const currentNode = graph?.nodes?.find((n) => n.id === exec.current_node_id);
 
-      if (exec.external_conversation_id) {
-        await releaseWorkflowControl({
-          companyId: exec.company_id,
-          externalConversationId: exec.external_conversation_id,
-          executionId: exec.id,
-          instanceId: exec.source_instance_id,
-        });
+      let targetPort = "next";
+      if (
+        currentNode?.type === "messaging.wait_for_reply" ||
+        currentNode?.type === "messaging.send_interactive" ||
+        currentNode?.type === "messaging.collect_input"
+      ) {
+        targetPort = "timeout";
       }
-      resumed++;
+
+      const outEdge = graph?.edges?.find(
+        (e) => e.source === exec.current_node_id && (e.sourcePort === targetPort || (!e.sourcePort && targetPort === "next"))
+      );
+
+      if (outEdge?.target) {
+        const { data: woke, error: wakeErr } = await (supabaseAdmin as any)
+          .rpc("automation_resume_waiting", {
+            p_company_id: exec.company_id,
+            p_execution_id: exec.id,
+            p_expected_node: exec.current_node_id,
+            p_target_node: outEdge.target,
+            p_job_key: "job_" + exec.id + "_" + outEdge.target + "_wake_" + targetPort,
+            p_context_patch: {},
+            p_require_due: true,
+          });
+        if (wakeErr) throw wakeErr;
+        if (woke) resumed++;
+      } else {
+        const { data: claimedEnd } = await (supabaseAdmin as any)
+          .from("automation_executions")
+          .update({
+            status: "succeeded",
+            wake_at: null,
+            finished_at: nowIso,
+          })
+          .eq("id", exec.id)
+          .eq("status", "waiting")
+          .select("id")
+          .maybeSingle();
+
+        if (!claimedEnd) continue;
+
+        if (exec.external_conversation_id) {
+          await releaseWorkflowControl({
+            companyId: exec.company_id,
+            externalConversationId: exec.external_conversation_id,
+            executionId: exec.id,
+            instanceId: exec.source_instance_id,
+          });
+        }
+        resumed++;
+      }
+    } catch (err: any) {
+      console.error("[resumeExpiredWaitingExecutions] Error en exec", exec.id, err?.message || err);
     }
   }
 

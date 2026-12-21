@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   MiniMap,
@@ -11,7 +12,10 @@ import {
   Position,
   useNodesState,
   useEdgesState,
+  useUpdateNodeInternals,
+  useReactFlow,
   addEdge,
+  reconnectEdge,
   type Connection,
   type Edge,
   type Node,
@@ -216,30 +220,30 @@ function TriggerNodeCard({ data, id }: NodeProps) {
       </p>
 
       {/* Porta de saída ampliada para 20px com etiqueta e botão + rápido */}
-      <div className="pt-2 flex flex-col items-center relative">
+      <div className="pt-2 flex flex-col items-center">
         <span className="text-[10px] font-semibold text-indigo-600 tracking-wider uppercase mb-1">
           Próximo Passo
         </span>
-        <Handle
-          type="source"
-          position={Position.Bottom}
-          id="next"
-          className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-        />
-        {onAddNext && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddNext(id, "next");
-            }}
-            title="Adicionar próximo passo"
-            className="absolute -bottom-6 size-5 bg-indigo-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-indigo-700 hover:scale-110 transition-all z-10"
-          >
-            <Plus className="size-3" />
-          </button>
-        )}
       </div>
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="next"
+        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+      />
+      {onAddNext && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddNext(id, "next");
+          }}
+          title="Adicionar próximo passo"
+          className="absolute -bottom-9 left-1/2 -translate-x-1/2 size-5 bg-indigo-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-indigo-700 hover:scale-110 transition-all z-10"
+        >
+          <Plus className="size-3" />
+        </button>
+      )}
     </div>
   );
 }
@@ -278,7 +282,7 @@ function ActionNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-emerald-600 font-semibold">
@@ -365,15 +369,17 @@ function ActionNodeCard({ data, id }: NodeProps) {
 
       {/* Se for terminal (A11), não desenha porta de saída 'next' enganosa */}
       {!isTerminal ? (
-        <div className="pt-2 flex flex-col items-center relative">
-          <span className="text-[10px] font-semibold text-emerald-600 tracking-wider uppercase mb-1">
-            Próximo Passo
-          </span>
+        <>
+          <div className="pt-2 flex flex-col items-center">
+            <span className="text-[10px] font-semibold text-emerald-600 tracking-wider uppercase mb-1">
+              Próximo Passo
+            </span>
+          </div>
           <Handle
             type="source"
             position={Position.Bottom}
             id="next"
-            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -383,12 +389,12 @@ function ActionNodeCard({ data, id }: NodeProps) {
                 onAddNext(id, "next");
               }}
               title="Adicionar próximo passo"
-              className="absolute -bottom-6 size-5 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-emerald-700 hover:scale-110 transition-all z-10"
+              className="absolute -bottom-9 left-1/2 -translate-x-1/2 size-5 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-emerald-700 hover:scale-110 transition-all z-10"
             >
               <Plus className="size-3" />
             </button>
           )}
-        </div>
+        </>
       ) : (
         <div className="pt-2 text-center text-[10px] text-muted-foreground italic">
           Finaliza este fluxo e transfere controle.
@@ -408,7 +414,7 @@ function ConditionNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-amber-600 font-semibold">
@@ -427,54 +433,56 @@ function ConditionNodeCard({ data, id }: NodeProps) {
 
       {/* Portas com identificadores claros Sim e Não */}
       <div className="pt-3 pb-2 flex justify-between items-center text-[11px] font-bold">
-        <div className="flex flex-col items-center relative pl-4">
+        <div className="flex flex-col items-center pl-4">
           <span className="text-emerald-600 mb-1">Sim</span>
-          <Handle
-            type="source"
-            position={Position.Bottom}
-            id="true"
-            style={{ left: "28%" }}
-            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-          />
-          {onAddNext && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddNext(id, "true");
-              }}
-              title="Adicionar ação para ramo Sim"
-              className="absolute -bottom-6 left-[20%] size-5 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-emerald-700 hover:scale-110 transition-all z-10"
-            >
-              <Plus className="size-3" />
-            </button>
-          )}
         </div>
 
-        <div className="flex flex-col items-center relative pr-4">
+        <div className="flex flex-col items-center pr-4">
           <span className="text-rose-600 mb-1">Não</span>
-          <Handle
-            type="source"
-            position={Position.Bottom}
-            id="false"
-            style={{ left: "72%" }}
-            className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-          />
-          {onAddNext && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddNext(id, "false");
-              }}
-              title="Adicionar ação para ramo Não"
-              className="absolute -bottom-6 right-[20%] size-5 bg-rose-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-rose-700 hover:scale-110 transition-all z-10"
-            >
-              <Plus className="size-3" />
-            </button>
-          )}
         </div>
       </div>
+
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="true"
+        style={{ left: "28%" }}
+        className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+      />
+      {onAddNext && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddNext(id, "true");
+          }}
+          title="Adicionar ação para ramo Sim"
+          className="absolute -bottom-9 left-[28%] -translate-x-1/2 size-5 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-emerald-700 hover:scale-110 transition-all z-10"
+        >
+          <Plus className="size-3" />
+        </button>
+      )}
+
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="false"
+        style={{ left: "72%" }}
+        className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+      />
+      {onAddNext && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddNext(id, "false");
+          }}
+          title="Adicionar ação para ramo Não"
+          className="absolute -bottom-9 left-[72%] -translate-x-1/2 size-5 bg-rose-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-rose-700 hover:scale-110 transition-all z-10"
+        >
+          <Plus className="size-3" />
+        </button>
+      )}
     </div>
   );
 }
@@ -490,7 +498,7 @@ function WaitNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-sky-600 font-semibold">
@@ -510,65 +518,71 @@ function WaitNodeCard({ data, id }: NodeProps) {
       </p>
 
       {isReply ? (
-        <div className="pt-3 pb-2 flex justify-between items-center text-[11px] font-bold">
-          <div className="flex flex-col items-center relative pl-4">
-            <span className="text-sky-600 mb-1">Respondeu</span>
-            <Handle
-              type="source"
-              position={Position.Bottom}
-              id="reply"
-              style={{ left: "28%" }}
-              className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-            />
-            {onAddNext && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddNext(id, "reply");
-                }}
-                title="Adicionar ação se cliente respondeu"
-                className="absolute -bottom-6 left-[20%] size-5 bg-sky-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-sky-700 hover:scale-110 transition-all z-10"
-              >
-                <Plus className="size-3" />
-              </button>
-            )}
+        <>
+          <div className="pt-3 pb-2 flex justify-between items-center text-[11px] font-bold">
+            <div className="flex flex-col items-center pl-4">
+              <span className="text-sky-600 mb-1">Respondeu</span>
+            </div>
+
+            <div className="flex flex-col items-center pr-4">
+              <span className="text-amber-600 mb-1">Tempo Esgotado</span>
+            </div>
           </div>
 
-          <div className="flex flex-col items-center relative pr-4">
-            <span className="text-amber-600 mb-1">Tempo Esgotado</span>
-            <Handle
-              type="source"
-              position={Position.Bottom}
-              id="timeout"
-              style={{ left: "72%" }}
-              className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-            />
-            {onAddNext && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddNext(id, "timeout");
-                }}
-                title="Adicionar ação se estourar tempo"
-                className="absolute -bottom-6 right-[20%] size-5 bg-amber-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-amber-700 hover:scale-110 transition-all z-10"
-              >
-                <Plus className="size-3" />
-              </button>
-            )}
-          </div>
-        </div>
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="reply"
+            style={{ left: "28%" }}
+            className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+          />
+          {onAddNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddNext(id, "reply");
+              }}
+              title="Adicionar ação se cliente respondeu"
+              className="absolute -bottom-9 left-[28%] -translate-x-1/2 size-5 bg-sky-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-sky-700 hover:scale-110 transition-all z-10"
+            >
+              <Plus className="size-3" />
+            </button>
+          )}
+
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="timeout"
+            style={{ left: "72%" }}
+            className="!w-5 !h-5 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+          />
+          {onAddNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddNext(id, "timeout");
+              }}
+              title="Adicionar ação se estourar tempo"
+              className="absolute -bottom-9 left-[72%] -translate-x-1/2 size-5 bg-amber-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-amber-700 hover:scale-110 transition-all z-10"
+            >
+              <Plus className="size-3" />
+            </button>
+          )}
+        </>
       ) : (
-        <div className="pt-2 flex flex-col items-center relative">
-          <span className="text-[10px] font-semibold text-sky-600 tracking-wider uppercase mb-1">
-            Após Espera
-          </span>
+        <>
+          <div className="pt-2 flex flex-col items-center">
+            <span className="text-[10px] font-semibold text-sky-600 tracking-wider uppercase mb-1">
+              Após Espera
+            </span>
+          </div>
           <Handle
             type="source"
             position={Position.Bottom}
             id="next"
-            className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-sky-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -578,12 +592,12 @@ function WaitNodeCard({ data, id }: NodeProps) {
                 onAddNext(id, "next");
               }}
               title="Adicionar próximo passo"
-              className="absolute -bottom-6 size-5 bg-sky-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-sky-700 hover:scale-110 transition-all z-10"
+              className="absolute -bottom-9 left-1/2 -translate-x-1/2 size-5 bg-sky-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-sky-700 hover:scale-110 transition-all z-10"
             >
               <Plus className="size-3" />
             </button>
           )}
-        </div>
+        </>
       )}
     </div>
   );
@@ -595,6 +609,11 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
   const options = Array.isArray(cfg.options) && cfg.options.length > 0
     ? cfg.options
     : [{ id: "opt_1", label: "Opção 1" }, { id: "opt_2", label: "Opção 2" }];
+  const updateNodeInternals = useUpdateNodeInternals();
+  const portsSig = options.map((item: any) => String(item.id || "")).join("|");
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, portsSig, updateNodeInternals]);
 
   return (
     <div className="border-2 border-indigo-500/70 bg-card rounded-2xl p-4 shadow-md w-80 text-xs space-y-3 relative hover:border-indigo-500 transition-colors">
@@ -603,7 +622,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-indigo-600 font-semibold">
@@ -641,7 +660,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={opt.id}
-                className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -668,7 +687,7 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="fallback"
-              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -687,31 +706,32 @@ function InteractiveNodeCard({ data, id }: NodeProps) {
         </div>
 
         {/* Ramo Timeout */}
-        <div className="pt-1 flex flex-col items-center relative">
+        <div className="pt-1 flex flex-col items-center">
           <span className="text-[9px] font-semibold text-amber-600 tracking-wider uppercase mb-1">
             Tempo Esgotado ({cfg.timeoutMinutes || 60}m)
           </span>
-          <Handle
-            type="source"
-            position={Position.Bottom}
-            id="timeout"
-            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-          />
-          {onAddNext && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddNext(id, "timeout");
-              }}
-              className="mt-1 size-4 rounded-full bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 text-amber-600 flex items-center justify-center transition-colors"
-              title="Conectar ramo de timeout"
-            >
-              <Plus className="size-2.5" />
-            </button>
-          )}
         </div>
       </div>
+
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="timeout"
+        className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+      />
+      {onAddNext && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddNext(id, "timeout");
+          }}
+          className="absolute -bottom-9 left-1/2 -translate-x-1/2 size-5 rounded-full bg-amber-600 text-white hover:bg-amber-700 flex items-center justify-center shadow-md transition-all z-10"
+          title="Conectar ramo de timeout"
+        >
+          <Plus className="size-3" />
+        </button>
+      )}
     </div>
   );
 }
@@ -729,7 +749,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-teal-600 font-semibold">
@@ -764,7 +784,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="valid"
-              className="!w-4 !h-4 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+              className="!w-4 !h-4 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -792,7 +812,7 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="invalid"
-              className="!w-4 !h-4 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+              className="!w-4 !h-4 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -811,31 +831,32 @@ function CollectInputNodeCard({ data, id }: NodeProps) {
         </div>
 
         {/* Ramo Timeout */}
-        <div className="pt-1 flex flex-col items-center relative">
+        <div className="pt-1 flex flex-col items-center">
           <span className="text-[9px] font-semibold text-amber-600 tracking-wider uppercase mb-1">
             Tempo Esgotado ({cfg.timeoutMinutes || 60}m)
           </span>
-          <Handle
-            type="source"
-            position={Position.Bottom}
-            id="timeout"
-            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-          />
-          {onAddNext && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddNext(id, "timeout");
-              }}
-              className="mt-1 size-4 rounded-full bg-amber-100 hover:bg-amber-200 dark:bg-amber-950 text-amber-600 flex items-center justify-center transition-colors"
-              title="Conectar ramo de timeout"
-            >
-              <Plus className="size-2.5" />
-            </button>
-          )}
         </div>
       </div>
+
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="timeout"
+        className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+      />
+      {onAddNext && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onAddNext(id, "timeout");
+          }}
+          className="absolute -bottom-9 left-1/2 -translate-x-1/2 size-5 rounded-full bg-amber-600 text-white hover:bg-amber-700 flex items-center justify-center shadow-md transition-all z-10"
+          title="Conectar ramo de timeout"
+        >
+          <Plus className="size-3" />
+        </button>
+      )}
     </div>
   );
 }
@@ -846,6 +867,11 @@ function RouterNodeCard({ data, id }: NodeProps) {
   const branches = Array.isArray(cfg.branches) && cfg.branches.length > 0
     ? cfg.branches
     : [{ id: "branch_1", label: "Ramo 1", logic: "AND", rules: [{ field: "trigger.text", operator: "contains", value: "" }] }];
+  const updateNodeInternals = useUpdateNodeInternals();
+  const portsSig = branches.map((item: any) => String(item.id || "")).join("|");
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, portsSig, updateNodeInternals]);
 
   return (
     <div className="border-2 border-purple-500/70 bg-card rounded-2xl p-4 shadow-md w-80 text-xs space-y-3 relative hover:border-purple-500 transition-colors">
@@ -854,7 +880,7 @@ function RouterNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-purple-600 font-semibold">
@@ -890,7 +916,7 @@ function RouterNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={b.id}
-                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -917,7 +943,7 @@ function RouterNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="else"
-              className="!w-4 !h-4 !bg-zinc-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+              className="!w-4 !h-4 !bg-zinc-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -948,6 +974,11 @@ function SplitAbNodeCard({ data, id }: NodeProps) {
         { id: "variant_a", label: "Variante A", weight: 50 },
         { id: "variant_b", label: "Variante B", weight: 50 },
       ];
+  const updateNodeInternals = useUpdateNodeInternals();
+  const portsSig = variants.map((item: any) => String(item.id || "")).join("|");
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, portsSig, updateNodeInternals]);
 
   const totalWeight = variants.reduce((sum: number, v: any) => sum + (Number(v.weight) || 0), 0);
 
@@ -958,7 +989,7 @@ function SplitAbNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-teal-600 font-semibold">
@@ -983,7 +1014,7 @@ function SplitAbNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={v.id}
-                className="!w-4 !h-4 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-teal-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -1018,7 +1049,7 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-blue-600 font-semibold">
@@ -1038,65 +1069,71 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
       </p>
 
       {isBranch ? (
-        <div className="pt-3 pb-2 flex justify-between items-center text-[11px] font-bold">
-          <div className="flex flex-col items-center relative pl-4">
-            <span className="text-emerald-600 mb-1">Aberto</span>
-            <Handle
-              type="source"
-              position={Position.Bottom}
-              id="open"
-              style={{ left: "28%" }}
-              className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-            />
-            {onAddNext && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddNext(id, "open");
-                }}
-                title="Adicionar ação para Aberto"
-                className="absolute -bottom-6 left-[20%] size-5 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-emerald-700 hover:scale-110 transition-all z-10"
-              >
-                <Plus className="size-3" />
-              </button>
-            )}
+        <>
+          <div className="pt-3 pb-2 flex justify-between items-center text-[11px] font-bold">
+            <div className="flex flex-col items-center pl-4">
+              <span className="text-emerald-600 mb-1">Aberto</span>
+            </div>
+
+            <div className="flex flex-col items-center pr-4">
+              <span className="text-rose-600 mb-1">Fechado</span>
+            </div>
           </div>
 
-          <div className="flex flex-col items-center relative pr-4">
-            <span className="text-rose-600 mb-1">Fechado</span>
-            <Handle
-              type="source"
-              position={Position.Bottom}
-              id="closed"
-              style={{ left: "72%" }}
-              className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
-            />
-            {onAddNext && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddNext(id, "closed");
-                }}
-                title="Adicionar ação para Fechado"
-                className="absolute -bottom-6 right-[20%] size-5 bg-rose-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-rose-700 hover:scale-110 transition-all z-10"
-              >
-                <Plus className="size-3" />
-              </button>
-            )}
-          </div>
-        </div>
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="open"
+            style={{ left: "28%" }}
+            className="!w-5 !h-5 !bg-emerald-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+          />
+          {onAddNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddNext(id, "open");
+              }}
+              title="Adicionar ação para Aberto"
+              className="absolute -bottom-9 left-[28%] -translate-x-1/2 size-5 bg-emerald-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-emerald-700 hover:scale-110 transition-all z-10"
+            >
+              <Plus className="size-3" />
+            </button>
+          )}
+
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="closed"
+            style={{ left: "72%" }}
+            className="!w-5 !h-5 !bg-rose-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+          />
+          {onAddNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddNext(id, "closed");
+              }}
+              title="Adicionar ação para Fechado"
+              className="absolute -bottom-9 left-[72%] -translate-x-1/2 size-5 bg-rose-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-rose-700 hover:scale-110 transition-all z-10"
+            >
+              <Plus className="size-3" />
+            </button>
+          )}
+        </>
       ) : (
-        <div className="pt-2 flex flex-col items-center relative">
-          <span className="text-[10px] font-semibold text-blue-600 tracking-wider uppercase mb-1">
-            Após abertura
-          </span>
+        <>
+          <div className="pt-2 flex flex-col items-center">
+            <span className="text-[10px] font-semibold text-blue-600 tracking-wider uppercase mb-1">
+              Após abertura
+            </span>
+          </div>
           <Handle
             type="source"
             position={Position.Bottom}
             id="next"
-            className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+            className="!w-5 !h-5 !bg-blue-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
           />
           {onAddNext && (
             <button
@@ -1106,12 +1143,12 @@ function BusinessHoursNodeCard({ data, id }: NodeProps) {
                 onAddNext(id, "next");
               }}
               title="Adicionar próximo passo após abertura"
-              className="absolute -bottom-6 size-5 bg-blue-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-blue-700 hover:scale-110 transition-all z-10"
+              className="absolute -bottom-9 left-1/2 -translate-x-1/2 size-5 bg-blue-600 text-white rounded-full flex items-center justify-center shadow-md hover:bg-blue-700 hover:scale-110 transition-all z-10"
             >
               <Plus className="size-3" />
             </button>
           )}
-        </div>
+        </>
       )}
     </div>
   );
@@ -1124,6 +1161,11 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
     Array.isArray(cfg.intents) && cfg.intents.length > 0
       ? cfg.intents
       : [{ id: "intent_1", label: "Interesse / Compra", description: "Cliente com intenção de compra ou dúvidas sobre produto" }];
+  const updateNodeInternals = useUpdateNodeInternals();
+  const portsSig = intents.map((item: any) => String(item.id || "")).join("|");
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, portsSig, updateNodeInternals]);
 
   return (
     <div className="border-2 border-purple-500/70 bg-card rounded-2xl p-4 shadow-md w-80 text-xs space-y-3 relative hover:border-purple-500 transition-colors">
@@ -1132,7 +1174,7 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
 
       <div className="flex items-center justify-between text-purple-600 font-semibold">
@@ -1170,7 +1212,7 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
                 type="source"
                 position={Position.Right}
                 id={intent.id}
-                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+                className="!w-4 !h-4 !bg-purple-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
               />
               {onAddNext && (
                 <button
@@ -1197,7 +1239,7 @@ function AiClassifierNodeCard({ data, id }: NodeProps) {
               type="source"
               position={Position.Right}
               id="fallback"
-              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
             />
             {onAddNext && (
               <button
@@ -1226,7 +1268,7 @@ function EndNodeCard({ data }: NodeProps) {
         type="target"
         position={Position.Top}
         id="input"
-        className="!w-5 !h-5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm cursor-crosshair rounded-full shadow-sm"
+        className="!w-5 !h-5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
       />
       <div className="flex items-center justify-center gap-2 text-slate-700 dark:text-slate-300 font-semibold">
         <CheckCircle2 className="size-4" />
@@ -1374,7 +1416,16 @@ function computeAutoLayout(nodes: Node[], edges: Edge[]): Node[] {
 }
 
 function AutomacaoCanvasPage() {
+  return (
+    <ReactFlowProvider>
+      <AutomacaoCanvasInner />
+    </ReactFlowProvider>
+  );
+}
+
+function AutomacaoCanvasInner() {
   const { currency, currencySymbol } = useLanguage();
+  const { screenToFlowPosition, setCenter } = useReactFlow();
   const { workflowId } = Route.useParams();
   const getWorkflow = useServerFn(getWorkflowFn);
   const saveDraft = useServerFn(saveWorkflowDraftFn);
@@ -2184,8 +2235,8 @@ function AutomacaoCanvasPage() {
     setSelectedNodeId(node.id);
   }, []);
 
-  // Adicionar novo nó a partir da paleta lateral
-  function addNodeFromPalette(type: string, label: string) {
+  // Adicionar novo nó a partir da paleta lateral (clique ou drag & drop)
+  function addNodeFromPalette(type: string, label: string, customPos?: { x: number; y: number }) {
     const id = `node_${crypto.randomUUID().slice(0, 8)}`;
     let nType = "actionNode";
     if (
@@ -2361,7 +2412,7 @@ function AutomacaoCanvasPage() {
     const newNode: Node = {
       id,
       type: nType,
-      position: { x: posX, y: maxY + 170 },
+      position: customPos ?? { x: posX, y: maxY + 170 },
       data: {
         id,
         type,
@@ -2376,7 +2427,15 @@ function AutomacaoCanvasPage() {
     setSelectedNodeId(newNode.id);
     setIsDirty(true);
     pushSnapshot(nextNodes, edges);
+    if (!customPos) {
+      setCenter(newNode.position.x + 140, newNode.position.y + 80, { zoom: 0.9, duration: 350 });
+    }
     toast.success(`Nó "${label}" adicionado ao canvas`);
+  }
+
+  function handlePaletteDragStart(e: React.DragEvent, type: string, label: string) {
+    e.dataTransfer.setData("application/capiversa-node", JSON.stringify({ type, label }));
+    e.dataTransfer.effectAllowed = "move";
   }
 
   // Empacotar grafo atual preservando nome e propriedades
@@ -2657,6 +2716,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.inbound_received", "Mensagem Recebida")}
                   onClick={() => addNodeFromPalette("messaging.inbound_received", "Mensagem Recebida")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2665,6 +2726,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "meta.comment_received", "Comentário no Instagram/FB")}
                   onClick={() => addNodeFromPalette("meta.comment_received", "Comentário no Instagram/FB")}
                   className="w-full justify-start text-xs gap-2 border-fuchsia-500/30 text-fuchsia-700 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950"
                 >
@@ -2673,6 +2736,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_created", "Novo Lead no Funil")}
                   onClick={() => addNodeFromPalette("crm.card_created", "Novo Lead no Funil")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2681,6 +2746,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_stage_changed", "Etapa Modificada")}
                   onClick={() => addNodeFromPalette("crm.card_stage_changed", "Etapa Modificada")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2689,6 +2756,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_owner_changed", "Responsável Alterado")}
                   onClick={() => addNodeFromPalette("crm.card_owner_changed", "Responsável Alterado")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2697,6 +2766,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_tags_changed", "Tag Modificada")}
                   onClick={() => addNodeFromPalette("crm.card_tags_changed", "Tag Modificada")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2713,6 +2784,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_text", "Enviar Mensagem")}
                   onClick={() => addNodeFromPalette("messaging.send_text", "Enviar Mensagem")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2721,6 +2794,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_media", "Enviar Mídia")}
                   onClick={() => addNodeFromPalette("messaging.send_media", "Enviar Mídia")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2729,6 +2804,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_interactive", "Menu / Botões")}
                   onClick={() => addNodeFromPalette("messaging.send_interactive", "Menu / Botões")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2737,6 +2814,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.collect_input", "Capturar Informação")}
                   onClick={() => addNodeFromPalette("messaging.collect_input", "Capturar Informação")}
                   className="w-full justify-start text-xs gap-2 border-teal-500/30 text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
                 >
@@ -2745,6 +2824,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_template", "Modelo WhatsApp (HSM)")}
                   onClick={() => addNodeFromPalette("messaging.send_template", "Modelo WhatsApp (HSM)")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2753,6 +2834,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.handoff_to_ai", "Handoff para IA")}
                   onClick={() => addNodeFromPalette("messaging.handoff_to_ai", "Handoff para IA")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2761,6 +2844,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.route_to_human", "Derivar para Humano")}
                   onClick={() => addNodeFromPalette("messaging.route_to_human", "Derivar para Humano")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2769,6 +2854,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "meta.send_private_reply", "Enviar DM Privado (Meta)")}
                   onClick={() => addNodeFromPalette("meta.send_private_reply", "Enviar DM Privado (Meta)")}
                   className="w-full justify-start text-xs gap-2 border-fuchsia-500/30 text-fuchsia-700 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950"
                 >
@@ -2777,6 +2864,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "meta.reply_comment", "Responder Comentário Público")}
                   onClick={() => addNodeFromPalette("meta.reply_comment", "Responder Comentário Público")}
                   className="w-full justify-start text-xs gap-2 border-pink-500/30 text-pink-700 hover:bg-pink-50 dark:hover:bg-pink-950"
                 >
@@ -2793,6 +2882,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.ensure_lead", "Garantir Lead no CRM")}
                   onClick={() => addNodeFromPalette("crm.ensure_lead", "Garantir Lead no CRM")}
                   className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
                 >
@@ -2801,6 +2892,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.move_card_to_stage", "Mover de Etapa")}
                   onClick={() => addNodeFromPalette("crm.move_card_to_stage", "Mover de Etapa")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2809,6 +2902,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.add_tag", "Adicionar Etiqueta")}
                   onClick={() => addNodeFromPalette("crm.add_tag", "Adicionar Etiqueta")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
                 >
@@ -2817,6 +2912,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.remove_tag", "Remover Etiqueta")}
                   onClick={() => addNodeFromPalette("crm.remove_tag", "Remover Etiqueta")}
                   className="w-full justify-start text-xs gap-2 border-rose-500/30 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950"
                 >
@@ -2825,6 +2922,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "crm.assign_card", "Atribuir Responsável")}
                   onClick={() => addNodeFromPalette("crm.assign_card", "Atribuir Responsável")}
                   className="w-full justify-start text-xs gap-2 border-teal-500/30 text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
                 >
@@ -2841,6 +2940,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.business_message_received", "Telegram: Mensagem Recebida")}
                   onClick={() => addNodeFromPalette("telegram.business_message_received", "Telegram: Mensagem Recebida")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
                 >
@@ -2849,6 +2950,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.channel_post_published", "Telegram: Post em Canal")}
                   onClick={() => addNodeFromPalette("telegram.channel_post_published", "Telegram: Post em Canal")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
                 >
@@ -2857,6 +2960,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.channel_comment_received", "Telegram: Comentário em Canal")}
                   onClick={() => addNodeFromPalette("telegram.channel_comment_received", "Telegram: Comentário em Canal")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
                 >
@@ -2865,6 +2970,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.send_business_reply", "Telegram: Responder em Business")}
                   onClick={() => addNodeFromPalette("telegram.send_business_reply", "Telegram: Responder em Business")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
                 >
@@ -2873,6 +2980,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.publish_to_channel", "Telegram: Publicar no Canal")}
                   onClick={() => addNodeFromPalette("telegram.publish_to_channel", "Telegram: Publicar no Canal")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
                 >
@@ -2881,6 +2990,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.route_to_human", "Telegram: Derivar a Atendente")}
                   onClick={() => addNodeFromPalette("telegram.route_to_human", "Telegram: Derivar a Atendente")}
                   className="w-full justify-start text-xs gap-2 border-rose-500/30 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950 dark:text-rose-300"
                 >
@@ -2897,6 +3008,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "ai.classify_and_route", "IA: Classificar Intenção")}
                   onClick={() => addNodeFromPalette("ai.classify_and_route", "IA: Classificar Intenção")}
                   className="w-full justify-start text-xs gap-2 border-purple-500/30 text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950 dark:text-purple-300"
                 >
@@ -2905,6 +3018,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "ai.extract_fields", "IA: Extrair Dados CRM")}
                   onClick={() => addNodeFromPalette("ai.extract_fields", "IA: Extrair Dados CRM")}
                   className="w-full justify-start text-xs gap-2 border-purple-500/30 text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950 dark:text-purple-300"
                 >
@@ -2913,6 +3028,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "meta.capi_event", "Meta CAPI: Evento de Conversão")}
                   onClick={() => addNodeFromPalette("meta.capi_event", "Meta CAPI: Evento de Conversão")}
                   className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950 dark:text-emerald-300"
                 >
@@ -2929,6 +3046,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "condition.if_else", "Condição Se / Não")}
                   onClick={() => addNodeFromPalette("condition.if_else", "Condição Se / Não")}
                   className="w-full justify-start text-xs gap-2 border-amber-500/30 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950"
                 >
@@ -2937,6 +3056,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.wait_for_reply", "Aguardar Resposta")}
                   onClick={() => addNodeFromPalette("messaging.wait_for_reply", "Aguardar Resposta")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950"
                 >
@@ -2945,6 +3066,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "control.wait_duration", "Esperar Tempo")}
                   onClick={() => addNodeFromPalette("control.wait_duration", "Esperar Tempo")}
                   className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950"
                 >
@@ -2953,6 +3076,8 @@ function AutomacaoCanvasPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  draggable
+                  onDragStart={(e) => handlePaletteDragStart(e, "control.end", "Fim do Fluxo")}
                   onClick={() => addNodeFromPalette("control.end", "Fim do Fluxo")}
                   className="w-full justify-start text-xs gap-2 border-slate-500/30 text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-950"
                 >
@@ -2983,6 +3108,30 @@ function AutomacaoCanvasPage() {
                 snapToGrid
                 snapGrid={[16, 16]}
                 deleteKeyCode={["Delete", "Backspace"]}
+                edgesReconnectable
+                onReconnect={(oldEdge, newConnection) => {
+                  if (!isValidConnection(newConnection)) return;
+                  setEdges((eds) => reconnectEdge(oldEdge, newConnection, eds));
+                  setIsDirty(true);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const raw = e.dataTransfer.getData("application/capiversa-node");
+                  if (!raw) return;
+                  try {
+                    const parsed = JSON.parse(raw);
+                    if (parsed?.type && parsed?.label) {
+                      const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY });
+                      addNodeFromPalette(parsed.type, parsed.label, pos);
+                    }
+                  } catch {
+                    // ignore invalid payload
+                  }
+                }}
                 onNodesChange={(changes) => {
                   if (changes.some((c) => c.type === "remove" || c.type === "add" || (c.type === "position" && c.dragging === false))) {
                     setIsDirty(true);

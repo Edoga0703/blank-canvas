@@ -804,7 +804,7 @@ export const saveBloqueio = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
-    if (!c.isManager && data.user_id && data.user_id !== c.userId) {
+    if (!c.isManager && (!data.user_id || data.user_id !== c.userId)) {
       throw new Error("Você só pode bloquear horários da sua agenda.");
     }
     const payload = {
@@ -817,6 +817,17 @@ export const saveBloqueio = createServerFn({ method: "POST" })
       created_by: c.userId,
     };
     if (data.id) {
+      if (!c.isManager) {
+        const { data: existingBlock } = await supabase
+          .from("agenda_bloqueio")
+          .select("user_id")
+          .eq("id", data.id)
+          .eq("company_id", c.companyId)
+          .maybeSingle();
+        if (!existingBlock || existingBlock.user_id !== c.userId) {
+          throw new Error("Você só pode alterar bloqueios da sua própria agenda.");
+        }
+      }
       const { error } = await supabase
         .from("agenda_bloqueio")
         .update(payload)
@@ -840,11 +851,13 @@ export const deleteBloqueio = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
-    const { error } = await supabase
+    let delQuery = supabase
       .from("agenda_bloqueio")
       .delete()
       .eq("id", data.id)
       .eq("company_id", c.companyId);
+    if (!c.isManager) delQuery = delQuery.eq("user_id", c.userId);
+    const { error } = await delQuery;
     if (error) throw error;
     return { ok: true };
   });
@@ -913,6 +926,7 @@ export const acaoMensagem = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    await assertCanEdit(supabase, c, data.id);
     const { data: row } = await supabase
       .from("mensagem_agendada")
       .select("*")
@@ -948,27 +962,62 @@ export const acaoMensagem = createServerFn({ method: "POST" })
       return { ok: true, id: nova?.id };
     }
 
-    // enviar agora / reenviar
+    // enviar agora / reenviar — reclamo CAS para evitar duplicado con cron
+    if (row.status === "pendente") {
+      const { data: claimed } = await supabase
+        .from("mensagem_agendada")
+        .update({ status: "enviando", updated_at: new Date().toISOString() })
+        .eq("id", data.id)
+        .eq("company_id", c.companyId)
+        .eq("status", "pendente")
+        .select("id")
+        .maybeSingle();
+      if (!claimed) {
+        throw new Error("Esta mensagem já está sendo enviada ou foi processada.");
+      }
+    } else if (row.status === "enviando") {
+      throw new Error("Esta mensagem já está em envio.");
+    }
+
     const { getActiveInstance, waSendText } = await import("./wa-dispatch.server");
     const inst = await getActiveInstance(c.companyId);
     if (!inst?.instance_name) {
+      await supabase
+        .from("mensagem_agendada")
+        .update({ status: row.status === "pendente" ? "pendente" : "erro", updated_at: new Date().toISOString() })
+        .eq("id", data.id)
+        .eq("company_id", c.companyId);
       throw new Error("Nenhuma conexão de WhatsApp ativa. Conecte o WhatsApp antes de enviar.");
     }
     let texto = row.mensagem as string;
     if (row.link_reuniao && !texto.includes(row.link_reuniao)) texto = `${texto}\n\n${row.link_reuniao}`;
     try {
       await waSendText(inst, row.numero, texto);
+      const sentIso = new Date().toISOString();
       await supabase
         .from("mensagem_agendada")
-        .update({ status: "enviado", enviado_em: new Date().toISOString(), erro: null, motivo_falha: null })
+        .update({ status: "enviado", enviado_em: sentIso, erro: null, motivo_falha: null, updated_at: sentIso })
         .eq("id", data.id)
         .eq("company_id", c.companyId);
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const msgPayload: any = {
+        company_id: c.companyId,
+        user_id: c.userId,
+        numero: row.numero,
+        texto,
+        direcao: "saida",
+        autor: "agendamento",
+        instance_id: (inst as any).id || null,
+        provider: (inst as any).provider || "dapi",
+      };
+      await (supabaseAdmin as any).from("mensagens").insert(msgPayload);
       return { ok: true };
     } catch (e: any) {
       const msg = e?.message || "Falha no envio";
       await supabase
         .from("mensagem_agendada")
-        .update({ status: "erro", erro: msg, motivo_falha: msg })
+        .update({ status: "erro", erro: msg, motivo_falha: msg, updated_at: new Date().toISOString() })
         .eq("id", data.id)
         .eq("company_id", c.companyId);
       throw new Error(msg);
@@ -1101,6 +1150,7 @@ export const saveLocal = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    if (!c.isManager) throw new Error("Sem permissão para alterar locais de atendimento.");
     const nome = (data.nome || "").trim();
     const endereco = (data.endereco || "").trim();
     if (!nome || !endereco) throw new Error("Informe o nome e o endereço do local.");
@@ -1131,6 +1181,7 @@ export const deleteLocal = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    if (!c.isManager) throw new Error("Sem permissão para alterar locais de atendimento.");
     const { error } = await supabase
       .from("agenda_local")
       .delete()

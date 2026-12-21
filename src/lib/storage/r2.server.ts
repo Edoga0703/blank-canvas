@@ -252,20 +252,50 @@ export async function resolveR2DownloadUrlAsync(
   return `${endpoint}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
 
-/** Verifica se um objeto já foi carregado e está íntegro no R2 através de HEAD HTTP. */
+/** Verifica se um objeto já foi carregado e está íntegro no R2 através de HEAD HTTP assinado (SigV4). */
 export async function verifyR2ObjectExists(
   storageKey: string,
   storageAccountId?: string | null,
 ): Promise<{ exists: boolean; sizeBytes?: number; mimeType?: string }> {
   try {
-    const downloadUrl = await resolveR2DownloadUrlAsync(storageKey, 300, storageAccountId);
-    const res = await fetch(downloadUrl, { method: "HEAD", signal: AbortSignal.timeout(30_000) });
+    const config = await resolveR2ConfigById(storageAccountId);
+    const { host, canonicalUri, endpoint } = objectParts(config, storageKey);
+    const now = new Date();
+    const { amzDate, dateStamp } = awsDate(now);
+    const payloadHash = sha256("");
+    const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+    const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    const canonicalRequest = [
+      "HEAD",
+      canonicalUri,
+      "",
+      canonicalHeaders,
+      signedHeaders,
+      payloadHash,
+    ].join("\n");
+    const scope = `${dateStamp}/auto/s3/aws4_request`;
+    const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
+    const signature = createHmac("sha256", signingKey(config.secretAccessKey, dateStamp))
+      .update(stringToSign)
+      .digest("hex");
+    const authorization = `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+    const res = await fetch(endpoint, {
+      method: "HEAD",
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        Authorization: authorization,
+        "X-Amz-Content-Sha256": payloadHash,
+        "X-Amz-Date": amzDate,
+      },
+    });
     if (res.ok) {
       const lengthHeader = res.headers.get("content-length");
       const sizeBytes = lengthHeader ? parseInt(lengthHeader, 10) : undefined;
       const mimeType = res.headers.get("content-type") || undefined;
       return { exists: true, sizeBytes, mimeType };
     }
+    console.warn(`[verifyR2ObjectExists] HEAD ${storageKey} retornou HTTP ${res.status}`);
     return { exists: false };
   } catch (e) {
     console.warn("[verifyR2ObjectExists] Erro ao checar objeto R2:", e);

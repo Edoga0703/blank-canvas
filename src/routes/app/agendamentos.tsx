@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { brand } from "@/config/brand";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useLanguage } from "@/lib/i18n/context";
+import { requirePermission } from "@/lib/route-guards";
 import {
   getAgendaData, saveCompromisso, moverCompromisso, setStatusCompromisso,
   excluirItem, acaoEmMassa, saveMensagemProgramada, acaoMensagem, saveLocal,
@@ -46,6 +47,7 @@ type Modo = "dia" | "semana" | "mes";
 type Search = { area: Area; modo: Modo; data: string; prof: string; serv: string; agrupar: string };
 
 export const Route = createFileRoute("/app/agendamentos")({
+  beforeLoad: ({ context }) => requirePermission(context, "crm.view"),
   validateSearch: (s: Record<string, unknown>): Search => ({
     area: (["lista", "calendario", "config"].includes(String(s.area)) ? s.area : "lista") as Area,
     modo: (["dia", "semana", "mes"].includes(String(s.modo)) ? s.modo : "mes") as Modo,

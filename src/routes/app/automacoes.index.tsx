@@ -719,6 +719,7 @@ interface QuickRulesModalProps {
 
 function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWorkflow }: QuickRulesModalProps) {
   const { t, tr } = useLanguage();
+  const navigate = useNavigate();
   const createWorkflow = useServerFn(createWorkflowFn);
   const publishWorkflow = useServerFn(publishWorkflowFn);
   const listMetaPosts = useServerFn(listMetaPostsForInstanceFn);
@@ -1352,6 +1353,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
       }
 
       let workflowIdToReturn = "";
+      let savedAsDraftFallback = false;
       if (editingWorkflow?.id) {
         await publishWorkflow({
           data: {
@@ -1363,21 +1365,45 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
         toast.success(t("automations.update_success", undefined, "Regra rápida atualizada com sucesso!"));
         workflowIdToReturn = editingWorkflow.id;
       } else {
-        const res = await createWorkflow({
-          data: {
-            name: ruleName.trim(),
-            description: `Regra Rápida (${ruleMode})`,
-            initialGraph: compiledGraph,
-            ui_mode: "quick_rule",
-            publishImmediately: true,
-          },
-        });
-        toast.success(t("automations.create_success", undefined, "Regra rápida ativada com sucesso!"));
-        workflowIdToReturn = res.id;
+        try {
+          const res = await createWorkflow({
+            data: {
+              name: ruleName.trim(),
+              description: `Regra Rápida (${ruleMode})`,
+              initialGraph: compiledGraph,
+              ui_mode: "quick_rule",
+              publishImmediately: true,
+            },
+          });
+          toast.success(t("automations.create_success", undefined, "Regra rápida ativada com sucesso!"));
+          workflowIdToReturn = res.id;
+        } catch (pubErr: any) {
+          const draftRes = await createWorkflow({
+            data: {
+              name: ruleName.trim(),
+              description: `Regra Rápida (${ruleMode})`,
+              initialGraph: compiledGraph,
+              ui_mode: "quick_rule",
+              publishImmediately: false,
+            },
+          });
+          savedAsDraftFallback = true;
+          workflowIdToReturn = draftRes.id;
+          toast.warning(
+            tr(
+              "Guardado como borrador para completar la configuración.",
+              "Salvo como rascunho para concluir a configuração.",
+              "Saved as draft to finish configuration.",
+            ),
+          );
+        }
       }
 
       onOpenChange(false);
       await onCreated(workflowIdToReturn);
+      if (savedAsDraftFallback && workflowIdToReturn) {
+        navigate({ to: "/app/automacoes/$workflowId", params: { workflowId: workflowIdToReturn } });
+      }
     } catch (e: any) {
       toast.error(e?.message || "Erro ao salvar regra rápida");
     } finally {
@@ -2513,19 +2539,41 @@ function TemplateConfigModal({
         };
       }
 
-      const res = await createWorkflow({
-        data: {
-          name: title.trim(),
-          description: template.description,
-          initialGraph,
-          ui_mode: initialGraph.settings.ui_mode || "canvas",
-          publishImmediately: true,
-        },
-      });
+      let createdId = "";
+      try {
+        const res = await createWorkflow({
+          data: {
+            name: title.trim(),
+            description: template.description,
+            initialGraph,
+            ui_mode: initialGraph.settings.ui_mode || "canvas",
+            publishImmediately: true,
+          },
+        });
+        createdId = res.id;
+        toast.success(t("automations.create_success", undefined, "Modelo ativado com sucesso!"));
+      } catch {
+        const draftRes = await createWorkflow({
+          data: {
+            name: title.trim(),
+            description: template.description,
+            initialGraph,
+            ui_mode: initialGraph.settings.ui_mode || "canvas",
+            publishImmediately: false,
+          },
+        });
+        createdId = draftRes.id;
+        toast.warning(
+          tr(
+            "Guardado como borrador para completar la configuración.",
+            "Salvo como rascunho para concluir a configuração.",
+            "Saved as draft to finish configuration.",
+          ),
+        );
+      }
 
-      toast.success(t("automations.create_success", undefined, "Modelo ativado com sucesso!"));
       onOpenChange(false);
-      await onCreated(res.id);
+      await onCreated(createdId);
     } catch (e: any) {
       toast.error(e?.message || "Erro ao configurar modelo");
     } finally {

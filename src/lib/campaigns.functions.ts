@@ -471,25 +471,27 @@ export const listBlocklist = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const { fetchPagedRows } = await import("./supabase-paging.server");
     const [opt, blk] = await Promise.all([
-      fetchAllPagedRows<any>((from, to, withCount) =>
-        supabase
-          .from("campaign_optout")
-          .select("*", withCount ? { count: "exact" } : undefined)
-          .eq("company_id", companyId)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to),
+      fetchPagedRows<any>(
+        () =>
+          supabase
+            .from("campaign_optout")
+            .select("*")
+            .eq("company_id", companyId)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true }),
+        { maxRows: 10_000, pageSize: 1000 },
       ),
-      fetchAllPagedRows<any>((from, to, withCount) =>
-        supabase
-          .from("campaign_blocklist")
-          .select("*", withCount ? { count: "exact" } : undefined)
-          .eq("company_id", companyId)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: true })
-          .range(from, to),
+      fetchPagedRows<any>(
+        () =>
+          supabase
+            .from("campaign_blocklist")
+            .select("*")
+            .eq("company_id", companyId)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true }),
+        { maxRows: 10_000, pageSize: 1000 },
       ),
     ]);
     return { optouts: opt, blocklist: blk };

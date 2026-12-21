@@ -19,15 +19,21 @@ export const listWorkflowsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { data: workflows, error } = await (supabaseAdmin as any)
-      .from("automation_workflows")
-      .select("id, name, description, status, active_version_id, updated_at, created_at, ui_mode")
-      .eq("company_id", companyId)
-      .neq("status", "archived")
-      .order("updated_at", { ascending: false });
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const workflows = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("automation_workflows")
+          .select("id, name, description, status, active_version_id, updated_at, created_at, ui_mode")
+          .eq("company_id", companyId)
+          .neq("status", "archived")
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true }),
+      { maxRows: 5000, pageSize: 1000 },
+    );
 
-    if (error) throw new Error(error.message);
-    return (workflows || []) as any[];
+    return workflows;
   });
 
 export const getWorkflowFn = createServerFn({ method: "GET" })
@@ -38,6 +44,7 @@ export const getWorkflowFn = createServerFn({ method: "GET" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     const { data: wf, error } = await (supabaseAdmin as any)
       .from("automation_workflows")
       .select("*")
@@ -628,6 +635,7 @@ export const getWorkflowWebhookEndpointsFn = createServerFn({ method: "GET" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     const { data: endpoints, error } = await (supabaseAdmin as any)
       .from("automation_webhook_endpoints")
       .select("id, node_id, token, active, last_called_at, created_at, updated_at")
@@ -692,6 +700,7 @@ export const listExecutionsFn = createServerFn({ method: "GET" })
   .inputValidator((d?: { workflowId?: string; limit?: number }) => d || {})
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     let query = (supabaseAdmin as any)
       .from("automation_executions")
       .select("id, workflow_id, status, source_channel, external_conversation_id, error_code, error_summary, started_at, finished_at, created_at")
@@ -712,6 +721,7 @@ export const getExecutionDetailFn = createServerFn({ method: "GET" })
   .inputValidator((d: { executionId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
 
     const { data: exec } = await (supabaseAdmin as any)
       .from("automation_executions")
@@ -740,6 +750,7 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
 
     const [{ data: instances }, { data: stages }, { data: pipelines }, { data: owners }] = await Promise.all([
       (supabaseAdmin as any)
@@ -884,6 +895,7 @@ export const listMetaPostsForInstanceFn = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) throw new Error("Empresa não identificada.");
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
 
     const { data: inst, error: instErr } = await (supabaseAdmin as any)
       .from("whatsapp_instances")
@@ -967,6 +979,7 @@ export const getWorkflowNodeStatsFn = createServerFn({ method: "GET" })
   .inputValidator((d: { workflowId: string; days?: number }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     const days = data.days && data.days > 0 ? data.days : 30;
     const cutoffIso = new Date(Date.now() - days * 86_400_000).toISOString();
 
@@ -1140,6 +1153,7 @@ export const simulateWorkflowDryRunFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     const { WorkflowGraphSchema, validateWorkflowGraphStructure, isTriggerNodeType } = await import("@/lib/automations/schema");
     const { interpolateVariables } = await import("@/lib/automations/registry.server");
 
@@ -1438,6 +1452,7 @@ export const listCommentAutomationsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
     const admin = supabaseAdmin as any;
 
     const [{ data: workflows }, { data: versions }, { data: instances }, { data: pipelines }, { data: stages }] =
