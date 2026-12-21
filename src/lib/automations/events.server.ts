@@ -2,7 +2,8 @@ export { drainImmediateAutomationJobs } from "./queue.server";
 // src/lib/automations/events.server.ts
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { DomainEvent } from "./types";
-import type { WorkflowGraph } from "./schema";
+import { isTriggerNodeType, type WorkflowGraph } from "./schema";
+import { releaseWorkflowControl } from "./conversation-control.server";
 import { randomUUID } from "node:crypto";
 import { matchesKeywords, isChannelMatch, normalizeKeywordText } from "./arbitration.server";
 import { matchInteractiveOption, validateAndParseCollectedInput } from "./registry.server";
@@ -533,15 +534,7 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
     const graph = versionMap.get(wf.active_version_id);
     if (!graph || !graph.nodes) continue;
 
-    const triggerNodes = graph.nodes.filter(
-      (n) =>
-        n.type === "messaging.inbound_received" ||
-        n.type.startsWith("crm.card") ||
-        n.type === "telegram.business_message_received" ||
-        n.type === "telegram.channel_post_published" ||
-        n.type === "telegram.channel_comment_received" ||
-        n.type === "meta.comment_received"
-    );
+    const triggerNodes = graph.nodes.filter((n) => isTriggerNodeType(n.type));
     if (triggerNodes.length === 0) continue;
 
     for (const triggerNode of triggerNodes) {
@@ -711,7 +704,7 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
 
         if (graph.settings?.reentry === "replace_active" && subjectId) {
           try {
-            await (supabaseAdmin as any)
+            const { data: cancelledExecs } = await (supabaseAdmin as any)
               .from("automation_executions")
               .update({
                 status: "cancelled",
@@ -721,7 +714,29 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               .eq("company_id", companyId)
               .eq("workflow_id", wf.id)
               .eq("subject_id", String(subjectId))
-              .in("status", ["queued", "running", "waiting"]);
+              .in("status", ["queued", "running", "waiting"])
+              .select("id, external_conversation_id, source_instance_id");
+
+            const cancelledIds = (cancelledExecs || []).map((r: any) => r.id).filter(Boolean);
+            if (cancelledIds.length > 0) {
+              await (supabaseAdmin as any)
+                .from("automation_jobs")
+                .update({ status: "cancelled" })
+                .eq("company_id", companyId)
+                .in("execution_id", cancelledIds)
+                .eq("status", "pending");
+
+              for (const prev of cancelledExecs || []) {
+                if (prev.external_conversation_id) {
+                  await releaseWorkflowControl({
+                    companyId,
+                    externalConversationId: prev.external_conversation_id,
+                    executionId: prev.id,
+                    instanceId: prev.source_instance_id,
+                  }).catch(() => {});
+                }
+              }
+            }
           } catch (e) {
             console.warn("[dispatchDomainEvent] Error cancelando ejecuciones activas en replace_active:", e);
           }

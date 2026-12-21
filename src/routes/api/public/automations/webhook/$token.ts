@@ -57,10 +57,17 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
               .eq("id", endpoint.id);
           } catch {}
 
-          // Parsear payload
+          // Parsear payload con tope de 512 KB
+          const contentLen = Number(request.headers.get("content-length") || 0);
+          if (contentLen > 512 * 1024) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
           let body: any = {};
           try {
             const rawText = await request.text();
+            if (Buffer.byteLength(rawText, "utf8") > 512 * 1024) {
+              return cors(new Response("Payload too large", { status: 413 }));
+            }
             if (rawText) {
               body = JSON.parse(rawText);
             }
@@ -79,7 +86,11 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
           const rawPhone = String(
             body.phone || body.telefone || body.numero || body.whatsapp || query.phone || ""
           );
-          const phone = normalizeBrPhone(rawPhone) || rawPhone.replace(/\D/g, "");
+          const trimmedPhone = rawPhone.trim();
+          const phone =
+            trimmedPhone.startsWith("+") && !trimmedPhone.startsWith("+55")
+              ? trimmedPhone.replace(/\D/g, "")
+              : normalizeBrPhone(rawPhone) || rawPhone.replace(/\D/g, "");
           const name = String(body.name || body.nome || query.name || "").trim() || null;
           const email = String(body.email || query.email || "").trim() || null;
 
@@ -142,7 +153,7 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
           );
         } catch (err: any) {
           console.error("[api/public/automations/webhook] Error:", err);
-          return cors(new Response(err?.message || "Internal error", { status: 500 }));
+          return cors(new Response("Internal error", { status: 500 }));
         }
       },
     },

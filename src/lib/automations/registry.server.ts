@@ -472,11 +472,12 @@ export async function resolveMessagingTarget(
   const isWhatsApp = !isMetaIg && !isMetaFb && !isTelegram;
 
   const channel = String(ctx.sourceChannel || ctx.context.trigger?.channel || "").toLowerCase();
+  const waChannels = new Set(["whatsapp", "whatsapp_official", "oficial_meta", "dapi", "dapi_official"]);
   const compatible =
     !channel ||
-    ((channel === "whatsapp" || channel === "whatsapp_official") && isWhatsApp) ||
+    (waChannels.has(channel) && isWhatsApp) ||
     ((channel === "instagram" || channel === "instagram_dm") && isMetaIg) ||
-    ((channel === "messenger" || channel === "facebook_messenger") && isMetaFb) ||
+    ((channel === "facebook" || channel === "messenger" || channel === "facebook_messenger") && isMetaFb) ||
     (channel === "telegram" && isTelegram);
 
   if (!compatible) {
@@ -2541,6 +2542,33 @@ registerNode({
   async execute(ctx, config) {
     const interpolatedUrl = interpolateVariables(config.url, ctx.context);
     const { assertSafeWebhookUrl, redactHeadersForLog } = await import("./http-security.server");
+async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let out = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          out += decoder.decode(value.subarray(0, Math.max(0, value.byteLength - (total - maxBytes))), { stream: false });
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        out += decoder.decode(value, { stream: true });
+      }
+    }
+    out += decoder.decode();
+  } catch {
+    // retorno parcial seguro
+  }
+  return out;
+}
+
     const safeUrl = assertSafeWebhookUrl(interpolatedUrl);
 
     const headersObj: Record<string, string> = { "Content-Type": "application/json" };
@@ -2562,8 +2590,21 @@ registerNode({
         method: config.method,
         headers: headersObj,
         body: bodyData,
+        redirect: "manual",
         signal: AbortSignal.timeout(config.timeoutMs || 4500),
       });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        if (!loc) throw new Error(`Redirección HTTP ${res.status} sin Location.`);
+        const nextSafeUrl = assertSafeWebhookUrl(new URL(loc, safeUrl).toString());
+        res = await fetch(nextSafeUrl.toString(), {
+          method: config.method,
+          headers: headersObj,
+          body: bodyData,
+          redirect: "manual",
+          signal: AbortSignal.timeout(config.timeoutMs || 4500),
+        });
+      }
     } catch (fetchErr: any) {
       if (!config.continueOnError) {
         throw new Error(`Erro na chamada do webhook HTTP: ${fetchErr?.message || fetchErr}`);
@@ -2580,7 +2621,7 @@ registerNode({
     }
 
     let parsedBody: any = null;
-    const textSlice = await res.text().catch(() => "");
+    const textSlice = await readResponseTextBounded(res, 256 * 1024);
     try {
       parsedBody = JSON.parse(textSlice);
     } catch {

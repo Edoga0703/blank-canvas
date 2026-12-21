@@ -761,11 +761,29 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
         .eq("ativo", true),
     ]);
 
+    const ownerIds = (owners || []).map((o: any) => o.user_id).filter(Boolean);
+    const profileMap = new Map<string, { nome?: string | null; nome_completo?: string | null; email?: string | null }>();
+    if (ownerIds.length > 0) {
+      const { data: profiles } = await (supabaseAdmin as any)
+        .from("profiles")
+        .select("user_id, nome, nome_completo, email")
+        .in("user_id", ownerIds);
+      for (const p of profiles || []) {
+        if (p.user_id) profileMap.set(p.user_id, p);
+      }
+    }
+
     return {
       instances: (instances || []) as any[],
       stages: (stages || []) as any[],
       pipelines: (pipelines || []) as any[],
-      owners: (owners || []).map((o: any) => ({ id: o.user_id, name: `Usuário (${o.role})` })),
+      owners: (owners || []).map((o: any) => {
+        const profile = profileMap.get(o.user_id);
+        return {
+          id: o.user_id,
+          name: profile?.nome_completo || profile?.nome || profile?.email || `Usuário (${o.role})`,
+        };
+      }),
     };
   });
 

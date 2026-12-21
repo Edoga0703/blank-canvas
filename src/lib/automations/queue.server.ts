@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getNodeDefinition } from "./registry.server";
 import type { WorkflowGraph } from "./schema";
 import type { AutomationExecutionContext } from "./types";
-import { releaseWorkflowControl } from "./conversation-control.server";
+import { acquireWorkflowControl, releaseWorkflowControl } from "./conversation-control.server";
 
 /**
  * Reclama y procesa un trabajo pendiente de la cola.
@@ -339,14 +339,42 @@ export async function runOneAutomationJob(params: {
         });
       }
     } else if (result.kind === "wait") {
+      const updatedContext = result.output
+        ? { ...(execContext.context || {}), [node.id]: result.output }
+        : execContext.context || {};
+
       await (supabaseAdmin as any)
         .from("automation_executions")
         .update({
           status: "waiting",
           wake_at: result.resumeAt,
           current_node_id: node.id,
+          context: updatedContext,
         })
         .eq("id", exec.id);
+
+      const isConversationalWait =
+        node.type === "messaging.wait_for_reply" ||
+        node.type === "messaging.send_interactive" ||
+        node.type === "messaging.collect_input";
+      const convIdToHold = execContext.externalConversationId || exec.external_conversation_id;
+
+      if (isConversationalWait && convIdToHold && result.resumeAt) {
+        const msUntilWake = new Date(result.resumeAt).getTime() - Date.now();
+        const leaseMinutes = Math.min(
+          Math.max(60, Math.ceil(msUntilWake / 60_000) + 5),
+          60 * 24 * 7
+        );
+        await acquireWorkflowControl({
+          companyId: job.company_id,
+          externalConversationId: convIdToHold,
+          executionId: exec.id,
+          instanceId: exec.source_instance_id,
+          leaseMinutes,
+        }).catch((leaseErr: any) => {
+          console.warn("[runOneAutomationJob] No se pudo extender lease de conversación:", leaseErr?.message || leaseErr);
+        });
+      }
 
       await (supabaseAdmin as any)
         .from("automation_jobs")

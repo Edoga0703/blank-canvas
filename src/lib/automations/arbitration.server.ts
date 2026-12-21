@@ -89,6 +89,12 @@ export function isChannelMatch(
       return true;
     }
 
+    // Aliases para WhatsApp
+    const waAliases = new Set(["whatsapp", "whatsapp_official", "oficial_meta", "dapi", "dapi_official"]);
+    if (waAliases.has(actual) && waAliases.has(ch)) {
+      return true;
+    }
+
     return false;
   });
 }
