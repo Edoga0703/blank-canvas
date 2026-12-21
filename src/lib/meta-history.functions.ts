@@ -28,6 +28,8 @@ export const reconcileMetaAssets = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { reconcileSocialAccounts } = await import("./meta-content-sync.server");
     try {
@@ -44,6 +46,8 @@ export const syncMetaContentHistory = createServerFn({ method: "POST" })
   .inputValidator((d: { accountId?: string; full?: boolean }) => ({ accountId: d?.accountId ? String(d.accountId) : undefined, full: Boolean(d?.full) }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { reconcileSocialAccounts, syncAccountContent } = await import("./meta-content-sync.server");
     try {
@@ -201,6 +205,8 @@ export const refreshPostMediaUrls = createServerFn({ method: "POST" })
   .inputValidator((d: { postId: string }) => ({ postId: String(d.postId) }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -398,6 +404,8 @@ export const archivePendingMetaMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { archivePendingMetaMessageMedia } = await import("./meta-message-media.server");
     const [instagram, messenger] = await Promise.all([

@@ -178,6 +178,8 @@ export const updateMetaCampaignStatus = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaUpdateCampaignStatus } = await import("./meta.server");
@@ -215,6 +217,8 @@ export const replyMetaComment = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -314,6 +318,8 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -481,6 +487,8 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -570,6 +578,8 @@ export const publishMetaContent = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (!data.message && !data.link && !data.photoUrl) throw new Error("Informe texto, link ou foto para publicar.");
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaPublishPagePost, metaPublishInstagramImage } = await import("./meta.server");
@@ -586,6 +596,8 @@ export const syncMetaNow = createServerFn({ method: "POST" })
   .inputValidator((d: { instanceName?: string; full?: boolean }) => ({ instanceName: String(d?.instanceName ?? "").trim(), full: Boolean(d?.full) }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { syncMetaChannel } = await import("./meta-sync.server");
@@ -598,6 +610,8 @@ export const syncAllMetaChannelsNow = createServerFn({ method: "POST" })
   .inputValidator((d?: { full?: boolean }) => ({ full: Boolean(d?.full) }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 

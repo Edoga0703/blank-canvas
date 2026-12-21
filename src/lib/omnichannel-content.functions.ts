@@ -154,6 +154,8 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     if (!data.targets.length) {
@@ -170,6 +172,10 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
 
     // Validações por plataforma e ownership de tenant
     for (const target of data.targets) {
+      if ((target.platform === "instagram" || target.platform === "facebook") && !target.socialAccountId) {
+        throw new Error(`Selecione uma conta conectada para publicar em ${target.platform}.`);
+      }
+
       if (target.socialAccountId) {
         const { data: verifiedAcc } = await (supabaseAdmin as any)
           .from("meta_social_accounts")
@@ -192,8 +198,12 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
         }
       }
       if (target.platform === "instagram") {
-        if (!data.mediaUrl && !data.assetId) {
+        if (!data.mediaUrl && !data.assetId && !target.assetId) {
           throw new Error("Instagram exige uma foto ou vídeo para publicação.");
+        }
+        const captionLen = (target.customCaption?.trim() || data.baseCaption?.trim() || "").length;
+        if (captionLen > 2200) {
+          throw new Error("A legenda do Instagram não pode ultrapassar 2.200 caracteres.");
         }
       }
       if (target.platform === "telegram") {
@@ -203,7 +213,17 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
       }
     }
 
-    const isScheduled = Boolean(data.scheduledAt && new Date(data.scheduledAt) > new Date());
+    let isScheduled = false;
+    if (data.scheduledAt) {
+      const scheduledDate = new Date(data.scheduledAt);
+      if (Number.isNaN(scheduledDate.getTime())) {
+        throw new Error("Data de agendamento inválida.");
+      }
+      if (scheduledDate.getTime() <= Date.now()) {
+        throw new Error("A data de agendamento deve estar no futuro. Para publicar agora, desmarque o agendamento.");
+      }
+      isScheduled = true;
+    }
     const initialStatus = isScheduled ? "scheduled" : "publishing";
 
     // 1. Grava o post mestre
@@ -322,6 +342,8 @@ export const approveOmnichannelPost = createServerFn({ method: "POST" })
   .inputValidator((d: { postId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: post, error } = await (supabaseAdmin as any)
@@ -357,6 +379,8 @@ export const rejectOmnichannelPost = createServerFn({ method: "POST" })
   .inputValidator((d: { postId: string; reason?: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { error } = await (supabaseAdmin as any)
@@ -394,6 +418,8 @@ export const cancelOmnichannelPost = createServerFn({ method: "POST" })
   .inputValidator((d: { postId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { error } = await (supabaseAdmin as any)
@@ -432,6 +458,8 @@ export const retryOmnichannelTarget = createServerFn({ method: "POST" })
   .inputValidator((d: { targetId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // P1.5: Restringe reenvio estritamente a destinos que falharam (impede reenvio acidental de já publicados)
@@ -513,14 +541,21 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
 
     const { data: snapshots } = await snapshotsQuery;
 
-    // 3. Consulta publicações com métricas reais
-    const { data: posts } = await admin
+    // 3. Consulta publicações com métricas reais (respeitando filtro por conta)
+    let postsQuery = admin
       .from("meta_content_posts")
-      .select("id,published_at,format,metrics_latest,caption,permalink,thumbnail_url,media_url,network")
+      .select("id,social_account_id,published_at,format,metrics_latest,caption,permalink,thumbnail_url,media_url,network")
       .eq("company_id", companyId)
       .not("published_at", "is", null)
       .order("published_at", { ascending: false })
       .limit(200);
+
+    if (data.socialAccountId) {
+      postsQuery = postsQuery.eq("social_account_id", data.socialAccountId);
+    }
+
+    const { data: posts } = await postsQuery;
+    const companyTz = "America/Sao_Paulo";
 
     const hasRealSnapshots = Array.isArray(snapshots) && snapshots.length > 0;
     const hasAccounts = Array.isArray(accounts) && accounts.length > 0;
@@ -537,7 +572,7 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
       };
     }
 
-    // Mapeamento enriquecido de contas com seus snapshots mais recentes
+    // Mapeamento enriquecido de contas com seus snapshots mais recentes (1 por conta)
     const accountsWithSnapshots = (accounts ?? []).map((acc: any) => {
       const snap = (snapshots ?? []).find((s: any) => s.social_account_id === acc.id);
       return {
@@ -549,9 +584,8 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
       };
     });
 
-    // Agregação estritamente baseada nos dados existentes
-    const latestAccountSnapshots = (snapshots ?? []).slice(0, (accounts ?? []).length);
-    const totalFollowers = latestAccountSnapshots.reduce((acc: number, s: any) => acc + (Number(s.followers) || 0), 0);
+    // Agregação estritamente baseada nos dados existentes (sem duplicar seguidores entre dias)
+    const totalFollowers = accountsWithSnapshots.reduce((acc: number, a: any) => acc + (Number(a.followers) || 0), 0);
     const totalImpressions = (snapshots ?? []).reduce((acc: number, s: any) => acc + (Number(s.impressions) || 0), 0);
     const totalReach = (snapshots ?? []).reduce((acc: number, s: any) => acc + (Number(s.reach) || 0), 0);
 
@@ -560,12 +594,27 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
     let postsWithInteractions = 0;
     const hourBuckets: Record<number, { count: number; interactions: number }> = {};
 
+    const resolveLocalHour = (d: Date) => {
+      try {
+        const h = new Intl.DateTimeFormat("en-US", {
+          timeZone: companyTz,
+          hour: "2-digit",
+          hourCycle: "h23",
+        }).format(d);
+        const parsed = Number(h);
+        return Number.isFinite(parsed) ? parsed % 24 : d.getUTCHours();
+      } catch {
+        return d.getUTCHours();
+      }
+    };
+
     for (const post of posts ?? []) {
       const metrics = post.metrics_latest && typeof post.metrics_latest === "object" ? post.metrics_latest : {};
       const likes = Number(metrics.likes) || 0;
       const comments = Number(metrics.comments) || 0;
       const shares = Number(metrics.shares) || 0;
-      const interactions = likes + comments + shares;
+      const saves = Number(metrics.saves) || 0;
+      const interactions = likes + comments + shares + saves;
 
       if (interactions > 0) {
         totalInteractions += interactions;
@@ -575,7 +624,7 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
       if (post.published_at) {
         const d = new Date(post.published_at);
         if (!Number.isNaN(d.getTime())) {
-          const hour = d.getUTCHours();
+          const hour = resolveLocalHour(d);
           if (!hourBuckets[hour]) hourBuckets[hour] = { count: 0, interactions: 0 };
           hourBuckets[hour].count++;
           hourBuckets[hour].interactions += interactions;
@@ -588,7 +637,7 @@ export const getOmnichannelIntelligence = createServerFn({ method: "POST" })
       .filter(([_, slot]) => slot.count >= 2)
       .map(([hourStr, slot]) => ({
         day: "Geral",
-        hour: `${String(hourStr).padStart(2, "0")}:00 UTC`,
+        hour: `${String(hourStr).padStart(2, "0")}:00`,
         sampleSize: slot.count,
         avgInteractions: Math.round((slot.interactions / slot.count) * 10) / 10,
         score: Math.min(100, Math.round((slot.interactions / Math.max(1, slot.count)) * 10)),
@@ -1046,6 +1095,8 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -1275,6 +1326,8 @@ export const prepareContentAssetFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { prepareContentAsset } = await import("./content/assets.server");
     return prepareContentAsset({
       companyId,
@@ -1296,6 +1349,8 @@ export const completeContentAssetFn = createServerFn({ method: "POST" })
   .inputValidator((d: { assetId: string; sha256?: string | null }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { completeContentAsset } = await import("./content/assets.server");
     return completeContentAsset({
       companyId,

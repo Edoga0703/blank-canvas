@@ -124,34 +124,52 @@ export const Route = createFileRoute("/api/public/content/drafts")({
             }
           }
 
-          // P1.11: Valida TODAS as contas sociais contra tenant e rede
-          const allSocialAccountIds = Array.from(new Set(rawTargets.map((t: any) => t.socialAccountId).filter(Boolean)));
-          if (allSocialAccountIds.length > 0) {
-            const { data: accChecks, error: accErr } = await (supabaseAdmin as any)
-              .from("meta_social_accounts")
-              .select("id, network, company_id")
-              .in("id", allSocialAccountIds)
-              .eq("company_id", companyId);
+          // P1.11 + V20A: Valida e auto-resolve contas sociais contra tenant e rede
+          const { data: companyAccounts } = await (supabaseAdmin as any)
+            .from("meta_social_accounts")
+            .select("id, network, status, username, display_name")
+            .eq("company_id", companyId)
+            .neq("status", "disconnected");
+          const activeAccounts = (companyAccounts ?? []) as Array<any>;
+          const accById = new Map(activeAccounts.map((a) => [String(a.id), a]));
 
-            if (accErr || !accChecks || accChecks.length !== allSocialAccountIds.length) {
-              return new Response(
-                JSON.stringify({ ok: false, error: "Uma ou mais contas sociais informadas não pertencem a esta empresa ou não existem." }),
-                { status: 400, headers: { "Content-Type": "application/json" } }
-              );
-            }
+          const normalizedTargets: any[] = [];
+          for (const t of rawTargets) {
+            const platform = String(t.platform || "instagram").trim().toLowerCase();
+            let socialAccountId = t.socialAccountId ? String(t.socialAccountId).trim() : null;
 
-            const accMap = new Map(accChecks.map((a: any) => [a.id, a.network]));
-            for (const t of rawTargets) {
-              if (t.socialAccountId) {
-                const net = accMap.get(t.socialAccountId);
-                if (net && net !== t.platform) {
-                  return new Response(
-                    JSON.stringify({ ok: false, error: `A conta ${t.socialAccountId} pertence à rede ${net}, incompatível com o destino ${t.platform}.` }),
-                    { status: 400, headers: { "Content-Type": "application/json" } }
-                  );
-                }
+            if (socialAccountId) {
+              const acc = accById.get(socialAccountId);
+              if (!acc) {
+                return new Response(
+                  JSON.stringify({ ok: false, error: `A conta social ${socialAccountId} não pertence a esta empresa ou está desconectada.` }),
+                  { status: 400, headers: { "Content-Type": "application/json" } }
+                );
+              }
+              if (String(acc.network).toLowerCase() !== platform) {
+                return new Response(
+                  JSON.stringify({ ok: false, error: `A conta ${socialAccountId} pertence à rede ${acc.network}, incompatível com o destino ${platform}.` }),
+                  { status: 400, headers: { "Content-Type": "application/json" } }
+                );
+              }
+            } else if (platform === "instagram" || platform === "facebook") {
+              const candidates = activeAccounts.filter((a) => String(a.network).toLowerCase() === platform);
+              if (candidates.length === 1) {
+                socialAccountId = String(candidates[0].id);
+              } else if (candidates.length === 0) {
+                return new Response(
+                  JSON.stringify({ ok: false, error: `Nenhuma conta ativa de ${platform} conectada nesta empresa.` }),
+                  { status: 400, headers: { "Content-Type": "application/json" } }
+                );
+              } else {
+                return new Response(
+                  JSON.stringify({ ok: false, error: `Múltiplas contas de ${platform} conectadas; informe socialAccountId no destino.` }),
+                  { status: 400, headers: { "Content-Type": "application/json" } }
+                );
               }
             }
+
+            normalizedTargets.push({ ...t, platform, socialAccountId });
           }
 
           // 3. Processamento do agendamento
@@ -219,10 +237,10 @@ export const Route = createFileRoute("/api/public/content/drafts")({
             );
           }
 
-          const targetRows = rawTargets.map((t: any) => ({
+          const targetRows: any[] = normalizedTargets.map((t: any) => ({
             post_id: post.id,
             company_id: companyId,
-            platform: t.platform || "instagram",
+            platform: t.platform,
             social_account_id: t.socialAccountId || null,
             asset_id: t.assetId || primaryAssetId,
             custom_title: t.title || null,
