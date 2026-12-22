@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T05:29:47.722118+00:00",
+  "generated_at": "2026-12-22T06:30:35.275892+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1595,7 +1595,7 @@
     },
     {
       "path": "src/lib/tags.functions.ts",
-      "bytes": 6631
+      "bytes": 7042
     },
     {
       "path": "src/lib/agent-copilot.functions.ts",
@@ -1915,7 +1915,7 @@
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
-      "bytes": 15167
+      "bytes": 15426
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
@@ -2515,7 +2515,7 @@
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 25050
+      "bytes": 26180
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
@@ -2523,11 +2523,11 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 52929
+      "bytes": 55345
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 191753
+      "bytes": 192288
     },
     {
       "path": "src/routes/app/parceiro.tsx",
@@ -3111,7 +3111,7 @@
     },
     {
       "path": "src/components/config/funcoes-tab.tsx",
-      "bytes": 18089
+      "bytes": 18884
     },
     {
       "path": "src/components/config/form-builder-dialog.tsx",
@@ -3143,7 +3143,7 @@
     },
     {
       "path": "src/components/config/departamentos-tab.tsx",
-      "bytes": 7355
+      "bytes": 8341
     },
     {
       "path": "src/components/config/formularios-tab.tsx",
@@ -9174,6 +9174,10 @@
     {
       "source": "src/lib/tags.functions.ts",
       "target": "./company-cache"
+    },
+    {
+      "source": "src/lib/tags.functions.ts",
+      "target": "./ai-admin.server"
     },
     {
       "source": "src/lib/tags.functions.ts",
@@ -20293,6 +20297,14 @@
     },
     {
       "source": "src/components/config/funcoes-tab.tsx",
+      "target": "@/components/ui/confirm-dialog"
+    },
+    {
+      "source": "src/components/config/funcoes-tab.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/config/funcoes-tab.tsx",
       "target": "@/components/ui/card"
     },
     {
@@ -20734,6 +20746,14 @@
     {
       "source": "src/components/config/departamentos-tab.tsx",
       "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/config/departamentos-tab.tsx",
+      "target": "@/components/ui/confirm-dialog"
+    },
+    {
+      "source": "src/components/config/departamentos-tab.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/config/departamentos-tab.tsx",
