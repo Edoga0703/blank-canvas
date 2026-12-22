@@ -125,33 +125,47 @@ export const Route = createFileRoute("/")({
     ],
   }),
   component: Landing,
-  errorComponent: ({ error }) => {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (typeof window !== "undefined" && msg.includes("Você ainda não possui uma empresa")) {
-      window.location.href = "/entrar";
-      return null;
-    }
-    return (
-      <div className="p-8 text-center bg-white min-h-screen flex flex-col items-center justify-center">
-        <div className="max-w-md w-full border border-gray-100 rounded-3xl p-8 shadow-sm">
-          <h1 className="text-2xl font-black font-display text-[#334155] mb-4">Ops!</h1>
-          <p className="mb-6 text-[#12263A]/70 text-sm leading-relaxed">
-            Ocorreu um erro ao carregar a página.
-          </p>
-          <div className="bg-gray-50 p-4 rounded-xl text-xs text-left font-mono text-gray-500 mb-6 break-words border border-gray-100">
-            {msg}
-          </div>
-          <button
-            onClick={() => window.location.reload()}
-            className="w-full py-3 bg-primary text-primary-foreground rounded-full font-bold hover:scale-[1.02] transition-transform shadow-lg shadow-[#334155]/20"
-          >
-            Recarregar e tentar novamente
-          </button>
-        </div>
-      </div>
-    );
-  },
+  errorComponent: LandingErrorComponent,
 });
+
+function LandingErrorComponent({ error }: { error: unknown }) {
+  const { tr } = useLanguage();
+  const msg = error instanceof Error ? error.message : String(error);
+  if (typeof window !== "undefined" && msg.includes("Você ainda não possui uma empresa")) {
+    window.location.href = "/entrar";
+    return null;
+  }
+  return (
+    <div className="p-8 text-center bg-white min-h-screen flex flex-col items-center justify-center">
+      <div className="max-w-md w-full border border-gray-100 rounded-3xl p-8 shadow-sm">
+        <h1 className="text-2xl font-black font-display text-[#334155] mb-4">
+          {tr("¡Ups!", "Ops!", "Oops!")}
+        </h1>
+        <p className="mb-6 text-[#12263A]/70 text-sm leading-relaxed">
+          {tr(
+            "Ocurrió un error al cargar la página.",
+            "Ocorreu um erro ao carregar a página.",
+            "An error occurred while loading the page.",
+          )}
+        </p>
+        <div className="bg-gray-50 p-4 rounded-xl text-xs text-left font-mono text-gray-500 mb-6 break-words border border-gray-100">
+          {msg}
+        </div>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="w-full py-3 bg-primary text-primary-foreground rounded-full font-bold hover:scale-[1.02] transition-transform shadow-lg shadow-[#334155]/20"
+        >
+          {tr(
+            "Recargar e intentar de nuevo",
+            "Recarregar e tentar novamente",
+            "Reload and try again",
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 async function getStarted() {
   const { data } = await supabase.auth.getSession().catch(() => ({ data: null }));

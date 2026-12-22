@@ -3,17 +3,19 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import { brand } from "@/config/brand";
 import { AuthShell, PasswordField } from "@/components/auth-shell";
 import { Loader2 } from "lucide-react";
 
 export const Route = createFileRoute("/trocar-senha")({
   ssr: false,
-  head: () => ({ meta: [{ title: `${brand.name} — Trocar senha` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Cambiar contraseña` }] }),
   component: Page,
 });
 
 function Page() {
+  const { t, tr } = useLanguage();
   const navigate = useNavigate();
   const [pwd, setPwd] = useState("");
   const [pwd2, setPwd2] = useState("");
@@ -31,8 +33,32 @@ function Page() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (pwd.length < 6) return toast.error("Senha precisa ter pelo menos 6 caracteres.");
-    if (pwd !== pwd2) return toast.error("As senhas não conferem.");
+    if (pwd.length < 6) {
+      return toast.error(
+        t(
+          "auth.new_min",
+          undefined,
+          tr(
+            "La contraseña debe tener al menos 6 caracteres.",
+            "Senha precisa ter pelo menos 6 caracteres.",
+            "Password must be at least 6 characters.",
+          ),
+        ),
+      );
+    }
+    if (pwd !== pwd2) {
+      return toast.error(
+        t(
+          "auth.err_passwords_mismatch",
+          undefined,
+          tr(
+            "Las contraseñas no coinciden.",
+            "As senhas não conferem.",
+            "Passwords do not match.",
+          ),
+        ),
+      );
+    }
     setLoading(true);
     const { error } = await supabase.auth.updateUser({ password: pwd });
     if (error) {
@@ -43,47 +69,54 @@ function Page() {
       await supabase.from("company_user").update({ forcar_troca_senha: false }).eq("user_id", userId);
     }
     setLoading(false);
-    toast.success("Senha atualizada!");
+    toast.success(
+      t(
+        "auth.new_saved",
+        undefined,
+        tr("¡Contraseña actualizada!", "Senha atualizada!", "Password updated!"),
+      ),
+    );
     navigate({ to: "/app/dashboard", replace: true });
   }
 
   return (
     <AuthShell
-      title="Trocar senha"
-      subtitle="Por segurança, defina uma nova senha para continuar."
+      title={tr("Cambiar contraseña", "Trocar senha", "Change password")}
+      subtitle={tr(
+        "Por seguridad, define una nueva contraseña para continuar.",
+        "Por segurança, defina uma nova senha para continuar.",
+        "For your security, set a new password to continue.",
+      )}
     >
       <form onSubmit={submit} className="space-y-4">
         <PasswordField
           id="pwd"
-          label="Nova senha"
+          label={t("auth.new_label", undefined, tr("Nueva contraseña", "Nova senha", "New password"))}
           value={pwd}
           onChange={setPwd}
           show={show}
           toggle={() => setShow((s) => !s)}
-          placeholder="Mínimo 6 caracteres"
+          placeholder={t("auth.password_create_placeholder", undefined, tr("Mínimo 6 caracteres", "Mínimo 6 caracteres", "At least 6 characters"))}
           autoComplete="new-password"
         />
         <PasswordField
           id="pwd2"
-          label="Confirmar senha"
+          label={t("auth.new_confirm", undefined, tr("Confirmar contraseña", "Confirmar senha", "Confirm password"))}
           value={pwd2}
           onChange={setPwd2}
           show={show2}
           toggle={() => setShow2((s) => !s)}
-          placeholder="Repita a senha"
+          placeholder={t("auth.password_repeat_placeholder", undefined, tr("Repite la contraseña", "Repita a senha", "Repeat password"))}
           autoComplete="new-password"
         />
-        <Button
-          type="submit"
-          disabled={loading}
-          className="w-full h-11 bg-[#0B22FE] hover:bg-[#0918cc] text-white font-semibold"
-        >
+        <Button type="submit" disabled={loading} className="access-primary">
           {loading ? (
             <>
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Salvando…
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />{" "}
+              {t("auth.new_saving", undefined, tr("Guardando…", "Salvando…", "Saving…"))}
             </>
           ) : (
-            "Atualizar senha"
+            t("auth.new_save", undefined, tr("Actualizar contraseña", "Atualizar senha", "Update password"))
           )}
         </Button>
       </form>

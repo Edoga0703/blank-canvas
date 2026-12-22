@@ -154,18 +154,25 @@ function CsatPage() {
           <p className="mt-2 text-sm text-black/55">Tu opinión nos ayuda a mejorar.</p>
         </div>
 
-        <div className="mt-8 flex items-center justify-center gap-1.5 sm:gap-2">
+        <div
+          role="radiogroup"
+          aria-label="Calificación de 1 a 5 estrellas"
+          className="mt-8 flex items-center justify-center gap-1.5 sm:gap-2"
+        >
           {[1, 2, 3, 4, 5].map((n) => (
             <button
               key={n}
               type="button"
+              role="radio"
+              aria-checked={score === n}
               onClick={() => setScore(n)}
               onMouseEnter={() => setHover(n)}
               onMouseLeave={() => setHover(0)}
-              aria-label={`Calificación ${n}`}
-              className="p-1.5 rounded-xl transition-all hover:scale-110 active:scale-95"
+              aria-label={`Calificación ${n}: ${labels[n]}`}
+              className="p-1.5 rounded-xl transition-all hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
             >
               <Star
+                aria-hidden="true"
                 className="size-10 sm:size-12 transition-colors"
                 fill={n <= active ? accent : "transparent"}
                 stroke={n <= active ? accent : "#0A0A0F33"}
@@ -175,7 +182,7 @@ function CsatPage() {
           ))}
         </div>
 
-        <div className="mt-3 h-6 text-center">
+        <div className="mt-3 h-6 text-center" aria-live="polite">
           {active > 0 && (
             <p className="text-sm font-semibold" style={{ color: accent }}>
               {labels[active]}
@@ -184,10 +191,14 @@ function CsatPage() {
         </div>
 
         <div className="mt-5">
-          <label className="block text-xs font-semibold uppercase tracking-wider text-black/50 mb-2">
+          <label
+            htmlFor="csat-comentario"
+            className="block text-xs font-semibold uppercase tracking-wider text-black/50 mb-2"
+          >
             Comentario (opcional)
           </label>
           <Textarea
+            id="csat-comentario"
             placeholder="Cuéntanos un poco más sobre tu experiencia..."
             value={comentario}
             onChange={(e) => setComentario(e.target.value)}
@@ -198,8 +209,8 @@ function CsatPage() {
         </div>
 
         {error && (
-          <p className="mt-3 text-sm font-medium text-red-600 flex items-center gap-2">
-            <AlertCircle className="size-4" /> {error}
+          <p role="alert" className="mt-3 text-sm font-medium text-red-600 flex items-center gap-2">
+            <AlertCircle aria-hidden="true" className="size-4" /> {error}
           </p>
         )}
 

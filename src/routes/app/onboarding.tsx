@@ -35,7 +35,7 @@ const STEPS = [
 ] as const;
 
 function Onboarding() {
-  const { language, currency, t } = useLanguage();
+  const { language, currency, t, tr } = useLanguage();
   const ctx = Route.useRouteContext();
   const navigate = useNavigate();
   const search = useSearch({ from: "/app/onboarding" }) as Search;
@@ -127,11 +127,15 @@ function Onboarding() {
 
   async function buscarCnpj() {
     const cnpj = (cnpjCpf || "").replace(/\D/g, "");
-    if (cnpj.length !== 14) return toast.error("CNPJ inválido");
+    if (cnpj.length !== 14) {
+      return toast.error(tr("CNPJ inválido", "CNPJ inválido", "Invalid CNPJ"));
+    }
     setBuscandoCnpj(true);
     try {
       const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
-      if (!r.ok) throw new Error("CNPJ não encontrado");
+      if (!r.ok) {
+        throw new Error(tr("CNPJ no encontrado", "CNPJ não encontrado", "CNPJ not found"));
+      }
       const d = await r.json();
       if (d.razao_social) setRazaoSocial(d.razao_social);
       if (d.nome_fantasia) setNomeFantasia(d.nome_fantasia);
@@ -147,7 +151,9 @@ function Onboarding() {
       if (d.uf) setEstado(d.uf);
       toast.success(t("onboarding.cnpj_loaded", undefined, "Datos del CNPJ completados"));
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao buscar CNPJ");
+      toast.error(
+        e?.message ?? tr("No se pudo consultar el CNPJ", "Falha ao buscar CNPJ", "Failed to look up CNPJ"),
+      );
     } finally {
       setBuscandoCnpj(false);
     }
@@ -155,19 +161,25 @@ function Onboarding() {
 
   async function buscarCep() {
     const c = (cep || "").replace(/\D/g, "");
-    if (c.length !== 8) return toast.error("CEP inválido");
+    if (c.length !== 8) {
+      return toast.error(tr("CEP inválido", "CEP inválido", "Invalid postal code"));
+    }
     setBuscandoCep(true);
     try {
       const r = await fetch(`https://viacep.com.br/ws/${c}/json/`);
       const d = await r.json();
-      if (d.erro) throw new Error("CEP não encontrado");
+      if (d.erro) {
+        throw new Error(tr("CEP no encontrado", "CEP não encontrado", "Postal code not found"));
+      }
       setRua(d.logradouro || rua);
       setBairro(d.bairro || bairro);
       setCidade(d.localidade || cidade);
       setEstado(d.uf || estado);
       toast.success(t("onboarding.cep_loaded", undefined, "Dirección completada"));
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao buscar CEP");
+      toast.error(
+        e?.message ?? tr("No se pudo consultar el CEP", "Falha ao buscar CEP", "Failed to look up postal code"),
+      );
     } finally {
       setBuscandoCep(false);
     }
@@ -206,7 +218,11 @@ function Onboarding() {
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) {
       throw new Error(
-        "Não foi possível salvar (sessão expirada ou sem permissão). Recarregue a página e tente de novo.",
+        tr(
+          "No se pudo guardar (sesión vencida o sin permisos). Recarga la página e intenta de nuevo.",
+          "Não foi possível salvar (sessão expirada ou sem permissão). Recarregue a página e tente de novo.",
+          "Could not save (session expired or missing permissions). Reload the page and try again.",
+        ),
       );
     }
   }
@@ -239,7 +255,7 @@ function Onboarding() {
       await persistPartial(step + 1);
       setStep(Math.min(step + 1, STEPS.length - 1));
     } catch (e: any) {
-      toast.error(e.message || "Falha ao salvar");
+      toast.error(e.message || tr("No se pudo guardar", "Falha ao salvar", "Failed to save"));
     } finally {
       setSaving(false);
     }
@@ -275,7 +291,11 @@ function Onboarding() {
       if (doneErr) throw new Error(doneErr.message);
       if (!doneRows || doneRows.length === 0) {
         throw new Error(
-          "Não foi possível concluir (sessão expirada ou sem permissão). Recarregue a página e tente de novo.",
+          tr(
+            "No se pudo finalizar (sesión vencida o sin permisos). Recarga la página e intenta de nuevo.",
+            "Não foi possível concluir (sessão expirada ou sem permissão). Recarregue a página e tente de novo.",
+            "Could not finish onboarding (session expired or missing permissions). Reload the page and try again.",
+          ),
         );
       }
 
@@ -406,7 +426,7 @@ function Onboarding() {
                 <Row label="CEP">
                   <div className="flex gap-2">
                     <Input value={cep} onChange={(e) => setCep(maskCep(e.target.value))} placeholder="00000-000" inputMode="numeric" />
-                    <Button type="button" variant="outline" size="icon" onClick={buscarCep} disabled={buscandoCep} title={t("onboarding.search_btn", undefined, "Buscar")}>
+                    <Button type="button" variant="outline" size="icon" onClick={buscarCep} disabled={buscandoCep} title={t("onboarding.search_btn", undefined, "Buscar")} aria-label={t("onboarding.search_btn", undefined, "Buscar")}>
                       {buscandoCep ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
                     </Button>
                   </div>

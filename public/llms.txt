@@ -6,7 +6,7 @@ CapiConversa centraliza las conversaciones de ventas en una bandeja compartida, 
 
 - **Sitio oficial:** https://capiconversa.com/
 - **Documentación completa para IA:** https://capiconversa.com/llms-full.txt
-- **Idiomas:** Español (enfoque Venezuela y LATAM), Portugués y Inglés.
+- **Idiomas:** Español (enfoque Venezuela y LATAM), Portugués e Inglés.
 - **Facturación:** Planes expresados en dólares estadounidenses (USD), con opción de pagar en bolívares (Pago Móvil / transferencia nacional en Venezuela) sin necesidad de tarjeta internacional.
 
 ## Guías y Páginas Principales

@@ -19,7 +19,7 @@ import capiversaLogo from "@/assets/capi-conversa-logo-horizontal-black.png.asse
 import mascotLogin from "@/assets/capi-conversa-logo-horizontal-black.png.asset.json";
 
 function NotFoundComponent() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   return (
     <div className="public-surface relative min-h-screen bg-[#F8F9FB] text-[#0A0A0F] overflow-hidden flex flex-col">
       <div className="absolute inset-0 -z-10 pointer-events-none">
@@ -78,7 +78,11 @@ function NotFoundComponent() {
               </Link>
             </div>
             <p className="mt-6 text-xs text-[#0A0A0F]/40">
-              Já é cliente? O suporte fica no chat dentro do sistema após o login.
+              {tr(
+                "¿Ya eres cliente? El soporte está en el chat dentro del sistema tras iniciar sesión.",
+                "Já é cliente? O suporte fica no chat dentro do sistema após o login.",
+                "Already a customer? Support is available in the in-app chat after signing in.",
+              )}
             </p>
           </div>
 
@@ -102,7 +106,7 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   console.error(error);
   const router = useRouter();
   useEffect(() => {
@@ -142,6 +146,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
+            type="button"
             onClick={() => {
               if (typeof window !== "undefined") {
                 window.location.reload();
@@ -152,17 +157,21 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            {t("common.try_again", undefined, "Tentar novamente")}
+            {t("common.try_again", undefined, tr("Intentar de nuevo", "Tentar novamente", "Try again"))}
           </button>
           <a
             href="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Ir para o início
+            {t("common.back_to_home", undefined, tr("Ir al inicio", "Ir para o início", "Go to home"))}
           </a>
         </div>
         <p className="mt-6 text-xs text-muted-foreground">
-          Precisa de ajuda? Faça login e abra um chamado no chat de suporte dentro do sistema.
+          {tr(
+            "¿Necesitas ayuda? Inicia sesión y abre un ticket en el chat de soporte dentro del sistema.",
+            "Precisa de ajuda? Faça login e abra um chamado no chat de suporte dentro do sistema.",
+            "Need help? Sign in and open a ticket in the in-app support chat.",
+          )}
         </p>
       </div>
     </div>
