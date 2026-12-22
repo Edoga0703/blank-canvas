@@ -73,7 +73,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 
 function ConexoesPage() {
   const { company, user } = Route.useRouteContext();
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const connect = useServerFn(connectWhatsapp);
   const connectOfficial = useServerFn(connectDapiOfficial);
   const check = useServerFn(checkWhatsappStatus);
@@ -451,7 +451,11 @@ function ConexoesPage() {
               {t("connection.title", undefined, "Conexões")} <HelpTip text={t("connection.subtitle", undefined, "Cada card é um canal. Ao conectar, a conta aparece dentro do próprio card.")} />
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              {totalConectadas > 0 ? `${totalConectadas} ${t("connection.connected_accounts", undefined, "conta(s) conectada(s)")}` : t("connection.no_connected_accounts", undefined, "Nenhuma conta conectada ainda.")}
+              {plan.loading
+                ? tr("Cargando conexiones...", "Carregando conexões...", "Loading connections...")
+                : totalConectadas > 0
+                  ? `${totalConectadas} ${t("connection.connected_accounts", undefined, "conta(s) conectada(s)")}`
+                  : t("connection.no_connected_accounts", undefined, "Nenhuma conta conectada ainda.")}
             </p>
           </div>
           <div className="flex items-center gap-2">

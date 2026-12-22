@@ -17,7 +17,7 @@ export const getCsatConfig = createServerFn({ method: "GET" })
     const { data: pipes } = await supabase.from("crm_pipeline").select("id,nome,tipo,ordem").eq("company_id", cid).order("ordem", { ascending: true });
     const { data: stages } = await supabase.from("crm_stage").select("id,nome,pipeline_id,ordem").eq("company_id", cid).order("ordem", { ascending: true });
     return {
-      pergunta: (data?.csat_pergunta as string | null) ?? "Como você avalia nosso atendimento de 1 a 5? 🙏",
+      pergunta: (data?.csat_pergunta as string | null) ?? "¿Cómo calificas nuestra atención del 1 al 5? 🙏",
       ativo: data?.csat_ativo !== false,
       formato: ((data as any)?.csat_formato as string | null) ?? "link",
       pedirComentario: (data as any)?.csat_pedir_comentario !== false,

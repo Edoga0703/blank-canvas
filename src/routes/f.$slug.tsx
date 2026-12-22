@@ -29,8 +29,8 @@ export const Route = createFileRoute("/f/$slug")({
   },
   head: ({ loaderData }) => {
     const t = loaderData?.form?.theme ?? {};
-    const title = t.titulo || loaderData?.form?.nome || "Formulário";
-    const desc = t.subtitulo || "Preencha seus dados e nossa equipe entra em contato.";
+    const title = t.titulo || loaderData?.form?.nome || "Formulario";
+    const desc = t.subtitulo || "Completa tus datos y nuestro equipo se pondrá en contacto contigo.";
     return {
       meta: [
         { title },
@@ -43,8 +43,8 @@ export const Route = createFileRoute("/f/$slug")({
       ],
     };
   },
-  errorComponent: () => <Fallback texto="Não foi possível carregar este formulário." />,
-  notFoundComponent: () => <Fallback texto="Formulário não encontrado ou desativado." />,
+  errorComponent: () => <Fallback texto="No se pudo cargar este formulario." />,
+  notFoundComponent: () => <Fallback texto="Formulario no encontrado o desactivado." />,
   component: PublicFormGate,
 });
 
@@ -72,7 +72,7 @@ function PublicFormGate() {
   }, [form, slug]);
 
   if (form) return <PublicForm form={form} />;
-  if (falhou) return <Fallback texto="Não foi possível carregar este formulário. Atualize a página." />;
+  if (falhou) return <Fallback texto="No se pudo cargar este formulario. Actualiza la página." />;
   return (
     <div className="min-h-screen grid place-items-center bg-slate-50 p-6">
       <Loader2 className="size-6 animate-spin text-slate-400" />
@@ -126,7 +126,21 @@ function PublicForm({ form }: { form: any }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ form_id: form.id, campos: values, hp, tracking }),
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) {
+        const raw = await r.text();
+        let friendly = "No se pudo enviar el formulario. Verifica tus datos e intenta nuevamente.";
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.error === "string" && parsed.error.trim()) {
+            friendly = parsed.error.trim();
+          }
+        } catch {
+          if (raw && raw.trim() && !raw.trim().startsWith("{") && !raw.trim().startsWith("<")) {
+            friendly = raw.trim();
+          }
+        }
+        throw new Error(friendly);
+      }
       const json = await r.json();
       if (json.redirect) {
         window.location.href = json.redirect;
@@ -134,7 +148,7 @@ function PublicForm({ form }: { form: any }) {
       }
       setDone(json.mensagem || form.mensagem_sucesso);
     } catch (e: any) {
-      setErro(e?.message || "Não foi possível enviar. Tente novamente.");
+      setErro(e?.message || "No se pudo enviar el formulario. Intenta nuevamente.");
     } finally {
       setSending(false);
     }
@@ -279,7 +293,7 @@ export function FieldInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">Selecione...</option>
+        <option value="">Selecciona una opción...</option>
         {(field.opcoes ?? []).map((o) => (
           <option key={o} value={o}>
             {o}

@@ -530,7 +530,7 @@ function ContatosPage() {
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">Carregando…</div>
+          <div className="p-10 text-center text-sm text-muted-foreground">{tr("Cargando…", "Carregando…", "Loading…")}</div>
         ) : filteredCards.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted-foreground">Nenhum contato encontrado.</div>
         ) : (
@@ -559,7 +559,11 @@ function ContatosPage() {
                         <div className="text-xs text-muted-foreground truncate">{c.origem || "—"}</div>
                       </div>
                     </button>
-                    <button onClick={() => setActive(c)} className="text-muted-foreground font-mono text-[12.5px] truncate text-left">{c.numero}</button>
+                    <button onClick={() => setActive(c)} className="text-muted-foreground font-mono text-[12.5px] truncate text-left">
+                      {String(c.numero || "").startsWith("manual:")
+                        ? tr("Sin teléfono", "Sem telefone", "No phone")
+                        : c.numero}
+                    </button>
                     <div className="flex flex-wrap gap-1 min-w-0">
                       {(c.tags ?? []).length ? (
                         <>
@@ -610,7 +614,11 @@ function ContatosPage() {
                           </div>
                           <div className="text-[11px] text-muted-foreground shrink-0">{data}</div>
                         </div>
-                        <div className="text-[12px] text-muted-foreground font-mono truncate mt-0.5">{c.numero}</div>
+                        <div className="text-[12px] text-muted-foreground font-mono truncate mt-0.5">
+                          {String(c.numero || "").startsWith("manual:")
+                            ? tr("Sin teléfono", "Sem telefone", "No phone")
+                            : c.numero}
+                        </div>
                         <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                           {st && (
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ring-1"

@@ -350,9 +350,15 @@ export function AutomacoesPage() {
             {t("automations.workflows_list_title", undefined, "Seus Fluxos Ativos e Rascunhos")}
           </h2>
           <span className="text-xs text-muted-foreground">
-            {hasActiveFilters
-              ? `${filteredWorkflows.length} / ${workflows.length}`
-              : `${workflows.length} ${workflows.length === 1 ? "fluxo" : "fluxos"}`}
+            {loading
+              ? tr("Cargando flujos...", "Carregando fluxos...", "Loading workflows...")
+              : hasActiveFilters
+                ? `${filteredWorkflows.length} / ${workflows.length}`
+                : `${workflows.length} ${
+                    workflows.length === 1
+                      ? tr("flujo", "fluxo", "workflow")
+                      : tr("flujos", "fluxos", "workflows")
+                  }`}
           </span>
         </div>
 

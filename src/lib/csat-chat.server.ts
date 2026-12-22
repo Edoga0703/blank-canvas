@@ -107,10 +107,10 @@ export async function processCsatChatReply(
 
   const agradecimento =
     (comp?.csat_texto_agradecimento as string | null)?.trim() ||
-    "Obrigado pela sua avaliação! 🙏";
+    "¡Gracias por tu calificación! 🙏";
   const pedidoComentario =
     (comp?.csat_texto_comentario as string | null)?.trim() ||
-    "Quer deixar um comentário? Pode escrever aqui. 🙂";
+    "¿Quieres dejar un comentario? Puedes escribirlo aquí. 🙂";
 
   // Etapa: comentário
   if (pend.estado === "aguardando_comentario") {
@@ -132,7 +132,7 @@ export async function processCsatChatReply(
         admin,
         companyId,
         numero,
-        "Para registrar sua avaliação, responda apenas com um número de 1 a 5. 🙂",
+        "Para registrar tu calificación, responde solo con un número del 1 al 5. 🙂",
       );
       return { handled: true, action: "reforco_enviado" as const };
     }
@@ -168,8 +168,8 @@ export async function processCsatChatReply(
       await admin.rpc("push_notificacao", {
         _company_id: companyId,
         _tipo: "csat_nota_baixa",
-        _titulo: `Nota ${score} de ${pend.contato_nome || numero}`,
-        _descricao: "Avaliação baixa na pesquisa de satisfação. Vale um retorno rápido.",
+        _titulo: `Calificación ${score} de ${pend.contato_nome || numero}`,
+        _descricao: "Calificación baja en la encuesta de satisfacción. Conviene dar seguimiento rápido.",
         _link: `/app/conversas?numero=${numero}`,
         _ref_id: String(pend.id),
       });
