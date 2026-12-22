@@ -67,7 +67,7 @@ export function PhonePreviewSimulator({
   const [simResult, setSimResult] = useState<{
     visitedNodeIds: string[];
     steps: Array<{ nodeId: string; nodeType: string; portTaken: string | null; summary: string; availablePorts: string[] }>;
-    messages: Array<{ id: string; direction: "in" | "out" | "system"; kind: string; text: string; buttons?: Array<{ id: string; label: string }>; nodeId: string }>;
+    messages: Array<{ id: string; direction: "in" | "out" | "system"; kind: string; text: string; mediaUrl?: string; buttons?: Array<{ id: string; label: string }>; nodeId: string }>;
   } | null>(null);
   const [running, setRunning] = useState(false);
 
@@ -120,6 +120,12 @@ export function PhonePreviewSimulator({
       // ignore
     }
   }, [listNumbers, selectedPhone]);
+
+  useEffect(() => {
+    if (!selectedInstanceId && availableInstances[0]?.id) {
+      setSelectedInstanceId(availableInstances[0].id);
+    }
+  }, [availableInstances, selectedInstanceId]);
 
   useEffect(() => {
     if (liveOpen) void refreshNumbers();
@@ -335,7 +341,12 @@ export function PhonePreviewSimulator({
               return (
                 <div key={m.id} className={`flex flex-col ${m.direction === "out" ? "items-end" : "items-start"}`}>
                   <div className={`max-w-[85%] rounded-xl px-3 py-1.5 text-[11px] shadow-sm ${m.direction === "out" ? outBubble : inBubble}`}>
-                    <p className="whitespace-pre-wrap">{m.text}</p>
+                    {m.kind === "media" && m.mediaUrl && (
+                      <div className="mb-1 text-[10px] opacity-80 break-all">
+                        📎 {m.mediaUrl}
+                      </div>
+                    )}
+                    {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
                     {m.buttons && m.buttons.length > 0 && (
                       <div className="mt-1.5 flex flex-col gap-1">
                         {m.buttons.map((b) => (

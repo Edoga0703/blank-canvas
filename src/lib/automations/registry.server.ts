@@ -353,6 +353,7 @@ registerNode({
         companyId: ctx.companyId,
         externalConversationId: ctx.externalConversationId,
         executionId: ctx.executionId,
+        instanceId: ctx.sourceInstanceId,
       });
     }
     return { kind: "finish" };

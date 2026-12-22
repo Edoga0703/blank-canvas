@@ -212,17 +212,20 @@ async function executeClaimedAutomationJob(
         .from("automation_executions")
         .update({
           status: "succeeded",
+          wake_at: null,
           error_code: "GOAL_MET",
           error_summary: goalReason,
           finished_at: new Date().toISOString(),
           current_node_id: node.id,
         })
-        .eq("id", exec.id);
+        .eq("id", exec.id)
+        .eq("company_id", job.company_id);
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
         .update({ status: "done", last_error: null })
-        .eq("id", job.id);
+        .eq("id", job.id)
+        .eq("company_id", job.company_id);
 
       const convIdToRelease = exec.external_conversation_id;
       if (convIdToRelease) {
@@ -243,16 +246,28 @@ async function executeClaimedAutomationJob(
       .from("automation_executions")
       .update({
         status: "failed",
+        wake_at: null,
         error_code: "HANDLER_NOT_REGISTERED",
         error_summary: `Manejador para el nodo "${node.type}" no está registrado`,
         finished_at: nowIso,
       })
-      .eq("id", exec.id);
+      .eq("id", exec.id)
+      .eq("company_id", job.company_id);
 
     await (supabaseAdmin as any)
       .from("automation_jobs")
       .update({ status: "dead", last_error: `Handler ${node.type} not found` })
-      .eq("id", job.id);
+      .eq("id", job.id)
+      .eq("company_id", job.company_id);
+
+    if (exec.external_conversation_id) {
+      await releaseWorkflowControl({
+        companyId: job.company_id,
+        externalConversationId: exec.external_conversation_id,
+        executionId: exec.id,
+        instanceId: exec.source_instance_id,
+      });
+    }
     return true;
   }
 
@@ -322,12 +337,14 @@ async function executeClaimedAutomationJob(
         .from("automation_executions")
         .update({
           status: targetStatus,
+          wake_at: null,
           error_code: errorCode,
           error_summary: errorSummary,
           finished_at: new Date().toISOString(),
           current_node_id: node.id,
         })
-        .eq("id", exec.id);
+        .eq("id", exec.id)
+        .eq("company_id", job.company_id);
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
@@ -335,7 +352,8 @@ async function executeClaimedAutomationJob(
           status: "done",
           last_error: isFatal ? errorSummary : null,
         })
-        .eq("id", job.id);
+        .eq("id", job.id)
+        .eq("company_id", job.company_id);
 
       const convIdToRelease = execContext.externalConversationId || exec.external_conversation_id;
       if (convIdToRelease) {
@@ -453,9 +471,11 @@ async function executeClaimedAutomationJob(
           .from("automation_executions")
           .update({
             status: "succeeded",
+            wake_at: null,
             finished_at: new Date().toISOString(),
           })
-          .eq("id", exec.id);
+          .eq("id", exec.id)
+          .eq("company_id", job.company_id);
 
         const convIdToRelease = execContext.externalConversationId || exec.external_conversation_id;
         if (convIdToRelease) {
@@ -500,16 +520,19 @@ async function executeClaimedAutomationJob(
         .from("automation_executions")
         .update({
           status: isOptOutSuppressed ? "cancelled" : "failed",
+          wake_at: null,
           error_code: isOptOutSuppressed ? "OPT_OUT_SUPPRESSED" : "MAX_ATTEMPTS_EXCEEDED",
           error_summary: errMsg.slice(0, 500),
           finished_at: new Date().toISOString(),
         })
-        .eq("id", exec.id);
+        .eq("id", exec.id)
+        .eq("company_id", job.company_id);
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
         .update({ status: "dead", last_error: errMsg })
-        .eq("id", job.id);
+        .eq("id", job.id)
+        .eq("company_id", job.company_id);
 
       const convIdToRelease = execContext.externalConversationId || exec.external_conversation_id;
       if (convIdToRelease) {
