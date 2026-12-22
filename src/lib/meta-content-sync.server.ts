@@ -551,7 +551,29 @@ async function archivePostAssets(
   let attempts = 0;
   const updates: Record<string, string> = {};
 
-  if (!saved.archived_media_key && primaryUrl && attempts < maxAttempts) {
+  // 1) Archivar primero la miniatura (pocos KB): garantiza portadas/ranking permanentes aunque el video exceda MAX_MEDIA_ARCHIVE_BYTES
+  if (!saved.archived_thumbnail_key && thumbnailUrl && attempts < maxAttempts) {
+    attempts += 1;
+    const key = await archiveToR2(
+      account.company_id,
+      thumbnailUrl,
+      `meta-${account.network}-${item.id}-thumb.${mediaExtension(thumbnailUrl, "image")}`,
+      occurredAt,
+    ).catch((error) => {
+      console.warn("[meta-content] arquivo R2 thumb falhou", item.id, error instanceof Error ? error.message : error);
+      return null;
+    });
+    if (key) {
+      updates.archived_thumbnail_key = key;
+      archived += 1;
+      if (!saved.archived_media_key && primaryUrl === thumbnailUrl) {
+        updates.archived_media_key = key;
+      }
+    }
+  }
+
+  // 2) Archivar media principal (solo si no se cubrió ya con la misma URL de miniatura)
+  if (!saved.archived_media_key && !updates.archived_media_key && primaryUrl && attempts < maxAttempts) {
     attempts += 1;
     const key = await archiveToR2(
       account.company_id,
@@ -563,17 +585,6 @@ async function archivePostAssets(
       return null;
     });
     if (key) { updates.archived_media_key = key; archived += 1; }
-  }
-
-  if (!saved.archived_thumbnail_key && thumbnailUrl && thumbnailUrl !== primaryUrl && /video|reel/i.test(saved.format) && attempts < maxAttempts) {
-    attempts += 1;
-    const key = await archiveToR2(
-      account.company_id,
-      thumbnailUrl,
-      `meta-${account.network}-${item.id}-thumb.${mediaExtension(thumbnailUrl, "image")}`,
-      occurredAt,
-    ).catch(() => null);
-    if (key) { updates.archived_thumbnail_key = key; archived += 1; }
   }
 
   if (Object.keys(updates).length) {

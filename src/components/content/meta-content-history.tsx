@@ -211,15 +211,32 @@ export function MetaContentHistory() {
 
   // Comparação de períodos (últimos N dias vs N anteriores) a partir do filtro de datas ou 30 dias.
   const comparison = useMemo(() => {
+    const sum = (list: Post[], k: keyof Metrics) =>
+      list.reduce((acc, p) => acc + (Number(p.metrics_latest?.[k]) || 0), 0);
+
     const end = until ? new Date(`${until}T23:59:59`) : new Date();
     const start = since ? new Date(since) : new Date(end.getTime() - 30 * 86400_000);
     const span = end.getTime() - start.getTime();
     const prevStart = new Date(start.getTime() - span);
-    const inRange = (p: Post, a: Date, b: Date) => p.published_at && new Date(p.published_at) >= a && new Date(p.published_at) <= b;
-    const cur = analyticsPosts.filter((p) => inRange(p, start, end));
-    const prev = analyticsPosts.filter((p) => inRange(p, prevStart, new Date(start.getTime() - 1)));
-    const sum = (list: Post[], k: keyof Metrics) => list.reduce((acc, p) => acc + (Number(p.metrics_latest?.[k]) || 0), 0);
-    return (["reach", "views", "total_interactions"] as (keyof Metrics)[]).map((k) => ({ k, cur: sum(cur, k), prev: sum(prev, k) })).concat([{ k: "posts" as any, cur: cur.length, prev: prev.length }]);
+    const inRange = (p: Post, a: Date, b: Date) =>
+      p.published_at && new Date(p.published_at) >= a && new Date(p.published_at) <= b;
+
+    let cur = analyticsPosts.filter((p) => inRange(p, start, end));
+    let prev = analyticsPosts.filter((p) => inRange(p, prevStart, new Date(start.getTime() - 1)));
+    let fallbackAll = false;
+
+    if (!since && !until && cur.length === 0 && analyticsPosts.length > 0) {
+      cur = analyticsPosts;
+      prev = [];
+      fallbackAll = true;
+    }
+
+    return {
+      fallbackAll,
+      items: (["reach", "views", "total_interactions"] as (keyof Metrics)[])
+        .map((k) => ({ k, cur: sum(cur, k), prev: sum(prev, k) }))
+        .concat([{ k: "posts" as any, cur: cur.length, prev: prev.length }]),
+    };
   }, [analyticsPosts, since, until]);
 
   const ranking = useMemo(() => [...posts].filter((p) => p.format !== "story").sort((a, b) => engagement(b.metrics_latest ?? {}) - engagement(a.metrics_latest ?? {})).slice(0, 5), [posts]);
@@ -302,7 +319,7 @@ export function MetaContentHistory() {
       )}
 
       <div className="grid gap-4 md:grid-cols-4">
-        {comparison.map((c) => {
+        {comparison.items.map((c) => {
           const delta = c.prev ? Math.round(((c.cur - c.prev) / c.prev) * 100) : null;
           return (
             <Card key={String(c.k)}><CardContent className="pt-5">
@@ -311,7 +328,11 @@ export function MetaContentHistory() {
                 {c.k !== ("posts" as any) && <span className="text-[10px] text-muted-foreground" title="Métricas vitalícias acumuladas até hoje de posts publicados no período (ciclo de vida)">Ciclo de vida</span>}
               </div>
               <div className="text-2xl font-bold">{fmt(c.cur)}</div>
-              <div className="text-xs text-muted-foreground">anterior: {fmt(c.prev)}{delta !== null ? ` (${delta >= 0 ? "+" : ""}${delta}%)` : ""}</div>
+              <div className="text-xs text-muted-foreground">
+                {comparison.fallbackAll
+                  ? "Histórico total"
+                  : `anterior: ${fmt(c.prev)}${delta !== null ? ` (${delta >= 0 ? "+" : ""}${delta}%)` : ""}`}
+              </div>
             </CardContent></Card>
           );
         })}

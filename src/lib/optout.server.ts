@@ -1,0 +1,85 @@
+const OPTOUT_KEYWORDS = new Set([
+  "stop",
+  "sair",
+  "baja",
+  "cancelar",
+  "descadastrar",
+  "unsubscribe",
+  "parar",
+  "no quiero recibir mas mensajes",
+  "nao quero receber mais mensagens",
+]);
+
+function normalizeOptOutText(text: string): string {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[.,!?;:]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function isOptOutMessage(text?: string | null): boolean {
+  if (!text) return false;
+  const normalized = normalizeOptOutText(text);
+  if (!normalized || normalized.length > 60) return false;
+  return OPTOUT_KEYWORDS.has(normalized);
+}
+
+/**
+ * Registra opt-out en public.campaign_optout (idempotente) y cancela targets pendientes
+ * de campañas para el número dado. Best-effort: nunca lanza excepción al webhook.
+ */
+export async function recordInboundOptOut(
+  admin: any,
+  input: {
+    companyId: string;
+    numero: string;
+    text: string;
+    origem?: string;
+  },
+): Promise<boolean> {
+  if (!input.companyId || !input.numero || !isOptOutMessage(input.text)) {
+    return false;
+  }
+  const cleanNumero = String(input.numero).trim();
+  const motivo = `Opt-out automático: "${String(input.text).trim().slice(0, 80)}"`;
+  const origem = input.origem || "webhook_inbound";
+
+  try {
+    const { data: existing } = await admin
+      .from("campaign_optout")
+      .select("id")
+      .eq("company_id", input.companyId)
+      .eq("numero", cleanNumero)
+      .limit(1)
+      .maybeSingle();
+
+    if (!existing?.id) {
+      await admin.from("campaign_optout").insert({
+        company_id: input.companyId,
+        numero: cleanNumero,
+        motivo,
+        origem,
+      } as any);
+    }
+
+    // Cancelar envíos pendientes en campaign_target para este número
+    await admin
+      .from("campaign_target")
+      .update({
+        status: "ignorado",
+        erro: "Opt-out solicitado por el contacto",
+      } as any)
+      .eq("company_id", input.companyId)
+      .eq("contato_numero", cleanNumero)
+      .eq("status", "pendente");
+
+    console.info(`[optout] Registrado opt-out para ${cleanNumero.slice(-4)} (company=${input.companyId})`);
+    return true;
+  } catch (err: any) {
+    console.warn("[optout] Fallo best-effort al registrar opt-out:", err?.message || err);
+    return false;
+  }
+}

@@ -625,8 +625,9 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
     const quotedText = resolvedReply.quotedText;
     const quoted = resolvedReply.quoted;
 
-    // Fallback inteligente: se a preferencial dapi_official estiver fora da janela 24h (e sem seleção explícita), mas houver dapi não-oficial conectada
-    if (!data.instanceId && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
+    // Compliance Meta: NUNCA desviar silenciosamente de WhatsApp Oficial a una instancia QR no oficial.
+    // Si la ventana de 24h está cerrada, bloquear el texto libre e indicar el envío de plantilla HSM aprobada.
+    if (!data.numero.includes("@g.us") && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
       try {
         const { getMetaResponseWindow } = await import("./meta-response-window.server");
         const win = await getMetaResponseWindow(sbAdmin, {
@@ -635,19 +636,14 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
           contactId: data.numero,
         });
         if (!win.open) {
-          const { data: fallbackRows } = await sbAdmin
-            .from("whatsapp_instances")
-            .select("id,instance_name,display_name,status,paused,numero,provider,instance_token")
-            .eq("company_id", companyId)
-            .eq("provider", "dapi")
-            .eq("status", "connected")
-            .or("paused.is.null,paused.eq.false")
-            .limit(1);
-          if (fallbackRows && fallbackRows.length > 0) {
-            inst = fallbackRows[0];
-          }
+          throw new Error(
+            "Ventana oficial de 24 horas cerrada para este contacto. Envía una plantilla HSM aprobada para reabrir la conversación."
+          );
         }
-      } catch (winErr) {
+      } catch (winErr: any) {
+        if (String(winErr?.message || "").includes("Ventana oficial de 24 horas")) {
+          throw winErr;
+        }
         console.warn("[sendWhatsappText] Verificação de janela Meta:", winErr);
       }
     }
@@ -1058,23 +1054,24 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     await assertGroupOutboundAllowed(sbAdmin, companyId, data.numero, inst.id);
 
     const isGroupMedia = data.numero.includes("@g.us");
-    if (!data.instanceId && !isGroupMedia && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
+    if (!isGroupMedia && (inst.provider === "dapi_official" || inst.provider === "oficial_meta")) {
       try {
         const { getMetaResponseWindow } = await import("./meta-response-window.server");
-        const win = await getMetaResponseWindow(sbAdmin, { companyId, provider: inst.provider as "dapi_official" | "oficial_meta", contactId: data.numero });
+        const win = await getMetaResponseWindow(sbAdmin, {
+          companyId,
+          provider: inst.provider as "dapi_official" | "oficial_meta",
+          contactId: data.numero,
+        });
         if (!win.open) {
-          const { data: fallbackRows } = await sbAdmin
-            .from("whatsapp_instances")
-            .select("id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id")
-            .eq("company_id", companyId)
-            .eq("provider", "dapi")
-            .eq("status", "connected")
-            .or("paused.is.null,paused.eq.false")
-            .limit(1);
-          if (fallbackRows && fallbackRows.length > 0) inst = fallbackRows[0];
+          throw new Error(
+            "Ventana oficial de 24 horas cerrada para este contacto. Envía una plantilla HSM aprobada antes de enviar archivos."
+          );
         }
-      } catch (winErr) {
-        console.warn("[sendWhatsappMedia] Verificación de ventana Meta:", winErr);
+      } catch (winErr: any) {
+        if (String(winErr?.message || "").includes("Ventana oficial de 24 horas")) {
+          throw winErr;
+        }
+        console.warn("[sendWhatsappMedia] Verificação de janela Meta:", winErr);
       }
     }
 

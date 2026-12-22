@@ -653,6 +653,16 @@ async function persistMessage(
       }
 
       if (!isHistorical) {
+        if (event.text?.trim()) {
+          const { recordInboundOptOut } = await import("@/lib/optout.server");
+          await recordInboundOptOut(supabaseAdmin, {
+            companyId: connection.company_id,
+            numero: event.phone,
+            text: event.text,
+            origem: connection.provider || "whatsapp_inbound",
+          });
+        }
+
         const isUntranscribedAudio = isAudio && (!event.text || !event.text.trim() || summaryText === "[ÁUDIO]");
 
         const { recordInboundAutomationEvent } = await import("@/lib/automations/inbound-events.server");

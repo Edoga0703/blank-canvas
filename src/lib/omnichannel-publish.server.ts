@@ -135,8 +135,16 @@ export async function executePostTargetsPublishing(
       }
     } catch (e: any) {
       status = "failed";
-      errorMessage = e?.message || "Erro desconhecido na publicação";
-      console.error(`[executePostTargetsPublishing] Falha em ${target.platform} (post ${postId}):`, errorMessage);
+      const rawMsg = String(e?.message || "Erro desconhecido na publicação");
+      if (/\(#100\).*no permission to publish|pages_manage_posts|\(#200\)/i.test(rawMsg)) {
+        errorMessage =
+          target.platform === "facebook"
+            ? "Sin permiso en Facebook para publicar videos (pages_manage_posts). Verifica que seas Administrador de la Página, activa pages_manage_posts en Facebook Login for Business y reconecta la cuenta en Conexiones."
+            : "Sin permiso en Instagram para publicar (instagram_content_publish). Reconecta tu cuenta en Conexiones con permisos completos.";
+      } else {
+        errorMessage = rawMsg;
+      }
+      console.error(`[executePostTargetsPublishing] Falha em ${target.platform} (post ${postId}):`, rawMsg);
     }
 
     targetResults.push({ platform: target.platform, status, error: errorMessage, url: publishedUrl });

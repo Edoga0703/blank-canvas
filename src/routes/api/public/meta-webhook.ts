@@ -881,6 +881,16 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               }
               if (!insertedMsg?.id) throw new Error(`Mensagem Meta ${stableMessageId} não retornou ID após o INSERT.`);
 
+              if (text) {
+                const { recordInboundOptOut } = await import("@/lib/optout.server");
+                await recordInboundOptOut(supabaseAdmin, {
+                  companyId: inst.company_id,
+                  numero: senderId,
+                  text,
+                  origem: inst.provider || "meta_inbound",
+                });
+              }
+
               if (attachment) {
                 const attachmentIdentity = String(attachment?.payload?.attachment_id ?? providerMediaUrl ?? `${stableMessageId}:0`);
                 const attachmentKey = createHash("sha256").update(attachmentIdentity).digest("hex");

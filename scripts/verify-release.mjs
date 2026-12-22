@@ -78,6 +78,7 @@ const migrationPairs = [
   "20261221030000_revoke_whatsapp_instance_token_from_authenticated.sql",
   "20261221210000_automation_security_scale_v22a.sql",
   "20261221220000_automation_test_sandbox_v23a.sql",
+  "20261222010000_meta_data_deletion_requests.sql",
 ];
 
 let migrationsOk = true;
