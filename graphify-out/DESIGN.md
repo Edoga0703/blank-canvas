@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-21T23:51:39.475995+00:00
+Generated: 2026-12-22T00:09:43.034921+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -308,6 +308,9 @@ Generated: 2026-12-21T23:51:39.475995+00:00
 - src/components/app-shell.tsx
 - src/components/auth-shell.tsx
 - src/components/automations/deletable-edge.tsx
+- src/components/automations/inspector/ExtendedNodeInspectors.tsx
+- src/components/automations/palette/AutomationPalette.tsx
+- src/components/automations/secrets/AutomationSecretsDialog.tsx
 - src/components/billing/meu-plano-panel.tsx
 - src/components/brand-mark.tsx
 - src/components/capi-wordmark.tsx

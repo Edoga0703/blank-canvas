@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T23:51:39.475995+00:00",
+  "generated_at": "2026-12-22T00:09:43.034921+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2198,6 +2198,10 @@
       "bytes": 2622
     },
     {
+      "path": "src/lib/automations/node-catalog.ts",
+      "bytes": 32400
+    },
+    {
       "path": "src/lib/integracoes/adapters.server.ts",
       "bytes": 19353
     },
@@ -2296,6 +2300,10 @@
     {
       "path": "src/lib/automations/__tests__/http-security.test.ts",
       "bytes": 2412
+    },
+    {
+      "path": "src/lib/automations/__tests__/node-catalog.test.ts",
+      "bytes": 1793
     },
     {
       "path": "src/lib/automations/__tests__/registry.test.ts",
@@ -2475,7 +2483,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 308783
+      "bytes": 289723
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -3648,6 +3656,18 @@
     {
       "path": "src/components/master/crm-admin/base-tab.tsx",
       "bytes": 4901
+    },
+    {
+      "path": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "bytes": 35003
+    },
+    {
+      "path": "src/components/automations/palette/AutomationPalette.tsx",
+      "bytes": 7467
+    },
+    {
+      "path": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "bytes": 9035
     },
     {
       "path": "src/components/agente/avatar-layers/index.tsx",
@@ -12616,6 +12636,18 @@
       "target": "../http-security.server"
     },
     {
+      "source": "src/lib/automations/__tests__/node-catalog.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/automations/__tests__/node-catalog.test.ts",
+      "target": "../node-catalog"
+    },
+    {
+      "source": "src/lib/automations/__tests__/node-catalog.test.ts",
+      "target": "../registry.server"
+    },
+    {
       "source": "src/lib/automations/__tests__/registry.test.ts",
       "target": "vitest"
     },
@@ -14386,6 +14418,22 @@
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
       "target": "@/components/automations/deletable-edge"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/automations/palette/AutomationPalette"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/automations/secrets/AutomationSecretsDialog"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/automations/inspector/ExtendedNodeInspectors"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/lib/automations/node-catalog"
     },
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
@@ -23574,6 +23622,110 @@
     {
       "source": "src/components/master/crm-admin/base-tab.tsx",
       "target": "@/lib/i18n/master-translations"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@xyflow/react"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/lib/automations/node-catalog"
+    },
+    {
+      "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
+      "target": "@/components/automations/secrets/AutomationSecretsDialog"
+    },
+    {
+      "source": "src/components/automations/palette/AutomationPalette.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/automations/palette/AutomationPalette.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/palette/AutomationPalette.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/automations/palette/AutomationPalette.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automations/palette/AutomationPalette.tsx",
+      "target": "@/lib/automations/node-catalog"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/lib/automations/node-catalog"
     },
     {
       "source": "src/components/agente/avatar-layers/index.tsx",
