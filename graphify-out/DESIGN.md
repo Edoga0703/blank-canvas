@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-22T00:09:43.034921+00:00
+Generated: 2026-12-22T00:24:21.328752+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -310,6 +310,7 @@ Generated: 2026-12-22T00:09:43.034921+00:00
 - src/components/automations/deletable-edge.tsx
 - src/components/automations/inspector/ExtendedNodeInspectors.tsx
 - src/components/automations/palette/AutomationPalette.tsx
+- src/components/automations/preview/PhonePreviewSimulator.tsx
 - src/components/automations/secrets/AutomationSecretsDialog.tsx
 - src/components/billing/meu-plano-panel.tsx
 - src/components/brand-mark.tsx

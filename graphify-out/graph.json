@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T00:09:43.034921+00:00",
+  "generated_at": "2026-12-22T00:24:21.328752+00:00",
   "files": [
     {
       "path": "package.json",
@@ -200,6 +200,10 @@
     {
       "path": "docs/sql/20261111080000_telegram_foundation_and_dual_transport.sql",
       "bytes": 13701
+    },
+    {
+      "path": "docs/sql/20261221220000_automation_test_sandbox_v23a.sql",
+      "bytes": 4347
     },
     {
       "path": "docs/sql/20261112010000_telegram_discussion_and_comment_moderation.sql",
@@ -2187,7 +2191,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 76965
+      "bytes": 85293
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2196,6 +2200,10 @@
     {
       "path": "src/lib/automations/webhook-endpoints.server.ts",
       "bytes": 2622
+    },
+    {
+      "path": "src/lib/automations/test-runner.server.ts",
+      "bytes": 9706
     },
     {
       "path": "src/lib/automations/node-catalog.ts",
@@ -2280,6 +2288,10 @@
     {
       "path": "src/lib/messaging/providers/meta-whatsapp.server.ts",
       "bytes": 7584
+    },
+    {
+      "path": "src/lib/automations/__tests__/test-runner.test.ts",
+      "bytes": 4196
     },
     {
       "path": "src/lib/automations/__tests__/split-ab.test.ts",
@@ -2483,7 +2495,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 289723
+      "bytes": 291699
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -3662,6 +3674,10 @@
       "bytes": 35003
     },
     {
+      "path": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "bytes": 19695
+    },
+    {
       "path": "src/components/automations/palette/AutomationPalette.tsx",
       "bytes": 7467
     },
@@ -3752,6 +3768,10 @@
     {
       "path": "supabase/migrations/20261009040000_complementary_modules.sql",
       "bytes": 8980
+    },
+    {
+      "path": "supabase/migrations/20261221220000_automation_test_sandbox_v23a.sql",
+      "bytes": 4347
     },
     {
       "path": "supabase/migrations/20261112010000_telegram_discussion_and_comment_moderation.sql",
@@ -12284,12 +12304,44 @@
       "target": "./secrets.server"
     },
     {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./test-runner.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./test-runner.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./test-runner.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./test-runner.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
       "source": "src/lib/automations/webhook-endpoints.server.ts",
       "target": "node:crypto"
     },
     {
       "source": "src/lib/automations/webhook-endpoints.server.ts",
       "target": "./schema"
+    },
+    {
+      "source": "src/lib/automations/test-runner.server.ts",
+      "target": "./schema"
+    },
+    {
+      "source": "src/lib/automations/test-runner.server.ts",
+      "target": "./registry.server"
+    },
+    {
+      "source": "src/lib/automations/test-runner.server.ts",
+      "target": "./node-catalog"
     },
     {
       "source": "src/lib/integracoes/adapters.server.ts",
@@ -12594,6 +12646,18 @@
     {
       "source": "src/lib/messaging/providers/meta-whatsapp.server.ts",
       "target": "@/lib/messaging/contracts"
+    },
+    {
+      "source": "src/lib/automations/__tests__/test-runner.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/automations/__tests__/test-runner.test.ts",
+      "target": "../test-runner.server"
+    },
+    {
+      "source": "src/lib/automations/__tests__/test-runner.test.ts",
+      "target": "../schema"
     },
     {
       "source": "src/lib/automations/__tests__/split-ab.test.ts",
@@ -14434,6 +14498,14 @@
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
       "target": "@/lib/automations/node-catalog"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/automations/preview/PhonePreviewSimulator"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/ui/sheet"
     },
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
@@ -23666,6 +23738,50 @@
     {
       "source": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
       "target": "@/components/automations/secrets/AutomationSecretsDialog"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/components/automations/preview/PhonePreviewSimulator.tsx",
+      "target": "@/lib/automations/node-catalog"
     },
     {
       "source": "src/components/automations/palette/AutomationPalette.tsx",
