@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-22T00:24:21.328752+00:00
+Generated: 2026-12-22T00:51:08.977240+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -307,6 +307,8 @@ Generated: 2026-12-22T00:24:21.328752+00:00
 - src/components/announcement-manager.tsx
 - src/components/app-shell.tsx
 - src/components/auth-shell.tsx
+- src/components/automations/ai/AiWorkflowGeneratorModal.tsx
+- src/components/automations/analytics/WorkflowAnalyticsBar.tsx
 - src/components/automations/deletable-edge.tsx
 - src/components/automations/inspector/ExtendedNodeInspectors.tsx
 - src/components/automations/palette/AutomationPalette.tsx

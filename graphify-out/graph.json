@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T00:24:21.328752+00:00",
+  "generated_at": "2026-12-22T00:51:08.977240+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2182,8 +2182,16 @@
       "bytes": 5675
     },
     {
+      "path": "src/lib/automations/ai-generator.server.ts",
+      "bytes": 10417
+    },
+    {
       "path": "src/lib/automations/types.ts",
       "bytes": 2646
+    },
+    {
+      "path": "src/lib/automations/analytics.server.ts",
+      "bytes": 2739
     },
     {
       "path": "src/lib/automations/inbound-events.server.ts",
@@ -2191,7 +2199,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 85293
+      "bytes": 92355
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2288,6 +2296,10 @@
     {
       "path": "src/lib/messaging/providers/meta-whatsapp.server.ts",
       "bytes": 7584
+    },
+    {
+      "path": "src/lib/automations/__tests__/ai-generator.test.ts",
+      "bytes": 3516
     },
     {
       "path": "src/lib/automations/__tests__/test-runner.test.ts",
@@ -2483,7 +2495,7 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 119844
+      "bytes": 120533
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2495,7 +2507,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 291699
+      "bytes": 294036
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -3678,12 +3690,20 @@
       "bytes": 19695
     },
     {
+      "path": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "bytes": 7829
+    },
+    {
       "path": "src/components/automations/palette/AutomationPalette.tsx",
       "bytes": 7467
     },
     {
       "path": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
       "bytes": 9035
+    },
+    {
+      "path": "src/components/automations/analytics/WorkflowAnalyticsBar.tsx",
+      "bytes": 2862
     },
     {
       "path": "src/components/agente/avatar-layers/index.tsx",
@@ -12188,6 +12208,26 @@
       "target": "@/lib/inbound-automation.server"
     },
     {
+      "source": "src/lib/automations/ai-generator.server.ts",
+      "target": "./schema"
+    },
+    {
+      "source": "src/lib/automations/ai-generator.server.ts",
+      "target": "./registry.server"
+    },
+    {
+      "source": "src/lib/automations/ai-generator.server.ts",
+      "target": "./node-catalog"
+    },
+    {
+      "source": "src/lib/automations/ai-generator.server.ts",
+      "target": "@/lib/lovable-ai.server"
+    },
+    {
+      "source": "src/lib/automations/ai-generator.server.ts",
+      "target": "@/lib/ai-language.server"
+    },
+    {
       "source": "src/lib/automations/types.ts",
       "target": "zod"
     },
@@ -12322,6 +12362,18 @@
     {
       "source": "src/lib/automations/functions.ts",
       "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./ai-generator.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "@/lib/supabase-paging.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./analytics.server"
     },
     {
       "source": "src/lib/automations/webhook-endpoints.server.ts",
@@ -12646,6 +12698,18 @@
     {
       "source": "src/lib/messaging/providers/meta-whatsapp.server.ts",
       "target": "@/lib/messaging/contracts"
+    },
+    {
+      "source": "src/lib/automations/__tests__/ai-generator.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/automations/__tests__/ai-generator.test.ts",
+      "target": "../ai-generator.server"
+    },
+    {
+      "source": "src/lib/automations/__tests__/ai-generator.test.ts",
+      "target": "../analytics.server"
     },
     {
       "source": "src/lib/automations/__tests__/test-runner.test.ts",
@@ -14233,6 +14297,10 @@
     },
     {
       "source": "src/routes/app/automacoes.index.tsx",
+      "target": "@/components/automations/ai/AiWorkflowGeneratorModal"
+    },
+    {
+      "source": "src/routes/app/automacoes.index.tsx",
       "target": "@/components/ui/button"
     },
     {
@@ -14502,6 +14570,10 @@
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
       "target": "@/components/automations/preview/PhonePreviewSimulator"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/automations/analytics/WorkflowAnalyticsBar"
     },
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
@@ -23784,6 +23856,50 @@
       "target": "@/lib/automations/node-catalog"
     },
     {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/automations/ai/AiWorkflowGeneratorModal.tsx",
+      "target": "@/lib/automations/functions"
+    },
+    {
       "source": "src/components/automations/palette/AutomationPalette.tsx",
       "target": "react"
     },
@@ -23842,6 +23958,18 @@
     {
       "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
       "target": "@/lib/automations/node-catalog"
+    },
+    {
+      "source": "src/components/automations/analytics/WorkflowAnalyticsBar.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/analytics/WorkflowAnalyticsBar.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automations/analytics/WorkflowAnalyticsBar.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/agente/avatar-layers/index.tsx",
