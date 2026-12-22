@@ -11,18 +11,21 @@ export const listAgendamentos = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    let q = supabase
-      .from("mensagem_agendada")
-      .select("*")
-      .eq("company_id", companyId)
-      .is("parent_id", null)
-      .order("agendado_para", { ascending: true });
-    if (data?.tipo && data.tipo !== "all") q = q.eq("tipo", data.tipo);
-    if (data?.from) q = q.gte("agendado_para", data.from);
-    if (data?.to) q = q.lte("agendado_para", data.to);
-    const { data: rows, error } = await q;
-    if (error) throw error;
-    return rows ?? [];
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    return fetchPagedRows<any>(
+      () => {
+        let q = supabase
+          .from("mensagem_agendada")
+          .select("*")
+          .eq("company_id", companyId)
+          .is("parent_id", null);
+        if (data?.tipo && data.tipo !== "all") q = q.eq("tipo", data.tipo);
+        if (data?.from) q = q.gte("agendado_para", data.from);
+        if (data?.to) q = q.lte("agendado_para", data.to);
+        return q.order("agendado_para", { ascending: true }).order("id", { ascending: true });
+      },
+      { maxRows: 50_000, pageSize: 1000 },
+    );
   });
 
 async function checkConflict(

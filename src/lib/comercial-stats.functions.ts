@@ -22,31 +22,37 @@ export const getComercialStats = createServerFn({ method: "GET" })
     const range = data.from && data.to ? { from: data.from, to: data.to } : monthRange();
     const prev = previousOf(range);
 
-    let qCurrent = supabase
-      .from("crm_venda")
-      .select("valor_cents")
-      .eq("company_id", companyId)
-      .gte("vendido_em", range.from)
-      .lt("vendido_em", range.to);
-
-    if (data.ownerId && data.ownerId !== "all") qCurrent = qCurrent.eq("owner_id", data.ownerId);
-
-    let qPrev = supabase
-      .from("crm_venda")
-      .select("valor_cents")
-      .eq("company_id", companyId)
-      .gte("vendido_em", prev.from)
-      .lt("vendido_em", prev.to);
-
-    if (data.ownerId && data.ownerId !== "all") qPrev = qPrev.eq("owner_id", data.ownerId);
-
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const ref = new Date(range.from);
     const yearMonth = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, "0")}`;
 
-
-    const [{ data: currentSales }, { data: prevSales }, { data: goals }] = await Promise.all([
-      qCurrent,
-      qPrev,
+    const [currentSales, prevSales, { data: goals }] = await Promise.all([
+      fetchPagedRows<{ valor_cents: number }>(
+        () => {
+          let q = supabase
+            .from("crm_venda")
+            .select("valor_cents")
+            .eq("company_id", companyId)
+            .gte("vendido_em", range.from)
+            .lt("vendido_em", range.to);
+          if (data.ownerId && data.ownerId !== "all") q = q.eq("owner_id", data.ownerId);
+          return q.order("id", { ascending: true });
+        },
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
+      fetchPagedRows<{ valor_cents: number }>(
+        () => {
+          let q = supabase
+            .from("crm_venda")
+            .select("valor_cents")
+            .eq("company_id", companyId)
+            .gte("vendido_em", prev.from)
+            .lt("vendido_em", prev.to);
+          if (data.ownerId && data.ownerId !== "all") q = q.eq("owner_id", data.ownerId);
+          return q.order("id", { ascending: true });
+        },
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
       supabase
         .from("crm_goals")
         .select("user_id, value_cents")
@@ -84,14 +90,20 @@ export const getTeamPerformance = createServerFn({ method: "GET" })
     const ref = new Date(range.from);
     const yearMonth = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, "0")}`;
 
-    const [{ data: memberRows }, { data: sales }, { data: goals }] = await Promise.all([
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [{ data: memberRows }, sales, { data: goals }] = await Promise.all([
       supabase.from("company_user").select("user_id, role").eq("company_id", companyId).eq("ativo", true),
-      supabase
-        .from("crm_venda")
-        .select("owner_id, valor_cents")
-        .eq("company_id", companyId)
-        .gte("vendido_em", range.from)
-        .lt("vendido_em", range.to),
+      fetchPagedRows<{ owner_id: string | null; valor_cents: number }>(
+        () =>
+          supabase
+            .from("crm_venda")
+            .select("owner_id, valor_cents")
+            .eq("company_id", companyId)
+            .gte("vendido_em", range.from)
+            .lt("vendido_em", range.to)
+            .order("id", { ascending: true }),
+        { maxRows: 50_000, pageSize: 1000 },
+      ),
       supabase
         .from("crm_goals")
         .select("user_id, value_cents")
@@ -248,13 +260,19 @@ export const getReportsData = createServerFn({ method: "GET" })
 
     const range = data.from && data.to ? { from: data.from, to: data.to } : monthRange();
 
-    const { data: sales } = await supabase
-      .from("crm_venda")
-      .select("valor_cents, vendido_em")
-      .eq("company_id", companyId)
-      .gte("vendido_em", range.from)
-      .lt("vendido_em", range.to)
-      .order("vendido_em", { ascending: true });
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const sales = await fetchPagedRows<{ valor_cents: number; vendido_em: string }>(
+      () =>
+        supabase
+          .from("crm_venda")
+          .select("valor_cents, vendido_em")
+          .eq("company_id", companyId)
+          .gte("vendido_em", range.from)
+          .lt("vendido_em", range.to)
+          .order("vendido_em", { ascending: true })
+          .order("id", { ascending: true }),
+      { maxRows: 50_000, pageSize: 1000 },
+    );
 
     const start = new Date(range.from);
     const end = new Date(range.to);
