@@ -68,6 +68,15 @@ export const Route = createFileRoute("/api/public/form-submit")({
             return def ? clean[def.id] ?? "" : "";
           };
           const numeroRaw = byMap("numero") || String(campos["numero"] ?? "");
+          const numeroDigits = numeroRaw.replace(/\D/g, "");
+          if (numeroDigits.length < 10 || numeroDigits.length > 15 || /^(\d)\1+$/.test(numeroDigits)) {
+            return cors(
+              Response.json(
+                { ok: false, error: "Teléfono inválido. Ingresa entre 10 y 15 dígitos válidos con código de país." },
+                { status: 400 },
+              ),
+            );
+          }
           const nome = byMap("nome") || String(campos["nome"] ?? "") || null;
           const email = byMap("email") || null;
 
@@ -149,8 +158,19 @@ export const Route = createFileRoute("/api/public/form-submit")({
 
           if (form.wa_auto_enviar && form.wa_mensagem) {
             try {
+              const cleanDest = String(result.numero || "").replace(/\D/g, "");
+              const { data: optRow } = cleanDest
+                ? await (supabaseAdmin as any)
+                    .from("campaign_optout")
+                    .select("id")
+                    .eq("company_id", form.company_id)
+                    .eq("numero", cleanDest)
+                    .limit(1)
+                    .maybeSingle()
+                : { data: null };
+
               const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
-              const inst = await getActiveInstance(form.company_id);
+              const inst = optRow?.id ? null : await getActiveInstance(form.company_id);
               if (inst) {
                 const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
                 const texto = String(form.wa_mensagem).replace(/\{\{nome\}\}/g, nome || "");

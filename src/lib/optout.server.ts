@@ -69,7 +69,7 @@ export async function recordInboundOptOut(
     await admin
       .from("campaign_target")
       .update({
-        status: "ignorado",
+        status: "pulado",
         erro: "Opt-out solicitado por el contacto",
       } as any)
       .eq("company_id", input.companyId)
