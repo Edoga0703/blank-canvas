@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useLanguage } from "@/lib/i18n/context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +22,8 @@ const COLORS = ["#F59E0B", "#0B22FE", "#EF4444", "#22C55E", "#8B5CF6", "#EC4899"
 type TeamMember = { user_id: string; nome: string | null; email: string | null };
 
 export function DepartamentosTab() {
+  const { tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const load = useServerFn(listDepartments);
   const save = useServerFn(saveDepartment);
   const remove = useServerFn(deleteDepartment);
@@ -62,9 +66,20 @@ export function DepartamentosTab() {
   }
 
   async function onDelete(id: string) {
-    if (!confirm("Excluir este departamento?")) return;
-    try { await remove({ data: { id } }); toast.success("Excluído"); await reload(); }
-    catch (e: any) { toast.error(e?.message); }
+    const ok = await confirmDialog({
+      title: tr("¿Eliminar este departamento?", "Excluir este departamento?", "Delete this department?"),
+      description: tr("Esta acción no se puede deshacer.", "Esta ação não pode ser desfeita.", "This action cannot be undone."),
+      confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await remove({ data: { id } });
+      toast.success(tr("Departamento eliminado", "Departamento excluído", "Department deleted"));
+      await reload();
+    } catch (e: any) {
+      toast.error(e?.message || tr("Error al eliminar", "Erro ao excluir", "Failed to delete"));
+    }
   }
 
 
@@ -144,9 +159,14 @@ export function DepartamentosTab() {
       )}
 
       <p className="text-[11px] text-muted-foreground text-center">
-        Departamentos organizam sua equipe por área. O roteamento automático de conversas por departamento entra em breve.
+        {tr(
+          "Los departamentos organizan tu equipo por área. El enrutamiento automático por departamento llegará pronto.",
+          "Departamentos organizam sua equipe por área. O roteamento automático de conversas por departamento entra em breve.",
+          "Departments organize your team by area. Automatic routing by department is coming soon.",
+        )}
       </p>
 
+      {ConfirmModal}
     </div>
   );
 }

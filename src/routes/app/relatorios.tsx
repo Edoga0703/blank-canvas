@@ -45,7 +45,7 @@ const COR: Record<string, string> = {
 };
 
 function RelatoriosPage() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const panoramaFn = useServerFn(panoramaAtendimentos);
   const analisarFn = useServerFn(analisarAtendimentosAtivos);
   const contatosFn = useServerFn(listarContatosEnvioRelatorio);
@@ -65,6 +65,7 @@ function RelatoriosPage() {
   const [busca, setBusca] = useState("");
   const [data, setData] = useState<{ rows: Row[]; atendentes: { id: string; nome: string }[]; resumo: any }>({ rows: [], atendentes: [], resumo: {} });
   const [loading, setLoading] = useState(true);
+  const [moduleDisabled, setModuleDisabled] = useState(false);
   const [analisando, setAnalisando] = useState(false);
   const [progresso, setProgresso] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -81,9 +82,15 @@ function RelatoriosPage() {
     try {
       const f = filtros.current;
       setData(await panoramaFn({ data: { de: f.de, ate: f.ate, situacao: f.situacao || null, atendenteId: f.atendenteId || null } }) as any);
+      setModuleDisabled(false);
       setUpdatedAt(new Date());
     } catch (e: any) {
-      if (!silencioso) toast.error(e?.message ?? "Não foi possível carregar.");
+      const msg = String(e?.message || "");
+      if (msg.includes("REPORT_MODULE_DISABLED") || msg.includes("indisponível")) {
+        setModuleDisabled(true);
+      } else if (!silencioso) {
+        toast.error(msg || tr("No se pudo cargar el reporte.", "Não foi possível carregar.", "Could not load report."));
+      }
     } finally {
       if (!silencioso) setLoading(false);
     }
@@ -273,14 +280,24 @@ function RelatoriosPage() {
           <p className="mt-1 text-sm text-muted-foreground">{t("reports.subtitle", undefined, "Visão diária da equipe")}{updatedAt ? ` · ${t("reports.updated_at", undefined, "Atualizado às")} ${updatedAt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button className="bg-report-accent text-primary-foreground hover:bg-report-accent/90" onClick={() => void analisar()} disabled={analisando}>
+          <Button className="bg-report-accent text-primary-foreground hover:bg-report-accent/90" onClick={() => void analisar()} disabled={analisando || moduleDisabled}>
             {analisando ? <Loader2 className="animate-spin" /> : <Bot />}{analisando ? `${t("reports.analyzing", undefined, "Analisando")} ${progresso}%` : t("reports.analyze_ai", undefined, "Analisar com IA")}
           </Button>
-          <Button variant="outline" onClick={() => void openSend()}><Send />{t("reports.send", undefined, "Enviar")}</Button>
-          <Button variant="outline" onClick={pdf}><FileText />{t("reports.pdf", undefined, "PDF")}</Button>
-          <Button variant="outline" onClick={excel}><FileSpreadsheet />{t("reports.excel", undefined, "Excel")}</Button>
+          <Button variant="outline" onClick={() => void openSend()} disabled={moduleDisabled || data.rows.length === 0}><Send />{t("reports.send", undefined, "Enviar")}</Button>
+          <Button variant="outline" onClick={pdf} disabled={moduleDisabled || data.rows.length === 0}><FileText />{t("reports.pdf", undefined, "PDF")}</Button>
+          <Button variant="outline" onClick={excel} disabled={moduleDisabled || data.rows.length === 0}><FileSpreadsheet />{t("reports.excel", undefined, "Excel")}</Button>
         </div>
       </header>
+
+      {moduleDisabled && (
+        <div className="mx-5 my-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200 lg:mx-7">
+          {tr(
+            "El módulo de Reportes Operacionales no está habilitado para esta empresa. Contacta al administrador para activarlo.",
+            "O módulo de Relatórios Operacionais não está habilitado para esta empresa. Contate o administrador para ativá-lo.",
+            "The Operational Reports module is not enabled for this company. Contact your administrator to activate it.",
+          )}
+        </div>
+      )}
 
       <section className="border-b border-border bg-report-background/70 px-5 py-4 lg:px-7" aria-label="Filtros do relatório">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[0.9fr_0.9fr_1.15fr_1.25fr_auto_auto] xl:items-end">

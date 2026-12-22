@@ -134,21 +134,28 @@ export const deleteTag = createServerFn({ method: "POST" })
 
     if (tagNameToRemove) {
       const targetLower = tagNameToRemove.toLowerCase();
-      const { data: matchingCards } = await supabase
-        .from("crm_cards")
-        .select("id, tags")
-        .eq("company_id", cid)
-        .not("tags", "is", null)
-        .limit(2000);
-      for (const card of (matchingCards ?? []) as any[]) {
+      const { fetchAllPagedRows } = await import("./ai-admin.server");
+      const matchingCards = await fetchAllPagedRows<{ id: string; tags: string[] | null }>((from, to, withCount) =>
+        supabase
+          .from("crm_cards")
+          .select("id, tags", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", cid)
+          .not("tags", "is", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+      for (const card of matchingCards) {
         const curTags: string[] = Array.isArray(card.tags) ? card.tags : [];
         if (curTags.some((t) => String(t).trim().toLowerCase() === targetLower)) {
           const nextTags = curTags.filter((t) => String(t).trim().toLowerCase() !== targetLower);
-          await supabase
+          const { error: updErr } = await supabase
             .from("crm_cards")
             .update({ tags: nextTags } as any)
             .eq("id", card.id)
             .eq("company_id", cid);
+          if (updErr) {
+            throw new Error(`No se pudo limpiar la etiqueta en el lead ${card.id}: ${updErr.message}`);
+          }
         }
       }
     }
