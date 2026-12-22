@@ -1,24 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-async function authBearerToken(request: Request): Promise<{ companyId: string; userId: string | null } | null> {
-  const { extractRawTokenFromRequest, resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
-  const tokenStr = extractRawTokenFromRequest(request);
-  if (!tokenStr) return null;
-
-  const data = await resolveApiTokenByRaw(tokenStr);
-  if (!data || data.revogado) return null;
-  if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return null;
-
-  // Atualiza último uso
-  await (supabaseAdmin as any)
-    .from("api_token")
-    .update({ ultimo_uso_em: new Date().toISOString() })
-    .eq("id", data.id);
-
-  return { companyId: data.company_id as string, userId: data.criado_por as string | null };
-}
-
 /**
  * Endpoint de API pública para Agentes e IA Externa (Fase 6):
  * POST /api/public/content/drafts
@@ -29,12 +11,30 @@ export const Route = createFileRoute("/api/public/content/drafts")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const auth = await authBearerToken(request);
-        if (!auth) {
+        const { authenticateGatewayRequest, GatewayHttpError, hasScope } = await import(
+          "@/lib/ai-gateway/auth.server"
+        );
+        let auth;
+        try {
+          auth = await authenticateGatewayRequest(request);
+        } catch (err) {
+          if (err instanceof GatewayHttpError) {
+            return new Response(JSON.stringify({ ok: false, error: err.message, code: err.code }), {
+              status: err.status,
+              headers: { "Content-Type": "application/json", ...err.headers },
+            });
+          }
           return new Response(JSON.stringify({ ok: false, error: "Unauthorized: Token Bearer inválido ou revogado." }), {
             status: 401,
             headers: { "Content-Type": "application/json" },
           });
+        }
+
+        if (!hasScope(auth, "social:write") && !hasScope(auth, "social:publish")) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Forbidden: scope 'social:write' requerido para crear borradores." }),
+            { status: 403, headers: { "Content-Type": "application/json" } },
+          );
         }
 
         const { companyId, userId } = auth;

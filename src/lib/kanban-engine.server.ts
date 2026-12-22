@@ -148,6 +148,46 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
     return { id: card.id, status: "canal_desconectado" };
   }
 
+  // Verificar opt-out antes de consumir IA o enviar mensaje automático
+  const cleanCardNumero = String(card.numero || "").replace(/\D/g, "");
+  if (cleanCardNumero) {
+    const { data: optRow } = await (admin as any)
+      .from("campaign_optout")
+      .select("id")
+      .eq("company_id", card.company_id)
+      .eq("numero", cleanCardNumero)
+      .limit(1)
+      .maybeSingle();
+    if (optRow?.id) {
+      await admin
+        .from("crm_cards")
+        .update({ regua_ultimo_disparo_em: new Date().toISOString() } as any)
+        .eq("id", card.id);
+      return { id: card.id, status: "opt_out" };
+    }
+  }
+
+  // En canales oficiales Meta, comprobar ventana de 24h ANTES de gastar tokens de IA (evita loop infinito)
+  if (inst.provider === "dapi_official" || inst.provider === "oficial_meta") {
+    try {
+      const { getMetaResponseWindow } = await import("./meta-response-window.server");
+      const win = await getMetaResponseWindow(admin, {
+        companyId: card.company_id,
+        provider: inst.provider as "dapi_official" | "oficial_meta",
+        contactId: card.numero,
+      });
+      if (!win.open) {
+        await admin
+          .from("crm_cards")
+          .update({ regua_ultimo_disparo_em: new Date().toISOString() } as any)
+          .eq("id", card.id);
+        return { id: card.id, status: "janela_24h_fechada" };
+      }
+    } catch (winErr) {
+      console.warn("[kanban-engine] Verificación de ventana Meta:", winErr);
+    }
+  }
+
 
   const { data: compRow } = await admin
     .from("company")

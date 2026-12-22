@@ -168,7 +168,7 @@ export const catalogTools: ToolDefinition[] = [
     inputSchema: {
       type: "object",
       properties: {
-        active_only: { type: "boolean", description: "Si true, devuelve solo servicios activos." },
+        active_only: { type: "boolean", description: "Por defecto true (solo servicios activos). Pasar false para incluir inactivos." },
       },
       additionalProperties: false,
     },
@@ -182,7 +182,7 @@ export const catalogTools: ToolDefinition[] = [
         .order("nome", { ascending: true })
         .order("id", { ascending: true })
         .limit(200);
-      if (args.active_only === true) q = q.eq("ativo", true);
+      if (args.active_only !== false) q = q.eq("ativo", true);
 
       const { data, error } = await q;
       if (error) throw new Error(`Error al listar servicios: ${error.message}`);

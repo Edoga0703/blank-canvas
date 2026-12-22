@@ -37,18 +37,25 @@ export function FormulariosTab() {
   const origin = "https://capiconversa.com";
 
   function copyLink(slug: string) {
-    navigator.clipboard.writeText(`${origin}/f/${slug}`).then(() => toast.success("Link copiado"));
+    navigator.clipboard
+      .writeText(`${origin}/f/${slug}`)
+      .then(() => toast.success(tr("Enlace copiado", "Link copiado", "Link copied")));
   }
 
   async function remove(id: string) {
-    const ok = await confirmDialog({ title: tr("¿Eliminar este formulario?", "Excluir este formulário?", "Delete this form?"), description: tr("El enlace público dejará de funcionar.", "O link deixará de funcionar.", "The public link will stop working."), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
+    const ok = await confirmDialog({
+      title: tr("¿Eliminar este formulario?", "Excluir este formulário?", "Delete this form?"),
+      description: tr("El enlace público dejará de funcionar.", "O link deixará de funcionar.", "The public link will stop working."),
+      confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+      destructive: true,
+    });
     if (!ok) return;
     try {
       await del({ data: { id } });
-      toast.success("Formulário excluído");
+      toast.success(tr("Formulario eliminado", "Formulário excluído", "Form deleted"));
       refresh();
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha");
+      toast.error(e?.message ?? tr("Error al eliminar", "Falha", "Failed"));
     }
   }
 
@@ -57,10 +64,14 @@ export function FormulariosTab() {
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base sm:text-lg font-semibold flex items-center gap-2">
-            <FileText className="size-4" /> Formulários de captura
+            <FileText className="size-4" /> {tr("Formularios de captura", "Formulários de captura", "Lead capture forms")}
           </h2>
           <p className="text-xs text-muted-foreground">
-            Crie páginas de captura com link próprio. Quem preencher entra direto no seu CRM.
+            {tr(
+              "Crea páginas de captura con enlace propio. Quien complete entra directo a tu CRM.",
+              "Crie páginas de captura com link próprio. Quem preencher entra direto no seu CRM.",
+              "Create capture pages with a custom link. Submissions go straight into your CRM.",
+            )}
           </p>
         </div>
         <Button
@@ -69,18 +80,22 @@ export function FormulariosTab() {
             setOpen(true);
           }}
         >
-          <Plus className="size-4 mr-1.5" /> Novo formulário
+          <Plus className="size-4 mr-1.5" /> {tr("Nuevo formulario", "Novo formulário", "New form")}
         </Button>
       </div>
 
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Carregando...
+          <Loader2 className="size-4 animate-spin" /> {tr("Cargando...", "Carregando...", "Loading...")}
         </div>
       ) : rows.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Nenhum formulário ainda. Crie o primeiro e use o link nas suas campanhas.
+            {tr(
+              "Aún no hay formularios. Crea el primero y usa el enlace en tus campañas.",
+              "Nenhum formulário ainda. Crie o primeiro e use o link nas suas campanhas.",
+              "No forms yet. Create your first one and share the link in your campaigns.",
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -94,7 +109,7 @@ export function FormulariosTab() {
                     <div className="min-w-0">
                       <div className="font-semibold truncate flex items-center gap-2">
                         {f.nome}
-                        {!f.ativo && <Badge variant="secondary">Inativo</Badge>}
+                        {!f.ativo && <Badge variant="secondary">{tr("Inactivo", "Inativo", "Inactive")}</Badge>}
                       </div>
                       <a
                         href={`/f/${f.slug}`}
@@ -113,16 +128,22 @@ export function FormulariosTab() {
 
                   <div className="flex gap-4 text-xs text-muted-foreground">
                     <span><b className="text-foreground">{f.submits}</b> leads</span>
-                    {conv != null && <span><b className="text-foreground">{conv}%</b> conversão</span>}
-                    <span>{(f.campos as any[])?.length ?? 0} campos</span>
+                    {conv != null && (
+                      <span>
+                        <b className="text-foreground">{conv}%</b> {tr("conversión", "conversão", "conversion")}
+                      </span>
+                    )}
+                    <span>
+                      {(f.campos as any[])?.length ?? 0} {tr("campos", "campos", "fields")}
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
                     <Button size="sm" variant="outline" onClick={() => { setEditing(f); setOpen(true); }}>
-                      <Pencil className="size-3.5 mr-1" /> Editar
+                      <Pencil className="size-3.5 mr-1" /> {tr("Editar", "Editar", "Edit")}
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => copyLink(f.slug)}>
-                      <Copy className="size-3.5 mr-1" /> Copiar link
+                      <Copy className="size-3.5 mr-1" /> {tr("Copiar enlace", "Copiar link", "Copy link")}
                     </Button>
                     <Button size="sm" variant="ghost" asChild>
                       <a href={`/f/${f.slug}`} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /></a>
@@ -131,8 +152,13 @@ export function FormulariosTab() {
                       size="sm"
                       variant="ghost"
                       onClick={async () => {
-                        try { await dup({ data: { id: f.id } }); toast.success("Formulário duplicado"); refresh(); }
-                        catch (e: any) { toast.error(e?.message ?? "Falha"); }
+                        try {
+                          await dup({ data: { id: f.id } });
+                          toast.success(tr("Formulario duplicado", "Formulário duplicado", "Form duplicated"));
+                          refresh();
+                        } catch (e: any) {
+                          toast.error(e?.message ?? tr("Error al duplicar", "Falha", "Failed"));
+                        }
                       }}
                     >
                       <Files className="size-3.5" />
@@ -149,7 +175,7 @@ export function FormulariosTab() {
       )}
 
       <FormBuilderDialog open={open} onOpenChange={setOpen} initial={editing} onSaved={refresh} />
-          {ConfirmModal}
+      {ConfirmModal}
     </div>
   );
 }

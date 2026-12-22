@@ -2,6 +2,30 @@ import { createFileRoute } from "@tanstack/react-router";
 import { timingSafeEqual, createHash } from "node:crypto";
 import { normalizeBrPhone } from "@/lib/br-phone";
 
+const WEBHOOK_RATE_WINDOW_MS = 60_000;
+const WEBHOOK_RATE_MAX_REQ = 60;
+const webhookRateHits = new Map<string, number[]>();
+
+function isWebhookRateLimited(key: string): boolean {
+  const now = Date.now();
+  const prev = webhookRateHits.get(key) ?? [];
+  const recent = prev.filter((ts) => now - ts < WEBHOOK_RATE_WINDOW_MS);
+  if (recent.length >= WEBHOOK_RATE_MAX_REQ) {
+    webhookRateHits.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  webhookRateHits.set(key, recent);
+  if (webhookRateHits.size > 2000) {
+    for (const [k, v] of webhookRateHits.entries()) {
+      if (v.length === 0 || now - v[v.length - 1] >= WEBHOOK_RATE_WINDOW_MS) {
+        webhookRateHits.delete(k);
+      }
+    }
+  }
+  return false;
+}
+
 function cors(res: Response) {
   res.headers.set("Access-Control-Allow-Origin", "*");
   res.headers.set("Access-Control-Allow-Headers", "content-type, x-webhook-secret, webhook-secret, x-secret, authorization");
@@ -18,6 +42,19 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
           const token = String(params.token ?? "").trim();
           if (!token || !token.startsWith("whk_")) {
             return cors(new Response("Invalid token", { status: 404 }));
+          }
+
+          const clientIp =
+            request.headers.get("cf-connecting-ip") ||
+            request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+            "unknown";
+          if (isWebhookRateLimited(`${token}:${clientIp}`)) {
+            return cors(
+              new Response("Too many requests", {
+                status: 429,
+                headers: { "Retry-After": "60" },
+              }),
+            );
           }
 
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

@@ -5,7 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   listCampaigns, saveCampaign, deleteCampaign, startCampaign,
   pauseCampaign, cancelCampaign, listAvailableTags, getCampaign,
-  listCampaignConnections, listCampaignTemplates,
+  listCampaignConnections, listCampaignTemplates, previewAudience,
+  searchCampaignContacts,
 } from "@/lib/campaigns.functions";
 import { listApprovedHsmForInstance } from "@/lib/hsm-templates.functions";
 import { Card } from "@/components/ui/card";
@@ -116,6 +117,8 @@ function CampanhasPage() {
   const getOne = useServerFn(getCampaign);
   const connsFn = useServerFn(listCampaignConnections);
   const tplsFn = useServerFn(listCampaignTemplates);
+  const previewFn = useServerFn(previewAudience);
+  const searchContactsFn = useServerFn(searchCampaignContacts);
 
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<any[]>([]);
@@ -133,6 +136,63 @@ function CampanhasPage() {
   const [editing, setEditing] = useState<any | null>(null);
   const [details, setDetails] = useState<any | null>(null);
   const [confirmStart, setConfirmStart] = useState<string | null>(null);
+
+  const [audiencePreview, setAudiencePreview] = useState<any | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactResults, setContactResults] = useState<any[]>([]);
+  const [searchingContacts, setSearchingContacts] = useState(false);
+
+  useEffect(() => {
+    if (!open || !editing) {
+      setAudiencePreview(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoadingPreview(true);
+      try {
+        const res = await previewFn({
+          data: {
+            tags: Array.isArray(editing.filtro_tags) ? editing.filtro_tags : [],
+            pularAtivosDias: Number(editing.pular_ativos_dias ?? 15),
+          },
+        });
+        if (!cancelled) setAudiencePreview(res);
+      } catch {
+        if (!cancelled) setAudiencePreview(null);
+      } finally {
+        if (!cancelled) setLoadingPreview(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, editing?.filtro_tags, editing?.pular_ativos_dias]);
+
+  useEffect(() => {
+    if (!open || !contactSearch.trim()) {
+      setContactResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingContacts(true);
+      try {
+        const res = await searchContactsFn({ data: { q: contactSearch.trim(), limit: 10 } });
+        if (!cancelled) setContactResults(Array.isArray(res) ? res : []);
+      } catch {
+        if (!cancelled) setContactResults([]);
+      } finally {
+        if (!cancelled) setSearchingContacts(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, contactSearch]);
 
   async function refresh() {
     setLoading(true);
@@ -683,6 +743,132 @@ function CampanhasPage() {
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {tr("Crea nuevas etiquetas en el módulo CRM al editar un lead.", "Crie novas tags no módulo CRM ao editar um lead.", "Create new tags in the CRM module when editing a lead.")}
                 </p>
+
+                {/* Preview de audiencia CRM en vivo */}
+                <div className="mt-2.5 rounded-lg border bg-muted/30 p-3 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-foreground">
+                      {tr("Vista previa de audiencia CRM", "Prévia da audiência CRM", "CRM audience preview")}
+                    </span>
+                    {loadingPreview && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+                  </div>
+                  {audiencePreview ? (
+                    <>
+                      <div className="flex flex-wrap gap-3 text-muted-foreground">
+                        <span>
+                          <b className="text-foreground">{audiencePreview.total ?? 0}</b>{" "}
+                          {tr("elegibles", "elegíveis", "eligible")}
+                        </span>
+                        <span>
+                          <b className="text-foreground">{audiencePreview.totalPorTag ?? 0}</b>{" "}
+                          {tr("en segmento", "no segmento", "in segment")}
+                        </span>
+                        <span>
+                          <b className="text-amber-600">{audiencePreview.excluidosBloqueados ?? 0}</b>{" "}
+                          {tr("opt-out/bloqueados", "opt-out/bloqueados", "opt-out/blocked")}
+                        </span>
+                        <span>
+                          <b className="text-muted-foreground">{audiencePreview.excluidosAtivosRecentes ?? 0}</b>{" "}
+                          {tr("activos recientes", "ativos recentes", "recently active")}
+                        </span>
+                      </div>
+                      {Array.isArray(audiencePreview.sample) && audiencePreview.sample.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {audiencePreview.sample.slice(0, 5).map((s: any) => (
+                            <span
+                              key={s.numero}
+                              className="px-2 py-0.5 rounded bg-background border text-[11px] text-muted-foreground"
+                            >
+                              {s.nome ? `${s.nome} (${s.masked})` : s.masked}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {tr("Selecciona etiquetas o deja vacío para calcular audiencia.", "Selecione tags ou deixe vazio para calcular a audiência.", "Select tags or leave empty to calculate audience.")}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Selector individual de contactos */}
+              <div className="space-y-1.5">
+                <Label>
+                  {tr("Agregar contactos puntuales", "Adicionar contatos pontuais", "Add specific contacts")}{" "}
+                  <span className="text-muted-foreground font-normal">({tr("opcional", "opcional", "optional")})</span>
+                </Label>
+                <div className="relative">
+                  <Search className="size-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                  <Input
+                    className="pl-8"
+                    value={contactSearch}
+                    onChange={(e) => setContactSearch(e.target.value)}
+                    placeholder={tr("Buscar contacto por nombre o teléfono...", "Buscar contato por nome ou telefone...", "Search contact by name or phone...")}
+                  />
+                </div>
+                {searchingContacts && (
+                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    <Loader2 className="size-3 animate-spin" /> {tr("Buscando...", "Buscando...", "Searching...")}
+                  </p>
+                )}
+                {contactResults.length > 0 && (
+                  <div className="max-h-36 overflow-y-auto rounded-md border divide-y bg-background">
+                    {contactResults.map((c: any) => {
+                      const exists = (editing.custom_targets ?? []).some((x: any) => x.numero === c.numero);
+                      return (
+                        <button
+                          key={c.id || c.numero}
+                          type="button"
+                          disabled={exists}
+                          onClick={() => {
+                            const prev = Array.isArray(editing.custom_targets) ? editing.custom_targets : [];
+                            if (prev.some((x: any) => x.numero === c.numero)) return;
+                            setEditing({
+                              ...editing,
+                              origem_destinatarios: "csv",
+                              custom_targets: [...prev, { numero: c.numero, nome: c.nome ?? null }],
+                            });
+                            setContactSearch("");
+                            setContactResults([]);
+                          }}
+                          className="w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between hover:bg-muted disabled:opacity-50"
+                        >
+                          <span className="truncate">
+                            <span className="font-medium">{c.nome || tr("Sin nombre", "Sem nome", "Unnamed")}</span>{" "}
+                            <span className="text-muted-foreground">{c.masked}</span>
+                          </span>
+                          <span className="text-[11px] text-primary shrink-0 ml-2">
+                            {exists ? tr("Agregado", "Adicionado", "Added") : tr("+ Agregar", "+ Adicionar", "+ Add")}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {Array.isArray(editing.custom_targets) && editing.custom_targets.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {editing.custom_targets.slice(0, 20).map((ct: any) => (
+                      <button
+                        key={ct.numero}
+                        type="button"
+                        onClick={() => {
+                          const next = (editing.custom_targets as any[]).filter((x) => x.numero !== ct.numero);
+                          setEditing({ ...editing, custom_targets: next });
+                        }}
+                        className="text-xs px-2 py-0.5 rounded-full border bg-primary/10 text-primary border-primary/30"
+                      >
+                        {ct.nome ? `${ct.nome} (${ct.numero.slice(-4)})` : ct.numero} <span className="ml-1">×</span>
+                      </button>
+                    ))}
+                    {editing.custom_targets.length > 20 && (
+                      <span className="text-[11px] text-muted-foreground self-center">
+                        +{editing.custom_targets.length - 20} {tr("más", "mais", "more")}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

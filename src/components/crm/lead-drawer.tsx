@@ -6,6 +6,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -182,6 +183,7 @@ export function LeadDetailsPanel({
 
   async function handleStageChange(newStageId: string) {
     if (!newStageId || newStageId === local.stage_id) return;
+    const prevStageObj = (allStages.length ? allStages : stages).find((s) => s.id === local.stage_id);
     const stageObj = (allStages.length ? allStages : stages).find((s) => s.id === newStageId);
     setLocal((p) => ({ ...p, stage_id: newStageId, status: stageObj?.nome ?? p.status }));
     try {
@@ -192,15 +194,33 @@ export function LeadDetailsPanel({
           reason: "Cambio de etapa desde cabecera del lead",
         },
       });
+      // Registro best-effort en historial de notas para trazabilidad (mudanca_etapa)
+      try {
+        const { data: u } = await supabase.auth.getUser();
+        const fromLabel = prevStageObj?.nome ? translateDefaultStageName(prevStageObj.nome) : "—";
+        const toLabel = stageObj?.nome ? translateDefaultStageName(stageObj.nome) : newStageId;
+        await (supabase as any).from("lead_nota").insert({
+          company_id: companyId,
+          card_id: local.id,
+          autor_id: u.user?.id ?? null,
+          texto: `[mudanca_etapa] ${fromLabel} → ${toLabel}`,
+        });
+      } catch {
+        // best-effort
+      }
       toast.success(
         stageObj?.nome
-          ? `Etapa actualizada a "${translateDefaultStageName(stageObj.nome)}"`
-          : t("crm.stage_updated", undefined, "Embudo / etapa actualizados")
+          ? tr(
+              `Etapa actualizada a "${translateDefaultStageName(stageObj.nome)}"`,
+              `Etapa atualizada para "${translateDefaultStageName(stageObj.nome)}"`,
+              `Stage updated to "${translateDefaultStageName(stageObj.nome)}"`,
+            )
+          : t("crm.stage_updated", undefined, "Embudo / etapa actualizados"),
       );
       setFunilOpen(false);
       onChanged();
     } catch (err: any) {
-      toast.error(err?.message || "Error al mover etapa");
+      toast.error(err?.message || tr("Error al mover etapa", "Erro ao mover etapa", "Failed to move stage"));
     }
   }
 
@@ -1274,6 +1294,7 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
 }
 
 function NotasTab({ cardId, companyId }: { cardId: string; companyId: string }) {
+  const { tr } = useLanguage();
   const [notas, setNotas] = useState<any[]>([]);
   const [texto, setTexto] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1318,29 +1339,49 @@ function NotasTab({ cardId, companyId }: { cardId: string; companyId: string }) 
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} placeholder="Adicionar nota interna…" />
+        <Textarea
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          rows={2}
+          placeholder={tr("Añadir nota interna…", "Adicionar nota interna…", "Add internal note…")}
+        />
         <Button onClick={add} disabled={busy}><Send className="size-4" /></Button>
-        <Button 
-          variant="outline" 
-          onClick={generateAiSummary} 
+        <Button
+          variant="outline"
+          onClick={generateAiSummary}
           disabled={summarizing}
-          title="Gerar resumo da conversa com IA"
+          title={tr("Generar resumen de la conversación con IA", "Gerar resumo da conversa com IA", "Generate conversation summary with AI")}
           className="border-primary/30 text-primary hover:bg-primary/5"
         >
           {summarizing ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
         </Button>
       </div>
       <ul className="space-y-2">
-        {notas.map((n) => (
-          <li key={n.id} className="rounded-xl border border-[var(--border)] bg-[var(--panel-2)] p-3 text-sm">
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
-              <span>{formatDate(n.created_at)} {formatTime(n.created_at)}</span>
-              <button onClick={() => del(n.id)} className="hover:text-destructive"><Trash2 className="size-3.5" /></button>
-            </div>
-            <div className="whitespace-pre-wrap">{n.texto}</div>
+        {notas.map((n) => {
+          const isStageEvent = typeof n.texto === "string" && n.texto.startsWith("[mudanca_etapa] ");
+          const displayText = isStageEvent ? n.texto.replace("[mudanca_etapa] ", "") : n.texto;
+          return (
+            <li key={n.id} className="rounded-xl border border-[var(--border)] bg-[var(--panel-2)] p-3 text-sm">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
+                <span className="flex items-center gap-1.5">
+                  {isStageEvent && (
+                    <Badge variant="outline" className="text-[10px] py-0 px-1.5">
+                      {tr("Cambio de etapa", "Mudança de etapa", "Stage change")}
+                    </Badge>
+                  )}
+                  {formatDate(n.created_at)} {formatTime(n.created_at)}
+                </span>
+                <button onClick={() => del(n.id)} className="hover:text-destructive"><Trash2 className="size-3.5" /></button>
+              </div>
+              <div className="whitespace-pre-wrap">{displayText}</div>
+            </li>
+          );
+        })}
+        {notas.length === 0 && (
+          <li className="text-sm text-muted-foreground text-center py-4">
+            {tr("Sin notas.", "Sem notas.", "No notes yet.")}
           </li>
-        ))}
-        {notas.length === 0 && <li className="text-sm text-muted-foreground text-center py-4">Sem notas.</li>}
+        )}
       </ul>
     </div>
   );

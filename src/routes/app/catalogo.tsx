@@ -116,19 +116,6 @@ function Page() {
           <p className="text-sm text-muted-foreground">{t("catalog.subtitle", undefined, "Produtos e serviços em um só lugar — usados pela IA, pelo Comercial e pelos Agendamentos.")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {legacySupabaseCount > 0 && (
-            <Button
-              variant="outline"
-              disabled={migratingR2}
-              onClick={() => void handleMigrateToR2()}
-              className="gap-2 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
-            >
-              {migratingR2 ? <Loader2 className="size-4 animate-spin" /> : <CloudUpload className="size-4" />}
-              {migratingR2
-                ? t("catalog.migrating_r2_btn", undefined, "Migrando para R2...")
-                : `${t("catalog.migrate_r2_btn", undefined, "Migrar fotos para R2")} (${legacySupabaseCount})`}
-            </Button>
-          )}
           <Button variant="outline" onClick={() => setEditing({ ativo: true, tipo: "servico", agendavel: true, duracao_min: 30 })} className="gap-2">
             <Plus className="size-4" /> {t("catalog.new_service", undefined, "Novo serviço")}
           </Button>

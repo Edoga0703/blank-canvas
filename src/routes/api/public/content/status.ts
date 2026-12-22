@@ -1,17 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-async function authBearerToken(request: Request): Promise<{ companyId: string } | null> {
-  const { extractRawTokenFromRequest, resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
-  const tokenStr = extractRawTokenFromRequest(request);
-  if (!tokenStr) return null;
-
-  const data = await resolveApiTokenByRaw(tokenStr);
-  if (!data || data.revogado) return null;
-  if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return null;
-  return { companyId: data.company_id as string };
-}
-
 /**
  * Consulta de estado de publicação para agentes externos e IA:
  * GET /api/public/content/status?postId=uuid
@@ -21,12 +10,30 @@ export const Route = createFileRoute("/api/public/content/status")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const auth = await authBearerToken(request);
-        if (!auth) {
+        const { authenticateGatewayRequest, GatewayHttpError, hasScope } = await import(
+          "@/lib/ai-gateway/auth.server"
+        );
+        let auth;
+        try {
+          auth = await authenticateGatewayRequest(request);
+        } catch (err) {
+          if (err instanceof GatewayHttpError) {
+            return new Response(JSON.stringify({ ok: false, error: err.message, code: err.code }), {
+              status: err.status,
+              headers: { "Content-Type": "application/json", ...err.headers },
+            });
+          }
           return new Response(JSON.stringify({ ok: false, error: "Unauthorized: Token Bearer inválido ou revogado." }), {
             status: 401,
             headers: { "Content-Type": "application/json" },
           });
+        }
+
+        if (!hasScope(auth, "social:read") && !hasScope(auth, "social:write")) {
+          return new Response(
+            JSON.stringify({ ok: false, error: "Forbidden: scope 'social:read' requerido." }),
+            { status: 403, headers: { "Content-Type": "application/json" } },
+          );
         }
 
         const url = new URL(request.url);
