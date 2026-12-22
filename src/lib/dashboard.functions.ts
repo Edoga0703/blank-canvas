@@ -520,6 +520,7 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
     const onlineAgents = new Set<string>();
     const onlineSince = Date.now() - 30 * 60 * 1000;
     for (const m of (msgs ?? []) as any[]) {
+      if (String(m.numero || "").includes("@g.us")) continue;
       const ts = new Date(m.created_at).getTime();
       const dir = m.direcao === "entrada" || m.direcao === "in" ? "in" : "out";
       const t = threads.get(m.numero) ?? { first: ts, last: ts, lastDir: dir, firstIn: null, firstOutAfterIn: null };

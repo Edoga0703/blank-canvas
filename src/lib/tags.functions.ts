@@ -76,7 +76,7 @@ export const listTagsWithCount = createServerFn({ method: "GET" })
     return {
       tags: mergedTags.map((t) => ({
         ...t,
-        contatos: counts.get((t.nome ?? "").toLowerCase()) ?? 0,
+        contatos: counts.get((t.nome ?? "").trim().toLowerCase()) ?? 0,
       })),
       totalContatos: taggedIds.size,
     };

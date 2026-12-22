@@ -89,7 +89,10 @@ export const listDepartmentMembers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { department_id: string }) => d)
   .handler(async ({ context, data }): Promise<string[]> => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+    const companyId = await cid(supabase, userId);
+    const { data: dept } = await supabase.from("department").select("id").eq("id", data.department_id).eq("company_id", companyId).maybeSingle();
+    if (!dept) return [];
     const { data: rows } = await supabase.from("department_member").select("user_id").eq("department_id", data.department_id);
     return (rows ?? []).map((r: any) => r.user_id);
   });
