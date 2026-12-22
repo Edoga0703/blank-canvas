@@ -224,6 +224,7 @@ export async function getAgentCopilotContext(
       .from("produto")
       .select("id, nome, preco, descricao, sku, categoria, ativo, agendavel, tipo")
       .eq("company_id", companyId)
+      .eq("ativo", true)
       .order("ordem", { ascending: true })
       .limit(60),
     supabase

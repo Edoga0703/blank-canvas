@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -75,7 +76,8 @@ function horariosDe(prof: Profissional | undefined, empresa: BusinessHours | nul
 }
 
 function AgendamentosPage() {
-  const { t, formatDate } = useLanguage();
+  const { t, formatDate , tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const isMobile = useIsMobile();
@@ -295,7 +297,21 @@ function AgendamentosPage() {
       }
       setConflitos([]);
       setFormAberto(false);
-      toast.success(form.id ? "Compromisso atualizado." : "Compromisso criado.");
+      if (form.id) {
+        setDados((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                itens: (prev.itens ?? []).map((x: any) =>
+                  x.id === form.id
+                    ? { ...x, titulo: form.titulo || x.titulo, agendado_para: quando.toISOString(), status: form.status || x.status }
+                    : x
+                ),
+              }
+            : prev
+        );
+      }
+      toast.success(form.id ? "Cita actualizada." : "Cita creada.");
       await carregar();
     } catch (e: any) {
       toast.error(e?.message || "Erro ao salvar o compromisso.");
@@ -321,13 +337,41 @@ function AgendamentosPage() {
     }
   }
 
-  async function mudarStatus(i: Item, status: string) {
+  async function excluirCompromisso(i: Item) {
+    const ok = await confirmDialog({
+      title: tr("¿Eliminar cita?", "Excluir compromisso?", "Delete appointment?"),
+      description: tr(
+        `Se eliminará permanentemente "${i.titulo || i.nome_lead || "Cita"}".`,
+        `"${i.titulo || i.nome_lead || "Compromisso"}" será excluído permanentemente.`,
+        `"${i.titulo || i.nome_lead || "Appointment"}" will be permanently deleted.`
+      ),
+      confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+      destructive: true,
+    });
+    if (!ok) return;
     try {
-      await _status({ data: { id: i.id, status } });
-      toast.success("Status atualizado.");
+      await _excluir({ data: { id: i.id } });
+      setDados((prev: any) => (prev ? { ...prev, itens: (prev.itens ?? []).filter((x: any) => x.id !== i.id) } : prev));
+      toast.success(tr("Cita eliminada.", "Compromisso excluído.", "Appointment deleted."));
       await carregar();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao alterar status.");
+      toast.error(e?.message || tr("Error al eliminar la cita.", "Erro ao excluir o compromisso.", "Failed to delete appointment."));
+    }
+  }
+
+  async function mudarStatus(i: Item, status: string) {
+    try {
+      setDados((prev: any) =>
+        prev
+          ? { ...prev, itens: (prev.itens ?? []).map((x: any) => (x.id === i.id ? { ...x, status } : x)) }
+          : prev
+      );
+      await _status({ data: { id: i.id, status } });
+      toast.success("Estado actualizado.");
+      await carregar();
+    } catch (e: any) {
+      toast.error(e?.message || "Error al cambiar el estado.");
+      await carregar();
     }
   }
 
@@ -531,6 +575,7 @@ function AgendamentosPage() {
 
       {search.area === "lista" && (
         <ListView
+            onExcluir={excluirCompromisso}
           itens={listaFiltrada}
           profissionais={profissionais}
           servicos={servicos}
@@ -544,6 +589,7 @@ function AgendamentosPage() {
           onCriar={() => abrirNovo()}
         />
       )}
+      {ConfirmModal}
 
 
 

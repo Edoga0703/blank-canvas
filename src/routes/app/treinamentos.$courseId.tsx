@@ -56,9 +56,9 @@ function CourseViewerPage() {
                   { 
                     id: 'mock-less-1', 
                     title: 'Visão Geral do Sistema', 
-                    video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 
+                    video_url: null, 
                     duration: '05:00',
-                    description: 'Aprenda a navegar e configurar o seu ambiente de trabalho.'
+                    description: 'Contenido en preparación.'
                   }
                 ]
               }

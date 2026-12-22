@@ -154,7 +154,12 @@ export function MeuPlanoPanel() {
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider opacity-90">
               <Sparkles className="size-4" /> Plano ativo
             </div>
-            <h1 className="text-3xl font-bold mt-2">{data.plano?.nome ?? "Sem plano"}</h1>
+            <h1 className="text-3xl font-bold mt-2">
+              {data.plano?.nome ??
+                (data.company?.status_cobranca === "ativo"
+                  ? tr("Plan Personalizado / Ilimitado", "Plano Personalizado / Ilimitado", "Custom / Unlimited Plan")
+                  : tr("Sin plan", "Sem plano", "No plan"))}
+            </h1>
             <p className="text-sm opacity-90 mt-1">
               Parabéns! Sua conta {brand.name} está ativa e pronta para vender mais.
             </p>
@@ -172,10 +177,14 @@ export function MeuPlanoPanel() {
                 </Badge>
               )}
               <Badge className="bg-primary-foreground/15 hover:bg-primary-foreground/15 text-primary-foreground border-0">
-                <Users className="size-3.5 mr-1" /> {plano.usage.usuarios}/{plano.limites.usuarios} usuários
+                <Users className="size-3.5 mr-1" /> {plano.usage.usuarios}/
+                {Number(plano.limites.usuarios) >= 1_000_000 ? "∞" : plano.limites.usuarios}{" "}
+                {tr("usuarios", "usuários", "users")}
               </Badge>
               <Badge className="bg-primary-foreground/15 hover:bg-primary-foreground/15 text-primary-foreground border-0">
-                <Wifi className="size-3.5 mr-1" /> {plano.usage.instancias}/{plano.limites.instancias} conexões
+                <Wifi className="size-3.5 mr-1" /> {plano.usage.instancias}/
+                {Number(plano.limites.instancias) >= 1_000_000 ? "∞" : plano.limites.instancias}{" "}
+                {tr("conexiones", "conexões", "connections")}
               </Badge>
               {data.creditosIA && (
                 <Badge className="bg-primary-foreground/15 hover:bg-primary-foreground/15 text-primary-foreground border-0">

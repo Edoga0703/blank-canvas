@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -47,7 +48,8 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 function TemplatesPage() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const listFn = useServerFn(listHsmTemplates);
   const instancesFn = useServerFn(listHsmInstances);
   const deleteFn = useServerFn(deleteHsmTemplate);
@@ -94,7 +96,8 @@ function TemplatesPage() {
   useEffect(() => { void instancesFn().then(setInstances).catch(() => {}); }, []);
 
   async function handleDelete(id: string) {
-    if (!confirm(t("templates.delete_confirm", undefined, "Excluir este template?"))) return;
+    const ok = await confirmDialog({ title: t("templates.delete_confirm", undefined, tr("¿Eliminar esta plantilla?", "Excluir este template?", "Delete this template?")), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
+    if (!ok) return;
     try { await deleteFn({ data: { id } }); toast.success(t("common.deleted", undefined, "Excluído")); setDetail(null); void reload(); }
     catch (e: any) { toast.error(e?.message ?? "Erro"); }
   }
@@ -123,8 +126,29 @@ function TemplatesPage() {
           <Button variant="outline" size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => void handleSync()}>
             <Download className="size-4 mr-1.5" /> <span className="sm:hidden">{t("templates.sync", undefined, "Sincronizar")}</span><span className="hidden sm:inline">{t("templates.sync_meta", undefined, "Sincronizar com a Meta")}</span>
           </Button>
-          <Button size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => { setEditing({}); setFormOpen(true); }} disabled={!hasOfficial}>
-            <Plus className="size-4 mr-1.5" /> {t("templates.new_template", undefined, "Novo template")}
+          <Button
+            size="sm"
+            variant={hasOfficial ? "default" : "secondary"}
+            className={`h-9 flex-1 sm:flex-none ${
+              !hasOfficial ? "opacity-60 bg-muted text-muted-foreground border border-border cursor-not-allowed" : ""
+            }`}
+            title={
+              !hasOfficial
+                ? tr(
+                    "Conecta WhatsApp Oficial (Meta Cloud API) en Conexiones para crear plantillas HSM.",
+                    "Conecte o WhatsApp Oficial (Meta Cloud API) em Conexões para criar templates HSM.",
+                    "Connect Official WhatsApp (Meta Cloud API) in Connections to create HSM templates."
+                  )
+                : undefined
+            }
+            onClick={() => {
+              if (!hasOfficial) return;
+              setEditing({});
+              setFormOpen(true);
+            }}
+            disabled={!hasOfficial}
+          >
+            <Plus className="size-4 mr-1.5" /> {t("templates.new_template", undefined, tr("Nueva plantilla", "Novo template", "New template"))}
           </Button>
         </div>
       </div>
@@ -302,6 +326,7 @@ function TemplatesPage() {
         onEdit={() => { setEditing(detail); setDetail(null); setFormOpen(true); }}
         onDelete={() => detail && void handleDelete(detail.id)}
       />
+          {ConfirmModal}
     </div>
   );
 }

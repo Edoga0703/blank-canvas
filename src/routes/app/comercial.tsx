@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -56,7 +57,8 @@ const REPORTS = [
 ] as const;
 
 function ComercialPage() {
-  const { t, language, currency, formatCurrency, formatDate } = useLanguage();
+  const { t, language, currency, formatCurrency, formatDate, tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const fmtBRL = useCallback((cents: number) => formatCurrency((cents || 0) / 100), [formatCurrency]);
   const fmtDate = useCallback((iso?: string | null) => (iso ? formatDate(iso, { day: "2-digit", month: "short", year: "2-digit" }) : "—"), [formatDate]);
   const getPresetLabel = useCallback((pv: PeriodValue) => {
@@ -212,13 +214,15 @@ function ComercialPage() {
   }, [productsPerformance, buscaProduto]);
 
   async function handleDeleteVenda(id: string) {
-    if (!confirm("Excluir esta venda?")) return;
+    const ok = await confirmDialog({ title: tr("¿Eliminar esta venta?", "Excluir esta venda?", "Delete this sale?"), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
+    if (!ok) return;
     try { await deleteSaleFn({ data: { id } }); toast.success("Venda excluída"); setSelectedVenda(null); refreshAll(); }
     catch (e: any) { toast.error(e?.message ?? "Erro ao excluir"); }
   }
 
   async function handleDeleteProduto(id: string) {
-    if (!confirm("Excluir este item do catálogo?")) return;
+    const ok = await confirmDialog({ title: tr("¿Eliminar este producto?", "Excluir este item do catálogo?", "Delete this item?"), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
+    if (!ok) return;
     try { await deleteProdutoFn({ data: { id } }); toast.success("Item excluído"); refreshAll(); }
     catch (e: any) { toast.error(e?.message ?? "Erro ao excluir"); }
   }
@@ -847,6 +851,7 @@ function ComercialPage() {
           onSave={saveProdutoFn as any}
         />
       )}
+          {ConfirmModal}
     </div>
   );
 }

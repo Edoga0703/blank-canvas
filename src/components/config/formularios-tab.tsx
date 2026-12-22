@@ -1,3 +1,5 @@
+import { useLanguage } from "@/lib/i18n/context";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,6 +13,8 @@ import { FormBuilderDialog } from "@/components/config/form-builder-dialog";
 
 export function FormulariosTab() {
   const list = useServerFn(listLeadForms);
+  const { tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const del = useServerFn(deleteLeadForm);
   const dup = useServerFn(duplicateLeadForm);
   const [rows, setRows] = useState<LeadFormRow[]>([]);
@@ -37,7 +41,8 @@ export function FormulariosTab() {
   }
 
   async function remove(id: string) {
-    if (!confirm("Excluir este formulário? O link deixa de funcionar.")) return;
+    const ok = await confirmDialog({ title: tr("¿Eliminar este formulario?", "Excluir este formulário?", "Delete this form?"), description: tr("El enlace público dejará de funcionar.", "O link deixará de funcionar.", "The public link will stop working."), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
+    if (!ok) return;
     try {
       await del({ data: { id } });
       toast.success("Formulário excluído");
@@ -144,6 +149,7 @@ export function FormulariosTab() {
       )}
 
       <FormBuilderDialog open={open} onOpenChange={setOpen} initial={editing} onSaved={refresh} />
+          {ConfirmModal}
     </div>
   );
 }
