@@ -382,13 +382,13 @@ function ContatosPage() {
     try {
       if (entry) {
         await removeBlockFn({ data: { id: entry.id, tipo: entry.tipo } });
-        toast.success("Contato desbloqueado");
+        toast.success(tr("Contacto desbloqueado", "Contato desbloqueado", "Contact unblocked"));
       } else {
         await addBlockFn({ data: { numero: c.numero, motivo: "Bloqueado manualmente" } });
-        toast.success("Contato bloqueado");
+        toast.success(tr("Contacto bloqueado", "Contato bloqueado", "Contact blocked"));
       }
       await loadMeta();
-    } catch (e: any) { toast.error(e?.message || "Falha"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error al actualizar", "Falha", "Failed")); }
   }
 
   function toggleSort(k: SortKey) {
@@ -415,63 +415,68 @@ function ContatosPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <KpiCard icon={<Users className="size-4" />} label="Total" value={total} tone="brand" />
-        <KpiCard icon={<UserCheck className="size-4" />} label="Ativos (30d)" value={totalActive} tone="ok" />
-        <KpiCard icon={<UserX className="size-4" />} label="Bloqueados" value={blockedCount} tone="warn" />
+        <KpiCard icon={<Users className="size-4" />} label={tr("Total", "Total", "Total")} value={total} tone="brand" />
+        <KpiCard icon={<UserCheck className="size-4" />} label={tr("Activos (30d)", "Ativos (30d)", "Active (30d)")} value={totalActive} tone="ok" />
+        <KpiCard icon={<UserX className="size-4" />} label={tr("Bloqueados", "Bloqueados", "Blocked")} value={blockedCount} tone="warn" />
       </div>
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[160px] max-w-full sm:max-w-lg order-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <Input placeholder="Buscar nome ou número…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 h-9 sm:h-10" />
+          <Input
+            placeholder={tr("Buscar por nombre o número…", "Buscar nome ou número…", "Search by name or number…")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9 h-9 sm:h-10"
+          />
         </div>
 
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="gap-2 h-9 sm:h-10 order-2 shrink-0">
-              <Filter className="size-4" /> <span className="hidden xs:inline sm:inline">Filtros</span>
+              <Filter className="size-4" /> <span className="hidden xs:inline sm:inline">{tr("Filtros", "Filtros", "Filters")}</span>
               {activeFilters > 0 && <span className="ml-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 leading-none">{activeFilters}</span>}
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-[calc(100vw-2rem)] sm:w-72 space-y-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Etapa</Label>
+              <Label className="text-xs">{tr("Etapa", "Etapa", "Stage")}</Label>
               <Select value={stageId} onValueChange={setStageId}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todas as etapas</SelectItem>
+                  <SelectItem value="todos">{tr("Todas las etapas", "Todas as etapas", "All stages")}</SelectItem>
                   {stages.map((s) => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Responsável</Label>
+              <Label className="text-xs">{tr("Responsable", "Responsável", "Owner")}</Label>
               <Select value={ownerId} onValueChange={setOwnerId}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todos</SelectItem>
-                  <SelectItem value="sem">Sem responsável</SelectItem>
+                  <SelectItem value="todos">{tr("Todos", "Todos", "All")}</SelectItem>
+                  <SelectItem value="sem">{tr("Sin responsable", "Sem responsável", "Unassigned")}</SelectItem>
                   {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.nome || m.email || "—"}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Status</Label>
+              <Label className="text-xs">{tr("Estado", "Status", "Status")}</Label>
               <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todos</SelectItem>
-                   <SelectItem value="ativos">Ativos</SelectItem>
-                  <SelectItem value="bloqueados">Bloqueados</SelectItem>
-                  <SelectItem value="internos">Internos / Parceiros</SelectItem>
+                  <SelectItem value="todos">{tr("Todos", "Todos", "All")}</SelectItem>
+                  <SelectItem value="ativos">{tr("Activos", "Ativos", "Active")}</SelectItem>
+                  <SelectItem value="bloqueados">{tr("Bloqueados", "Bloqueados", "Blocked")}</SelectItem>
+                  <SelectItem value="internos">{tr("Internos / Socios", "Internos / Parceiros", "Internal / Partners")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {activeFilters > 0 && (
               <Button variant="ghost" size="sm" className="w-full"
                 onClick={() => { setStageId("todos"); setOwnerId("todos"); setStatusFilter("todos"); }}>
-                Limpar filtros
+                {tr("Limpiar filtros", "Limpar filtros", "Clear filters")}
               </Button>
             )}
           </PopoverContent>
@@ -485,21 +490,25 @@ function ContatosPage() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="h-9 sm:h-10 flex-1 sm:flex-none" disabled={exportBusy}>
-                  <Download className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">Exportar</span>
+                  <Download className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">{tr("Exportar", "Exportar", "Export")}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 <DropdownMenuItem onClick={() => exportar("meta")}>
                   <div>
                     <div className="font-medium">Meta Ads (remarketing)</div>
-                    <div className="text-[11px] text-muted-foreground">CSV pronto para Público Personalizado</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {tr("CSV listo para Público Personalizado", "CSV pronto para Público Personalizado", "CSV ready for Custom Audiences")}
+                    </div>
                   </div>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => exportar("completo")}>
                   <div>
-                    <div className="font-medium">Planilha completa</div>
-                    <div className="text-[11px] text-muted-foreground">Nome, telefone, etapa, responsável, valor</div>
+                    <div className="font-medium">{tr("Planilla completa", "Planilha completa", "Full spreadsheet")}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {tr("Nombre, teléfono, etapa, responsable, valor", "Nome, telefone, etapa, responsável, valor", "Name, phone, stage, owner, value")}
+                    </div>
                   </div>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -507,10 +516,10 @@ function ContatosPage() {
           )}
 
           <Button variant="outline" size="sm" className="h-9 sm:h-10 flex-1 sm:flex-none" onClick={() => setImportOpen(true)}>
-            <Upload className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">Importar / Sincronizar</span>
+            <Upload className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">{tr("Importar / Sincronizar", "Importar / Sincronizar", "Import / Sync")}</span>
           </Button>
           <Button size="sm" className="h-9 sm:h-10 flex-1 sm:flex-none" onClick={() => setNewOpen(true)}>
-            <Plus className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">Novo contato</span>
+            <Plus className="size-4 sm:mr-2" /> <span className="ml-2 sm:ml-0">{tr("Nuevo contacto", "Novo contato", "New contact")}</span>
           </Button>
         </div>
       </div>
@@ -519,13 +528,13 @@ function ContatosPage() {
       {/* Table */}
       <div className="rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] overflow-hidden">
         <div className="hidden lg:grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2.5fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,2fr)_80px] text-[11px] font-semibold uppercase tracking-wider text-muted-foreground bg-[color:var(--panel-2)] px-5 py-3 border-b border-[color:var(--hairline)]">
-          <button className="flex items-center gap-1 text-left" onClick={() => toggleSort("nome")}>Contato {sortIcon("nome")}</button>
-          <div>Número</div>
-          <div>Tags</div>
-          <div>Etapa</div>
-          <div>Responsável</div>
-          <button className="flex items-center gap-1 text-left" onClick={() => toggleSort("valor")}>Valor {sortIcon("valor")}</button>
-          <button className="flex items-center gap-1 text-left" onClick={() => toggleSort("ultima_em")}>Última atividade {sortIcon("ultima_em")}</button>
+          <button className="flex items-center gap-1 text-left" onClick={() => toggleSort("nome")}>{tr("Contacto", "Contato", "Contact")} {sortIcon("nome")}</button>
+          <div>{tr("Número", "Número", "Number")}</div>
+          <div>{tr("Etiquetas", "Tags", "Tags")}</div>
+          <div>{tr("Etapa", "Etapa", "Stage")}</div>
+          <div>{tr("Responsable", "Responsável", "Owner")}</div>
+          <button className="flex items-center gap-1 text-left" onClick={() => toggleSort("valor")}>{tr("Valor", "Valor", "Value")} {sortIcon("valor")}</button>
+          <button className="flex items-center gap-1 text-left" onClick={() => toggleSort("ultima_em")}>{tr("Última actividad", "Última atividade", "Last activity")} {sortIcon("ultima_em")}</button>
           <div />
         </div>
 
@@ -649,14 +658,16 @@ function ContatosPage() {
         {total > PAGE_SIZE && (
           <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-3 border-t border-[color:var(--hairline)] text-xs sm:text-sm">
             <div className="text-muted-foreground truncate">
-              {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} de {total}
+              {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} {tr("de", "de", "of")} {total}
             </div>
 
             <div className="flex items-center gap-1">
               <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
                 <ChevronLeft className="size-4" />
               </Button>
-              <span className="px-1 sm:px-2 text-muted-foreground whitespace-nowrap"><span className="hidden sm:inline">Página </span>{page + 1}/{totalPages}</span>
+              <span className="px-1 sm:px-2 text-muted-foreground whitespace-nowrap">
+                <span className="hidden sm:inline">{tr("Página ", "Página ", "Page ")}</span>{page + 1}/{totalPages}
+              </span>
               <Button variant="outline" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
                 <ChevronRight className="size-4" />
               </Button>
@@ -675,16 +686,31 @@ function ContatosPage() {
 
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Novo contato</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Nuevo contacto", "Novo contato", "New contact")}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-1.5"><Label>Nome</Label><Input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Nome do contato" /></div>
-            <div className="space-y-1.5"><Label>Telefone (com DDI)</Label><Input value={novoNumero} onChange={(e) => setNovoNumero(e.target.value)} placeholder="5511999998888" inputMode="numeric" /></div>
+            <div className="space-y-1.5">
+              <Label>{tr("Nombre", "Nome", "Name")}</Label>
+              <Input
+                value={novoNome}
+                onChange={(e) => setNovoNome(e.target.value)}
+                placeholder={tr("Nombre del contacto", "Nome do contato", "Contact name")}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{tr("Teléfono (con código de país)", "Telefone (com DDI)", "Phone (with country code)")}</Label>
+              <Input
+                value={novoNumero}
+                onChange={(e) => setNovoNumero(e.target.value)}
+                placeholder={tr("Ej.: 5215512345678", "Ex.: 5511999998888", "e.g. 14155552671")}
+                inputMode="numeric"
+              />
+            </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setNewOpen(false)}>Cancelar</Button>
-            <Button variant="outline" onClick={() => criarNovo(false)} disabled={!novoNumero.trim()}>Criar</Button>
+            <Button variant="ghost" onClick={() => setNewOpen(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
+            <Button variant="outline" onClick={() => criarNovo(false)} disabled={!novoNumero.trim()}>{tr("Crear", "Criar", "Create")}</Button>
             <Button onClick={() => criarNovo(true)} disabled={!novoNumero.trim()}>
-              <MessageSquare className="size-4 mr-2" /> Criar e conversar
+              <MessageSquare className="size-4 mr-2" /> {tr("Crear y chatear", "Criar e conversar", "Create and chat")}
             </Button>
           </DialogFooter>
         </DialogContent>
