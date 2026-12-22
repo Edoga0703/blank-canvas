@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T02:08:06.381308+00:00",
+  "generated_at": "2026-12-22T02:51:35.008869+00:00",
   "files": [
     {
       "path": "package.json",
@@ -272,6 +272,10 @@
     {
       "path": "docs/sql/20261127060000_agent_studio_mode_and_versions.sql",
       "bytes": 2221
+    },
+    {
+      "path": "docs/sql/20261222020000_security_rls_and_partner_withdrawal_atomic.sql",
+      "bytes": 4971
     },
     {
       "path": "docs/sql/20261111060000_social_credentials_vault_and_queue_integrity.sql",
@@ -1291,7 +1295,7 @@
     },
     {
       "path": "src/lib/parceiros-client.functions.ts",
-      "bytes": 3852
+      "bytes": 3861
     },
     {
       "path": "src/lib/crm-stage-meta.ts",
@@ -1871,7 +1875,7 @@
     },
     {
       "path": "src/lib/webhooks.server.ts",
-      "bytes": 2631
+      "bytes": 3039
     },
     {
       "path": "src/lib/media-understanding.server.ts",
@@ -2099,11 +2103,11 @@
     },
     {
       "path": "src/lib/ai-gateway/scopes.ts",
-      "bytes": 3262
+      "bytes": 3647
     },
     {
       "path": "src/lib/ai-gateway/auth.server.ts",
-      "bytes": 8047
+      "bytes": 8281
     },
     {
       "path": "src/lib/ai-gateway/mcp-protocol.server.ts",
@@ -2703,7 +2707,7 @@
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
-      "bytes": 8800
+      "bytes": 9473
     },
     {
       "path": "src/routes/api/public/meta-deauthorize.ts",
@@ -2843,7 +2847,7 @@
     },
     {
       "path": "src/routes/api/public/v1/$.ts",
-      "bytes": 4379
+      "bytes": 5076
     },
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
@@ -3884,6 +3888,10 @@
     {
       "path": "supabase/migrations/20261127060000_agent_studio_mode_and_versions.sql",
       "bytes": 2221
+    },
+    {
+      "path": "supabase/migrations/20261222020000_security_rls_and_partner_withdrawal_atomic.sql",
+      "bytes": 4971
     },
     {
       "path": "supabase/migrations/20261111060000_social_credentials_vault_and_queue_integrity.sql",
@@ -10798,6 +10806,10 @@
     {
       "source": "src/lib/webhooks.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/webhooks.server.ts",
+      "target": "@/lib/automations/http-security.server"
     },
     {
       "source": "src/lib/media-understanding.server.ts",
@@ -17750,10 +17762,6 @@
     {
       "source": "src/routes/api/public/v1/$.ts",
       "target": "@/lib/ai-gateway/auth.server"
-    },
-    {
-      "source": "src/routes/api/public/v1/$.ts",
-      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/routes/api/public/v1/$.ts",
