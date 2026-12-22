@@ -1,3 +1,5 @@
+import { useLanguage } from "@/lib/i18n/context";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
@@ -16,6 +18,8 @@ export function TagsTab() {
   const create = useServerFn(createTag);
   const update = useServerFn(updateTag);
   const remove = useServerFn(deleteTag);
+  const { tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
 
   const [rows, setRows] = useState<CompanyTagWithCount[]>([]);
   const [totalContatos, setTotal] = useState(0);
@@ -53,10 +57,18 @@ export function TagsTab() {
     finally { setSaving(false); }
   }
 
-  async function onDelete(id: string) {
-    if (!confirm("Excluir esta tag?")) return;
-    try { await remove({ data: { id } }); toast.success("Excluída"); await reload(); }
-    catch (e: any) { toast.error(e?.message); }
+  async function onDelete(id: string, nome?: string) {
+    const ok = await confirmDialog({
+      title: tr("¿Eliminar esta etiqueta?", "Excluir esta tag?", "Delete this tag?"),
+      description: nome
+        ? tr(`Se eliminará "${nome}" del gestor de etiquetas.`, `"${nome}" será removida do gestor de tags.`, `"${nome}" will be removed from the tag manager.`)
+        : undefined,
+      confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+      destructive: true,
+    });
+    if (!ok) return;
+    try { await remove({ data: { id } }); toast.success(tr("Etiqueta eliminada", "Tag excluída", "Tag deleted")); await reload(); }
+    catch (e: any) { toast.error(e?.message || tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
   }
 
   return (
@@ -143,7 +155,7 @@ export function TagsTab() {
                 <Button size="icon" variant="ghost" onClick={() => setDlg({ open: true, id: t.id, nome: t.nome, cor: t.cor ?? COLORS[0] })}>
                   <Pencil className="size-3.5" />
                 </Button>
-                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => onDelete(t.id)}>
+                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => onDelete(t.id, t.nome)}>
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>
@@ -151,6 +163,7 @@ export function TagsTab() {
           ))}
         </div>
       )}
+      {ConfirmModal}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -122,7 +123,8 @@ export function LeadDetailsPanel({
   companyId: string; onChanged: () => void; hideConversation?: boolean;
   onDeleted?: () => void; operationalMode?: boolean;
 }) {
-  const { t, formatDate, formatTime, formatCurrency, currencySymbol, translateDefaultStageName, translateDefaultPipelineName, localeCode, language } = useLanguage();
+  const { t, tr, formatDate, formatTime, formatCurrency, currencySymbol, translateDefaultStageName, translateDefaultPipelineName, localeCode, language } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const [local, setLocal] = useState<LeadCard & { pipeline_id?: string | null }>(card as any);
   const [encaminharOpen, setEncaminharOpen] = useState(false);
   const chatActionFn = useServerFn(handleChatAction);
@@ -864,7 +866,17 @@ export function LeadDetailsPanel({
                   className="w-full h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
                   onClick={async () => {
                     if (!local.id) return toast.error("Lead sin identificador válido");
-                    if (!confirm(`¿Deseas eliminar la conversación de "${local.nome || local.numero}" en el sistema Capiconversa?\n\nEsto removerá los mensajes y la tarjeta CRM de la plataforma, pero no afectará tu teléfono de WhatsApp.`)) return;
+                    const ok = await confirmDialog({
+                      title: tr("¿Eliminar conversación del CRM?", "Excluir conversa do CRM?", "Delete conversation from CRM?"),
+                      description: tr(
+                        `Se eliminará la tarjeta CRM y el historial de "${local.nome || local.numero}" en Capiconversa. No afectará tu teléfono de WhatsApp.`,
+                        `O card do CRM e o histórico de "${local.nome || local.numero}" serão removidos da Capiconversa. Não afetará seu WhatsApp no celular.`,
+                        `The CRM card and history for "${local.nome || local.numero}" will be removed from Capiconversa. Your phone WhatsApp is not affected.`
+                      ),
+                      confirmLabel: tr("Eliminar del CRM", "Excluir do CRM", "Delete from CRM"),
+                      destructive: true,
+                    });
+                    if (!ok) return;
 
                     const { error } = await supabase
                       .from("mensagens")
@@ -891,6 +903,7 @@ export function LeadDetailsPanel({
           </div>
 
           <OrigemBlock cardId={local.id} />
+          {ConfirmModal}
         </TabsContent>
 
         <TabsContent value="midia" className="mt-3 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">

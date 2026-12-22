@@ -71,6 +71,12 @@ export const listAvailableTags = createServerFn({ method: "GET" })
     return Array.from(set).sort();
   });
 
+function maskPhone(num: string): string {
+  const digits = String(num || "").replace(/\D/g, "");
+  if (digits.length <= 4) return digits;
+  return `${"*".repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
+}
+
 export const previewAudience = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { tags: string[]; pularAtivosDias?: number }) => d)
@@ -138,16 +144,68 @@ export const previewAudience = createServerFn({ method: "POST" })
       for (const r of recentes) ativosNumeros.add(normalizeBr(r.numero));
     }
 
-    const map = new Map<string, { numero: string; nome: string | null }>();
-    let pulados = 0;
+    const map = new Map<string, { numero: string; masked: string; nome: string | null }>();
+    let totalPorTag = 0;
+    let excluidosBloqueados = 0;
+    let excluidosAtivosRecentes = 0;
+    const seenRaw = new Set<string>();
+
     for (const r of rows as any[]) {
       const num = normalizeBr(r.numero);
-      if (!num) continue;
-      if (bloq.has(num) || ativosNumeros.has(num)) { pulados++; continue; }
-      if (!map.has(num)) map.set(num, { numero: num, nome: r.nome ?? r.contato_nome ?? null });
+      if (!num || seenRaw.has(num)) continue;
+      seenRaw.add(num);
+      totalPorTag++;
+      if (bloq.has(num)) {
+        excluidosBloqueados++;
+        continue;
+      }
+      if (ativosNumeros.has(num)) {
+        excluidosAtivosRecentes++;
+        continue;
+      }
+      map.set(num, { numero: num, masked: maskPhone(num), nome: r.nome ?? r.contato_nome ?? null });
     }
     ativos = ativosNumeros.size;
-    return { total: map.size, pulados, ativos, sample: Array.from(map.values()).slice(0, 10) };
+    return {
+      total: map.size,
+      totalPorTag,
+      pulados: excluidosBloqueados + excluidosAtivosRecentes,
+      excluidosBloqueados,
+      excluidosAtivosRecentes,
+      ativos,
+      sample: Array.from(map.values()).slice(0, 10),
+    };
+  });
+
+export const searchCampaignContacts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { q?: string; limit?: number }) => ({
+    q: String(d?.q || "").trim().slice(0, 80),
+    limit: Math.min(Math.max(Number(d?.limit) || 20, 1), 50),
+  }))
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyId(supabase, userId);
+    let q = supabase
+      .from("crm_cards")
+      .select("id, numero, nome, tags")
+      .eq("company_id", companyId)
+      .not("numero", "like", "%@g.us%")
+      .order("ultima_em", { ascending: false, nullsFirst: false })
+      .limit(data.limit);
+    if (data.q) {
+      const safe = data.q.replace(/[,()]/g, " ").trim();
+      q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
+    }
+    const { data: rows, error } = await q;
+    if (error) throw new Error(error.message);
+    return (rows ?? []).map((r: any) => ({
+      id: r.id,
+      numero: normalizeBr(r.numero),
+      masked: maskPhone(r.numero),
+      nome: r.nome ?? null,
+      tags: Array.isArray(r.tags) ? r.tags : [],
+    }));
   });
 
 export const listCampaignConnections = createServerFn({ method: "GET" })

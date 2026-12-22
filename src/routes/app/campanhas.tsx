@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -81,6 +82,7 @@ function toLocalDatetimeInput(iso?: string | null): string {
 
 function CampanhasPage() {
   const { t, tr, localeCode } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const getStatusLabel = (s: string) => t(`campaigns.status_${s}`, undefined, STATUS_LABEL[s] || s);
 
   const providerLabel = (pt: string) => {
@@ -506,11 +508,31 @@ function CampanhasPage() {
                       </Button>
                     )}
                     {(c.status === "agendada" || c.status === "enviando" || c.status === "pausada") && (
-                      <Button size="icon" variant="ghost" title={t("campaigns.cancel", undefined, "Cancelar")} onClick={async () => { if (confirm(tr("¿Cancelar campaña?", "Cancelar campanha?", "Cancel campaign?"))) { await cancel({ data: { id: c.id } }); await refresh(); } }}>
+                      <Button size="icon" variant="ghost" title={t("campaigns.cancel", undefined, "Cancelar")} onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: tr("¿Cancelar campaña?", "Cancelar campanha?", "Cancel campaign?"),
+                          description: tr(`Se detendrá el envío de "${c.nome}".`, `O envio de "${c.nome}" será interrompido.`, `Sending for "${c.nome}" will stop.`),
+                          confirmLabel: tr("Sí, cancelar", "Sim, cancelar", "Yes, cancel"),
+                          destructive: true,
+                        });
+                        if (!ok) return;
+                        try { await cancel({ data: { id: c.id } }); toast.success(tr("Campaña cancelada", "Campanha cancelada", "Campaign canceled")); await refresh(); }
+                        catch (e: any) { toast.error(e?.message || tr("Error al cancelar", "Erro ao cancelar", "Failed to cancel")); }
+                      }}>
                         <X className="size-4" />
                       </Button>
                     )}
-                    <Button size="icon" variant="ghost" className="text-red-600" title={t("campaigns.delete", undefined, "Excluir")} onClick={async () => { if (confirm(tr("¿Eliminar campaña?", "Excluir campanha?", "Delete campaign?"))) { await remove({ data: { id: c.id } }); await refresh(); } }}>
+                    <Button size="icon" variant="ghost" className="text-red-600" title={t("campaigns.delete", undefined, "Excluir")} onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: tr("¿Eliminar campaña?", "Excluir campanha?", "Delete campaign?"),
+                          description: tr(`Esta acción eliminará permanentemente "${c.nome}".`, `Esta ação excluirá permanentemente "${c.nome}".`, `This will permanently delete "${c.nome}".`),
+                          confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+                          destructive: true,
+                        });
+                        if (!ok) return;
+                        try { await remove({ data: { id: c.id } }); toast.success(tr("Campaña eliminada", "Campanha excluída", "Campaign deleted")); await refresh(); }
+                        catch (e: any) { toast.error(e?.message || tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
+                      }}>
                       <Trash2 className="size-4" />
                     </Button>
                     <Button size="icon" variant="ghost" onClick={() => exportCampaignCsv(c.id)}>
@@ -526,6 +548,7 @@ function CampanhasPage() {
           })}
         </div>
       )}
+      {ConfirmModal}
 
       {/* Nova campanha dialog */}
       <Dialog open={open} onOpenChange={setOpen}>

@@ -46,6 +46,7 @@ type Props = {
   onAbrir: (i: Item) => void;
   onEditar: (i: Item) => void;
   onStatus: (i: Item, status: string) => void;
+  onExcluir?: (i: Item) => void;
   onMassa: (ids: string[], acao: "cancelar" | "excluir" | "responsavel" | "reagendar", extra?: any) => void;
   onCriar: () => void;
 };
@@ -58,7 +59,7 @@ const ROTULOS_PERIODO: Record<string, string> = {
 
 export function ListView({
   itens, profissionais, servicos, filtros, setFiltros, podeEditar,
-  onAbrir, onEditar, onStatus, onMassa, onCriar,
+  onAbrir, onEditar, onStatus, onExcluir, onMassa, onCriar,
 }: Props) {
   const { t, language } = useLanguage();
   const [ordem, setOrdem] = useState<{ campo: "data" | "contato" | "status"; asc: boolean }>({ campo: "data", asc: true });
@@ -437,12 +438,20 @@ export function ListView({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => onAbrir(i)}>Ver detalhes</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => onAbrir(i)}>Ver detalles</DropdownMenuItem>
                           {podeEditar && <DropdownMenuItem onClick={() => onEditar(i)}>Editar</DropdownMenuItem>}
-                          {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "confirmado")}>Confirmar presença</DropdownMenuItem>}
-                          {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "concluido")}>Marcar como concluído</DropdownMenuItem>}
-                          {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "falta")}>Marcar falta</DropdownMenuItem>}
+                          {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "confirmado")}>Confirmar asistencia</DropdownMenuItem>}
+                          {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "concluido")}>Marcar como completado</DropdownMenuItem>}
+                          {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "falta")}>Marcar inasistencia</DropdownMenuItem>}
                           {podeEditar && <DropdownMenuItem onClick={() => onStatus(i, "cancelado")}>Cancelar</DropdownMenuItem>}
+                          {podeEditar && (onExcluir as any) && (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => (onExcluir as any)(i)}
+                            >
+                              Eliminar
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>

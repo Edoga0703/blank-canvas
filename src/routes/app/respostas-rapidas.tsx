@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,7 +22,8 @@ export const Route = createFileRoute("/app/respostas-rapidas")({
 });
 
 function Page() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const ctx = Route.useRouteContext() as any;
   const companyId = ctx?.company?.id as string | undefined;
   const list = useServerFn(listQuickReplies);
@@ -81,9 +83,19 @@ function Page() {
   }, [rows, search, tab]);
 
   async function handleDelete(id: string) {
-    if (!confirm(t("quick_replies.delete_confirm", undefined, "Excluir esta resposta rápida?"))) return;
-    try { await del({ data: { id } }); toast.success(t("common.deleted", undefined, "Excluído")); void reload(); }
-    catch (e: any) { toast.error(e?.message ?? "Erro"); }
+    const ok = await confirmDialog({
+      title: t("quick_replies.delete_confirm", undefined, tr("¿Eliminar esta respuesta rápida?", "Excluir esta resposta rápida?", "Delete this quick reply?")),
+      description: tr(
+        "Dejará de aparecer como atajo en el chat.",
+        "Ela deixará de aparecer como atalho no chat.",
+        "It will no longer appear as a chat shortcut."
+      ),
+      confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+      destructive: true,
+    });
+    if (!ok) return;
+    try { await del({ data: { id } }); toast.success(t("common.deleted", undefined, tr("Eliminado", "Excluído", "Deleted"))); void reload(); }
+    catch (e: any) { toast.error(e?.message ?? tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
   }
 
   async function handleFav(r: QuickReply) {
@@ -211,6 +223,7 @@ function Page() {
           onSave={save}
         />
       )}
+      {ConfirmModal}
     </div>
   );
 }

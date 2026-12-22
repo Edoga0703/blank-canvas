@@ -41,7 +41,7 @@ type SortDir = "asc" | "desc";
 const PAGE_SIZE = 25;
 
 function ContatosPage() {
-  const { t, formatCurrency, formatDate, formatNumber, currencySymbol, localeCode } = useLanguage();
+  const { t, formatCurrency, formatDate, formatNumber, currencySymbol, localeCode, tr } = useLanguage();
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id;
   const canExport = hasPermission((ctx as any).permissions, "crm.import_export");
@@ -196,14 +196,28 @@ function ContatosPage() {
 
   async function criarNovo(abrirChat = false) {
     const numero = novoNumero.replace(/\D/g, "");
-    if (!numero) return;
+    if (
+      numero.length < 10 ||
+      numero.length > 15 ||
+      /^(\d)\1+$/.test(numero) ||
+      /^0+$/.test(numero)
+    ) {
+      toast.error(
+        tr(
+          "Número inválido. Ingresa entre 10 y 15 dígitos reales (sin ceros repetidos).",
+          "Número inválido. Informe entre 10 e 15 dígitos reais (sem zeros repetidos).",
+          "Invalid number. Enter 10 to 15 real digits (no repeated zeros)."
+        )
+      );
+      return;
+    }
     try {
       await createContactFn({ data: { numero, nome: novoNome.trim() || null } });
-      toast.success("Contato criado");
+      toast.success(tr("Contacto creado correctamente", "Contato criado com sucesso!", "Contact created successfully"));
       setNovoNome(""); setNovoNumero(""); setNewOpen(false);
       await Promise.all([loadPage(), plan.refresh()]);
       if (abrirChat) abrirConversa(numero);
-    } catch (e: any) { toast.error(e?.message || "Falha ao criar"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error al crear contacto", "Falha ao criar contato", "Failed to create contact")); }
   }
 
   /** Baixa todos os contatos que atendem aos filtros atuais (sem paginação). */

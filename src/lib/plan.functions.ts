@@ -25,7 +25,16 @@ export const createContact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; nome?: string | null }) => {
     const numero = String(d.numero || "").replace(/\D/g, "");
-    if (numero.length < 8) throw new Error("Número inválido.");
+    if (
+      numero.length < 10 ||
+      numero.length > 15 ||
+      /^(\d)\1+$/.test(numero) ||
+      /^0+$/.test(numero)
+    ) {
+      throw new Error(
+        "Número de teléfono inválido. Ingresa código de país/área y número real (10–15 dígitos, sin ceros repetidos)."
+      );
+    }
     return { numero, nome: (d.nome ?? "").toString().trim() || null };
   })
   .handler(async ({ context, data }) => {

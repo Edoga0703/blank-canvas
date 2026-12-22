@@ -1158,13 +1158,24 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
             .maybeSingle();
           if (existing?.id) {
             insertedId = existing.id;
+            const cleanText =
+              data.caption ??
+              (data.mediatype === "image"
+                ? "📷 Foto"
+                : data.mediatype === "video"
+                ? "🎥 Vídeo"
+                : `📎 ${data.fileName ?? "Documento"}`);
             await (sbAdmin as any)
               .from("mensagens")
               .update({
                 user_id: userId,
                 remetente_nome: senderName,
                 autor: "humano",
-              })
+                texto: cleanText,
+                midia_tipo: data.mediatype,
+                midia_mime: data.mimetype,
+                midia_nome: data.fileName ?? null,
+              } as any)
               .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);
@@ -1425,7 +1436,7 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
                 user_id: userId,
                 remetente_nome: senderName,
                 autor: "humano",
-              })
+              } as any)
               .eq("id", existing.id);
           } else {
             throw new Error(`Conflito 23505 não recuperável: ${error.message}`);

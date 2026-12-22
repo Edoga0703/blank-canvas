@@ -23,7 +23,19 @@ function eventId(_payload: any, raw: string) {
 }
 
 function textFor(value: any) {
-  return String(value?.message?.text ?? value?.message ?? value?.text ?? value?.postback?.title ?? value?.postback?.payload ?? "").trim();
+  const candidate =
+    typeof value?.message?.text === "string"
+      ? value.message.text
+      : typeof value?.message === "string"
+      ? value.message
+      : typeof value?.text === "string"
+      ? value.text
+      : typeof value?.postback?.title === "string"
+      ? value.postback.title
+      : typeof value?.postback?.payload === "string"
+      ? value.postback.payload
+      : "";
+  return candidate.trim();
 }
 
 function attachmentFor(value: any) {
@@ -369,15 +381,29 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                   const numEchoTs = typeof rawEchoTs === "number" ? rawEchoTs : (typeof rawEchoTs === "string" && /^\d+$/.test(rawEchoTs.trim()) ? Number(rawEchoTs.trim()) : NaN);
                   const echoTimestamp = !isNaN(numEchoTs) && numEchoTs > 0 ? (numEchoTs < 10_000_000_000 ? numEchoTs * 1000 : numEchoTs) : Date.now();
                   const echoExternalId = String(ev?.message?.mid ?? `meta_echo_${receivedEventId}_${echoRecipientId}`);
+                  const normalizedEchoMediaType =
+                    echoMediaType === "file" ? "document" : echoMediaType || null;
+                  const echoPlaceholder =
+                    normalizedEchoMediaType === "image"
+                      ? "📷 Foto"
+                      : normalizedEchoMediaType === "video"
+                      ? "🎥 Vídeo"
+                      : normalizedEchoMediaType === "audio"
+                      ? "🎵 Áudio"
+                      : normalizedEchoMediaType
+                      ? "📎 Documento"
+                      : "";
+                  const finalEchoText = echoText || echoPlaceholder;
 
-                  // Reconciliação prévia: se a IA ou sistema já gravou, evita duplicar ou pausar por falso humano
+                  // 1) Reconciliación por whatsapp_message_id exacto
                   const cutoff10m = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-                  let existingEcho: { id: string } | null = null;
+                  const cutoff2m = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+                  let existingEcho: { id: string; whatsapp_message_id?: string | null } | null = null;
 
                   if (echoExternalId) {
                     const { data: byExtId, error: extErr } = await (supabaseAdmin as any)
                       .from("mensagens")
-                      .select("id")
+                      .select("id, whatsapp_message_id")
                       .eq("company_id", inst.company_id)
                       .eq("numero", echoRecipientId)
                       .eq("direcao", "saida")
@@ -388,22 +414,51 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                     existingEcho = byExtId ?? null;
                   }
 
+                  // 2) Reconciliación por texto exacto en ventana de 10 min
                   if (!existingEcho && echoText.length > 0) {
                     const { data: byText, error: txtErr } = await (supabaseAdmin as any)
                       .from("mensagens")
-                      .select("id")
+                      .select("id, whatsapp_message_id")
                       .eq("company_id", inst.company_id)
                       .eq("numero", echoRecipientId)
                       .eq("direcao", "saida")
                       .eq("texto", echoText)
                       .gte("created_at", cutoff10m)
+                      .order("created_at", { ascending: false })
                       .limit(1)
                       .maybeSingle();
                     if (txtErr) console.warn("[meta-webhook] echo lookup by texto error:", txtErr.message);
                     existingEcho = byText ?? null;
                   }
 
+                  // 3) Reconciliación para media sin caption en ventana de 2 min
+                  if (!existingEcho && normalizedEchoMediaType) {
+                    const mediaTypesToMatch =
+                      normalizedEchoMediaType === "document"
+                        ? ["document", "file"]
+                        : [normalizedEchoMediaType];
+                    const { data: byMedia, error: mediaErr } = await (supabaseAdmin as any)
+                      .from("mensagens")
+                      .select("id, whatsapp_message_id")
+                      .eq("company_id", inst.company_id)
+                      .eq("numero", echoRecipientId)
+                      .eq("direcao", "saida")
+                      .in("midia_tipo", mediaTypesToMatch)
+                      .gte("created_at", cutoff2m)
+                      .order("created_at", { ascending: false })
+                      .limit(1)
+                      .maybeSingle();
+                    if (mediaErr) console.warn("[meta-webhook] echo lookup by media error:", mediaErr.message);
+                    existingEcho = byMedia ?? null;
+                  }
+
                   if (existingEcho?.id) {
+                    if (!existingEcho.whatsapp_message_id && echoExternalId && !echoExternalId.startsWith("meta_echo_")) {
+                      await (supabaseAdmin as any)
+                        .from("mensagens")
+                        .update({ whatsapp_message_id: echoExternalId } as any)
+                        .eq("id", existingEcho.id);
+                    }
                     continue;
                   }
 
@@ -414,15 +469,15 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                       numero: echoRecipientId,
                       direcao: "saida",
                       autor: "humano",
-                      texto: echoText || (echoMediaType ? `[${echoMediaType.toUpperCase()}]` : ""),
+                      texto: finalEchoText,
                       provider: inst.provider,
                       whatsapp_message_id: echoExternalId,
                       provider_timestamp: new Date(echoTimestamp).toISOString(),
                       created_at: new Date(echoTimestamp).toISOString(),
                       status_envio: "enviado",
                       midia_url: echoMediaUrl,
-                      midia_tipo: echoMediaType || null,
-                    }).select("id").maybeSingle();
+                      midia_tipo: normalizedEchoMediaType,
+                    } as any).select("id").maybeSingle();
                   if (echoError && echoError.code !== "23505") throw new Error(`Falha ao gravar eco Meta: ${echoError.message}`);
                   if (echoMessage?.id && echoAttachment) {
                     const identity = String(echoAttachment?.payload?.attachment_id ?? echoMediaUrl ?? `${echoExternalId}:0`);
@@ -433,15 +488,15 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                       attachment_key: attachmentKey,
                       provider_attachment_id: echoAttachment?.payload?.attachment_id ? String(echoAttachment.payload.attachment_id) : null,
                       provider_url: echoMediaUrl,
-                      kind: echoMediaType || "document",
-                    }, { onConflict: "mensagem_id,attachment_key" });
+                      kind: normalizedEchoMediaType || "document",
+                    } as any, { onConflict: "mensagem_id,attachment_key" });
                     if (attachmentError) throw new Error(`Falha ao registrar anexo do eco Meta: ${attachmentError.message}`);
                   }
                   await (supabaseAdmin as any).from("crm_cards").update({
-                    ultima_mensagem: (echoText || (echoMediaType ? `[${echoMediaType.toUpperCase()}]` : "")).slice(0, 240),
+                    ultima_mensagem: finalEchoText.slice(0, 240),
                     ultima_direcao: "saida",
                     ultima_em: new Date(echoTimestamp).toISOString(),
-                  }).eq("company_id", inst.company_id).eq("numero", echoRecipientId);
+                  } as any).eq("company_id", inst.company_id).eq("numero", echoRecipientId);
                   normalizedCount += 1;
                 }
                 continue;

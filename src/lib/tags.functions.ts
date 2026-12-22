@@ -36,13 +36,48 @@ export const listTagsWithCount = createServerFn({ method: "GET" })
     ]);
     const counts = new Map<string, number>();
     const taggedIds = new Set<string>();
+    const existingNames = new Set((tags ?? []).map((t: any) => String(t.nome ?? "").trim().toLowerCase()));
+    const canonicalFromCards = new Map<string, string>();
     for (const c of (cards ?? []) as any[]) {
       const ts: string[] = (c.tags ?? []) as string[];
       if (ts.length) taggedIds.add(c.id);
-      for (const t of ts) counts.set(t.toLowerCase(), (counts.get(t.toLowerCase()) ?? 0) + 1);
+      for (const raw of ts) {
+        const trimmed = String(raw || "").trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        if (!existingNames.has(key) && !canonicalFromCards.has(key)) {
+          canonicalFromCards.set(key, trimmed);
+        }
+      }
     }
+
+    let mergedTags: CompanyTag[] = [...((tags ?? []) as CompanyTag[])];
+    if (canonicalFromCards.size > 0) {
+      const toInsert = Array.from(canonicalFromCards.values()).map((nome) => ({
+        company_id: cid,
+        nome,
+        cor: "#8AA89A",
+      }));
+      const { data: inserted } = await supabase
+        .from("company_tag")
+        .insert(toInsert as any)
+        .select("id,nome,cor");
+      if (inserted?.length) {
+        mergedTags = [...mergedTags, ...(inserted as CompanyTag[])];
+      } else {
+        for (const nome of canonicalFromCards.values()) {
+          mergedTags.push({ id: `card:${nome}`, nome, cor: "#8AA89A" });
+        }
+      }
+    }
+
+    mergedTags.sort((a, b) => a.nome.localeCompare(b.nome));
     return {
-      tags: (tags ?? []).map((t: any) => ({ ...t, contatos: counts.get((t.nome ?? "").toLowerCase()) ?? 0 })),
+      tags: mergedTags.map((t) => ({
+        ...t,
+        contatos: counts.get((t.nome ?? "").toLowerCase()) ?? 0,
+      })),
       totalContatos: taggedIds.size,
     };
   });
@@ -81,7 +116,41 @@ export const deleteTag = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const { error } = await supabase.from("company_tag").delete().eq("id", data.id).eq("company_id", cid);
-    if (error) throw new Error(error.message);
+
+    let tagNameToRemove: string | null = null;
+    if (data.id.startsWith("card:")) {
+      tagNameToRemove = data.id.slice("card:".length).trim() || null;
+    } else {
+      const { data: existing } = await supabase
+        .from("company_tag")
+        .select("nome")
+        .eq("id", data.id)
+        .eq("company_id", cid)
+        .maybeSingle();
+      tagNameToRemove = (existing as any)?.nome ? String((existing as any).nome).trim() : null;
+      const { error } = await supabase.from("company_tag").delete().eq("id", data.id).eq("company_id", cid);
+      if (error) throw new Error(error.message);
+    }
+
+    if (tagNameToRemove) {
+      const targetLower = tagNameToRemove.toLowerCase();
+      const { data: matchingCards } = await supabase
+        .from("crm_cards")
+        .select("id, tags")
+        .eq("company_id", cid)
+        .not("tags", "is", null)
+        .limit(2000);
+      for (const card of (matchingCards ?? []) as any[]) {
+        const curTags: string[] = Array.isArray(card.tags) ? card.tags : [];
+        if (curTags.some((t) => String(t).trim().toLowerCase() === targetLower)) {
+          const nextTags = curTags.filter((t) => String(t).trim().toLowerCase() !== targetLower);
+          await supabase
+            .from("crm_cards")
+            .update({ tags: nextTags } as any)
+            .eq("id", card.id)
+            .eq("company_id", cid);
+        }
+      }
+    }
     return { ok: true };
   });

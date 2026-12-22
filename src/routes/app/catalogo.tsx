@@ -1,3 +1,4 @@
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/app/catalogo")({
 
 function Page() {
   const { t, tr, formatCurrency } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const ctx = Route.useRouteContext() as any;
   const companyId = ctx?.company?.id as string | undefined;
   const list = useServerFn(listProdutos);
@@ -89,9 +91,19 @@ function Page() {
 
 
   async function handleDelete(id: string) {
-    if (!confirm(tr("¿Eliminar este producto del catálogo?", "Excluir este produto do catálogo?", "Delete this item from the catalog?"))) return;
-    try { await del({ data: { id } }); toast.success(tr("Eliminado", "Excluído", "Deleted")); void reload(); }
-    catch (e: any) { toast.error(e?.message ?? tr("Error", "Erro", "Error")); }
+    const ok = await confirmDialog({
+      title: tr("¿Eliminar este producto del catálogo?", "Excluir este produto do catálogo?", "Delete this item from the catalog?"),
+      description: tr(
+        "El ítem se eliminará del catálogo, del Comercial y de la IA.",
+        "O item será removido do catálogo, do Comercial e da IA.",
+        "The item will be removed from the catalog, Sales, and AI."
+      ),
+      confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+      destructive: true,
+    });
+    if (!ok) return;
+    try { await del({ data: { id } }); toast.success(tr("Producto eliminado", "Produto excluído", "Item deleted")); void reload(); }
+    catch (e: any) { toast.error(e?.message ?? tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
   }
 
   return (
@@ -212,6 +224,7 @@ function Page() {
           onSave={save}
         />
       )}
+      {ConfirmModal}
     </div>
   );
 }
