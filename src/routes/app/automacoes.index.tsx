@@ -2444,6 +2444,7 @@ function TemplateConfigModal({
   const { t, tr } = useLanguage();
   const createWorkflow = useServerFn(createWorkflowFn);
 
+  const navigate = useNavigate();
   const [title, setTitle] = useState(template.title);
   const [selectedPipelineId, setSelectedPipelineId] = useState("");
   const [selectedStageId, setSelectedStageId] = useState("");
@@ -2734,6 +2735,7 @@ function TemplateConfigModal({
       }
 
       let createdId = "";
+      let savedAsDraftFallback = false;
       try {
         const res = await createWorkflow({
           data: {
@@ -2757,6 +2759,7 @@ function TemplateConfigModal({
           },
         });
         createdId = draftRes.id;
+        savedAsDraftFallback = true;
         toast.warning(
           tr(
             "Guardado como borrador para completar la configuración.",
@@ -2768,6 +2771,9 @@ function TemplateConfigModal({
 
       onOpenChange(false);
       await onCreated(createdId);
+      if (savedAsDraftFallback && createdId) {
+        navigate({ to: "/app/automacoes/$workflowId", params: { workflowId: createdId } });
+      }
     } catch (e: any) {
       toast.error(e?.message || "Erro ao configurar modelo");
     } finally {

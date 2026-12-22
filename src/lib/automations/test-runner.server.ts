@@ -212,19 +212,22 @@ export function simulateWorkflowInteractive(params: {
         direction: "out",
         kind: "media",
         text,
-        mediaUrl: cfg.url || "",
+        mediaUrl: cfg.mediaUrl || cfg.url || "",
         nodeId: current.id,
       });
       portTaken = overridePort || "next";
       summary = `Media (${cfg.mediaType || "file"})`;
     } else if (current.type === "messaging.send_interactive") {
-      const text = interpolate(cfg.body || "", ctx);
-      const buttons = Array.isArray(cfg.buttons)
-        ? cfg.buttons.map((b: any, i: number) => ({
-            id: String(b.id || `btn_${i}`),
-            label: String(b.label || b.title || `Opción ${i + 1}`),
-          }))
-        : [];
+      const text = interpolate(cfg.bodyText || cfg.body || "", ctx);
+      const rawButtons = Array.isArray(cfg.options)
+        ? cfg.options
+        : Array.isArray(cfg.buttons)
+          ? cfg.buttons
+          : [];
+      const buttons = rawButtons.map((b: any, i: number) => ({
+        id: String(b.id || `opt_${i + 1}`),
+        label: String(b.label || b.title || `Opción ${i + 1}`),
+      }));
       messages.push({
         id: `out-${msgSeq++}`,
         direction: "out",
@@ -251,12 +254,17 @@ export function simulateWorkflowInteractive(params: {
       });
       summary = `Espera → ${portTaken}`;
     } else if (current.type === "messaging.collect_input") {
-      const prompt = interpolate(cfg.prompt || "", ctx);
+      const prompt = interpolate(cfg.promptText || cfg.prompt || "", ctx);
       if (prompt) {
         messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "text", text: prompt, nodeId: current.id });
       }
-      portTaken = overridePort || "next";
+      const defaultCollectPort = outEdges.some((e) => e.sourcePort === "valid") ? "valid" : "next";
+      portTaken = overridePort || defaultCollectPort;
       summary = `Capturar dato → ${portTaken}`;
+    } else if (current.type === "ai.classify_and_route") {
+      const intents = Array.isArray(cfg.intents) ? cfg.intents : [];
+      portTaken = overridePort || (intents[0]?.id ? String(intents[0].id) : "fallback");
+      summary = `IA Clasificar → ${portTaken}`;
     } else if (getCatalogItem(current.type)?.category === "action") {
       messages.push({
         id: `sys-${msgSeq++}`,
