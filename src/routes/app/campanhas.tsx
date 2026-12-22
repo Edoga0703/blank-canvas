@@ -148,6 +148,12 @@ function CampanhasPage() {
       setAudiencePreview(null);
       return;
     }
+    const customList = Array.isArray(editing.custom_targets) ? editing.custom_targets : [];
+    if (editing.origem_destinatarios === "csv" && customList.length > 0) {
+      setAudiencePreview(null);
+      setLoadingPreview(false);
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(async () => {
       setLoadingPreview(true);
@@ -169,7 +175,7 @@ function CampanhasPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, editing?.filtro_tags, editing?.pular_ativos_dias]);
+  }, [open, editing?.filtro_tags, editing?.pular_ativos_dias, editing?.origem_destinatarios, editing?.custom_targets]);
 
   useEffect(() => {
     if (!open || !contactSearch.trim()) {
@@ -744,53 +750,77 @@ function CampanhasPage() {
                   {tr("Crea nuevas etiquetas en el módulo CRM al editar un lead.", "Crie novas tags no módulo CRM ao editar um lead.", "Create new tags in the CRM module when editing a lead.")}
                 </p>
 
-                {/* Preview de audiencia CRM en vivo */}
-                <div className="mt-2.5 rounded-lg border bg-muted/30 p-3 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-foreground">
-                      {tr("Vista previa de audiencia CRM", "Prévia da audiência CRM", "CRM audience preview")}
-                    </span>
-                    {loadingPreview && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
-                  </div>
-                  {audiencePreview ? (
-                    <>
-                      <div className="flex flex-wrap gap-3 text-muted-foreground">
-                        <span>
-                          <b className="text-foreground">{audiencePreview.total ?? 0}</b>{" "}
-                          {tr("elegibles", "elegíveis", "eligible")}
-                        </span>
-                        <span>
-                          <b className="text-foreground">{audiencePreview.totalPorTag ?? 0}</b>{" "}
-                          {tr("en segmento", "no segmento", "in segment")}
-                        </span>
-                        <span>
-                          <b className="text-amber-600">{audiencePreview.excluidosBloqueados ?? 0}</b>{" "}
-                          {tr("opt-out/bloqueados", "opt-out/bloqueados", "opt-out/blocked")}
-                        </span>
-                        <span>
-                          <b className="text-muted-foreground">{audiencePreview.excluidosAtivosRecentes ?? 0}</b>{" "}
-                          {tr("activos recientes", "ativos recentes", "recently active")}
-                        </span>
-                      </div>
-                      {Array.isArray(audiencePreview.sample) && audiencePreview.sample.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {audiencePreview.sample.slice(0, 5).map((s: any) => (
-                            <span
-                              key={s.numero}
-                              className="px-2 py-0.5 rounded bg-background border text-[11px] text-muted-foreground"
-                            >
-                              {s.nome ? `${s.nome} (${s.masked})` : s.masked}
-                            </span>
-                          ))}
-                        </div>
+                {/* Preview de audiencia en vivo: distingue destinatarios específicos vs segmento CRM */}
+                {editing.origem_destinatarios === "csv" && Array.isArray(editing.custom_targets) && editing.custom_targets.length > 0 ? (
+                  <div className="mt-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                        {tr(
+                          `Modo: Destinatarios específicos (${editing.custom_targets.length})`,
+                          `Modo: Destinatários específicos (${editing.custom_targets.length})`,
+                          `Mode: Specific recipients (${editing.custom_targets.length})`,
+                        )}
+                      </span>
+                      <Badge variant="outline" className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[10px]">
+                        {tr("Envío acotado", "Envio restrito", "Scoped send")}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground">
+                      {tr(
+                        `Esta campaña se enviará únicamente a estos ${editing.custom_targets.length} contacto(s) seleccionados (el segmento masivo de CRM queda ignorado).`,
+                        `Esta campanha será enviada apenas para estes ${editing.custom_targets.length} contato(s) selecionados (o segmento geral do CRM é ignorado).`,
+                        `This campaign will only send to these ${editing.custom_targets.length} selected contact(s) (the bulk CRM segment is ignored).`,
                       )}
-                    </>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      {tr("Selecciona etiquetas o deja vacío para calcular audiencia.", "Selecione tags ou deixe vazio para calcular a audiência.", "Select tags or leave empty to calculate audience.")}
-                    </span>
-                  )}
-                </div>
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-2.5 rounded-lg border bg-muted/30 p-3 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-foreground">
+                        {tr("Vista previa de audiencia CRM", "Prévia da audiência CRM", "CRM audience preview")}
+                      </span>
+                      {loadingPreview && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+                    </div>
+                    {audiencePreview ? (
+                      <>
+                        <div className="flex flex-wrap gap-3 text-muted-foreground">
+                          <span>
+                            <b className="text-foreground">{audiencePreview.total ?? 0}</b>{" "}
+                            {tr("elegibles", "elegíveis", "eligible")}
+                          </span>
+                          <span>
+                            <b className="text-foreground">{audiencePreview.totalPorTag ?? 0}</b>{" "}
+                            {tr("en segmento", "no segmento", "in segment")}
+                          </span>
+                          <span>
+                            <b className="text-amber-600">{audiencePreview.excluidosBloqueados ?? 0}</b>{" "}
+                            {tr("opt-out/bloqueados", "opt-out/bloqueados", "opt-out/blocked")}
+                          </span>
+                          <span>
+                            <b className="text-muted-foreground">{audiencePreview.excluidosAtivosRecentes ?? 0}</b>{" "}
+                            {tr("activos recientes", "ativos recentes", "recently active")}
+                          </span>
+                        </div>
+                        {Array.isArray(audiencePreview.sample) && audiencePreview.sample.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {audiencePreview.sample.slice(0, 5).map((s: any) => (
+                              <span
+                                key={s.numero}
+                                className="px-2 py-0.5 rounded bg-background border text-[11px] text-muted-foreground"
+                              >
+                                {s.nome ? `${s.nome} (${s.masked})` : s.masked}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {tr("Selecciona etiquetas o deja vacío para calcular audiencia.", "Selecione tags ou deixe vazio para calcular a audiência.", "Select tags or leave empty to calculate audience.")}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Selector individual de contactos */}
@@ -855,7 +885,11 @@ function CampanhasPage() {
                         type="button"
                         onClick={() => {
                           const next = (editing.custom_targets as any[]).filter((x) => x.numero !== ct.numero);
-                          setEditing({ ...editing, custom_targets: next });
+                          setEditing({
+                            ...editing,
+                            custom_targets: next,
+                            origem_destinatarios: next.length === 0 ? "crm" : editing.origem_destinatarios,
+                          });
                         }}
                         className="text-xs px-2 py-0.5 rounded-full border bg-primary/10 text-primary border-primary/30"
                       >

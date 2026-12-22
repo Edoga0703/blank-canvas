@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useLanguage } from "@/lib/i18n/context";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,6 +109,8 @@ function countSelected(perms: Record<string, Record<string, boolean>>) {
 }
 
 export function FuncoesTab() {
+  const { tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const load = useServerFn(listCompanyRoles);
   const save = useServerFn(saveCompanyRole);
   const remove = useServerFn(deleteCompanyRole);
@@ -217,9 +221,20 @@ export function FuncoesTab() {
   }
 
   async function doRemove(r: CompanyRole) {
-    if (!confirm(`Remover a função "${r.nome}"?`)) return;
-    try { await remove({ data: { id: r.id } }); await reload(); toast.success("Removida"); }
-    catch (e: any) { toast.error(e?.message); }
+    const ok = await confirmDialog({
+      title: tr(`¿Eliminar la función "${r.nome}"?`, `Remover a função "${r.nome}"?`, `Remove role "${r.nome}"?`),
+      description: tr("Los usuarios con esta función volverán a su rol base.", "Os usuários com esta função voltarão ao papel padrão.", "Users with this role will fall back to their base role."),
+      confirmLabel: tr("Eliminar", "Remover", "Remove"),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await remove({ data: { id: r.id } });
+      await reload();
+      toast.success(tr("Función eliminada", "Função removida", "Role removed"));
+    } catch (e: any) {
+      toast.error(e?.message || tr("Error al eliminar", "Erro ao remover", "Failed to remove"));
+    }
   }
 
   return (
@@ -405,6 +420,7 @@ export function FuncoesTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {ConfirmModal}
     </div>
   );
 }

@@ -11,11 +11,18 @@ export type AtendimentoSugestao = {
 
 async function operationalContext(supabase: any, userId: string) {
   const companyId = await resolveCompanyIdCached(supabase, userId);
-  const [{ data: company }, { data: membership }] = await Promise.all([
-    supabase.from("company").select("atendimento_operacional").eq("id", companyId).maybeSingle(),
+  const [{ data: company }, { data: membership }, { data: superRole }] = await Promise.all([
+    supabase.from("company").select("atendimento_operacional, status_cobranca").eq("id", companyId).maybeSingle(),
     supabase.from("company_user").select("role").eq("company_id", companyId).eq("user_id", userId).maybeSingle(),
+    supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "super_admin").maybeSingle(),
   ]);
-  if (!company?.atendimento_operacional) throw new Error("Recurso indisponível para esta empresa.");
+  const allowed =
+    Boolean(company?.atendimento_operacional) ||
+    company?.status_cobranca === "cortesia" ||
+    Boolean(superRole?.role);
+  if (!allowed) {
+    throw new Error("REPORT_MODULE_DISABLED");
+  }
   return { companyId, role: String(membership?.role ?? "atendente") };
 }
 

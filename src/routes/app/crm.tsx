@@ -2843,6 +2843,7 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
   open: boolean; onClose: () => void; companyId: string; userId: string;
   pipelineId: string | null; stages: KanbanStage[]; members: Member[]; onAdded: () => void;
 }) {
+  const { tr } = useLanguage();
   const [nome, setNome] = useState("");
   const [numero, setNumero] = useState("");
   const [email, setEmail] = useState("");
@@ -2860,13 +2861,16 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
   }, [open]);
 
   async function salvar() {
-    if (!nome.trim()) return toast.error("Informe o nome do lead");
-    if (!stageId) return toast.error("Escolha a coluna");
-    if (canal === "outro" && !canalCustom.trim()) return toast.error("Informe o nome do canal");
+    if (!nome.trim()) return toast.error(tr("Ingresa el nombre del lead", "Informe o nome do lead", "Enter the lead name"));
+    if (!stageId) return toast.error(tr("Elige una columna", "Escolha a coluna", "Choose a column"));
+    if (canal === "outro" && !canalCustom.trim()) {
+      return toast.error(tr("Ingresa el nombre del canal", "Informe o nome do canal", "Enter the channel name"));
+    }
     setSaving(true);
     const stage = stages.find((s) => s.id === stageId);
     const numeroLimpo = numero.replace(/\D/g, "");
-    const valorNum = valor ? Number(valor.replace(/\./g, "").replace(",", ".")) : null;
+    const parsedValor = valor ? Number(valor.replace(/\./g, "").replace(",", ".")) : 0;
+    const valorNum = Number.isFinite(parsedValor) && parsedValor >= 0 ? parsedValor : 0;
     const { error } = await supabase.from("crm_cards").insert({
       company_id: companyId,
       user_id: userId,
@@ -2884,8 +2888,10 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
       ultima_em: new Date().toISOString(),
     } as any);
     setSaving(false);
-    if (error) return toast.error(error.message);
-    toast.success("Lead adicionado");
+    if (error) {
+      return toast.error(tr("No se pudo crear el lead. Verifica los datos e intenta nuevamente.", "Não foi possível criar o lead. Verifique os dados e tente novamente.", "Could not create lead. Check the fields and try again."));
+    }
+    toast.success(tr("Lead creado", "Lead adicionado", "Lead added"));
     onAdded(); onClose();
   }
 
