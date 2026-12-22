@@ -79,8 +79,11 @@ export function LeadDrawer({
   card: LeadCard | null; stages: Stage[]; members: Member[];
   companyId: string; onClose: () => void; onChanged: () => void; operationalMode?: boolean;
 }) {
+  const { tr } = useLanguage();
   const isMobile = useIsMobile();
   if (!card) return null;
+  const isManualNumber = String(card.numero || "").startsWith("manual:");
+  const displayNumber = isManualNumber ? tr("Sin teléfono", "Sem telefone", "No phone") : card.numero;
   return (
     <Sheet open={!!card} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
@@ -94,13 +97,13 @@ export function LeadDrawer({
         {isMobile && <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-white/20" />}
         <SheetHeader className="shrink-0 pb-4 border-b border-[var(--border)]">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pr-8">
-            <AvatarViewer name={card.nome || card.numero} src={card.foto_url} size={isMobile ? 44 : 48} />
+            <AvatarViewer name={card.nome || displayNumber} src={card.foto_url} size={isMobile ? 44 : 48} />
             <div className="min-w-0 flex-1 text-left">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <SheetTitle className="max-w-full truncate text-sm sm:text-base">{card.nome || card.numero}</SheetTitle>
+                <SheetTitle className="max-w-full truncate text-sm sm:text-base">{card.nome || displayNumber}</SheetTitle>
                 <LeadTagsInline cardId={card.id} tags={card.tags ?? []} onChanged={onChanged} compact />
               </div>
-              <div className="text-[11px] sm:text-xs text-muted-foreground font-mono truncate">{card.numero}</div>
+              <div className="text-[11px] sm:text-xs text-muted-foreground font-mono truncate">{displayNumber}</div>
             </div>
           </div>
         </SheetHeader>
@@ -1445,6 +1448,9 @@ function ResumoItem({ label, value, copy }: { label: string; value?: string | nu
 function LeadResumo({
   card, stages, members,
 }: { card: LeadCard; stages: { id: string; nome: string; cor: string }[]; members: Member[] }) {
+  const { tr } = useLanguage();
+  const isManualNumber = String(card.numero || "").startsWith("manual:");
+  const displayNumber = isManualNumber ? tr("Sin teléfono", "Sem telefone", "No phone") : card.numero;
   const stage = stages.find((s) => s.id === card.stage_id);
   const owner = members.find((m) => m.user_id === card.owner_id);
   const valor = Number(card.valor ?? 0);
@@ -1455,18 +1461,23 @@ function LeadResumo({
   return (
     <div className="rounded-lg border border-[var(--border)] bg-muted/30 p-3 space-y-3">
       <div className="flex items-center gap-3">
-        <InitialsAvatar name={card.nome || card.numero} src={card.foto_url} size={40} />
+        <InitialsAvatar name={card.nome || displayNumber} src={card.foto_url} size={40} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{card.nome || card.numero}</div>
+          <div className="truncate text-sm font-semibold">{card.nome || displayNumber}</div>
           <div className="flex items-center gap-1 text-xs text-muted-foreground font-mono">
-            <span className="truncate">{card.numero}</span>
-            <button
-              type="button"
-              className="hover:text-foreground"
-              onClick={() => { navigator.clipboard.writeText(card.numero); toast.success("Número copiado"); }}
-            >
-              <Copy className="size-3" />
-            </button>
+            <span className="truncate">{displayNumber}</span>
+            {!isManualNumber && (
+              <button
+                type="button"
+                className="hover:text-foreground"
+                onClick={() => {
+                  navigator.clipboard.writeText(card.numero);
+                  toast.success(tr("Número copiado", "Número copiado", "Number copied"));
+                }}
+              >
+                <Copy className="size-3" />
+              </button>
+            )}
           </div>
         </div>
         {stage && (

@@ -2506,7 +2506,7 @@ const CardBody = memo(function CardBody({
   iaActive?: boolean;
   slaHoras?: number | null;
 }) {
-  const { t, formatCurrency, formatDate, formatTime } = useLanguage();
+  const { t, tr, formatCurrency, formatDate, formatTime } = useLanguage();
   const time = new Date(card.ultima_em);
   const navigate = useNavigate();
   const iaOn = !isPaused;
@@ -2552,7 +2552,9 @@ const CardBody = memo(function CardBody({
             )}
           </div>
           <div className="text-[11px] text-muted-foreground tabular-nums truncate leading-tight">
-            {card.numero}
+            {String(card.numero || "").startsWith("manual:")
+              ? tr("Sin teléfono", "Sem telefone", "No phone")
+              : card.numero}
           </div>
         </div>
         {temValor && (

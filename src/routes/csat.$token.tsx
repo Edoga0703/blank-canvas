@@ -9,11 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 export const Route = createFileRoute("/csat/$token")({
   head: ({ params }) => ({
     meta: [
-      { title: "Avalie nosso atendimento" },
-      { name: "description", content: "Leva 1 minuto: dê sua nota e deixe um comentário sobre o atendimento." },
+      { title: "Califica nuestra atención" },
+      { name: "description", content: "Toma menos de 1 minuto: deja tu calificación y un breve comentario." },
       { name: "robots", content: "noindex, nofollow" },
-      { property: "og:title", content: "Avalie nosso atendimento" },
-      { property: "og:description", content: "Leva 1 minuto: dê sua nota e deixe um comentário sobre o atendimento." },
+      { property: "og:title", content: "Califica nuestra atención" },
+      { property: "og:description", content: "Toma menos de 1 minuto: deja tu calificación y un breve comentario." },
       { property: "og:type", content: "website" },
       { property: "og:url", content: `https://capiconversa.com/csat/${params.token}` },
       { name: "twitter:card", content: "summary" },
@@ -46,12 +46,12 @@ function CsatPage() {
   }, [token]);
 
   async function handleSubmit() {
-    if (score < 1) { setError("Selecione uma nota."); return; }
+    if (score < 1) { setError("Selecciona una calificación."); return; }
     setSending(true); setError(null);
     try {
       await submit({ data: { token, score, comentario: comentario.trim() || undefined } });
       setSubmitted(true);
-    } catch (e: any) { setError(e?.message ?? "Erro ao enviar."); }
+    } catch (e: any) { setError(e?.message ?? "Error al enviar la calificación."); }
     finally { setSending(false); }
   }
 
@@ -101,9 +101,9 @@ function CsatPage() {
           <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-black/5">
             <AlertCircle className="size-8 text-black/40" />
           </div>
-          <h1 className="mt-5 text-xl font-bold">Pesquisa indisponível</h1>
+          <h1 className="mt-5 text-xl font-bold">Encuesta no disponible</h1>
           <p className="mt-2 text-sm text-black/60">
-            Este link de avaliação não foi encontrado ou já expirou.
+            Este enlace de calificación no fue encontrado o ya expiró.
           </p>
         </div>
       </Shell>
@@ -120,16 +120,16 @@ function CsatPage() {
           >
             <CheckCircle2 className="size-11" style={{ color: accent }} />
           </div>
-          <h1 className="mt-6 text-2xl sm:text-3xl font-black tracking-tight">Obrigado!</h1>
+          <h1 className="mt-6 text-2xl sm:text-3xl font-black tracking-tight">¡Gracias!</h1>
           <p className="mt-3 text-base text-black/60 max-w-xs mx-auto">
-            Sua avaliação foi registrada com sucesso. Isso nos ajuda muito a melhorar.
+            Tu calificación fue registrada con éxito. Esto nos ayuda mucho a mejorar.
           </p>
         </div>
       </Shell>
     );
   }
 
-  const labels = ["", "Muito ruim", "Ruim", "Regular", "Bom", "Excelente"];
+  const labels = ["", "Muy malo", "Malo", "Regular", "Bueno", "Excelente"];
   const active = hover || score;
 
   return (
@@ -140,18 +140,18 @@ function CsatPage() {
             className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wider"
             style={{ background: `${accent}12`, color: accent }}
           >
-            Pesquisa de satisfação
+            Encuesta de satisfacción
           </div>
           <h1 className="mt-4 text-2xl sm:text-3xl font-black tracking-tight text-[#0A0A0F]">
-            Como foi seu atendimento
+            ¿Cómo fue tu atención
             {state.empresa ? (
               <>
                 <br className="hidden sm:block" />
-                <span> na {state.empresa}</span>
+                <span> en {state.empresa}</span>
               </>
             ) : null}?
           </h1>
-          <p className="mt-2 text-sm text-black/55">Sua opinião nos ajuda a melhorar.</p>
+          <p className="mt-2 text-sm text-black/55">Tu opinión nos ayuda a mejorar.</p>
         </div>
 
         <div className="mt-8 flex items-center justify-center gap-1.5 sm:gap-2">
@@ -162,7 +162,7 @@ function CsatPage() {
               onClick={() => setScore(n)}
               onMouseEnter={() => setHover(n)}
               onMouseLeave={() => setHover(0)}
-              aria-label={`Nota ${n}`}
+              aria-label={`Calificación ${n}`}
               className="p-1.5 rounded-xl transition-all hover:scale-110 active:scale-95"
             >
               <Star
@@ -185,10 +185,10 @@ function CsatPage() {
 
         <div className="mt-5">
           <label className="block text-xs font-semibold uppercase tracking-wider text-black/50 mb-2">
-            Comentário (opcional)
+            Comentario (opcional)
           </label>
           <Textarea
-            placeholder="Conte um pouco mais sobre sua experiência..."
+            placeholder="Cuéntanos un poco más sobre tu experiencia..."
             value={comentario}
             onChange={(e) => setComentario(e.target.value)}
             rows={4}
@@ -210,7 +210,7 @@ function CsatPage() {
           style={{ background: accent, color: "white", boxShadow: `0 10px 30px -10px ${accent}80` }}
         >
           {sending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
-          Enviar avaliação
+          Enviar calificación
         </Button>
 
         <p className="mt-5 text-center text-[11px] text-black/40">
