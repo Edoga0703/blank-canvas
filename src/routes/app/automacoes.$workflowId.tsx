@@ -34,6 +34,8 @@ import {
   EXTENDED_INSPECTOR_TYPES,
 } from "@/components/automations/inspector/ExtendedNodeInspectors";
 import type { AutomationLang } from "@/lib/automations/node-catalog";
+import { PhonePreviewSimulator } from "@/components/automations/preview/PhonePreviewSimulator";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 const edgeTypes = { deletable: DeletableEdge };
 
@@ -112,6 +114,7 @@ import {
   Upload,
   Copy,
   KeyRound,
+  Smartphone,
   Settings,
   GitFork,
   Shuffle,
@@ -1557,6 +1560,7 @@ function AutomacaoCanvasInner() {
   const listAutomationSecrets = useServerFn(listAutomationSecretsFn);
   const [paletteCollapsed, setPaletteCollapsed] = useState(false);
   const [secretsDialogOpen, setSecretsDialogOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [automationSecrets, setAutomationSecrets] = useState<AutomationSecretSummary[]>([]);
 
   useEffect(() => {
@@ -2815,6 +2819,17 @@ function AutomacaoCanvasInner() {
           >
             <Settings className="size-3.5" />
             Configurações
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPreviewOpen(true)}
+            className="gap-1.5 text-xs"
+            title={tr("Prévia", "Vista previa", "Preview")}
+          >
+            <Smartphone className="size-3.5" />
+            {tr("Prévia", "Vista previa", "Preview")}
           </Button>
 
           <Button
@@ -6068,6 +6083,39 @@ function AutomacaoCanvasInner() {
         lang={autoLang}
         onSecretsChanged={setAutomationSecrets}
       />
+
+      <Sheet open={previewOpen} onOpenChange={setPreviewOpen}>
+        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="flex items-center gap-2 text-sm">
+              <Smartphone className="size-4 text-primary" />
+              {tr("Prévia e Simulador", "Vista previa y Simulador", "Preview & Simulator")}
+            </SheetTitle>
+          </SheetHeader>
+          <PhonePreviewSimulator
+            workflowId={workflowId}
+            graph={{
+              schemaVersion: 1,
+              nodes: nodes.map((n) => ({
+                id: n.id,
+                kind: n.type === "triggerNode" ? "trigger" : n.type === "conditionNode" ? "condition" : n.type === "waitNode" ? "control" : "action",
+                type: String(n.data.type || ""),
+                version: 1,
+                name: String(n.data.name || n.data.type || ""),
+                position: n.position,
+                config: (n.data.config as Record<string, any>) || {},
+              })),
+              edges: edges.map((e) => ({
+                id: e.id,
+                source: e.source,
+                sourcePort: String(e.sourceHandle || "next"),
+                target: e.target,
+              })),
+            }}
+            lang={autoLang}
+          />
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

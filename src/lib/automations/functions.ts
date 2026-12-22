@@ -2025,4 +2025,228 @@ export const deleteAutomationSecretFn = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// ---------------------------------------------------------------------------
+// Sandbox de Pruebas Gobernado (V23A)
+// ---------------------------------------------------------------------------
+
+export const listTestNumbersFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { MAX_LIVE_TESTS_PER_HOUR } = await import("./test-runner.server");
+    const oneHourAgoIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+    const [{ data: numbers, error: numErr }, { count: usedLastHour }] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("automation_test_numbers")
+        .select("id, phone, label, created_at")
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: true }),
+      (supabaseAdmin as any)
+        .from("automation_test_dispatch_log")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .gte("created_at", oneHourAgoIso),
+    ]);
+
+    if (numErr) throw new Error(`Erro ao listar números de teste: ${numErr.message}`);
+    return {
+      numbers: (numbers || []) as Array<{ id: string; phone: string; label: string | null; created_at: string }>,
+      usedLastHour: Number(usedLastHour || 0),
+      hourlyLimit: MAX_LIVE_TESTS_PER_HOUR,
+    };
+  });
+
+export const addTestNumberFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { phone: string; label?: string }) => d)
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { MAX_TEST_NUMBERS_PER_COMPANY, normalizeTestPhone } = await import("./test-runner.server");
+    const phone = normalizeTestPhone(data.phone);
+
+    const { count } = await (supabaseAdmin as any)
+      .from("automation_test_numbers")
+      .select("id", { count: "exact", head: true })
+      .eq("company_id", companyId);
+
+    if (Number(count || 0) >= MAX_TEST_NUMBERS_PER_COMPANY) {
+      throw new Error(`Límite máximo de ${MAX_TEST_NUMBERS_PER_COMPANY} números de prueba por empresa.`);
+    }
+
+    const { data: saved, error } = await (supabaseAdmin as any)
+      .from("automation_test_numbers")
+      .upsert(
+        {
+          company_id: companyId,
+          phone,
+          label: data.label?.trim().slice(0, 80) || null,
+          created_by: context.userId,
+        },
+        { onConflict: "company_id,phone" }
+      )
+      .select("id, phone, label, created_at")
+      .single();
+
+    if (error) throw new Error(`Erro ao salvar número de teste: ${error.message}`);
+    return saved as { id: string; phone: string; label: string | null; created_at: string };
+  });
+
+export const removeTestNumberFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string }) => {
+    if (!d?.id) throw new Error("id é obrigatório.");
+    return d;
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { error } = await (supabaseAdmin as any)
+      .from("automation_test_numbers")
+      .delete()
+      .eq("id", data.id)
+      .eq("company_id", companyId);
+
+    if (error) throw new Error(`Erro ao remover número de teste: ${error.message}`);
+    return { ok: true };
+  });
+
+export const runInteractiveSimulationFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    graph: any;
+    sampleText: string;
+    channel: "whatsapp" | "instagram_dm" | "facebook_messenger" | "telegram";
+    leadName?: string;
+    tags?: string[];
+    branchOverrides?: Record<string, string>;
+  }) => d)
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const { simulateWorkflowInteractive } = await import("./test-runner.server");
+    const parsedGraph = WorkflowGraphSchema.parse(data.graph);
+    return simulateWorkflowInteractive({
+      graph: parsedGraph,
+      sampleText: data.sampleText || "Hola",
+      channel: data.channel || "whatsapp",
+      leadName: data.leadName,
+      tags: data.tags,
+      branchOverrides: data.branchOverrides,
+    });
+  });
+
+export const runLiveTestOnAuthorizedNumberFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    workflowId: string;
+    graph: any;
+    phone: string;
+    instanceId: string;
+    sampleText: string;
+    leadName?: string;
+    tags?: string[];
+    branchOverrides?: Record<string, string>;
+  }) => d)
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const {
+      MAX_LIVE_TESTS_PER_HOUR,
+      MAX_MESSAGES_PER_LIVE_TEST,
+      normalizeTestPhone,
+      simulateWorkflowInteractive,
+    } = await import("./test-runner.server");
+
+    const phone = normalizeTestPhone(data.phone);
+
+    // 1. Verificar que el número esté en la lista blanca
+    const { data: allowed } = await (supabaseAdmin as any)
+      .from("automation_test_numbers")
+      .select("id")
+      .eq("company_id", companyId)
+      .eq("phone", phone)
+      .maybeSingle();
+
+    if (!allowed) {
+      throw new Error("Este número no está autorizado para pruebas. Agrégalo primero a la lista blanca.");
+    }
+
+    // 2. Verificar cuota horaria anti-spam
+    const oneHourAgoIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count: usedLastHour } = await (supabaseAdmin as any)
+      .from("automation_test_dispatch_log")
+      .select("id", { count: "exact", head: true })
+      .eq("company_id", companyId)
+      .gte("created_at", oneHourAgoIso);
+
+    if (Number(usedLastHour || 0) >= MAX_LIVE_TESTS_PER_HOUR) {
+      throw new Error(`Cuota alcanzada: máximo ${MAX_LIVE_TESTS_PER_HOUR} pruebas por hora.`);
+    }
+
+    // 3. Verificar instancia WhatsApp activa de la empresa
+    const { data: instanceRow, error: instErr } = await (supabaseAdmin as any)
+      .from("whatsapp_instances")
+      .select("*")
+      .eq("id", data.instanceId)
+      .eq("company_id", companyId)
+      .maybeSingle();
+
+    if (instErr || !instanceRow) {
+      throw new Error("Conexión WhatsApp no encontrada.");
+    }
+    if (instanceRow.paused || !["open", "connected"].includes(String(instanceRow.status || "").toLowerCase())) {
+      throw new Error("La conexión WhatsApp seleccionada no está activa/conectada.");
+    }
+
+    // 4. Simular sin mutar CRM ni métricas reales
+    const parsedGraph = WorkflowGraphSchema.parse(data.graph);
+    const simulation = simulateWorkflowInteractive({
+      graph: parsedGraph,
+      sampleText: data.sampleText || "Hola",
+      channel: "whatsapp",
+      leadName: data.leadName,
+      tags: data.tags,
+      branchOverrides: data.branchOverrides,
+    });
+
+    const outMessages = simulation.messages
+      .filter((m) => m.direction === "out" && m.text?.trim())
+      .slice(0, MAX_MESSAGES_PER_LIVE_TEST);
+
+    const { waSendText } = await import("@/lib/wa-dispatch.server");
+    let sent = 0;
+    for (const msg of outMessages) {
+      try {
+        await waSendText(instanceRow, phone, `[TEST] ${msg.text}`);
+        sent++;
+      } catch (err: any) {
+        console.warn("[runLiveTestOnAuthorizedNumberFn] Error enviando mensaje de prueba:", err?.message || err);
+      }
+    }
+
+    // 5. Registrar auditoría anti-spam
+    await (supabaseAdmin as any).from("automation_test_dispatch_log").insert({
+      company_id: companyId,
+      workflow_id: data.workflowId,
+      user_id: context.userId,
+      phone,
+      messages_sent: sent,
+    });
+
+    return {
+      ok: true,
+      messagesSent: sent,
+      remainingThisHour: Math.max(0, MAX_LIVE_TESTS_PER_HOUR - Number(usedLastHour || 0) - 1),
+      simulation,
+    };
+  });
+
 

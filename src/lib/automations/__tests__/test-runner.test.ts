@@ -1,0 +1,96 @@
+import { describe, it, expect } from "vitest";
+import {
+  MAX_LIVE_TESTS_PER_HOUR,
+  MAX_MESSAGES_PER_LIVE_TEST,
+  normalizeTestPhone,
+  simulateWorkflowInteractive,
+} from "../test-runner.server";
+import type { WorkflowGraph } from "../schema";
+
+describe("test-runner.server (V23A)", () => {
+  it("normalizes valid phones and rejects short ones", () => {
+    expect(normalizeTestPhone("+58 412-1234567")).toBe("584121234567");
+    expect(() => normalizeTestPhone("12345")).toThrow();
+  });
+
+  it("exposes expected rate-limit constants", () => {
+    expect(MAX_MESSAGES_PER_LIVE_TEST).toBe(5);
+    expect(MAX_LIVE_TESTS_PER_HOUR).toBe(10);
+  });
+
+  it("evaluates condition.if_else with has_tag accurately", () => {
+    const graph: WorkflowGraph = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "t1", type: "messaging.inbound_received", version: 1, name: "Trigger", position: { x: 0, y: 0 }, config: {} },
+        {
+          id: "c1",
+          type: "condition.if_else",
+          version: 1,
+          name: "VIP?",
+          position: { x: 200, y: 0 },
+          config: { logic: "AND", rules: [{ variable: "card.tags", operator: "has_tag", value: "vip" }] },
+        },
+        { id: "a_true", type: "messaging.send_text", version: 1, name: "VIP msg", position: { x: 400, y: -60 }, config: { text: "Hola VIP" } },
+        { id: "a_false", type: "messaging.send_text", version: 1, name: "Normal msg", position: { x: 400, y: 60 }, config: { text: "Hola normal" } },
+      ],
+      edges: [
+        { id: "e1", source: "t1", sourcePort: "next", target: "c1", targetPort: "in" },
+        { id: "e2", source: "c1", sourcePort: "true", target: "a_true", targetPort: "in" },
+        { id: "e3", source: "c1", sourcePort: "false", target: "a_false", targetPort: "in" },
+      ],
+      settings: {} as any,
+    };
+
+    const resNoTag = simulateWorkflowInteractive({ graph, sampleText: "hola", channel: "whatsapp", tags: [] });
+    expect(resNoTag.visitedNodeIds).toContain("a_false");
+    expect(resNoTag.messages.some((m) => m.text === "Hola normal")).toBe(true);
+
+    const resVip = simulateWorkflowInteractive({ graph, sampleText: "hola", channel: "whatsapp", tags: ["vip"] });
+    expect(resVip.visitedNodeIds).toContain("a_true");
+    expect(resVip.messages.some((m) => m.text === "Hola VIP")).toBe(true);
+  });
+
+  it("respects branchOverrides for wait_for_reply and interactive buttons", () => {
+    const graph: WorkflowGraph = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "t1", type: "messaging.inbound_received", version: 1, name: "Trigger", position: { x: 0, y: 0 }, config: {} },
+        { id: "w1", type: "messaging.wait_for_reply", version: 1, name: "Wait", position: { x: 200, y: 0 }, config: {} },
+        { id: "a_to", type: "messaging.send_text", version: 1, name: "Timeout", position: { x: 400, y: 60 }, config: { text: "Sin respuesta" } },
+        {
+          id: "i1",
+          type: "messaging.send_interactive",
+          version: 1,
+          name: "Menu",
+          position: { x: 400, y: -60 },
+          config: { body: "Elige", buttons: [{ id: "opt_1", label: "Uno" }, { id: "opt_2", label: "Dos" }] },
+        },
+        { id: "a_o2", type: "messaging.send_text", version: 1, name: "Opt2", position: { x: 600, y: -60 }, config: { text: "Elegiste dos" } },
+      ],
+      edges: [
+        { id: "e1", source: "t1", sourcePort: "next", target: "w1", targetPort: "in" },
+        { id: "e2", source: "w1", sourcePort: "timeout", target: "a_to", targetPort: "in" },
+        { id: "e3", source: "w1", sourcePort: "reply", target: "i1", targetPort: "in" },
+        { id: "e4", source: "i1", sourcePort: "opt_2", target: "a_o2", targetPort: "in" },
+      ],
+      settings: {} as any,
+    };
+
+    const resTimeout = simulateWorkflowInteractive({
+      graph,
+      sampleText: "hola",
+      channel: "whatsapp",
+      branchOverrides: { w1: "timeout" },
+    });
+    expect(resTimeout.visitedNodeIds).toContain("a_to");
+
+    const resOpt2 = simulateWorkflowInteractive({
+      graph,
+      sampleText: "hola",
+      channel: "whatsapp",
+      branchOverrides: { w1: "reply", i1: "opt_2" },
+    });
+    expect(resOpt2.visitedNodeIds).toContain("a_o2");
+  });
+});
