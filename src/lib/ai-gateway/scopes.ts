@@ -111,6 +111,7 @@ export function detectPresetKey(scopes: string[] | null | undefined): McpScopePr
     const target = [...MCP_SCOPE_PRESETS[preset].scopes].sort();
     return arr.length === target.length && arr.every((v, i) => v === target[i]);
   };
+  if (match("lead_capture")) return "lead_capture";
   if (match("readonly")) return "readonly";
   if (match("trainer")) return "trainer";
   if (match("full")) return "full";

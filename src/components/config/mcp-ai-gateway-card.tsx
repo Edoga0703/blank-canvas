@@ -18,7 +18,9 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
+  Activity,
   Bot,
   Check,
   Copy,
@@ -42,9 +44,10 @@ type ApiTokenRow = {
   created_at: string;
 };
 
-const PRESET_ORDER: McpScopePresetKey[] = ["readonly", "trainer", "full"];
+const PRESET_ORDER: McpScopePresetKey[] = ["lead_capture", "readonly", "trainer", "full"];
 
 export function McpAiGatewayCard({ onTokenChange }: { onTokenChange?: () => void }) {
+  const { confirm: confirmAction, ConfirmModal } = useConfirmDialog();
   const listFn = useServerFn(listApiTokens);
   const createFn = useServerFn(createApiToken);
   const rotateFn = useServerFn(rotateApiToken);
@@ -53,6 +56,7 @@ export function McpAiGatewayCard({ onTokenChange }: { onTokenChange?: () => void
   const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [testingMcp, setTestingMcp] = useState(false);
 
   const [label, setLabel] = useState("Conectar IA externa");
   const [preset, setPreset] = useState<McpScopePresetKey>("trainer");
@@ -126,16 +130,58 @@ curl ${origin}/api/public/v1/tools/list_agents \\
       .catch(() => toast.error("No se pudo copiar"));
   }
 
+  async function handleTestMcp() {
+    setTestingMcp(true);
+    const t0 = performance.now();
+    try {
+      if (revealedToken) {
+        const res = await fetch(`${origin}/mcp`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${revealedToken}`,
+          },
+          body: JSON.stringify([
+            { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+            { jsonrpc: "2.0", id: 2, method: "resources/list", params: {} },
+          ]),
+        });
+        const ms = Math.round(performance.now() - t0);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json: any = await res.json();
+        const arr = Array.isArray(json) ? json : [json];
+        const toolsRes = arr.find((x: any) => x?.id === 1);
+        const resRes = arr.find((x: any) => x?.id === 2);
+        const toolCount = Array.isArray(toolsRes?.result?.tools) ? toolsRes.result.tools.length : 0;
+        const resourceCount = Array.isArray(resRes?.result?.resources) ? resRes.result.resources.length : 0;
+        toast.success(`MCP conectado en ${ms} ms (${toolCount} tools, ${resourceCount} recursos disponibles).`);
+      } else {
+        const res = await fetch(`${origin}/mcp`, { headers: { Accept: "application/json" } });
+        const ms = Math.round(performance.now() - t0);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json: any = await res.json();
+        toast.success(`Gateway MCP activo (${json?.version || "v1.1.0"}) en ${ms} ms.`);
+      }
+    } catch (e: any) {
+      toast.error(`Error al probar MCP: ${e?.message ?? "sin respuesta"}`);
+    } finally {
+      setTestingMcp(false);
+    }
+  }
+
   async function handleCreateOrRotate(isRotate: boolean) {
     const cleanLabel = label.trim() || activeToken?.label || "Conectar IA externa";
     const scopes = MCP_SCOPE_PRESETS[preset].scopes;
-    if (
-      isRotate &&
-      !confirm(
-        "¿Rotar el token activo? El token anterior dejará de funcionar de inmediato y recibirás uno nuevo una sola vez.",
-      )
-    ) {
-      return;
+    if (isRotate) {
+      const ok = await confirmAction({
+        title: "¿Rotar el token activo?",
+        description:
+          "El token anterior dejará de funcionar de inmediato y recibirás uno nuevo una sola vez.",
+        confirmLabel: "Rotar token",
+        cancelLabel: "Cancelar",
+        destructive: true,
+      });
+      if (!ok) return;
     }
 
     setSubmitting(true);
@@ -158,9 +204,15 @@ curl ${origin}/api/public/v1/tools/list_agents \\
   }
 
   async function handleRevoke(id: string) {
-    if (!confirm("¿Revocar el token activo? Claude, Cursor, n8n o integraciones que lo usen dejarán de funcionar.")) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: "¿Revocar el token activo?",
+      description:
+        "Claude, Cursor, n8n o integraciones que lo usen dejarán de funcionar de inmediato.",
+      confirmLabel: "Revocar",
+      cancelLabel: "Cancelar",
+      destructive: true,
+    });
+    if (!ok) return;
     setSubmitting(true);
     try {
       await revokeFn({ data: { id } });
@@ -187,7 +239,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
               Conectar tu IA (MCP y API REST)
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm">
-              Conecta Claude, Cursor, Antigravity, ChatGPT Actions o n8n a bots, CRM, redes sociales, automatizaciones, agenda, analíticas 360° y finanzas solo lectura (67 tools + 5 prompts). Disponible en todos los planes.
+              Conecta Claude, Cursor, Antigravity, ChatGPT Actions o n8n a bots, CRM, redes sociales, automatizaciones, agenda, analíticas 360° y finanzas solo lectura (70+ tools, 3 recursos MCP y 6 prompts). Disponible en todos los planes.
             </CardDescription>
           </div>
           <Badge variant={activeToken ? "default" : "secondary"} className="shrink-0">
@@ -285,7 +337,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
                   <ShieldCheck className="size-3.5 text-primary" />
                   Nivel de permisos (Preset)
                 </Label>
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid gap-2 sm:grid-cols-2">
                   {PRESET_ORDER.map((key) => {
                     const p = MCP_SCOPE_PRESETS[key];
                     const selected = preset === key;
@@ -313,7 +365,20 @@ curl ${origin}/api/public/v1/tools/list_agents \\
                 </div>
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleTestMcp()}
+                  disabled={testingMcp}
+                >
+                  {testingMcp ? (
+                    <Loader2 className="size-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <Activity className="size-4 mr-1.5" />
+                  )}
+                  Probar conexión MCP
+                </Button>
                 <Button
                   onClick={() => void handleCreateOrRotate(Boolean(activeToken))}
                   disabled={submitting}
@@ -390,6 +455,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
           </>
         )}
       </CardContent>
+      {ConfirmModal}
     </Card>
   );
 }

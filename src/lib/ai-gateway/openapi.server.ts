@@ -98,7 +98,7 @@ export function buildOpenApiSpec(origin: string) {
     openapi: "3.1.0",
     info: {
       title: "Capiconversa CRM — AI Gateway API (MCP & REST)",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
         "API REST y OpenAPI 3.1 generada dinámicamente desde el registro unificado de herramientas MCP de Capiconversa CRM.",
     },
