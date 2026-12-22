@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2, GripVertical, ArrowUp, ArrowDown, Eye } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 import { saveLeadForm, leadFormOptions } from "@/lib/lead-forms.functions";
 import {
   DEFAULT_FIELDS,
@@ -20,17 +21,6 @@ import {
   type FormTheme,
   type LeadFormRow,
 } from "@/lib/lead-forms-types";
-
-const TIPOS: { v: FormFieldType; l: string }[] = [
-  { v: "texto", l: "Texto" },
-  { v: "email", l: "E-mail" },
-  { v: "telefone", l: "Telefone/WhatsApp" },
-  { v: "numero", l: "Número" },
-  { v: "data", l: "Data" },
-  { v: "select", l: "Lista de opções" },
-  { v: "textarea", l: "Texto longo" },
-  { v: "checkbox", l: "Aceite" },
-];
 
 type Draft = Partial<LeadFormRow>;
 
@@ -45,18 +35,44 @@ export function FormBuilderDialog({
   initial: LeadFormRow | null;
   onSaved: () => void;
 }) {
+  const { tr } = useLanguage();
   const save = useServerFn(saveLeadForm);
   const loadOpts = useServerFn(leadFormOptions);
   const [opts, setOpts] = useState<{ pipelines: any[]; stages: any[]; team: any[] }>({ pipelines: [], stages: [], team: [] });
   const [saving, setSaving] = useState(false);
   const [d, setD] = useState<Draft>({});
 
+  const TIPOS: { v: FormFieldType; l: string }[] = [
+    { v: "texto", l: tr("Texto", "Texto", "Text") },
+    { v: "email", l: tr("Correo electrónico", "E-mail", "Email") },
+    { v: "telefone", l: tr("Teléfono / WhatsApp", "Telefone/WhatsApp", "Phone / WhatsApp") },
+    { v: "numero", l: tr("Número", "Número", "Number") },
+    { v: "data", l: tr("Fecha", "Data", "Date") },
+    { v: "select", l: tr("Lista de opciones", "Lista de opções", "Dropdown options") },
+    { v: "textarea", l: tr("Texto largo", "Texto longo", "Long text") },
+    { v: "checkbox", l: tr("Aceptación", "Aceite", "Checkbox") },
+  ];
+
   useEffect(() => {
     if (!open) return;
     setD(
       initial
         ? { ...initial, theme: { ...DEFAULT_THEME, ...(initial.theme ?? {}) }, campos: initial.campos?.length ? initial.campos : DEFAULT_FIELDS }
-        : { nome: "", slug: "", ativo: true, owner_mode: "fila", pos_envio: "mensagem", theme: { ...DEFAULT_THEME }, campos: [...DEFAULT_FIELDS], mensagem_sucesso: "Recebemos seus dados. Em breve entraremos em contato!", tags: [] },
+        : {
+            nome: "",
+            slug: "",
+            ativo: true,
+            owner_mode: "fila",
+            pos_envio: "mensagem",
+            theme: { ...DEFAULT_THEME },
+            campos: [...DEFAULT_FIELDS],
+            mensagem_sucesso: tr(
+              "¡Recibimos tus datos! Muy pronto nos pondremos en contacto.",
+              "Recebemos seus dados. Em breve entraremos em contato!",
+              "We received your details. We will get in touch soon!",
+            ),
+            tags: [],
+          },
     );
     loadOpts().then((r: any) => setOpts(r)).catch(() => {});
   }, [open, initial]);
@@ -69,7 +85,7 @@ export function FormBuilderDialog({
   function addCampo() {
     setCampos([
       ...campos,
-      { id: `c${Date.now().toString(36)}`, tipo: "texto", label: "Novo campo", obrigatorio: false, mapeia: null },
+      { id: `c${Date.now().toString(36)}`, tipo: "texto", label: tr("Nuevo campo", "Novo campo", "New field"), obrigatorio: false, mapeia: null },
     ]);
   }
   function move(i: number, dir: -1 | 1) {
@@ -84,17 +100,23 @@ export function FormBuilderDialog({
 
   async function handleSave() {
     if (!campos.some((c) => c.mapeia === "numero")) {
-      toast.error("Inclua um campo de WhatsApp (mapeado como telefone do lead).");
+      toast.error(
+        tr(
+          "Incluye un campo de WhatsApp (mapeado como teléfono del lead).",
+          "Inclua um campo de WhatsApp (mapeado como telefone do lead).",
+          "Include a WhatsApp field (mapped as the lead's phone).",
+        ),
+      );
       return;
     }
     setSaving(true);
     try {
       await save({ data: d as any });
-      toast.success("Formulário salvo");
+      toast.success(tr("Formulario guardado", "Formulário salvo", "Form saved"));
       onOpenChange(false);
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao salvar");
+      toast.error(e?.message ?? tr("Error al guardar", "Falha ao salvar", "Failed to save"));
     } finally {
       setSaving(false);
     }
@@ -107,27 +129,35 @@ export function FormBuilderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-5xl max-h-[92vh] overflow-hidden flex flex-col">
         <DialogHeader>
-          <DialogTitle>{initial ? "Editar formulário" : "Novo formulário"}</DialogTitle>
+          <DialogTitle>
+            {initial
+              ? tr("Editar formulario", "Editar formulário", "Edit form")
+              : tr("Nuevo formulario", "Novo formulário", "New form")}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="grid lg:grid-cols-[1fr_360px] gap-4 overflow-hidden flex-1 min-h-0">
           <div className="overflow-y-auto pr-1 min-h-0">
             <Tabs defaultValue="campos">
               <TabsList className="w-full justify-start overflow-x-auto no-scrollbar flex-nowrap">
-                <TabsTrigger value="campos">Campos</TabsTrigger>
-                <TabsTrigger value="aparencia">Aparência</TabsTrigger>
-                <TabsTrigger value="destino">Destino</TabsTrigger>
-                <TabsTrigger value="pos">Pós-envio</TabsTrigger>
+                <TabsTrigger value="campos">{tr("Campos", "Campos", "Fields")}</TabsTrigger>
+                <TabsTrigger value="aparencia">{tr("Apariencia", "Aparência", "Appearance")}</TabsTrigger>
+                <TabsTrigger value="destino">{tr("Destino", "Destino", "Destination")}</TabsTrigger>
+                <TabsTrigger value="pos">{tr("Post-envío", "Pós-envio", "After submit")}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="campos" className="space-y-3 mt-4">
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Nome interno</Label>
-                    <Input value={d.nome ?? ""} onChange={(e) => setD((p) => ({ ...p, nome: e.target.value }))} placeholder="Campanha Black Friday" />
+                    <Label>{tr("Nombre interno", "Nome interno", "Internal name")}</Label>
+                    <Input
+                      value={d.nome ?? ""}
+                      onChange={(e) => setD((p) => ({ ...p, nome: e.target.value }))}
+                      placeholder={tr("Campaña Black Friday", "Campanha Black Friday", "Black Friday Campaign")}
+                    />
                   </div>
                   <div>
-                    <Label>Link público</Label>
+                    <Label>{tr("Enlace público", "Link público", "Public link")}</Label>
                     <Input value={d.slug ?? ""} onChange={(e) => setD((p) => ({ ...p, slug: e.target.value }))} placeholder="black-friday" />
                     <p className="text-[11px] text-muted-foreground mt-1 truncate">{origin}/f/{slugPreview || "..."}</p>
                   </div>
@@ -142,9 +172,13 @@ export function FormBuilderDialog({
                         value={c.label}
                         onChange={(e) => setCampos(campos.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
                       />
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => move(i, -1)}><ArrowUp className="size-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => move(i, 1)}><ArrowDown className="size-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setCampos(campos.filter((_, j) => j !== i))}>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title={tr("Subir campo", "Mover para cima", "Move up")} onClick={() => move(i, -1)}>
+                        <ArrowUp className="size-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title={tr("Bajar campo", "Mover para baixo", "Move down")} onClick={() => move(i, 1)}>
+                        <ArrowDown className="size-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" title={tr("Eliminar campo", "Remover campo", "Remove field")} onClick={() => setCampos(campos.filter((_, j) => j !== i))}>
                         <Trash2 className="size-3.5 text-red-600" />
                       </Button>
                     </div>
@@ -159,27 +193,27 @@ export function FormBuilderDialog({
                       >
                         <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="nenhum">Campo extra</SelectItem>
-                          <SelectItem value="nome">Nome do lead</SelectItem>
-                          <SelectItem value="numero">WhatsApp do lead</SelectItem>
-                          <SelectItem value="email">E-mail do lead</SelectItem>
+                          <SelectItem value="nenhum">{tr("Campo extra", "Campo extra", "Extra field")}</SelectItem>
+                          <SelectItem value="nome">{tr("Nombre del lead", "Nome do lead", "Lead name")}</SelectItem>
+                          <SelectItem value="numero">{tr("WhatsApp del lead", "WhatsApp do lead", "Lead WhatsApp")}</SelectItem>
+                          <SelectItem value="email">{tr("Correo del lead", "E-mail do lead", "Lead email")}</SelectItem>
                         </SelectContent>
                       </Select>
                       <label className="flex items-center gap-2 text-xs">
                         <Switch checked={c.obrigatorio} onCheckedChange={(v) => setCampos(campos.map((x, j) => (j === i ? { ...x, obrigatorio: v } : x)))} />
-                        Obrigatório
+                        {tr("Obligatorio", "Obrigatório", "Required")}
                       </label>
                     </div>
                     <Input
                       className="h-8"
-                      placeholder="Dica dentro do campo (opcional)"
+                      placeholder={tr("Texto de ayuda dentro del campo (opcional)", "Dica dentro do campo (opcional)", "Field placeholder hint (optional)")}
                       value={c.placeholder ?? ""}
                       onChange={(e) => setCampos(campos.map((x, j) => (j === i ? { ...x, placeholder: e.target.value } : x)))}
                     />
                     {c.tipo === "select" && (
                       <Input
                         className="h-8"
-                        placeholder="Opções separadas por vírgula"
+                        placeholder={tr("Opciones separadas por coma", "Opções separadas por vírgula", "Comma-separated options")}
                         value={(c.opcoes ?? []).join(", ")}
                         onChange={(e) =>
                           setCampos(campos.map((x, j) => (j === i ? { ...x, opcoes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) } : x)))
@@ -188,59 +222,61 @@ export function FormBuilderDialog({
                     )}
                   </div>
                 ))}
-                <Button variant="outline" size="sm" onClick={addCampo}><Plus className="size-4 mr-1" /> Adicionar campo</Button>
+                <Button variant="outline" size="sm" onClick={addCampo}>
+                  <Plus className="size-4 mr-1" /> {tr("Agregar campo", "Adicionar campo", "Add field")}
+                </Button>
               </TabsContent>
 
               <TabsContent value="aparencia" className="space-y-3 mt-4">
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Layout</Label>
+                    <Label>{tr("Diseño", "Layout", "Layout")}</Label>
                     <Select value={theme.layout} onValueChange={(v) => setTheme({ layout: v as any })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="centralizado">Centralizado</SelectItem>
-                        <SelectItem value="dividido">Dividido (duas colunas)</SelectItem>
+                        <SelectItem value="centralizado">{tr("Centrado", "Centralizado", "Centered")}</SelectItem>
+                        <SelectItem value="dividido">{tr("Dividido (dos columnas)", "Dividido (duas colunas)", "Split (two columns)")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <Label>Cantos</Label>
+                    <Label>{tr("Bordes", "Cantos", "Corners")}</Label>
                     <Select value={theme.arredondamento} onValueChange={(v) => setTheme({ arredondamento: v as any })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="suave">Suave</SelectItem>
-                        <SelectItem value="medio">Médio</SelectItem>
-                        <SelectItem value="pill">Bem arredondado</SelectItem>
+                        <SelectItem value="suave">{tr("Suave", "Suave", "Soft")}</SelectItem>
+                        <SelectItem value="medio">{tr("Medio", "Médio", "Medium")}</SelectItem>
+                        <SelectItem value="pill">{tr("Muy redondeado", "Bem arredondado", "Pill")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <Label>Cor principal</Label>
+                    <Label>{tr("Color principal", "Cor principal", "Primary color")}</Label>
                     <Input type="color" value={theme.corPrimaria} onChange={(e) => setTheme({ corPrimaria: e.target.value })} className="h-10 p-1" />
                   </div>
                   <div>
-                    <Label>Cor de fundo</Label>
+                    <Label>{tr("Color de fondo", "Cor de fundo", "Background color")}</Label>
                     <Input type="color" value={theme.corFundo} onChange={(e) => setTheme({ corFundo: e.target.value })} className="h-10 p-1" />
                   </div>
                 </div>
                 <div>
-                  <Label>Logo (URL da imagem)</Label>
+                  <Label>{tr("Logo (URL de la imagen)", "Logo (URL da imagem)", "Logo (image URL)")}</Label>
                   <Input value={theme.logoUrl ?? ""} onChange={(e) => setTheme({ logoUrl: e.target.value })} placeholder="https://..." />
                 </div>
                 <div>
-                  <Label>Imagem de fundo (URL, opcional)</Label>
+                  <Label>{tr("Imagen de fondo (URL, opcional)", "Imagem de fundo (URL, opcional)", "Background image (URL, optional)")}</Label>
                   <Input value={theme.imagemFundo ?? ""} onChange={(e) => setTheme({ imagemFundo: e.target.value })} placeholder="https://..." />
                 </div>
                 <div>
-                  <Label>Título</Label>
+                  <Label>{tr("Título", "Título", "Title")}</Label>
                   <Input value={theme.titulo} onChange={(e) => setTheme({ titulo: e.target.value })} />
                 </div>
                 <div>
-                  <Label>Subtítulo</Label>
+                  <Label>{tr("Subtítulo", "Subtítulo", "Subtitle")}</Label>
                   <Textarea rows={2} value={theme.subtitulo ?? ""} onChange={(e) => setTheme({ subtitulo: e.target.value })} />
                 </div>
                 <div>
-                  <Label>Benefícios (um por linha)</Label>
+                  <Label>{tr("Beneficios (uno por línea)", "Benefícios (um por linha)", "Benefits (one per line)")}</Label>
                   <Textarea
                     rows={3}
                     value={(theme.bullets ?? []).join("\n")}
@@ -249,11 +285,11 @@ export function FormBuilderDialog({
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Texto do botão</Label>
+                    <Label>{tr("Texto del botón", "Texto do botão", "Button text")}</Label>
                     <Input value={theme.textoBotao} onChange={(e) => setTheme({ textoBotao: e.target.value })} />
                   </div>
                   <div>
-                    <Label>Rodapé</Label>
+                    <Label>{tr("Pie de página", "Rodapé", "Footer")}</Label>
                     <Input value={theme.rodape ?? ""} onChange={(e) => setTheme({ rodape: e.target.value })} />
                   </div>
                 </div>
@@ -262,40 +298,40 @@ export function FormBuilderDialog({
               <TabsContent value="destino" className="space-y-3 mt-4">
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Funil</Label>
+                    <Label>{tr("Embudo", "Funil", "Pipeline")}</Label>
                     <Select value={d.pipeline_id ?? ""} onValueChange={(v) => setD((p) => ({ ...p, pipeline_id: v, stage_id: null }))}>
-                      <SelectTrigger><SelectValue placeholder="Funil padrão" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={tr("Embudo predeterminado", "Funil padrão", "Default pipeline")} /></SelectTrigger>
                       <SelectContent>{opts.pipelines.map((p) => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <Label>Etapa</Label>
+                    <Label>{tr("Etapa", "Etapa", "Stage")}</Label>
                     <Select value={d.stage_id ?? ""} onValueChange={(v) => setD((p) => ({ ...p, stage_id: v }))}>
-                      <SelectTrigger><SelectValue placeholder="Primeira etapa" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={tr("Primera etapa", "Primeira etapa", "First stage")} /></SelectTrigger>
                       <SelectContent>{stagesOfPipe.map((s) => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
                   <div>
-                    <Label>Responsável</Label>
+                    <Label>{tr("Responsable", "Responsável", "Owner")}</Label>
                     <Select value={d.owner_mode ?? "fila"} onValueChange={(v) => setD((p) => ({ ...p, owner_mode: v as any }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="fila">Fila de distribuição</SelectItem>
-                        <SelectItem value="fixo">Pessoa fixa</SelectItem>
+                        <SelectItem value="fila">{tr("Cola de distribución", "Fila de distribuição", "Distribution queue")}</SelectItem>
+                        <SelectItem value="fixo">{tr("Persona fija", "Pessoa fixa", "Fixed owner")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   {d.owner_mode === "fixo" && (
                     <div>
-                      <Label>Quem recebe</Label>
+                      <Label>{tr("Quién recibe", "Quem recebe", "Assigned to")}</Label>
                       <Select value={d.owner_id ?? ""} onValueChange={(v) => setD((p) => ({ ...p, owner_id: v }))}>
-                        <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder={tr("Selecciona", "Selecione", "Select")} /></SelectTrigger>
                         <SelectContent>{opts.team.map((u) => <SelectItem key={u.user_id} value={u.user_id}>{u.nome ?? u.user_id}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                   )}
                   <div>
-                    <Label>Valor padrão da oportunidade</Label>
+                    <Label>{tr("Valor predeterminado de la oportunidad", "Valor padrão da oportunidade", "Default deal value")}</Label>
                     <Input
                       type="number"
                       value={d.valor_padrao ?? ""}
@@ -303,7 +339,7 @@ export function FormBuilderDialog({
                     />
                   </div>
                   <div>
-                    <Label>Tags (separadas por vírgula)</Label>
+                    <Label>{tr("Etiquetas (separadas por coma)", "Tags (separadas por vírgula)", "Tags (comma-separated)")}</Label>
                     <Input
                       value={(d.tags ?? []).join(", ")}
                       onChange={(e) => setD((p) => ({ ...p, tags: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) }))}
@@ -314,58 +350,68 @@ export function FormBuilderDialog({
 
               <TabsContent value="pos" className="space-y-3 mt-4">
                 <div>
-                  <Label>Ao enviar</Label>
+                  <Label>{tr("Al enviar", "Ao enviar", "On submit")}</Label>
                   <Select value={d.pos_envio ?? "mensagem"} onValueChange={(v) => setD((p) => ({ ...p, pos_envio: v as any }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mensagem">Mostrar mensagem de agradecimento</SelectItem>
-                      <SelectItem value="redirect">Redirecionar para uma página</SelectItem>
+                      <SelectItem value="mensagem">{tr("Mostrar mensaje de agradecimiento", "Mostrar mensagem de agradecimento", "Show thank-you message")}</SelectItem>
+                      <SelectItem value="redirect">{tr("Redirigir a una página", "Redirecionar para uma página", "Redirect to a page")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 {d.pos_envio === "redirect" ? (
                   <div>
-                    <Label>URL de destino</Label>
-                    <Input value={d.redirect_url ?? ""} onChange={(e) => setD((p) => ({ ...p, redirect_url: e.target.value }))} placeholder="https://seusite.com/obrigado" />
+                    <Label>{tr("URL de destino", "URL de destino", "Destination URL")}</Label>
+                    <Input
+                      value={d.redirect_url ?? ""}
+                      onChange={(e) => setD((p) => ({ ...p, redirect_url: e.target.value }))}
+                      placeholder={tr("https://tusitio.com/gracias", "https://seusite.com/obrigado", "https://yoursite.com/thanks")}
+                    />
                   </div>
                 ) : (
                   <div>
-                    <Label>Mensagem de agradecimento</Label>
+                    <Label>{tr("Mensaje de agradecimiento", "Mensagem de agradecimento", "Thank-you message")}</Label>
                     <Textarea rows={2} value={d.mensagem_sucesso ?? ""} onChange={(e) => setD((p) => ({ ...p, mensagem_sucesso: e.target.value }))} />
                   </div>
                 )}
                 <div className="rounded-lg border p-3 space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium">
                     <Switch checked={!!d.wa_auto_enviar} onCheckedChange={(v) => setD((p) => ({ ...p, wa_auto_enviar: v }))} />
-                    Enviar WhatsApp automático para o lead
+                    {tr("Enviar WhatsApp automático al lead", "Enviar WhatsApp automático para o lead", "Send automatic WhatsApp to lead")}
                   </label>
                   {d.wa_auto_enviar && (
                     <Textarea
                       rows={3}
                       value={d.wa_mensagem ?? ""}
                       onChange={(e) => setD((p) => ({ ...p, wa_mensagem: e.target.value }))}
-                      placeholder="Olá {{nome}}, recebemos seu contato e já vamos te atender!"
+                      placeholder={tr(
+                        "¡Hola {{nome}}! Recibimos tu contacto y enseguida te atenderemos.",
+                        "Olá {{nome}}, recebemos seu contato e já vamos te atender!",
+                        "Hi {{nome}}, we received your request and will assist you shortly!",
+                      )}
                     />
                   )}
                 </div>
                 <label className="flex items-center gap-2 text-sm">
                   <Switch checked={d.ativo ?? true} onCheckedChange={(v) => setD((p) => ({ ...p, ativo: v }))} />
-                  Formulário ativo
+                  {tr("Formulario activo", "Formulário ativo", "Active form")}
                 </label>
               </TabsContent>
             </Tabs>
           </div>
 
           <div className="hidden lg:block overflow-y-auto rounded-xl border bg-muted/30 p-3 min-h-0">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-2"><Eye className="size-3.5" /> Pré-visualização</div>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-2">
+              <Eye className="size-3.5" /> {tr("Vista previa", "Pré-visualização", "Preview")}
+            </div>
             <Preview theme={theme} campos={campos} />
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
           <Button onClick={handleSave} disabled={saving}>
-            {saving && <Loader2 className="size-4 mr-1.5 animate-spin" />} Salvar formulário
+            {saving && <Loader2 className="size-4 mr-1.5 animate-spin" />} {tr("Guardar formulario", "Salvar formulário", "Save form")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -12,9 +12,32 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Zap, Plus, Trash2, Pencil, Upload, FileText, Image as ImageIcon, Video, Mic, Search, Loader2, Star, MessageSquare, Square, X } from "lucide-react";
+import { Zap, Plus, Trash2, Pencil, Upload, FileText, Image as ImageIcon, Video, Mic, Search, Loader2, Star, MessageSquare, Square, X, Eye, EyeOff, Shield } from "lucide-react";
 import { HelpTip } from "@/components/help-tip";
 import { brand } from "@/config/brand";
+
+const SENSITIVE_KEYWORD_RE = /\b(pix|chave|cuenta|conta|banco|clabe|cbu|cvu|iban|zelle|binance|usdt|trc20|cpf|cnpj|tarjeta|cart[aã]o|cvv|senha|contrase[nñ]a|password|token|api[_-]?key|secret)\b/i;
+const SENSITIVE_NUMBER_RE = /(?:\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b(?:\d[ -]?){13,19}\b|\b\d{10,22}\b)/g;
+
+function hasSensitivePreview(text?: string | null): boolean {
+  if (!text) return false;
+  SENSITIVE_NUMBER_RE.lastIndex = 0;
+  return SENSITIVE_KEYWORD_RE.test(text) || SENSITIVE_NUMBER_RE.test(text);
+}
+
+function maskSensitivePreview(text: string): string {
+  let out = text.replace(SENSITIVE_NUMBER_RE, (m) => {
+    const digits = m.replace(/\D/g, "");
+    const tail = digits.length >= 4 ? digits.slice(-4) : "";
+    return tail ? `••••${tail}` : "••••";
+  });
+  if (SENSITIVE_KEYWORD_RE.test(out)) {
+    out = out
+      .replace(/([a-zA-Z0-9._%+-]{2})[a-zA-Z0-9._%+-]*(@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, "$1•••$2")
+      .replace(/(:\s*)([^\s,;]{5,})/g, "$1••••");
+  }
+  return out;
+}
 
 export const Route = createFileRoute("/app/respostas-rapidas")({
   head: () => ({ meta: [{ title: `${brand.name} — Respostas Rápidas` }] }),
@@ -54,10 +77,11 @@ function Page() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<string>("todos");
   const [editing, setEditing] = useState<Partial<QuickReply> | null>(null);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   async function reload() {
     setLoading(true);
-    try { setRows(await list()); } catch (e: any) { toast.error(e?.message ?? "Erro"); }
+    try { setRows(await list()); } catch (e: any) { toast.error(e?.message ?? tr("Error al cargar", "Erro ao carregar", "Failed to load")); }
     finally { setLoading(false); }
   }
   useEffect(() => { void reload(); }, []);
@@ -175,15 +199,48 @@ function Page() {
               <tbody className="divide-y divide-[color:var(--hairline)]">
                 {filtered.map((r) => {
                   const T = TIPOS.find((t) => t.value === r.tipo)?.icon ?? FileText;
+                  const isSensitive = r.tipo === "texto" && hasSensitivePreview(r.texto);
+                  const isRevealed = !!revealedIds[r.id];
+                  const previewText =
+                    r.tipo === "texto"
+                      ? isSensitive && !isRevealed
+                        ? maskSensitivePreview(r.texto ?? "")
+                        : r.texto
+                      : r.media_nome || tr("(archivo multimedia)", "(mídia)", "(media)");
                   return (
                     <tr key={r.id} className="hover:bg-[color:var(--panel-2)] transition">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <T className="size-4 text-muted-foreground shrink-0" />
                           <div className="min-w-0">
-                            <div className="font-medium truncate">{r.titulo || `/${r.atalho}`}</div>
-                            <div className="text-[12px] text-muted-foreground truncate max-w-[420px]">
-                              {r.tipo === "texto" ? r.texto : (r.media_nome || "(mídia)")}
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-medium truncate">{r.titulo || `/${r.atalho}`}</span>
+                              {isSensitive && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 text-[10px] font-medium shrink-0"
+                                  title={tr("Contiene datos bancarios o sensibles ocultos en la vista previa", "Contém dados bancários ou sensíveis ocultos na prévia", "Contains sensitive or payment data masked in preview")}
+                                >
+                                  <Shield className="size-2.5" />
+                                  {tr("Protegido", "Protegido", "Protected")}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground max-w-[460px]">
+                              <span className="truncate">{previewText}</span>
+                              {isSensitive && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRevealedIds((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
+                                  className="inline-flex items-center shrink-0 text-muted-foreground hover:text-foreground transition"
+                                  title={
+                                    isRevealed
+                                      ? tr("Ocultar datos sensibles", "Ocultar dados sensíveis", "Hide sensitive data")
+                                      : tr("Mostrar contenido completo", "Mostrar conteúdo completo", "Reveal full content")
+                                  }
+                                >
+                                  {isRevealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -195,10 +252,21 @@ function Page() {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-muted-foreground truncate">{r.categoria || "Geral"}</td>
+                      <td className="px-5 py-3 text-muted-foreground truncate">
+                        {r.categoria && r.categoria !== "Geral" ? r.categoria : tr("General", "Geral", "General")}
+                      </td>
                       <td className="px-5 py-3">
                         <div className="flex items-center justify-end gap-1">
-                          <Button size="icon" variant="ghost" title={r.favorito ? "Remover dos favoritos" : "Favoritar"} onClick={() => void handleFav(r)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title={
+                              r.favorito
+                                ? tr("Quitar de favoritos", "Remover dos favoritos", "Remove from favorites")
+                                : tr("Marcar como favorito", "Favoritar", "Add to favorites")
+                            }
+                            onClick={() => void handleFav(r)}
+                          >
                             <Star className={`size-4 ${r.favorito ? "fill-amber-400 text-amber-400" : ""}`} />
                           </Button>
                           <Button size="icon" variant="ghost" title={t("common.edit", undefined, "Editar")} onClick={() => setEditing(r)}><Pencil className="size-4" /></Button>
@@ -237,7 +305,7 @@ function EditDialog({
   onSaved: () => void;
   onSave: (args: { data: any }) => Promise<any>;
 }) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const [atalho, setAtalho] = useState(initial.atalho || "");
   const [titulo, setTitulo] = useState(initial.titulo || "");
   const [categoria, setCategoria] = useState(initial.categoria || "Geral");
@@ -466,7 +534,7 @@ function EditDialog({
       toast.success(t("common.saved", undefined, "Salvo"));
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao salvar");
+      toast.error(e?.message ?? tr("Error al guardar", "Erro ao salvar", "Failed to save"));
     } finally {
       setSaving(false);
     }
@@ -486,17 +554,29 @@ function EditDialog({
               <Label>{t("quick_replies.shortcut", undefined, "Atalho")}</Label>
               <div className="flex items-center">
                 <span className="text-muted-foreground px-2">/</span>
-                <Input value={atalho} onChange={(e) => setAtalho(e.target.value.toLowerCase())} placeholder="boasvindas" />
+                <Input
+                  value={atalho}
+                  onChange={(e) => setAtalho(e.target.value.toLowerCase())}
+                  placeholder={tr("bienvenida", "boasvindas", "welcome")}
+                />
               </div>
             </div>
             <div>
               <Label>{t("quick_replies.category", undefined, "Categoria")}</Label>
-              <Input value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Geral" />
+              <Input
+                value={categoria}
+                onChange={(e) => setCategoria(e.target.value)}
+                placeholder={tr("General", "Geral", "General")}
+              />
             </div>
           </div>
           <div>
             <Label>{t("quick_replies.display_title", undefined, "Título (opcional)")}</Label>
-            <Input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex: Saudação inicial" />
+            <Input
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+              placeholder={tr("Ej.: Saludo inicial", "Ex: Saudação inicial", "e.g., Initial greeting")}
+            />
           </div>
           <div>
             <Label>{t("quick_replies.message_type", undefined, "Tipo")}</Label>
@@ -518,8 +598,15 @@ function EditDialog({
           {tipo === "texto" ? (
             <div>
               <Label>{t("quick_replies.content", undefined, "Texto")}</Label>
-              <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={6} placeholder="Olá {{nome}}! Como posso ajudar?" />
-              <div className="text-[11px] text-muted-foreground mt-1">Você pode usar variáveis: <code>{"{{nome}}"}</code></div>
+              <Textarea
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                rows={6}
+                placeholder={tr("¡Hola {{nome}}! ¿Cómo puedo ayudarte?", "Olá {{nome}}! Como posso ajudar?", "Hi {{nome}}! How can I help you?")}
+              />
+              <div className="text-[11px] text-muted-foreground mt-1">
+                {tr("Puedes usar variables:", "Você pode usar variáveis:", "You can use variables:")} <code>{"{{nome}}"}</code>
+              </div>
             </div>
           ) : tipo === "audio" ? (
             <div className="space-y-3">

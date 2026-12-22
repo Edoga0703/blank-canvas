@@ -6,19 +6,23 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Star, Download, Users } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import { getCsatReport } from "@/lib/csat-reports.functions";
 
-function fmtMedia(n: number | null) {
-  return n == null ? "—" : n.toFixed(2).replace(".", ",");
+function fmtMedia(n: number | null, locale: string) {
+  if (n == null) return "—";
+  return locale.startsWith("en") ? n.toFixed(2) : n.toFixed(2).replace(".", ",");
 }
 function fmtPct(n: number) {
   return `${Math.round(n * 100)}%`;
 }
-function fmtData(iso: string | null) {
-  return iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
+function fmtData(iso: string | null, locale: string) {
+  return iso ? new Date(iso).toLocaleString(locale || "es-ES", { dateStyle: "short", timeStyle: "short" }) : "—";
 }
 
 export function CsatRespostasTab() {
+  const { tr, localeCode } = useLanguage();
+  const locale = localeCode || "es-ES";
   const fetchFn = useServerFn(getCsatReport);
   const [dias, setDias] = useState(30);
   const [atendenteId, setAtendenteId] = useState<string>("todos");
@@ -33,7 +37,7 @@ export function CsatRespostasTab() {
         const r: any = await fetchFn({ data: { dias, atendenteId: atendenteId === "todos" ? null : atendenteId } });
         if (alive) setData(r);
       } catch (e: any) {
-        toast.error(e?.message ?? "Erro ao carregar satisfação");
+        toast.error(e?.message ?? tr("Error al cargar satisfacción", "Erro ao carregar satisfação", "Failed to load satisfaction report"));
       } finally {
         if (alive) setLoading(false);
       }
@@ -44,18 +48,22 @@ export function CsatRespostasTab() {
   const respostas = data?.respostas ?? [];
 
   const csv = useMemo(() => {
-    const head = "Contato;Numero;Nota;Comentario;Atendente;Enviado em;Respondido em";
+    const head = tr(
+      "Contacto;Número;Nota;Comentario;Agente;Enviado el;Respondido el",
+      "Contato;Numero;Nota;Comentario;Atendente;Enviado em;Respondido em",
+      "Contact;Number;Score;Comment;Agent;Sent at;Answered at",
+    );
     const linhas = respostas.map((r: any) =>
-      [r.contato_nome ?? "", r.numero, r.score ?? "", (r.comentario ?? "").replace(/[;\n]/g, " "), r.atendente_nome, fmtData(r.enviado_em), fmtData(r.respondido_em)].join(";")
+      [r.contato_nome ?? "", r.numero, r.score ?? "", (r.comentario ?? "").replace(/[;\n]/g, " "), r.atendente_nome, fmtData(r.enviado_em, locale), fmtData(r.respondido_em, locale)].join(";")
     );
     return [head, ...linhas].join("\n");
-  }, [respostas]);
+  }, [respostas, locale]);
 
   function exportar() {
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `satisfacao-${dias}d.csv`;
+    a.download = `${tr("satisfaccion", "satisfacao", "satisfaction")}-${dias}d.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -66,19 +74,21 @@ export function CsatRespostasTab() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Select value={String(dias)} onValueChange={(v) => setDias(Number(v))}>
-          <SelectTrigger className="w-[140px] h-9"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-[155px] h-9"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="7">Últimos 7 dias</SelectItem>
-            <SelectItem value="30">Últimos 30 dias</SelectItem>
-            <SelectItem value="90">Últimos 90 dias</SelectItem>
-            <SelectItem value="365">Último ano</SelectItem>
+            <SelectItem value="7">{tr("Últimos 7 días", "Últimos 7 dias", "Last 7 days")}</SelectItem>
+            <SelectItem value="30">{tr("Últimos 30 días", "Últimos 30 dias", "Last 30 days")}</SelectItem>
+            <SelectItem value="90">{tr("Últimos 90 días", "Últimos 90 dias", "Last 90 days")}</SelectItem>
+            <SelectItem value="365">{tr("Último año", "Último ano", "Last year")}</SelectItem>
           </SelectContent>
         </Select>
         {data?.isAdmin && (
           <Select value={atendenteId} onValueChange={setAtendenteId}>
-            <SelectTrigger className="w-[190px] h-9"><SelectValue placeholder="Atendente" /></SelectTrigger>
+            <SelectTrigger className="w-[195px] h-9">
+              <SelectValue placeholder={tr("Agente", "Atendente", "Agent")} />
+            </SelectTrigger>
             <SelectContent>
-              <SelectItem value="todos">Todos os atendentes</SelectItem>
+              <SelectItem value="todos">{tr("Todos los agentes", "Todos os atendentes", "All agents")}</SelectItem>
               {(data?.atendentes ?? []).map((a: any) => (
                 <SelectItem key={a.id} value={a.id}>{a.nome}</SelectItem>
               ))}
@@ -92,21 +102,21 @@ export function CsatRespostasTab() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-3">
-          <div className="text-xs text-muted-foreground">Nota média</div>
+          <div className="text-xs text-muted-foreground">{tr("Nota promedio", "Nota média", "Average score")}</div>
           <div className="text-xl font-bold flex items-center gap-1">
-            <Star className="size-4 text-amber-500 fill-amber-500" />{fmtMedia(data?.resumo?.media ?? null)}
+            <Star className="size-4 text-amber-500 fill-amber-500" />{fmtMedia(data?.resumo?.media ?? null, locale)}
           </div>
         </Card>
         <Card className="p-3">
-          <div className="text-xs text-muted-foreground">Enviadas</div>
+          <div className="text-xs text-muted-foreground">{tr("Enviadas", "Enviadas", "Sent")}</div>
           <div className="text-xl font-bold">{data?.resumo?.enviados ?? 0}</div>
         </Card>
         <Card className="p-3">
-          <div className="text-xs text-muted-foreground">Respondidas</div>
+          <div className="text-xs text-muted-foreground">{tr("Respondidas", "Respondidas", "Answered")}</div>
           <div className="text-xl font-bold">{data?.resumo?.respondidos ?? 0}</div>
         </Card>
         <Card className="p-3">
-          <div className="text-xs text-muted-foreground">Taxa de resposta</div>
+          <div className="text-xs text-muted-foreground">{tr("Tasa de respuesta", "Taxa de resposta", "Response rate")}</div>
           <div className="text-xl font-bold">{fmtPct(data?.resumo?.taxa ?? 0)}</div>
         </Card>
       </div>
@@ -114,10 +124,10 @@ export function CsatRespostasTab() {
       <Card className="p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Users className="size-4" />
-          <h3 className="font-semibold text-sm">Desempenho por atendente</h3>
+          <h3 className="font-semibold text-sm">{tr("Desempeño por agente", "Desempenho por atendente", "Performance by agent")}</h3>
         </div>
         {(data?.porAtendente ?? []).length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma pesquisa no período.</p>
+          <p className="text-sm text-muted-foreground">{tr("Ninguna encuesta en el período.", "Nenhuma pesquisa no período.", "No surveys in this period.")}</p>
         ) : (
           <div className="space-y-2">
             {data.porAtendente.map((s: any) => {
@@ -127,13 +137,15 @@ export function CsatRespostasTab() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-sm">{s.nome}</span>
                     <Badge variant="secondary" className="text-[10px]">
-                      <Star className="size-3 mr-1 text-amber-500 fill-amber-500" />{fmtMedia(s.media)}
+                      <Star className="size-3 mr-1 text-amber-500 fill-amber-500" />{fmtMedia(s.media, locale)}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      {s.respondidos}/{s.enviados} respondidas · {fmtPct(s.enviados ? s.respondidos / s.enviados : 0)}
+                      {s.respondidos}/{s.enviados} {tr("respondidas", "respondidas", "answered")} · {fmtPct(s.enviados ? s.respondidos / s.enviados : 0)}
                     </span>
                     {s.detratores > 0 && (
-                      <Badge variant="destructive" className="text-[10px]">{s.detratores} detrator(es)</Badge>
+                      <Badge variant="destructive" className="text-[10px]">
+                        {s.detratores} {tr("detractor(es)", "detrator(es)", "detractor(s)")}
+                      </Badge>
                     )}
                   </div>
                   <div className="space-y-1">
@@ -158,30 +170,36 @@ export function CsatRespostasTab() {
       </Card>
 
       <Card className="p-4 space-y-3">
-        <h3 className="font-semibold text-sm">Respostas</h3>
+        <h3 className="font-semibold text-sm">{tr("Respuestas", "Respostas", "Responses")}</h3>
         {respostas.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma pesquisa no período.</p>
+          <p className="text-sm text-muted-foreground">{tr("Ninguna encuesta en el período.", "Nenhuma pesquisa no período.", "No surveys in this period.")}</p>
         ) : (
           <>
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs text-muted-foreground border-b">
-                    <th className="text-left py-2 font-medium">Contato</th>
-                    <th className="text-left font-medium">Nota</th>
-                    <th className="text-left font-medium">Comentário</th>
-                    <th className="text-left font-medium">Atendente</th>
-                    <th className="text-left font-medium">Data</th>
+                    <th className="text-left py-2 font-medium">{tr("Contacto", "Contato", "Contact")}</th>
+                    <th className="text-left font-medium">{tr("Nota", "Nota", "Score")}</th>
+                    <th className="text-left font-medium">{tr("Comentario", "Comentário", "Comment")}</th>
+                    <th className="text-left font-medium">{tr("Agente", "Atendente", "Agent")}</th>
+                    <th className="text-left font-medium">{tr("Fecha", "Data", "Date")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {respostas.map((r: any) => (
                     <tr key={r.id} className="border-b last:border-0">
                       <td className="py-2">{r.contato_nome || r.numero}</td>
-                      <td>{r.score != null ? `${r.score}★` : <span className="text-muted-foreground">sem resposta</span>}</td>
+                      <td>
+                        {r.score != null ? (
+                          `${r.score}★`
+                        ) : (
+                          <span className="text-muted-foreground">{tr("sin respuesta", "sem resposta", "no response")}</span>
+                        )}
+                      </td>
                       <td className="max-w-[280px] truncate text-muted-foreground">{r.comentario || "—"}</td>
                       <td>{r.atendente_nome}</td>
-                      <td className="whitespace-nowrap text-muted-foreground">{fmtData(r.respondido_em ?? r.enviado_em)}</td>
+                      <td className="whitespace-nowrap text-muted-foreground">{fmtData(r.respondido_em ?? r.enviado_em, locale)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -193,12 +211,12 @@ export function CsatRespostasTab() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-sm truncate">{r.contato_nome || r.numero}</span>
                     <Badge variant={r.score != null ? "secondary" : "outline"} className="text-[10px] shrink-0">
-                      {r.score != null ? `${r.score}★` : "sem resposta"}
+                      {r.score != null ? `${r.score}★` : tr("sin respuesta", "sem resposta", "no response")}
                     </Badge>
                   </div>
                   {r.comentario && <p className="text-xs text-muted-foreground">{r.comentario}</p>}
                   <div className="text-[11px] text-muted-foreground">
-                    {r.atendente_nome} · {fmtData(r.respondido_em ?? r.enviado_em)}
+                    {r.atendente_nome} · {fmtData(r.respondido_em ?? r.enviado_em, locale)}
                   </div>
                 </div>
               ))}

@@ -1113,9 +1113,15 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         <div className="pt-2 border-t border-[color:var(--hairline)] space-y-3">
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <Label className="text-xs font-bold text-foreground">Programar Publicação</Label>
+              <Label className="text-xs font-bold text-foreground">
+                {tr("Programar publicación", "Programar Publicação", "Schedule post")}
+              </Label>
               <p className="text-[11px] text-muted-foreground">
-                Disparo automatizado em horário de pico calculado pelo CRM
+                {tr(
+                  "Envío automatizado en el horario óptimo configurado en el CRM",
+                  "Disparo automatizado em horário de pico calculado pelo CRM",
+                  "Automated publishing at your scheduled peak time",
+                )}
               </p>
             </div>
             <Switch checked={isScheduled} onCheckedChange={setIsScheduled} />
@@ -1124,7 +1130,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           {isScheduled && (
             <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-muted/30 border border-[color:var(--hairline)] animate-in fade-in duration-150">
               <div>
-                <Label className="text-[11px] font-semibold text-foreground">Data</Label>
+                <Label className="text-[11px] font-semibold text-foreground">{tr("Fecha", "Data", "Date")}</Label>
                 <Input
                   type="date"
                   value={scheduledDate}
@@ -1133,7 +1139,9 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                 />
               </div>
               <div>
-                <Label className="text-[11px] font-semibold text-foreground">Horário Recomendado</Label>
+                <Label className="text-[11px] font-semibold text-foreground">
+                  {tr("Horario recomendado", "Horário Recomendado", "Recommended time")}
+                </Label>
                 <Input
                   type="time"
                   value={scheduledTime}
@@ -1157,23 +1165,36 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           <Button
             type="button"
             disabled={!isValid || submitting || uploading}
+            title={!isValid ? validationErrors[0] : undefined}
             onClick={handleSubmit}
-            className="w-full h-11 text-sm font-bold bg-[color:var(--brand)] text-primary-foreground hover:opacity-90 transition shadow-md rounded-xl"
+            className="w-full h-11 text-sm font-bold bg-[color:var(--brand)] text-primary-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none transition shadow-md rounded-xl"
           >
             {submitting ? (
               <>
                 <Loader2 className="size-4 mr-2 animate-spin" />
-                <span>Processando envio multicanal…</span>
+                <span>{tr("Procesando envío multicanal…", "Processando envio multicanal…", "Processing multichannel publish…")}</span>
               </>
             ) : isScheduled ? (
               <>
                 <Calendar className="size-4 mr-2" />
-                <span>Agendar Publicação ({selectedPlatforms.length} redes)</span>
+                <span>
+                  {tr(
+                    `Programar publicación (${selectedPlatforms.length} ${selectedPlatforms.length === 1 ? "red" : "redes"})`,
+                    `Agendar publicação (${selectedPlatforms.length} ${selectedPlatforms.length === 1 ? "rede" : "redes"})`,
+                    `Schedule post (${selectedPlatforms.length} ${selectedPlatforms.length === 1 ? "network" : "networks"})`,
+                  )}
+                </span>
               </>
             ) : (
               <>
                 <Send className="size-4 mr-2" />
-                <span>Publicar Agora em {selectedPlatforms.length} Redes</span>
+                <span>
+                  {tr(
+                    `Publicar ahora en ${selectedPlatforms.length} ${selectedPlatforms.length === 1 ? "red" : "redes"}`,
+                    `Publicar agora em ${selectedPlatforms.length} ${selectedPlatforms.length === 1 ? "rede" : "redes"}`,
+                    `Publish now to ${selectedPlatforms.length} ${selectedPlatforms.length === 1 ? "network" : "networks"}`,
+                  )}
+                </span>
               </>
             )}
           </Button>

@@ -68,9 +68,9 @@ export function FormulariosTab() {
           </h2>
           <p className="text-xs text-muted-foreground">
             {tr(
-              "Crea páginas de captura con enlace propio. Quien complete entra directo a tu CRM.",
+              "Crea páginas de captura con enlace propio. Quien lo complete entra directo a tu CRM.",
               "Crie páginas de captura com link próprio. Quem preencher entra direto no seu CRM.",
-              "Create capture pages with a custom link. Submissions go straight into your CRM.",
+              "Create capture pages with a dedicated link. Submissions go straight into your CRM.",
             )}
           </p>
         </div>
@@ -145,12 +145,13 @@ export function FormulariosTab() {
                     <Button size="sm" variant="outline" onClick={() => copyLink(f.slug)}>
                       <Copy className="size-3.5 mr-1" /> {tr("Copiar enlace", "Copiar link", "Copy link")}
                     </Button>
-                    <Button size="sm" variant="ghost" asChild>
+                    <Button size="sm" variant="ghost" asChild title={tr("Abrir enlace público", "Abrir link público", "Open public link")}>
                       <a href={`/f/${f.slug}`} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /></a>
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
+                      title={tr("Duplicar formulario", "Duplicar formulário", "Duplicate form")}
                       onClick={async () => {
                         try {
                           await dup({ data: { id: f.id } });
@@ -163,7 +164,12 @@ export function FormulariosTab() {
                     >
                       <Files className="size-3.5" />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => remove(f.id)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title={tr("Eliminar formulario", "Excluir formulário", "Delete form")}
+                      onClick={() => remove(f.id)}
+                    >
                       <Trash2 className="size-3.5 text-red-600" />
                     </Button>
                   </div>
