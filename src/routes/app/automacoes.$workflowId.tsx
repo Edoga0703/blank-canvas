@@ -35,6 +35,7 @@ import {
 } from "@/components/automations/inspector/ExtendedNodeInspectors";
 import type { AutomationLang } from "@/lib/automations/node-catalog";
 import { PhonePreviewSimulator } from "@/components/automations/preview/PhonePreviewSimulator";
+import { WorkflowAnalyticsBar } from "@/components/automations/analytics/WorkflowAnalyticsBar";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 const edgeTypes = { deletable: DeletableEdge };
@@ -51,6 +52,7 @@ import {
   uploadAutomationMediaFn,
   getWorkflowWebhookEndpointsFn,
   getWorkflowNodeStatsFn,
+  getWorkflowAnalyticsFn,
   retryExecutionFn,
   cancelExecutionFn,
   simulateWorkflowDryRunFn,
@@ -65,7 +67,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useLanguage, getSavedCurrency } from "@/lib/i18n/context";
+import { useLanguage, getSavedCurrency, pickText } from "@/lib/i18n/context";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -114,6 +116,7 @@ import {
   Upload,
   Copy,
   KeyRound,
+  Flame,
   Smartphone,
   Settings,
   GitFork,
@@ -1561,6 +1564,22 @@ function AutomacaoCanvasInner() {
   const [paletteCollapsed, setPaletteCollapsed] = useState(false);
   const [secretsDialogOpen, setSecretsDialogOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const getWorkflowAnalytics = useServerFn(getWorkflowAnalyticsFn);
+  const [heatmapEnabled, setHeatmapEnabled] = useState(false);
+  const [analyticsDays, setAnalyticsDays] = useState<7 | 30 | 90>(30);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsData, setAnalyticsData] = useState<{ summary: any; nodes: Record<string, any> } | null>(null);
+
+  useEffect(() => {
+    if (!heatmapEnabled || !workflowId) return;
+    let cancelled = false;
+    setAnalyticsLoading(true);
+    getWorkflowAnalytics({ data: { workflowId, days: analyticsDays } })
+      .then((res) => { if (!cancelled) setAnalyticsData(res); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setAnalyticsLoading(false); });
+    return () => { cancelled = true; };
+  }, [heatmapEnabled, analyticsDays, workflowId, getWorkflowAnalytics]);
   const [automationSecrets, setAutomationSecrets] = useState<AutomationSecretSummary[]>([]);
 
   useEffect(() => {
@@ -2103,16 +2122,30 @@ function AutomacaoCanvasInner() {
 
   // Injeta callback de adicionar próximo passo, métricas em tempo real e destaque do simulador
   const decoratedNodes = useMemo(() => {
-    return nodes.map((n) => ({
-      ...n,
-      className: simVisitedNodes.has(n.id) ? "!ring-4 !ring-amber-500 !ring-offset-2 !rounded-2xl transition-all" : undefined,
-      data: {
-        ...n.data,
-        onAddNext: handleAddNextNode,
-        stats: nodeStats[n.id] || null,
-      },
-    }));
-  }, [nodes, handleAddNextNode, nodeStats, simVisitedNodes]);
+    return nodes.map((n) => {
+      const heatmap = heatmapEnabled ? (analyticsData?.nodes?.[n.id] || null) : null;
+      const heatClass = heatmap
+        ? heatmap.heatLevel === "critical"
+          ? "!ring-2 !ring-rose-500/70 !rounded-2xl"
+          : heatmap.heatLevel === "warning"
+            ? "!ring-2 !ring-amber-500/60 !rounded-2xl"
+            : "!ring-2 !ring-emerald-500/50 !rounded-2xl"
+        : "";
+      const simClass = simVisitedNodes.has(n.id)
+        ? "!ring-4 !ring-amber-500 !ring-offset-2 !rounded-2xl transition-all"
+        : heatClass;
+      return {
+        ...n,
+        className: simClass || undefined,
+        data: {
+          ...n.data,
+          onAddNext: handleAddNextNode,
+          stats: nodeStats[n.id] || null,
+          heatmap,
+        },
+      };
+    });
+  }, [nodes, handleAddNextNode, nodeStats, simVisitedNodes, heatmapEnabled, analyticsData]);
 
   const decoratedEdges = useMemo(() => {
     return edges.map((e) => ({
@@ -2822,6 +2855,17 @@ function AutomacaoCanvasInner() {
           </Button>
 
           <Button
+            variant={heatmapEnabled ? "default" : "outline"}
+            size="sm"
+            onClick={() => setHeatmapEnabled((v) => !v)}
+            className="gap-1.5 text-xs"
+            title={pickText(language, "Mapa de calor", "Mapa de calor", "Heatmap")}
+          >
+            <Flame className="size-3.5" />
+            {pickText(language, "Calor", "Calor", "Heatmap")}
+          </Button>
+
+          <Button
             variant="outline"
             size="sm"
             onClick={() => setPreviewOpen(true)}
@@ -2979,6 +3023,16 @@ function AutomacaoCanvasInner() {
                   }}
                 />
               </ReactFlow>
+            )}
+            {heatmapEnabled && (
+              <div className="absolute bottom-0 left-0 right-0 z-20">
+                <WorkflowAnalyticsBar
+                  days={analyticsDays}
+                  onChangeDays={setAnalyticsDays}
+                  loading={analyticsLoading}
+                  summary={analyticsData?.summary || null}
+                />
+              </div>
             )}
           </main>
 

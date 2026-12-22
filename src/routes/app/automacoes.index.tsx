@@ -16,6 +16,7 @@ import {
   uploadAutomationMediaFn,
 } from "@/lib/automations/functions";
 import { useLanguage } from "@/lib/i18n/context";
+import { AiWorkflowGeneratorModal } from "@/components/automations/ai/AiWorkflowGeneratorModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -126,6 +127,7 @@ export function AutomacoesPage() {
 
   // Quick Rules Modal State
   const [quickRuleOpen, setQuickRuleOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [editingWorkflow, setEditingWorkflow] = useState<any | null>(null);
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
   const [lockedWorkflowId, setLockedWorkflowId] = useState<string | null>(null);
@@ -312,6 +314,15 @@ export function AutomacoesPage() {
           >
             <Sparkles className="size-4" />
             {t("automations.create_quick_rule", undefined, "Nova Regra Rápida")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setAiModalOpen(true)}
+            className="gap-1.5"
+          >
+            <Sparkles className="size-4 text-[var(--brand)]" />
+            {t("automations.create_with_ai", undefined, "Crear con IA")}
           </Button>
           <Button
             onClick={() => setCreateDialogOpen(true)}
@@ -735,6 +746,12 @@ export function AutomacoesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AiWorkflowGeneratorModal
+        open={aiModalOpen}
+        onOpenChange={setAiModalOpen}
+        onCreated={(wfId) => navigate({ to: "/app/automacoes/$workflowId", params: { workflowId: wfId } })}
+      />
     </div>
   );
 }

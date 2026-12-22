@@ -2249,4 +2249,195 @@ export const runLiveTestOnAuthorizedNumberFn = createServerFn({ method: "POST" }
     };
   });
 
+// ---------------------------------------------------------------------------
+// Generador IA de Flujos en Borrador & Mapa de Calor (V23B)
+// ---------------------------------------------------------------------------
+
+export const generateWorkflowDraftWithAiFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    prompt: string;
+    channel?: "whatsapp" | "instagram_dm" | "facebook_messenger" | "telegram";
+    language?: string | null;
+  }) => {
+    const prompt = String(d?.prompt || "").trim();
+    if (prompt.length < 10) throw new Error("Describe tu flujo con al menos 10 caracteres.");
+    if (prompt.length > 1500) throw new Error("La descripción no puede superar 1.500 caracteres.");
+    return { prompt, channel: d?.channel || "whatsapp", language: d?.language || null };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId);
+
+    const { generateWorkflowWithAi } = await import("./ai-generator.server");
+    const generated = await generateWorkflowWithAi({
+      supabase: context.supabase,
+      companyId,
+      userId: context.userId,
+      prompt: data.prompt,
+      channel: data.channel,
+      language: data.language,
+    });
+
+    const nowIso = new Date().toISOString();
+    const { data: wf, error: wfErr } = await (supabaseAdmin as any)
+      .from("automation_workflows")
+      .insert({
+        company_id: companyId,
+        name: generated.name,
+        description: generated.description || null,
+        status: "draft",
+        active_version_id: null,
+        ui_mode: "canvas",
+        created_by: context.userId,
+        updated_by: context.userId,
+        updated_at: nowIso,
+      })
+      .select("id, name")
+      .single();
+
+    if (wfErr || !wf) {
+      throw new Error(`Error creando borrador IA: ${wfErr?.message || "desconocido"}`);
+    }
+
+    const { error: verErr } = await (supabaseAdmin as any)
+      .from("automation_workflow_versions")
+      .insert({
+        company_id: companyId,
+        workflow_id: wf.id,
+        version_number: 1,
+        graph: generated.graph,
+        schema_version: 1,
+        created_by: context.userId,
+      });
+
+    if (verErr) {
+      throw new Error(`Error guardando versión IA: ${verErr.message}`);
+    }
+
+    return {
+      workflowId: wf.id as string,
+      name: wf.name as string,
+      nodeCount: generated.graph.nodes.length,
+    };
+  });
+
+export const getWorkflowAnalyticsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { workflowId: string; days?: 7 | 30 | 90 }) => {
+    if (!d?.workflowId) throw new Error("workflowId requerido");
+    const days = d.days === 7 || d.days === 90 ? d.days : 30;
+    return { workflowId: d.workflowId, days };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId);
+
+    const cutoffDate = new Date(Date.now() - data.days * 86_400_000);
+    const cutoffIso = cutoffDate.toISOString();
+    const cutoffDay = cutoffIso.slice(0, 10);
+
+    const [{ fetchPagedRows }, { computeNodeHeatmapMetrics }] = await Promise.all([
+      import("@/lib/supabase-paging.server"),
+      import("./analytics.server"),
+    ]);
+
+    // 1. Leer rollup diario histórico
+    const { data: dailyRows } = await (supabaseAdmin as any)
+      .from("automation_node_daily_stats")
+      .select("node_id, selected_port, entered_count, succeeded_count, failed_count, waiting_count")
+      .eq("company_id", companyId)
+      .eq("workflow_id", data.workflowId)
+      .gte("day", cutoffDay)
+      .limit(5000);
+
+    // 2. Leer ejecuciones no-test del periodo para resumen global y conversiones
+    const execs = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("automation_executions")
+          .select("id, status, card_id")
+          .eq("company_id", companyId)
+          .eq("workflow_id", data.workflowId)
+          .eq("is_test", false)
+          .gte("created_at", cutoffIso)
+          .order("id", { ascending: true }),
+      { maxRows: 5000, pageSize: 1000 },
+    ).catch(() => [] as any[]);
+
+    let heatmapRows = Array.isArray(dailyRows) ? dailyRows : [];
+
+    // Fallback automático si aún no corrió el rollup diario
+    if (heatmapRows.length === 0 && execs.length > 0) {
+      const execIds = execs.map((e: any) => e.id).slice(0, 500);
+      const { data: stepRows } = await (supabaseAdmin as any)
+        .from("automation_step_runs")
+        .select("node_id, selected_port, status")
+        .eq("company_id", companyId)
+        .in("execution_id", execIds)
+        .limit(5000);
+
+      heatmapRows = (stepRows || []).map((s: any) => ({
+        node_id: s.node_id,
+        selected_port: s.selected_port || "__none__",
+        entered_count: 1,
+        succeeded_count: s.status === "succeeded" ? 1 : 0,
+        failed_count: s.status === "failed" ? 1 : 0,
+        waiting_count: s.status === "waiting" ? 1 : 0,
+      }));
+    }
+
+    const nodes = computeNodeHeatmapMetrics(heatmapRows);
+
+    const totalExecutions = execs.length;
+    const succeededExecs = execs.filter((e: any) => e.status === "succeeded").length;
+    const failedExecs = execs.filter((e: any) => e.status === "failed").length;
+    const completionRate = totalExecutions > 0 ? Math.round((succeededExecs / totalExecutions) * 100) : 0;
+    const errorRate = totalExecutions > 0 ? Math.round((failedExecs / totalExecutions) * 100) : 0;
+
+    // 3. Atribución de conversiones (etapas tipo='ganho' + meta_capi_event_log status='sent')
+    const cardIds = Array.from(new Set(execs.map((e: any) => e.card_id).filter(Boolean))) as string[];
+    let wonLeads = 0;
+    let capiEventsSent = 0;
+
+    if (cardIds.length > 0) {
+      const sampleCards = cardIds.slice(0, 500);
+      const [{ data: wonStages }, { data: cards }, { data: capiLogs }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("crm_stage")
+          .select("id")
+          .eq("company_id", companyId)
+          .eq("tipo", "ganho"),
+        (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("id, stage_id")
+          .eq("company_id", companyId)
+          .in("id", sampleCards),
+        (supabaseAdmin as any)
+          .from("meta_capi_event_log")
+          .select("id")
+          .eq("company_id", companyId)
+          .eq("status", "sent")
+          .in("card_id", sampleCards)
+          .gte("created_at", cutoffIso),
+      ]);
+
+      const wonStageSet = new Set((wonStages || []).map((s: any) => s.id));
+      wonLeads = (cards || []).filter((c: any) => c.stage_id && wonStageSet.has(c.stage_id)).length;
+      capiEventsSent = (capiLogs || []).length;
+    }
+
+    return {
+      days: data.days,
+      summary: {
+        totalExecutions,
+        completionRate,
+        errorRate,
+        wonLeads,
+        capiEventsSent,
+      },
+      nodes,
+    };
+  });
+
 
