@@ -430,7 +430,12 @@ function CampanhasPage() {
   async function handleStart(id: string) {
     try {
       const r: any = await start({ data: { id } });
-      toast.success(tr(`Campaña iniciada — ${r.total} destinatarios`, `Campanha iniciada — ${r.total} destinatários`, `Campaign started — ${r.total} recipients`));
+      const pulados = Number(r.pulados ?? 0);
+      toast.success(tr(
+        `Campaña iniciada — ${r.total} destinatarios${pulados ? ` (${pulados} excluidos por opt-out/bloqueo/pausa o actividad reciente)` : ""}`,
+        `Campanha iniciada — ${r.total} destinatários${pulados ? ` (${pulados} excluídos por opt-out/bloqueio/pausa ou atividade recente)` : ""}`,
+        `Campaign started — ${r.total} recipients${pulados ? ` (${pulados} excluded for opt-out/block/pause or recent activity)` : ""}`,
+      ));
       setConfirmStart(null);
       await refresh();
     } catch (e: any) {

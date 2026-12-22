@@ -11,7 +11,7 @@ function parseQueryArgs(url: URL): Record<string, any> {
   for (const [k, v] of url.searchParams.entries()) {
     if (v === "true") args[k] = true;
     else if (v === "false") args[k] = false;
-    else if (/^-?\d+(\.\d+)?$/.test(v) && !["numero", "query", "q", "id", "agent_id", "lead_id", "stage_id", "pipeline_id", "job_id"].includes(k)) {
+    else if (/^-?\d+(\.\d+)?$/.test(v) && !["numero", "phone", "query", "q", "id", "agent_id", "lead_id", "stage_id", "pipeline_id", "job_id", "workflow_id", "version_id", "post_id", "external_post_id", "appointment_id", "account_id", "card_id"].includes(k)) {
       args[k] = Number(v);
     } else {
       args[k] = v;

@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/public/content/status")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { authenticateGatewayRequest, GatewayHttpError, hasScope } = await import(
+        const { authenticateGatewayRequest, buildRateLimitHeaders, GatewayHttpError, hasScope } = await import(
           "@/lib/ai-gateway/auth.server"
         );
         let auth;
@@ -29,10 +29,13 @@ export const Route = createFileRoute("/api/public/content/status")({
           });
         }
 
+        const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
+        const jsonHeaders = { "Content-Type": "application/json", ...rlHeaders };
+
         if (!hasScope(auth, "social:read") && !hasScope(auth, "social:write")) {
           return new Response(
             JSON.stringify({ ok: false, error: "Forbidden: scope 'social:read' requerido." }),
-            { status: 403, headers: { "Content-Type": "application/json" } },
+            { status: 403, headers: jsonHeaders },
           );
         }
 
@@ -90,7 +93,7 @@ export const Route = createFileRoute("/api/public/content/status")({
           }),
           {
             status: 200,
-            headers: { "Content-Type": "application/json" },
+            headers: jsonHeaders,
           }
         );
       },

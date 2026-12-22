@@ -51,8 +51,7 @@ export function IntegracoesTab() {
     if (!label.trim()) { toast.error("Dê um nome ao token"); return; }
     setSaving(true);
     try {
-      const created: any = await create({ data: { label: label.trim() } });
-      if (created?.plainToken) setLastPlainToken(created.plainToken);
+      const created: any = await create({ data: { label: label.trim(), scopes: ["leads:capture"] } });      if (created?.plainToken) setLastPlainToken(created.plainToken);
       setLabel("");
       toast.success("Token criado");
       await refresh();

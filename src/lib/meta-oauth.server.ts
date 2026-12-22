@@ -278,8 +278,12 @@ export type MetaTarget = {
 };
 
 /** Lista Páginas do usuário + conta Instagram profissional vinculada a cada uma. */
-export async function discoverTargets(userToken: string): Promise<MetaTarget[]> {
-  const json = await graphGet(
+export async function fetchMetaAppUserId(userToken: string): Promise<string | null> {
+  const json = await graphGet(`/me?fields=id&access_token=${encodeURIComponent(userToken)}`);
+  return json?.id ? String(json.id) : null;
+}
+
+export async function discoverTargets(userToken: string): Promise<MetaTarget[]> {  const json = await graphGet(
     `/me/accounts?fields=id,name,access_token,picture{url},instagram_business_account{id,username,profile_picture_url}&limit=100` +
       `&access_token=${encodeURIComponent(userToken)}`,
   );

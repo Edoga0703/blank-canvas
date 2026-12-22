@@ -914,16 +914,21 @@ export const agentTools: ToolDefinition[] = [
         .order("created_at", { ascending: false })
         .limit(500);
 
-      if (agentId) tracesQuery = tracesQuery.eq("agent_id", agentId);
+      let feedbackQuery = (supabaseAdmin as any)
+        .from("agent_feedback")
+        .select("rating, created_at")
+        .eq("company_id", ctx.companyId)
+        .gte("created_at", sinceIso)
+        .limit(500);
+
+      if (agentId) {
+        tracesQuery = tracesQuery.eq("agent_id", agentId);
+        feedbackQuery = feedbackQuery.eq("agent_id", agentId);
+      }
 
       const [{ data: traces, error: traceErr }, { data: feedbackRows }, { data: suggRows }] = await Promise.all([
         tracesQuery,
-        (supabaseAdmin as any)
-          .from("agent_feedback")
-          .select("rating, created_at")
-          .eq("company_id", ctx.companyId)
-          .gte("created_at", sinceIso)
-          .limit(500),
+        feedbackQuery,
         (supabaseAdmin as any)
           .from("audit_log")
           .select("id, detalhes, created_at")

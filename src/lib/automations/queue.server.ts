@@ -627,7 +627,9 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
             finished_at: nowIso,
           })
           .eq("id", exec.id)
+          .eq("company_id", exec.company_id)
           .eq("status", "waiting")
+          .lte("wake_at", nowIso)
           .select("id")
           .maybeSingle();
 
@@ -668,7 +670,7 @@ export async function reconcileOrphanRunningExecutions(limit = 10): Promise<numb
 
   const { data: orphans } = await (supabaseAdmin as any)
     .from("automation_executions")
-    .select("id, company_id, current_node_id, status, created_at")
+    .select("id, company_id, current_node_id, status, created_at, external_conversation_id, source_instance_id")
     .eq("status", "running")
     .lte("created_at", fiveMinAgoIso)
     .limit(limit);
@@ -685,8 +687,8 @@ export async function reconcileOrphanRunningExecutions(limit = 10): Promise<numb
       .limit(1);
 
     if (!activeJobs || activeJobs.length === 0) {
-      // No tiene jobs vivos: marcar como needs_review para no dejar ejecución trabada
-      await (supabaseAdmin as any)
+      // No tiene jobs vivos: marcar como needs_review con CAS y liberar el control de conversación para no secuestrar el chat
+      const { data: claimedOrphan } = await (supabaseAdmin as any)
         .from("automation_executions")
         .update({
           status: "needs_review",
@@ -694,7 +696,22 @@ export async function reconcileOrphanRunningExecutions(limit = 10): Promise<numb
           error_summary: "La ejecución quedó sin trabajos activos tras tiempo límite.",
           finished_at: new Date().toISOString(),
         })
-        .eq("id", exec.id);
+        .eq("id", exec.id)
+        .eq("company_id", exec.company_id)
+        .eq("status", "running")
+        .select("id")
+        .maybeSingle();
+
+      if (!claimedOrphan) continue;
+
+      if (exec.external_conversation_id) {
+        await releaseWorkflowControl({
+          companyId: exec.company_id,
+          externalConversationId: exec.external_conversation_id,
+          executionId: exec.id,
+          instanceId: exec.source_instance_id,
+        }).catch(() => {});
+      }
       reconciled++;
     }
   }

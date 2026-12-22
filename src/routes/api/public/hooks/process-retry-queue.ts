@@ -63,12 +63,42 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
   const isTelegram = provider === "telegram";
 
   if (!isSocialMetaProvider && !isTelegram) {
-    const { normalizeBrPhone } = await import("@/lib/br-phone");
+    const { normalizeBrPhone, phoneVariants } = await import("@/lib/br-phone");
     const digits = (normalizeBrPhone(rawNumero) || rawNumero).replace(/\D/g, "");
     if (!/^[1-9]\d{7,14}$/.test(digits)) {
       return { ok: false, erro: "Número inválido: use DDI + número, somente dígitos", permanent: true };
     }
     p.numero = digits;
+
+    // Compliance: bloquear reintento si el contacto entró en opt-out o blocklist mientras esperaba en cola
+    const optCandidates = Array.from(
+      new Set([rawNumero.trim(), digits, ...phoneVariants(rawNumero), ...phoneVariants(digits)].filter((v) => v.length >= 6)),
+    );
+    if (optCandidates.length > 0) {
+      const [{ data: optout }, { data: blocked }] = await Promise.all([
+        admin
+          .from("campaign_optout")
+          .select("id")
+          .eq("company_id", item.company_id)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+        admin
+          .from("campaign_blocklist")
+          .select("id")
+          .eq("company_id", item.company_id)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (optout || blocked) {
+        return {
+          ok: false,
+          erro: `OPT_OUT_SUPPRESSED: contato ${digits} em opt-out ou blocklist`,
+          permanent: true,
+        };
+      }
+    }
   }
 
   try {
@@ -139,7 +169,8 @@ async function processOne(admin: any, item: any): Promise<{ ok: boolean; erro?: 
 function payloadFromMessage(m: any, attachment?: any) {
   const storageKey = attachment?.storage_key ?? null;
   const storageAccountId = attachment?.storage_account_id ?? null;
-  if (m.midia_tipo === "audio" && (m.midia_url || storageKey)) return { kind: "audio", payload: { numero: m.numero, audio: m.midia_url, storageKey, storageAccountId } };
+  const instanceId = m.instance_id ?? null;
+  if (m.midia_tipo === "audio" && (m.midia_url || storageKey)) return { kind: "audio", payload: { numero: m.numero, audio: m.midia_url, storageKey, storageAccountId, instanceId } };
   if (["image", "video", "document"].includes(m.midia_tipo) && (m.midia_url || storageKey)) {
     return {
       kind: "media",
@@ -152,17 +183,18 @@ function payloadFromMessage(m: any, attachment?: any) {
         caption: m.texto || undefined,
         storageKey,
         storageAccountId,
+        instanceId,
       },
     };
   }
-  return { kind: "text", payload: { numero: m.numero, texto: m.texto } };
+  return { kind: "text", payload: { numero: m.numero, texto: m.texto, instanceId } };
 }
 
 async function enqueueStalePendingAcceptedMessages(admin: any) {
   const cutoff = new Date(Date.now() - 2 * 60_000).toISOString();
   const { data: stale } = await admin
     .from("mensagens")
-    .select("id,company_id,numero,texto,midia_tipo,midia_url,midia_mime,midia_nome,whatsapp_message_id")
+    .select("id,company_id,instance_id,numero,texto,midia_tipo,midia_url,midia_mime,midia_nome,whatsapp_message_id")
     .eq("direcao", "saida")
     .eq("status_envio", "pendente")
     .not("whatsapp_message_id", "is", null)
@@ -295,12 +327,12 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
               sent++;
               await admin.from("outbound_queue").update({
                 status: "enviado", ultimo_erro: null, updated_at: new Date().toISOString(),
-              }).eq("id", item.id);
+              }).eq("id", item.id).eq("company_id", item.company_id);
               if (item.mensagem_id) {
                 await admin.from("mensagens").update({
                   status_envio: "enviado",
                   ...(res.waId ? { whatsapp_message_id: res.waId } : {}),
-                }).eq("id", item.mensagem_id);
+                }).eq("id", item.mensagem_id).eq("company_id", item.company_id);
               }
             } else {
               const novasTentativas = (item.tentativas ?? 0) + 1;
@@ -310,9 +342,9 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
                 await admin.from("outbound_queue").update({
                   status: "falha", tentativas: novasTentativas, ultimo_erro: res.erro ?? "Falha",
                   updated_at: new Date().toISOString(),
-                }).eq("id", item.id);
+                }).eq("id", item.id).eq("company_id", item.company_id);
                 if (item.mensagem_id) {
-                  await admin.from("mensagens").update({ status_envio: "falha" }).eq("id", item.mensagem_id);
+                  await admin.from("mensagens").update({ status_envio: "falha" }).eq("id", item.mensagem_id).eq("company_id", item.company_id);
                 }
               } else {
                 requeued++;
@@ -320,7 +352,7 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
                 await admin.from("outbound_queue").update({
                   status: "pendente", tentativas: novasTentativas, proxima_em: next,
                   ultimo_erro: res.erro ?? "Erro transitório", updated_at: new Date().toISOString(),
-                }).eq("id", item.id);
+                }).eq("id", item.id).eq("company_id", item.company_id);
               }
             }
           }

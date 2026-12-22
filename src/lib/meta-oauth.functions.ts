@@ -94,7 +94,8 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conexao.manage");
     const all = await discoverTargets(row.user_token);
-    const chosen = data.pageIds.length ? all.filter((t) => data.pageIds.includes(t.pageId)) : all;
+    const { fetchMetaAppUserId } = await import("./meta-oauth.server");
+    const metaAppUserId = await fetchMetaAppUserId(row.user_token).catch(() => null);    const chosen = data.pageIds.length ? all.filter((t) => data.pageIds.includes(t.pageId)) : all;
     if (!chosen.length) return { ok: false as const, error: "Nenhuma Página selecionada." };
 
     const connected: { canal: string; name: string }[] = [];
@@ -158,7 +159,7 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
           instance_token: target.pageToken,
           status: "connected",
           webhook_token: existing?.webhook_token || crypto.randomUUID(),
-          last_state_at: new Date().toISOString(),
+          meta_app_user_id: metaAppUserId,          last_state_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
 

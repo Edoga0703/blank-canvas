@@ -48,12 +48,14 @@ export function DepartamentosTab() {
   useEffect(() => { void reload(); }, []);
 
   async function onSave() {
-    if (!dlg.nome.trim()) return toast.error("Informe o nome");
+    if (!dlg.nome.trim()) {
+      return toast.error(tr("Ingresa el nombre", "Informe o nome", "Enter a name"));
+    }
     setSaving(true);
     try {
       await save({ data: { id: dlg.id, nome: dlg.nome, descricao: dlg.descricao, cor: dlg.cor } });
       setDlg({ open: false, nome: "", descricao: "", cor: COLORS[0] });
-      toast.success("Salvo");
+      toast.success(tr("Guardado", "Salvo", "Saved"));
       await reload();
     } catch (e: any) { toast.error(e?.message); }
     finally { setSaving(false); }
@@ -89,34 +91,63 @@ export function DepartamentosTab() {
         <Dialog open={dlg.open} onOpenChange={(o) => setDlg((d) => ({ ...d, open: o }))}>
           <DialogTrigger asChild>
             <Button className="w-full sm:w-auto" onClick={() => setDlg({ open: true, nome: "", descricao: "", cor: COLORS[0] })}>
-              <Plus className="size-4 mr-1.5" /> Novo Departamento
+              <Plus className="size-4 mr-1.5" /> {tr("Nuevo departamento", "Novo Departamento", "New Department")}
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-[95vw] sm:max-w-lg">
-            <DialogHeader><DialogTitle>{dlg.id ? "Editar departamento" : "Novo departamento"}</DialogTitle></DialogHeader>
+            <DialogHeader>
+              <DialogTitle>
+                {dlg.id
+                  ? tr("Editar departamento", "Editar departamento", "Edit department")
+                  : tr("Nuevo departamento", "Novo departamento", "New department")}
+              </DialogTitle>
+            </DialogHeader>
             <div className="space-y-3">
               <div>
-                <Label>Nome</Label>
-                <Input autoFocus value={dlg.nome} onChange={(e) => setDlg({ ...dlg, nome: e.target.value })} placeholder="Ex.: Suporte" />
+                <Label htmlFor="dept-name">{tr("Nombre", "Nome", "Name")}</Label>
+                <Input
+                  id="dept-name"
+                  autoFocus
+                  value={dlg.nome}
+                  onChange={(e) => setDlg({ ...dlg, nome: e.target.value })}
+                  placeholder={tr("Ej.: Soporte", "Ex.: Suporte", "e.g., Support")}
+                />
               </div>
               <div>
-                <Label>Descrição</Label>
-                <Textarea rows={2} value={dlg.descricao} onChange={(e) => setDlg({ ...dlg, descricao: e.target.value })} placeholder="Opcional" />
+                <Label htmlFor="dept-desc">{tr("Descripción", "Descrição", "Description")}</Label>
+                <Textarea
+                  id="dept-desc"
+                  rows={2}
+                  value={dlg.descricao}
+                  onChange={(e) => setDlg({ ...dlg, descricao: e.target.value })}
+                  placeholder={tr("Opcional", "Opcional", "Optional")}
+                />
               </div>
               <div>
-                <Label>Cor</Label>
+                <Label>{tr("Color", "Cor", "Color")}</Label>
                 <div className="flex flex-wrap gap-2 mt-1.5">
                   {COLORS.map((c) => (
-                    <button key={c} type="button" onClick={() => setDlg({ ...dlg, cor: c })}
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={tr(`Seleccionar color ${c}`, `Selecionar cor ${c}`, `Select color ${c}`)}
+                      aria-pressed={dlg.cor === c}
+                      onClick={() => setDlg({ ...dlg, cor: c })}
                       className={`size-8 rounded-full border-2 ${dlg.cor === c ? "border-foreground scale-110" : "border-transparent"}`}
-                      style={{ background: c }} />
+                      style={{ background: c }}
+                    />
                   ))}
                 </div>
               </div>
             </div>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setDlg({ open: false, nome: "", descricao: "", cor: COLORS[0] })}>Cancelar</Button>
-              <Button onClick={onSave} disabled={saving}>{saving && <Loader2 className="size-4 mr-1.5 animate-spin" />}Salvar</Button>
+              <Button variant="ghost" onClick={() => setDlg({ open: false, nome: "", descricao: "", cor: COLORS[0] })}>
+                {tr("Cancelar", "Cancelar", "Cancel")}
+              </Button>
+              <Button onClick={onSave} disabled={saving}>
+                {saving && <Loader2 className="size-4 mr-1.5 animate-spin" />}
+                {tr("Guardar", "Salvar", "Save")}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -125,7 +156,13 @@ export function DepartamentosTab() {
       {loading ? (
         <div className="grid place-items-center py-10"><Loader2 className="animate-spin text-muted-foreground" /></div>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-8">Nenhum departamento ainda. Clique em "Novo Departamento" para começar.</p>
+        <p className="text-sm text-muted-foreground text-center py-8">
+          {tr(
+            'Aún no hay departamentos. Haz clic en "Nuevo departamento" para comenzar.',
+            'Nenhum departamento ainda. Clique em "Novo Departamento" para começar.',
+            'No departments yet. Click "New Department" to get started.',
+          )}
+        </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {rows.map((d) => (
@@ -140,16 +177,34 @@ export function DepartamentosTab() {
                     {d.descricao && <div className="text-[11px] text-muted-foreground truncate">{d.descricao}</div>}
                   </div>
                 </div>
-                <Switch checked={d.ativo} onCheckedChange={(v) => onToggle(d, v)} />
+                <Switch
+                  checked={d.ativo}
+                  onCheckedChange={(v) => onToggle(d, v)}
+                  aria-label={tr(`Activar o desactivar ${d.nome}`, `Ativar ou desativar ${d.nome}`, `Toggle ${d.nome}`)}
+                />
               </div>
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <Users className="size-3" /> {d.member_count} atendente{d.member_count === 1 ? "" : "s"}
+                <Users className="size-3" /> {d.member_count}{" "}
+                {d.member_count === 1
+                  ? tr("agente", "atendente", "agent")
+                  : tr("agentes", "atendentes", "agents")}
               </div>
               <div className="flex items-center gap-1">
-                <Button size="icon" variant="ghost" onClick={() => setDlg({ open: true, id: d.id, nome: d.nome, descricao: d.descricao ?? "", cor: d.cor ?? COLORS[0] })}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={tr(`Editar ${d.nome}`, `Editar ${d.nome}`, `Edit ${d.nome}`)}
+                  onClick={() => setDlg({ open: true, id: d.id, nome: d.nome, descricao: d.descricao ?? "", cor: d.cor ?? COLORS[0] })}
+                >
                   <Pencil className="size-3.5" />
                 </Button>
-                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => onDelete(d.id)}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="text-destructive"
+                  aria-label={tr(`Eliminar ${d.nome}`, `Excluir ${d.nome}`, `Delete ${d.nome}`)}
+                  onClick={() => onDelete(d.id)}
+                >
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>

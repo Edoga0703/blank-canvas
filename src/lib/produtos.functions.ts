@@ -121,16 +121,79 @@ export const deleteProduto = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// Buckets reales con prefijo ${companyId}/ demostrado en código:
+// chat-media (crm.tsx, respostas-rapidas.tsx), campaign-media (campaigns.functions.ts),
+// public-media (meta-publish.functions.ts). 'catalog'/'produtos' no existen como buckets.
+const ALLOWED_CATALOG_LEGACY_BUCKETS = new Set(["chat-media", "campaign-media", "public-media"]);
+
+function getConfiguredSupabaseOrigins(): Set<string> {
+  // Mismo orden de resolución que src/integrations/supabase/client.server.ts:32-47
+  // (EXTERNAL primero, con el mismo fallback y el mismo ref viejo rechazado).
+  const candidates = [
+    process.env.EXTERNAL_SUPABASE_URL,
+    process.env.VITE_EXTERNAL_SUPABASE_URL,
+    process.env.SUPABASE_URL,
+    process.env.VITE_SUPABASE_URL,
+    "https://supabase.cuentastupana.com",
+  ];
+  const origins = new Set<string>();
+  for (const raw of candidates) {
+    if (!raw || raw.includes("llnfjhqdeeuscyqzoqfz")) continue;
+    try {
+      origins.add(new URL(raw).origin.toLowerCase());
+    } catch {}
+  }
+  return origins;
+}
+
 function isLegacySupabaseUrl(url: string | null | undefined): boolean {
-  return Boolean(url && /\/storage\/v1\/object\//i.test(url));
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return (
+      getConfiguredSupabaseOrigins().has(parsed.origin.toLowerCase()) &&
+      /\/storage\/v1\/object\//i.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function parseSupabaseBucketAndPath(url: string): { bucket: string; path: string } | null {
-  const m = url.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/i);
+  if (!isLegacySupabaseUrl(url)) return null;
+  const m = url.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?#]+)/i);
   if (!m?.[1] || !m?.[2]) return null;
-  return { bucket: decodeURIComponent(m[1]), path: decodeURIComponent(m[2]) };
+  let bucket: string;
+  let path: string;
+  try {
+    bucket = decodeURIComponent(m[1]).trim();
+    path = decodeURIComponent(m[2]).replace(/^\/+/, "");
+  } catch {
+    return null;
+  }
+  if (!bucket || !path || !ALLOWED_CATALOG_LEGACY_BUCKETS.has(bucket) || path.includes("..") || path.includes("\\")) {
+    return null;
+  }
+  return { bucket, path };
 }
 
+// Solo raster verificado por magic bytes: SVG/HTML quedan fuera aunque el
+// content-type declarado en Storage diga image/* (metadata controlable por el tenant).
+function sniffRasterMime(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return "image/png";
+  if (
+    bytes.length >= 12 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
+  ) return "image/webp";
+  if (bytes.length >= 6 && ["GIF87a", "GIF89a"].includes(String.fromCharCode(...bytes.slice(0, 6)))) return "image/gif";
+  return null;
+}
 /** Copia fotos legadas do catálogo (Supabase Storage) para objetos imutáveis no Cloudflare R2. */
 export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -156,33 +219,37 @@ export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
     const urlCache = new Map<string, string>();
     let migratedProducts = 0;
     let migratedFiles = 0;
-
+    let skippedLegacy = 0;
     const migrateUrl = async (oldUrl: string, prodName: string, idx: number): Promise<string> => {
       if (!isLegacySupabaseUrl(oldUrl)) return oldUrl;
       const cached = urlCache.get(oldUrl);
       if (cached) return cached;
 
+      const MAX_MIGRATE_BYTES = 15 * 1024 * 1024;
       let bytes: Uint8Array | null = null;
       let mimeType = "image/jpeg";
       const parsed = parseSupabaseBucketAndPath(oldUrl);
-      if (parsed) {
-        const dl = await supabaseAdmin.storage.from(parsed.bucket).download(parsed.path);
-        if (!dl.error && dl.data) {
-          mimeType = dl.data.type || mimeType;
-          bytes = new Uint8Array(await dl.data.arrayBuffer());
+      // Sin fallback fetch (SSRF): solo Storage con service_role, bucket en allowlist
+      // y prefijo de la propia empresa. Lo que no calza queda legacy y se cuenta.
+      if (!parsed || !parsed.path.startsWith(`${companyId}/`)) {
+        skippedLegacy += 1;
+        return oldUrl;
+      }
+      const dl = await supabaseAdmin.storage.from(parsed.bucket).download(parsed.path);
+      if (!dl.error && dl.data && dl.data.size > 0 && dl.data.size <= MAX_MIGRATE_BYTES) {
+        const raw = new Uint8Array(await dl.data.arrayBuffer());
+        const sniffed = sniffRasterMime(raw);
+        if (sniffed) {
+          mimeType = sniffed;
+          bytes = raw;
         }
       }
       if (!bytes) {
-        const res = await fetch(oldUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-        if (res?.ok) {
-          mimeType = res.headers.get("content-type") || mimeType;
-          bytes = new Uint8Array(await res.arrayBuffer());
-        }
-      }
-      if (!bytes || bytes.byteLength === 0) return oldUrl;
+        skippedLegacy += 1;
+        return oldUrl;
+      }      if (!bytes || bytes.byteLength === 0) return oldUrl;
 
-      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
-      const safeBase = (prodName || "produto").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "produto";
+      const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : mimeType === "image/gif" ? "gif" : "jpg";      const safeBase = (prodName || "produto").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40) || "produto";
       const stored = await storeMediaObject({
         companyId,
         bytes,
@@ -222,5 +289,4 @@ export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
       migratedProducts += 1;
     }
 
-    return { ok: true, migratedProducts, migratedFiles };
-  });
+    return { ok: true, migratedProducts, migratedFiles, skippedLegacy };  });

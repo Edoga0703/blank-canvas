@@ -40,7 +40,18 @@ type EngagementSnapshot = Record<string, {
 }>;
 
 function textOf(value: any) {
-  return String(value?.message ?? value?.text ?? value?.caption ?? "").trim();
+  // Guarda de tipo: message/text/caption pueden venir como objeto (p. ej. IG
+  // {text: "..."}); String(objeto) guardaba "[object Object]" en la BD.
+  const candidate =
+    typeof value?.message === "string" ? value.message
+    : typeof value?.message?.text === "string" ? value.message.text
+    : typeof value?.message?.caption === "string" ? value.message.caption
+    : typeof value?.text === "string" ? value.text
+    : typeof value?.text?.text === "string" ? value.text.text
+    : typeof value?.caption === "string" ? value.caption
+    : typeof value?.caption?.text === "string" ? value.caption.text
+    : "";
+  return candidate.trim();
 }
 
 function participantId(value: any) {
@@ -48,7 +59,14 @@ function participantId(value: any) {
 }
 
 function compactText(value: unknown, max = 180) {
-  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  // Guarda de tipo: un objeto no debe convertirse en "[object Object]".
+  const raw =
+    typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value)
+    : typeof (value as any)?.text === "string" ? (value as any).text
+    : typeof (value as any)?.message === "string" ? (value as any).message
+    : typeof (value as any)?.caption === "string" ? (value as any).caption
+    : "";
+  const text = raw.replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 

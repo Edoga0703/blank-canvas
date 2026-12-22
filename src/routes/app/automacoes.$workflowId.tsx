@@ -1,6 +1,6 @@
 // src/routes/app/automacoes.$workflowId.tsx
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ReactFlow,
@@ -1551,6 +1551,10 @@ function AutomacaoCanvasInner() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   const [executions, setExecutions] = useState<any[]>([]);
+  // F6: una sola acción (reintentar/cancelar) en curso; el ref bloquea el
+  // doble clic en el mismo tick y el estado deshabilita los botones.
+  const [execActionId, setExecActionId] = useState<string | null>(null);
+  const execActionRef = useRef<string | null>(null);
   const [selectedExecDetail, setSelectedExecDetail] = useState<{ execution?: any; exec?: any; steps: any[] } | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [quickPicker, setQuickPicker] = useState<{ sourceId: string; sourcePort: string } | null>(null);
@@ -1560,6 +1564,9 @@ function AutomacaoCanvasInner() {
   const [approvedHsmTemplates, setApprovedHsmTemplates] = useState<
     Array<{ id: string; nome: string; idioma: string | null; categoria: string | null; status: string | null }>
   >([]);
+  // F3: distinguir "error al cargar" de "no hay plantillas aprobadas".
+  const [hsmLoadError, setHsmLoadError] = useState(false);
+  const [hsmRetrying, setHsmRetrying] = useState(false);
   const listAutomationSecrets = useServerFn(listAutomationSecretsFn);
   const [paletteCollapsed, setPaletteCollapsed] = useState(false);
   const [secretsDialogOpen, setSecretsDialogOpen] = useState(false);
@@ -1744,6 +1751,9 @@ function AutomacaoCanvasInner() {
   };
 
   const handleRetryExecution = async (executionId: string) => {
+    if (execActionRef.current) return;
+    execActionRef.current = executionId;
+    setExecActionId(executionId);
     try {
       await retryExec({ data: { executionId } });
       toast.success("Execução reenfileirada para reprocessamento.");
@@ -1753,10 +1763,16 @@ function AutomacaoCanvasInner() {
       }
     } catch (err: any) {
       toast.error(err?.message || "Erro ao reprocessar execução");
+    } finally {
+      execActionRef.current = null;
+      setExecActionId(null);
     }
   };
 
   const handleCancelExecution = async (executionId: string) => {
+    if (execActionRef.current) return;
+    execActionRef.current = executionId;
+    setExecActionId(executionId);
     try {
       await cancelExec({ data: { executionId } });
       toast.success("Execução cancelada com sucesso.");
@@ -1766,6 +1782,9 @@ function AutomacaoCanvasInner() {
       }
     } catch (err: any) {
       toast.error(err?.message || "Erro ao cancelar execução");
+    } finally {
+      execActionRef.current = null;
+      setExecActionId(null);
     }
   };
 
@@ -2166,8 +2185,10 @@ function AutomacaoCanvasInner() {
         getWorkflow({ data: { workflowId } }),
         getAuxData(),
         getWebhookEndpoints({ data: { workflowId } }).catch(() => []),
-        listApprovedHsmTemplates().catch(() => []),
+        // F3: null = falló la carga (no confundir con lista vacía real).
+        listApprovedHsmTemplates().catch(() => null),
       ]);
+      setHsmLoadError(resHsm === null);
       setApprovedHsmTemplates(Array.isArray(resHsm) ? resHsm : []);
 
       const resWf = resWfRaw as any;
@@ -2247,6 +2268,19 @@ function AutomacaoCanvasInner() {
   useEffect(() => {
     loadData();
   }, [workflowId]);
+
+  // F2: avisar antes de cerrar/recargar con cambios sin guardar.
+  // Solo cubre salida del navegador; la navegación SPA se cubre en el
+  // botón atrás (confirmación) y el resto de rutas queda fuera.
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
 
   // A03: Validação de conexões estritas no motor sequencial v1
   const isValidConnection = useCallback(
@@ -2628,6 +2662,7 @@ function AutomacaoCanvasInner() {
           workflowId,
           graph,
           name: (draftName.trim() || workflow?.name || undefined) as string | undefined,
+          expectedUpdatedAt: lastKnownUpdatedAt,
         },
       });
       toast.success(`Fluxo publicado! Versão ${res.versionNumber} ativa em produção.`);
@@ -2641,7 +2676,19 @@ function AutomacaoCanvasInner() {
       }
       setWorkflow((prev: any) => ({ ...prev, status: "published", updated_at: (res as any).updatedAt || prev?.updated_at }));
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao publicar fluxo");
+      const msg = String(e?.message || "");
+      if (msg.includes("CONFLICT_STALE_WORKFLOW")) {
+        toast.error(
+          tr(
+            "Este flujo fue modificado en otra pestaña o por otro usuario. Recarga la página antes de publicar para no sobrescribir cambios.",
+            "Este fluxo foi modificado em outra aba ou por outro usuário. Recarregue a página antes de publicar para não sobrescrever alterações.",
+            "This workflow was modified in another tab or by another user. Reload the page before publishing to avoid overwriting changes.",
+          ),
+          { duration: 9000 },
+        );
+      } else {
+        toast.error(msg || "Erro ao publicar fluxo");
+      }
     } finally {
       setPublishing(false);
     }
@@ -2691,6 +2738,20 @@ function AutomacaoCanvasInner() {
         <div className="flex items-center gap-3">
           <Link
             to="/app/automacoes"
+            onClick={(e) => {
+              if (
+                isDirty &&
+                !window.confirm(
+                  tr(
+                    "Tienes cambios sin guardar. ¿Salir del editor y perderlos?",
+                    "Você tem alterações não salvas. Sair do editor e perdê-las?",
+                    "You have unsaved changes. Leave the editor and lose them?",
+                  ),
+                )
+              ) {
+                e.preventDefault();
+              }
+            }}
             className="p-2 hover:bg-muted rounded-xl transition-colors text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
@@ -4768,15 +4829,21 @@ function AutomacaoCanvasInner() {
                           )}
                         </Label>
                         <Select
-                          value={
-                            approvedHsmTemplates.some(
-                              (tpl) => tpl.nome === ((selectedNode.data.config as any)?.templateName as string),
-                            )
-                              ? ((selectedNode.data.config as any)?.templateName as string)
-                              : ""
-                          }
-                          onValueChange={(tplName) => {
-                            const tpl = approvedHsmTemplates.find((t) => t.nome === tplName);
+                          value={(() => {
+                            // F4: el valor es nombre+idioma; con nombre solo, dos
+                            // idiomas de la misma plantilla colisionaban.
+                            const cfg = (selectedNode.data.config as any) || {};
+                            const match = approvedHsmTemplates.find(
+                              (tpl) =>
+                                tpl.nome === (cfg.templateName as string) &&
+                                (tpl.idioma || "pt_BR") === ((cfg.languageCode as string) || "pt_BR"),
+                            );
+                            return match ? `${match.nome}::${match.idioma || "pt_BR"}` : "";
+                          })()}
+                          onValueChange={(tplValue) => {
+                            const tpl = approvedHsmTemplates.find(
+                              (t) => `${t.nome}::${t.idioma || "pt_BR"}` === tplValue,
+                            );
                             if (!tpl) return;
                             setIsDirty(true);
                             setNodes((nds) =>
@@ -4809,7 +4876,7 @@ function AutomacaoCanvasInner() {
                           </SelectTrigger>
                           <SelectContent>
                             {approvedHsmTemplates.map((tpl) => (
-                              <SelectItem key={tpl.id} value={tpl.nome}>
+                              <SelectItem key={tpl.id} value={`${tpl.nome}::${tpl.idioma || "pt_BR"}`}>
                                 {tpl.nome} ({tpl.idioma || "pt_BR"}
                                 {tpl.categoria ? ` · ${tpl.categoria}` : ""})
                               </SelectItem>
@@ -4819,7 +4886,43 @@ function AutomacaoCanvasInner() {
                       </div>
                     )}
 
-                    {approvedHsmTemplates.length === 0 && (
+                    {hsmLoadError && (
+                      <div className="text-[11px] text-rose-700 bg-rose-500/10 border border-rose-200 rounded-lg px-2.5 py-2 space-y-1.5">
+                        <p>
+                          {tr(
+                            "No se pudieron cargar las plantillas aprobadas. Esto no significa que no tengas ninguna: revisa tu conexión y reintenta antes de escribir el nombre a mano.",
+                            "Não foi possível carregar os modelos aprovados. Isso não significa que você não tenha nenhum: verifique sua conexão e tente novamente antes de digitar o nome manualmente.",
+                            "Approved templates could not be loaded. This does not mean you have none: check your connection and retry before typing the name manually.",
+                          )}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[10px]"
+                          disabled={hsmRetrying}
+                          onClick={async () => {
+                            if (hsmRetrying) return;
+                            setHsmRetrying(true);
+                            try {
+                              const res = await listApprovedHsmTemplates();
+                              setApprovedHsmTemplates(Array.isArray(res) ? res : []);
+                              setHsmLoadError(false);
+                            } catch {
+                              setHsmLoadError(true);
+                            } finally {
+                              setHsmRetrying(false);
+                            }
+                          }}
+                        >
+                          {hsmRetrying
+                            ? tr("Reintentando...", "Tentando novamente...", "Retrying...")
+                            : tr("Reintentar carga", "Tentar carregar novamente", "Retry loading")}
+                        </Button>
+                      </div>
+                    )}
+
+                    {!hsmLoadError && approvedHsmTemplates.length === 0 && (
                       <p className="text-[11px] text-amber-700 bg-amber-500/10 border border-amber-200 rounded-lg px-2.5 py-2">
                         {tr(
                           "No se encontraron plantillas aprobadas sincronizadas. Puedes escribir el nombre manualmente si ya fue aprobado en Meta.",
@@ -4841,13 +4944,16 @@ function AutomacaoCanvasInner() {
                       {approvedHsmTemplates.length > 0 &&
                         Boolean((selectedNode.data.config as any)?.templateName) &&
                         !approvedHsmTemplates.some(
-                          (tpl) => tpl.nome === ((selectedNode.data.config as any)?.templateName as string),
+                          (tpl) =>
+                            tpl.nome === ((selectedNode.data.config as any)?.templateName as string) &&
+                            (tpl.idioma || "pt_BR") ===
+                              (((selectedNode.data.config as any)?.languageCode as string) || "pt_BR"),
                         ) && (
                           <p className="text-[10px] text-amber-700">
                             {tr(
-                              "Esta plantilla no coincide con ninguna aprobada en tu lista; verifica el nombre exacto en Meta antes de publicar.",
-                              "Este modelo não corresponde a nenhum aprovado na sua lista; verifique o nome exato na Meta antes de publicar.",
-                              "This template does not match any approved template in your list; verify the exact name in Meta before publishing.",
+                              "Esta plantilla (nombre + idioma) no coincide con ninguna aprobada en tu lista; verifica el nombre y el código de idioma exactos en Meta antes de publicar.",
+                              "Este modelo (nome + idioma) não corresponde a nenhum aprovado na sua lista; verifique o nome e o código de idioma exatos na Meta antes de publicar.",
+                              "This template (name + language) does not match any approved template in your list; verify the exact name and language code in Meta before publishing.",
                             )}
                           </p>
                         )}
@@ -5405,6 +5511,7 @@ function AutomacaoCanvasInner() {
                             <Button
                               variant="outline"
                               size="sm"
+                              disabled={execActionId === x.id}
                               onClick={() => handleRetryExecution(x.id)}
                               className="h-7 px-2 text-xs text-amber-600 hover:text-amber-700"
                               title="Reintentar execução"
@@ -5416,6 +5523,7 @@ function AutomacaoCanvasInner() {
                             <Button
                               variant="outline"
                               size="sm"
+                              disabled={execActionId === x.id}
                               onClick={() => handleCancelExecution(x.id)}
                               className="h-7 px-2 text-xs text-rose-600 hover:text-rose-700"
                               title="Cancelar execução"
@@ -5455,6 +5563,7 @@ function AutomacaoCanvasInner() {
                         <Button
                           variant="outline"
                           size="sm"
+                          disabled={execActionId === exec.id}
                           onClick={() => handleRetryExecution(exec.id)}
                           className="h-6 px-2 text-[10px] text-amber-600 hover:text-amber-700 gap-1"
                         >
@@ -5465,6 +5574,7 @@ function AutomacaoCanvasInner() {
                         <Button
                           variant="outline"
                           size="sm"
+                          disabled={execActionId === exec.id}
                           onClick={() => handleCancelExecution(exec.id)}
                           className="h-6 px-2 text-[10px] text-rose-600 hover:text-rose-700 gap-1"
                         >

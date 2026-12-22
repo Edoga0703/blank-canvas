@@ -4,6 +4,19 @@ export interface McpPromptMeta {
   arguments?: Array<{ name: string; description: string; required?: boolean }>;
 }
 
+function sanitizePromptArg(value: unknown, maxLen = 120): string {
+  return String(value ?? "")
+    .replace(/[\r\n"\\]+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+function clampPromptDays(value: unknown, fallback = 7): number {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(365, n);
+}
+
 const PROMPTS: Array<{
   meta: McpPromptMeta;
   render: (args: Record<string, any>) => string;
@@ -14,8 +27,10 @@ const PROMPTS: Array<{
       description: "Genera un parte ejecutivo 360° del negocio (leads, ventas, citas, salud de canales y alertas).",
       arguments: [{ name: "days", description: "Ventana de días (default 7)", required: false }],
     },
-    render: (args) =>
-      `Usa get_company_overview(days=${Number(args.days) || 7}), get_sales_and_goals_summary(days=${Number(args.days) || 7}) y list_appointments para entregarme un resumen ejecutivo claro con 3 prioridades accionables para hoy.`,
+    render: (args) => {
+      const days = clampPromptDays(args.days, 7);
+      return `Usa get_company_overview(days=${days}), get_sales_and_goals_summary(days=${days}) y list_appointments para entregarme un resumen ejecutivo claro con 3 prioridades accionables para hoy.`;
+    },
   },
   {
     meta: {
@@ -23,8 +38,10 @@ const PROMPTS: Array<{
       description: "Audita trazas reales y feedback de un agente IA y propone mejoras seguras en borrador.",
       arguments: [{ name: "agent_id", description: "UUID opcional del agente", required: false }],
     },
-    render: (args) =>
-      `Llama list_agents${args.agent_id ? ` y get_agent_config(agent_id="${args.agent_id}")` : ""}, revisa list_agent_traces_and_feedback(errors_or_handoffs_only=true) y 3 conversaciones reales con get_conversation_messages. Dame un diagnóstico y, si lo apruebo, prepara los ajustes en update_agent_draft + test_agent_reply sin publicar todavía.`,
+    render: (args) => {
+      const agentId = sanitizePromptArg(args.agent_id, 64);
+      return `Llama list_agents${agentId ? ` y get_agent_config(agent_id="${agentId}")` : ""}, revisa list_agent_traces_and_feedback(errors_or_handoffs_only=true) y 3 conversaciones reales con get_conversation_messages. Dame un diagnóstico y, si lo apruebo, prepara los ajustes en update_agent_draft + test_agent_reply sin publicar todavía.`;
+    },
   },
   {
     meta: {
@@ -40,8 +57,10 @@ const PROMPTS: Array<{
       description: "Crea borradores de contenido social basados en las preguntas reales de clientes y el catálogo.",
       arguments: [{ name: "topic", description: "Tema o palabra clave a buscar en chats", required: false }],
     },
-    render: (args) =>
-      `Consulta ${args.topic ? `search_messages(query="${args.topic}")` : "list_conversations"}, list_products, list_services y get_social_performance_summary. Propón 5 ideas de contenido y crea borradores en create_content_post_draft listos para aprobación humana.`,
+    render: (args) => {
+      const topic = sanitizePromptArg(args.topic, 120);
+      return `Consulta ${topic ? `search_messages(query="${topic}")` : "list_conversations"}, list_products, list_services y get_social_performance_summary. Propón 5 ideas de contenido y crea borradores en create_content_post_draft listos para aprobación humana.`;
+    },
   },
   {
     meta: {
@@ -57,8 +76,10 @@ const PROMPTS: Array<{
       description: "Verifica opt-out, plantillas HSM aprobadas y estado del contacto antes de cualquier envío por WhatsApp.",
       arguments: [{ name: "numero", description: "Número destino a verificar (formato internacional)", required: false }],
     },
-    render: (args) =>
-      `${args.numero ? `Ejecuta manage_optout(numero="${args.numero}", action="check") y get_conversation_messages(numero="${args.numero}"). ` : ""}Revisa list_quick_replies_and_templates para confirmar plantillas HSM aprobadas. Confirma si el contacto está libre de opt-out y si corresponde texto libre (<24h) o send_whatsapp_template antes de enviar nada.`,
+    render: (args) => {
+      const numero = sanitizePromptArg(args.numero, 32);
+      return `${numero ? `Ejecuta manage_optout(numero="${numero}", action="check") y get_conversation_messages(numero="${numero}"). ` : ""}Revisa list_quick_replies_and_templates para confirmar plantillas HSM aprobadas. Confirma si el contacto está libre de opt-out y si corresponde texto libre (<24h) o send_whatsapp_template antes de enviar nada.`;
+    },
   },
 ];
 

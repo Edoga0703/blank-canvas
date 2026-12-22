@@ -19,7 +19,7 @@ type MemberGoal = {
 };
 
 export function MetasPanel({ isOwner }: { isOwner: boolean }) {
-  const { formatCurrency, currencySymbol, localeCode } = useLanguage();
+  const { tr, formatCurrency, currencySymbol, localeCode } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [members, setMembers] = useState<MemberGoal[]>([]);
@@ -44,7 +44,7 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
         const meta = metasMap.get(t.user_id);
         return {
           user_id: t.user_id,
-          nome: profile?.nome || "Atendente",
+          nome: profile?.nome || tr("Agente", "Atendente", "Agent"),
           avatar_url: profile?.avatar_url || null,
           valor_meta: meta ? Number(meta.value_cents) / 100 : 0,
           meta_id: meta?.id,
@@ -53,7 +53,7 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
 
       setMembers(list);
     } catch (e: any) {
-      toast.error("Erro ao carregar metas: " + e.message);
+      toast.error(tr("Error al cargar las metas: ", "Erro ao carregar metas: ", "Failed to load goals: ") + e.message);
     } finally {
       setLoading(false);
     }
@@ -79,9 +79,9 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
 
       const { error } = await supabase.from("crm_goals" as any).upsert(upserts, { onConflict: "company_id,user_id,year_month" });
       if (error) throw error;
-      toast.success("Metas salvas com sucesso!");
+      toast.success(tr("¡Metas guardadas con éxito!", "Metas salvas com sucesso!", "Goals saved successfully!"));
     } catch (e: any) {
-      toast.error("Erro ao salvar metas: " + e.message);
+      toast.error(tr("Error al guardar las metas: ", "Erro ao salvar metas: ", "Failed to save goals: ") + e.message);
     } finally {
       setSaving(false);
     }
@@ -99,42 +99,51 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
             <Target className="size-5 text-primary" />
           </div>
           <div>
-            <h3 className="font-bold text-lg">Meta Geral da Empresa</h3>
-            <p className="text-sm text-muted-foreground">Soma das metas individuais dos atendentes para {new Date().toLocaleDateString(localeCode, { month: 'long', year: 'numeric' })}</p>
+            <h3 className="font-bold text-lg">{tr("Meta General de la Empresa", "Meta Geral da Empresa", "Overall Company Goal")}</h3>
+            <p className="text-sm text-muted-foreground">
+              {tr("Suma de las metas individuales de los agentes para", "Soma das metas individuais dos atendentes para", "Sum of individual agent goals for")}{" "}
+              {new Date().toLocaleDateString(localeCode, { month: "long", year: "numeric" })}
+            </p>
           </div>
         </div>
         <div className="text-right">
           <div className="text-2xl font-black text-primary">
             {formatCurrency(totalEmpresa)}
           </div>
-          <Badge variant="outline" className="mt-1 font-bold">Meta Consolidada</Badge>
+          <Badge variant="outline" className="mt-1 font-bold">
+            {tr("Meta Consolidada", "Meta Consolidada", "Consolidated Goal")}
+          </Badge>
         </div>
       </div>
 
       <Card className="divide-y divide-border/50">
         <div className="p-4 bg-muted/30 font-bold text-sm flex items-center gap-2">
-          <TrendingUp className="size-4" /> Metas Individuais
+          <TrendingUp className="size-4" /> {tr("Metas Individuales", "Metas Individuais", "Individual Goals")}
         </div>
         {members.map((m, idx) => (
           <div key={m.user_id} className="p-4 flex items-center gap-4 hover:bg-muted/10 transition-colors">
             <InitialsAvatar name={m.nome} size={40} />
             <div className="flex-1 min-w-0">
               <div className="font-bold truncate">{m.nome}</div>
-              <div className="text-xs text-muted-foreground">ID: {m.user_id.slice(0,8)}</div>
             </div>
             <div className="w-40">
-              <Label className="text-[10px] uppercase font-bold text-muted-foreground mb-1 block text-right">Valor da Meta</Label>
+              <Label htmlFor={`meta-${m.user_id}`} className="text-[10px] uppercase font-bold text-muted-foreground mb-1 block text-right">
+                {tr("Valor de la Meta", "Valor da Meta", "Goal Amount")}
+              </Label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{currencySymbol}</span>
                 <Input
+                  id={`meta-${m.user_id}`}
                   className="pl-8 text-right font-bold"
                   type="number"
+                  min={0}
+                  step="0.01"
                   value={m.valor_meta || ""}
                   onChange={(e) => {
                     const val = Number(e.target.value);
                     setMembers(prev => prev.map((it, i) => i === idx ? { ...it, valor_meta: val } : it));
                   }}
-                  placeholder="0,00"
+                  placeholder="0.00"
                 />
               </div>
             </div>
@@ -145,7 +154,7 @@ export function MetasPanel({ isOwner }: { isOwner: boolean }) {
       <div className="flex justify-end pt-2">
         <Button size="lg" className="rounded-xl px-8 font-bold" onClick={saveMetas} disabled={saving}>
           {saving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Save className="size-4 mr-2" />}
-          Salvar Metas do Mês
+          {tr("Guardar Metas del Mes", "Salvar Metas do Mês", "Save Monthly Goals")}
         </Button>
       </div>
     </div>

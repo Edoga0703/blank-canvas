@@ -57,11 +57,10 @@ export const sendSignupWelcome = createServerFn({ method: "POST" })
     }
     const effectiveUserId = context.userId;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const nome = (data.nome || "").trim();
-    const email = (data.email || "").trim();
+    const nome = (data.nome || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+    const email = (data.email || "").replace(/[\r\n]+/g, " ").trim().slice(0, 160);
     const parsed = parseBrPhone(data.telefone || "");
     const telefone = parsed.numero;
-
     const log = async (status: string, erro?: string) => {
       await (supabaseAdmin as any).from("signup_welcome_log").insert({
         user_id: effectiveUserId,
@@ -85,16 +84,58 @@ export const sendSignupWelcome = createServerFn({ method: "POST" })
         return { ok: false as const, reason: "desativado" };
       }
 
-      // Anti-duplicação: já enviado para este número nas últimas 24h?
+      // Anti-abuso fail-closed atado à identidade (effectiveUserId = JWT):
+      // destino é o telefone do perfil; sem telefone no perfil, não envia.
+      const { data: profileRow, error: profileErr } = await (supabaseAdmin as any)
+        .from("profiles")
+        .select("telefone, nome, email")
+        .eq("user_id", effectiveUserId)
+        .maybeSingle();
+      if (profileErr) {
+        await log("falha", `profiles.select: ${profileErr.message}`);
+        return { ok: false as const, reason: "erro" };
+      }
+      const profileParsed = profileRow?.telefone ? parseBrPhone(String(profileRow.telefone)) : null;
+      if (!profileParsed?.valid || !profileParsed.numero) {
+        await log("bloqueado", "Sem telefone válido no perfil do usuário");
+        return { ok: false as const, reason: "telefone_nao_cadastrado" };
+      }
+      const destino = profileParsed.numero;
+      if (destino !== telefone) {
+        await log("bloqueado", "Telefone diverge do perfil do usuário");
+        return { ok: false as const, reason: "telefone_divergente" };
+      }
+      const nomeFinal = String(profileRow?.nome || nome).replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+      const emailFinal = String(profileRow?.email || email).replace(/[\r\n]+/g, " ").trim().slice(0, 160);
+
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data: recent } = await (supabaseAdmin as any)
-        .from("signup_welcome_log")
-        .select("id")
-        .eq("telefone", telefone)
-        .eq("status", "enviado")
-        .gte("created_at", since)
-        .limit(1);
-      if ((recent ?? []).length) return { ok: true as const, reason: "duplicado" };
+      const [{ data: userSent }, { count: userAttempts24h }, { data: recent }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("signup_welcome_log")
+          .select("id")
+          .eq("user_id", effectiveUserId)
+          .in("status", ["pendente", "enviado"])
+          .limit(1),
+        (supabaseAdmin as any)
+          .from("signup_welcome_log")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", effectiveUserId)
+          .in("status", ["pendente", "enviado", "falha", "bloqueado"])
+          .gte("created_at", since),
+        (supabaseAdmin as any)
+          .from("signup_welcome_log")
+          .select("id")
+          .eq("telefone", destino)
+          .eq("status", "enviado")
+          .gte("created_at", since)
+          .limit(1),
+      ]);
+      if ((userSent ?? []).length || (recent ?? []).length) {
+        return { ok: true as const, reason: "duplicado" };
+      }
+      if ((userAttempts24h ?? 0) >= 3) {
+        return { ok: false as const, reason: "limite_excedido" };
+      }
 
       const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
       const inst = await getActiveInstance(cfg.company_id);
@@ -103,10 +144,47 @@ export const sendSignupWelcome = createServerFn({ method: "POST" })
         return { ok: false as const, reason: "sem_conexao" };
       }
 
-      await waSendText(inst, telefone, renderMessage(cfg.mensagem, { nome, email, telefone }));
-      await log("enviado");
-      return { ok: true as const };
-    } catch (e: any) {
+      // Reserva atômica ANTES do envio: os índices únicos parciais
+      // (user_id / telefone WHERE status IN ('pendente','enviado')) fazem
+      // exatamente um processo ganhar; 23505 = já reservado/enviado.
+      const { data: claim, error: claimErr } = await (supabaseAdmin as any)
+        .from("signup_welcome_log")
+        .insert({
+          user_id: effectiveUserId,
+          email: emailFinal || null,
+          nome: nomeFinal || null,
+          telefone: destino,
+          status: "pendente",
+          erro: null,
+        })
+        .select("id")
+        .single();
+      if (claimErr) {
+        if (claimErr.code === "23505") return { ok: true as const, reason: "duplicado" };
+        console.error("[signup-welcome] claim falhou:", claimErr.message);
+        return { ok: false as const, reason: "erro" };
+      }
+
+      try {
+        await waSendText(inst, destino, renderMessage(cfg.mensagem, { nome: nomeFinal, email: emailFinal, telefone: destino }));
+      } catch (sendErr: any) {
+        await (supabaseAdmin as any)
+          .from("signup_welcome_log")
+          .update({ status: "falha", erro: String(sendErr?.message || sendErr).slice(0, 500) })
+          .eq("id", claim.id)
+          .eq("status", "pendente");
+        return { ok: false as const, reason: "erro" };
+      }
+      const { error: doneErr } = await (supabaseAdmin as any)
+        .from("signup_welcome_log")
+        .update({ status: "enviado" })
+        .eq("id", claim.id)
+        .eq("status", "pendente");
+      if (doneErr) {
+        // Mensagem já saiu; a linha 'pendente' continua bloqueando reenvio (fail-closed).
+        console.error("[signup-welcome] transição para enviado falhou:", doneErr.message);
+      }
+      return { ok: true as const };    } catch (e: any) {
       try { await log("falha", String(e?.message || e).slice(0, 500)); } catch {}
       return { ok: false as const, reason: "erro" };
     }

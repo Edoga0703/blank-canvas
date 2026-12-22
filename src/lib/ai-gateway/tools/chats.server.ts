@@ -177,15 +177,25 @@ export const chatTools: ToolDefinition[] = [
       if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar mensajes.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: optedOut } = await (supabaseAdmin as any)
-        .from("campaign_optout")
-        .select("id, motivo")
-        .eq("company_id", ctx.companyId)
-        .eq("numero", numero)
-        .limit(1)
-        .maybeSingle();
-      if (optedOut?.id) {
-        throw new Error("Envío bloqueado: este contacto solicitó baja (opt-out) y no puede recibir mensajes.");
+      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
+      const [{ data: optedOut }, { data: blocked }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("campaign_optout")
+          .select("id, motivo")
+          .eq("company_id", ctx.companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+        (supabaseAdmin as any)
+          .from("campaign_blocklist")
+          .select("id")
+          .eq("company_id", ctx.companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (optedOut?.id || blocked?.id) {
+        throw new Error("Envío bloqueado: este contacto figura en opt-out o blocklist y no puede recibir mensajes.");
       }
 
       const { getActiveInstanceForContact, getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
@@ -256,15 +266,25 @@ export const chatTools: ToolDefinition[] = [
       if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar plantillas.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: optedOut } = await (supabaseAdmin as any)
-        .from("campaign_optout")
-        .select("id")
-        .eq("company_id", ctx.companyId)
-        .eq("numero", numero)
-        .limit(1)
-        .maybeSingle();
-      if (optedOut?.id) {
-        throw new Error("Envío bloqueado: este contacto solicitó baja (opt-out) y no puede recibir plantillas.");
+      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
+      const [{ data: optedOut }, { data: blocked }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("campaign_optout")
+          .select("id")
+          .eq("company_id", ctx.companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+        (supabaseAdmin as any)
+          .from("campaign_blocklist")
+          .select("id")
+          .eq("company_id", ctx.companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (optedOut?.id || blocked?.id) {
+        throw new Error("Envío bloqueado: este contacto figura en opt-out o blocklist y no puede recibir plantillas.");
       }
 
       const { getActiveInstanceForContact, getActiveInstance, waSendTemplate } = await import("@/lib/wa-dispatch.server");

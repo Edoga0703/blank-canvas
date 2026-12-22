@@ -55,7 +55,14 @@ function statusEvents(value: any) {
 }
 
 function compactText(value: unknown, max = 180) {
-  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  // Guarda de tipo: un objeto no debe convertirse en "[object Object]".
+  const raw =
+    typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value)
+    : typeof (value as any)?.text === "string" ? (value as any).text
+    : typeof (value as any)?.message === "string" ? (value as any).message
+    : typeof (value as any)?.caption === "string" ? (value as any).caption
+    : "";
+  const text = raw.replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 

@@ -35,7 +35,7 @@ export const analyticsTools: ToolDefinition[] = [
         { data: socialAccounts },
         { count: unreadAlertsCount },
         { count: upcomingAppointmentsCount },
-        { count: activeAgentsCount },
+        { data: agentRows },
       ] = await Promise.all([
         (supabaseAdmin as any)
           .from("company")
@@ -77,10 +77,13 @@ export const analyticsTools: ToolDefinition[] = [
           .neq("status", "cancelado"),
         (supabaseAdmin as any)
           .from("agent_config")
-          .select("id", { count: "exact", head: true })
-          .eq("company_id", ctx.companyId),
+          .select("id, canais_ativos")
+          .eq("company_id", ctx.companyId)
+          .limit(50),
       ]);
 
+      const agentsList = (agentRows ?? []) as Array<{ id: string; canais_ativos?: Record<string, any> | null }>;
+      const activeAgentsCount = agentsList.filter((a) => Boolean(a.canais_ativos?.enabled)).length;
       const salesList = (sales ?? []) as Array<{ valor_cents: number | null; canal: string | null }>;
       const totalSalesCents = salesList.reduce((acc, s) => acc + Number(s.valor_cents ?? 0), 0);
 
@@ -100,7 +103,8 @@ export const analyticsTools: ToolDefinition[] = [
           sales_count: salesList.length,
           sales_total_cents: totalSalesCents,
           avg_ticket_cents: salesList.length > 0 ? Math.round(totalSalesCents / salesList.length) : 0,
-          active_ai_agents: activeAgentsCount ?? 0,
+          active_ai_agents: activeAgentsCount,
+          total_ai_agents: agentsList.length,
           upcoming_appointments_7d: upcomingAppointmentsCount ?? 0,
           unread_alerts: unreadAlertsCount ?? 0,
         },
@@ -280,13 +284,36 @@ export const analyticsTools: ToolDefinition[] = [
       type: "object",
       properties: {
         days: { type: "number", description: "Ventana de días (default 30, máx 90)." },
+        level: {
+          type: "string",
+          enum: ["account", "campaign", "adset", "ad"],
+          description: "Nivel de agregación de snapshots (opcional; por defecto selecciona un único nivel canónico sin doble conteo: campaign > account > adset > ad).",
+        },
       },
       additionalProperties: false,
     },
     handler: async (ctx, args) => {
       const { days, sinceIso } = resolveSinceIso(args.days, 30, 90);
       const sinceDate = sinceIso.slice(0, 10);
+      const validLevels = ["campaign", "account", "adset", "ad"] as const;
+      const requestedLevel =
+        typeof args.level === "string" && args.level.trim() ? args.level.trim().toLowerCase() : null;
+      if (requestedLevel && !(validLevels as readonly string[]).includes(requestedLevel)) {
+        throw new Error("level inválido. Valores permitidos: account, campaign, adset, ad.");
+      }
+
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      let snapQuery = (supabaseAdmin as any)
+        .from("meta_ad_metric_snapshots")
+        .select("level, object_external_id, snapshot_date, spend, impressions, reach, clicks, ctr, cpc, cpm")
+        .eq("company_id", ctx.companyId)
+        .gte("snapshot_date", sinceDate)
+        .order("snapshot_date", { ascending: false })
+        .limit(300);
+      if (requestedLevel) {
+        snapQuery = snapQuery.eq("level", requestedLevel);
+      }
 
       const [{ data: campaigns }, { data: snapshots }] = await Promise.all([
         (supabaseAdmin as any)
@@ -295,16 +322,18 @@ export const analyticsTools: ToolDefinition[] = [
           .eq("company_id", ctx.companyId)
           .order("updated_at", { ascending: false })
           .limit(50),
-        (supabaseAdmin as any)
-          .from("meta_ad_metric_snapshots")
-          .select("level, object_external_id, snapshot_date, spend, impressions, reach, clicks, ctr, cpc, cpm")
-          .eq("company_id", ctx.companyId)
-          .gte("snapshot_date", sinceDate)
-          .order("snapshot_date", { ascending: false })
-          .limit(300),
+        snapQuery,
       ]);
 
-      const snaps = (snapshots ?? []) as any[];
+      const allSnaps = (snapshots ?? []) as any[];
+      const aggregatedLevel =
+        requestedLevel ??
+        validLevels.find((lvl) => allSnaps.some((r) => String(r.level || "").toLowerCase() === lvl)) ??
+        null;
+      const snaps = aggregatedLevel
+        ? allSnaps.filter((r) => String(r.level || "").toLowerCase() === aggregatedLevel)
+        : allSnaps;
+
       const totals = snaps.reduce(
         (acc, r) => ({
           spend: acc.spend + Number(r.spend ?? 0),
@@ -318,6 +347,7 @@ export const analyticsTools: ToolDefinition[] = [
       return {
         ok: true,
         period_days: days,
+        aggregated_level: aggregatedLevel,
         totals: {
           ...totals,
           spend: Number(totals.spend.toFixed(2)),

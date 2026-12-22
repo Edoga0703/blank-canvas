@@ -1554,6 +1554,8 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             workflowId: editingWorkflow.id,
             graph: compiledGraph,
             name: ruleName.trim(),
+            // F1: la lista ya trae updated_at; si falta, null = sin chequeo.
+            expectedUpdatedAt: editingWorkflow.updated_at ?? null,
           },
         });
         toast.success(t("automations.update_success", undefined, "Regra rápida atualizada com sucesso!"));

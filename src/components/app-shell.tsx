@@ -320,6 +320,7 @@ export function AppShell({
   const soMinhasConversas = !isSuperAdmin && !hasPermission(effectivePerms, "conversas.view_all");
   const unreadConversationsCount = useUnreadConversations(company?.id, {
     onlyOwnerId: soMinhasConversas ? userId ?? null : null,
+    userId: userId ?? null,
   });
 
   const crmOculto =

@@ -32,13 +32,27 @@ function renderTemplate(tpl: string, vars: Record<string, string | number>): str
   return tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => String(vars[k] ?? ""));
 }
 
-function isPastHoraDoDia(hora?: string | null): boolean {
+function isPastHoraDoDia(hora?: string | null, timezone = "America/Sao_Paulo"): boolean {
   if (!hora) return true;
   const [hh, mm] = hora.split(":").map((n) => parseInt(n, 10));
-  const now = new Date();
-  const target = new Date(now);
-  target.setHours(hh || 0, mm || 0, 0, 0);
-  return now.getTime() >= target.getTime();
+  if (!Number.isFinite(hh)) return true;
+  const targetMinutes = Math.max(0, hh) * 60 + (Number.isFinite(mm) ? Math.max(0, mm) : 0);
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone || "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    const curH = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10) % 24;
+    const curM = parseInt(parts.find((p) => p.type === "minute")?.value || "0", 10);
+    return curH * 60 + curM >= targetMinutes;
+  } catch {
+    const now = new Date();
+    const target = new Date(now);
+    target.setHours(hh || 0, mm || 0, 0, 0);
+    return now.getTime() >= target.getTime();
+  }
 }
 
 async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promise<any | null> {
@@ -49,19 +63,30 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
     .from("crm_stage")
     .select("id, nome, regua_ativa, delay_valor, delay_unidade, hora_do_dia, mensagem_tipo, mensagem_texto, mensagem_prompt, mensagem_midia_url, mensagem_midia_tipo, mensagem_midia_mime, mensagem_midia_nome, move_se_sem_resposta_dias, move_se_sem_resposta_para, parar_se_humano, modo_atendimento")
     .eq("id", card.stage_id)
+    .eq("company_id", card.company_id)
     .maybeSingle();
   
   if (!stage || !stage.regua_ativa) return { id: card.id, status: "nao_aplicavel" };
 
-  const { resolveStageAiMeta } = await import("@/lib/crm-stage-meta");
+  const [{ resolveStageAiMeta }, { phoneVariants }] = await Promise.all([
+    import("@/lib/crm-stage-meta"),
+    import("@/lib/br-phone"),
+  ]);
   const cleanStagePrompt = resolveStageAiMeta(stage).mensagem_prompt;
+  const rawCardNumero = String(card.numero || "").trim();
+  const cleanCardNumero = rawCardNumero.replace(/\D/g, "");
+  const cardNumeroCandidates = Array.from(
+    new Set([rawCardNumero, cleanCardNumero, ...phoneVariants(rawCardNumero)].filter((v) => v.length >= 6)),
+  );
 
-  if (stage.parar_se_humano) {
+  if (stage.parar_se_humano && cardNumeroCandidates.length > 0) {
     const { data: pause } = await admin
       .from("contact_pause")
       .select("pausado")
       .eq("company_id", card.company_id)
-      .eq("numero", card.numero)
+      .eq("pausado", true)
+      .in("numero", cardNumeroCandidates)
+      .limit(1)
       .maybeSingle();
     if (pause?.pausado) return { id: card.id, skipped: "contato_pausado" };
   }
@@ -139,31 +164,50 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
   // Se o delay for 0, ignoramos o check de tempo e hora para o primeiro disparo
   if (delayMs > 0) {
     if (now < readyAt) return { id: card.id, status: "aguardando_delay" };
-    if (!isPastHoraDoDia(stage.hora_do_dia)) return { id: card.id, status: "aguardando_hora" };
+    if (stage.hora_do_dia) {
+      const { data: tzRow } = await admin
+        .from("agenda_disponibilidade")
+        .select("timezone")
+        .eq("company_id", card.company_id)
+        .not("timezone", "is", null)
+        .limit(1)
+        .maybeSingle();
+      const companyTz = (tzRow as any)?.timezone || "America/Sao_Paulo";
+      if (!isPastHoraDoDia(stage.hora_do_dia, companyTz)) return { id: card.id, status: "aguardando_hora" };
+    }
   }
 
 
   const inst = await getActiveInstanceForContact(card.company_id, card.numero, card.owner_id || (card as any).user_id);
-  if (!inst || inst.status !== "connected" || inst.paused) {
+  if (!inst || (inst.status !== "connected" && inst.status !== "open") || inst.paused) {
     return { id: card.id, status: "canal_desconectado" };
   }
 
-  // Verificar opt-out antes de consumir IA o enviar mensaje automático
-  const cleanCardNumero = String(card.numero || "").replace(/\D/g, "");
-  if (cleanCardNumero) {
-    const { data: optRow } = await (admin as any)
-      .from("campaign_optout")
-      .select("id")
-      .eq("company_id", card.company_id)
-      .eq("numero", cleanCardNumero)
-      .limit(1)
-      .maybeSingle();
-    if (optRow?.id) {
+  // Verificar opt-out y blocklist (con variantes telefónicas) antes de consumir IA o enviar mensaje automático
+  if (cardNumeroCandidates.length > 0) {
+    const [{ data: optRow }, { data: blockRow }] = await Promise.all([
+      (admin as any)
+        .from("campaign_optout")
+        .select("id")
+        .eq("company_id", card.company_id)
+        .in("numero", cardNumeroCandidates)
+        .limit(1)
+        .maybeSingle(),
+      (admin as any)
+        .from("campaign_blocklist")
+        .select("id")
+        .eq("company_id", card.company_id)
+        .in("numero", cardNumeroCandidates)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (optRow?.id || blockRow?.id) {
       await admin
         .from("crm_cards")
         .update({ regua_ultimo_disparo_em: new Date().toISOString() } as any)
-        .eq("id", card.id);
-      return { id: card.id, status: "opt_out" };
+        .eq("id", card.id)
+        .eq("company_id", card.company_id);
+      return { id: card.id, status: optRow?.id ? "opt_out" : "blocklist" };
     }
   }
 
@@ -242,68 +286,111 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
     return { id: card.id, status: "sem_mensagem" };
   }
 
+  // Claim atómico (CAS) sobre regua_ultimo_disparo_em para impedir doble disparo concurrente
+  const claimDisparoIso = new Date().toISOString();
+  const prevDisparoEm = card.regua_ultimo_disparo_em ?? null;
+  let claimCardQ = admin
+    .from("crm_cards")
+    .update({ regua_ultimo_disparo_em: claimDisparoIso } as any)
+    .eq("id", card.id)
+    .eq("company_id", card.company_id);
+  claimCardQ = prevDisparoEm
+    ? claimCardQ.eq("regua_ultimo_disparo_em", prevDisparoEm)
+    : claimCardQ.is("regua_ultimo_disparo_em", null);
+  const { data: claimedCard } = await claimCardQ.select("id").maybeSingle();
+  if (!claimedCard) return { id: card.id, status: "ja_enviado" };
+
+  const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
   let signedMediaUrl = mediaUrl;
-  if (mediaUrl && mediaType) {
-    const { storagePathFromUrl } = await import("@/lib/chat-media.functions");
-    const path = storagePathFromUrl(mediaUrl);
-    if (path) {
-      const { data: signed, error: signError } = await admin.storage.from("chat-media").createSignedUrl(path, 60 * 60 * 24);
-      if (signError || !signed?.signedUrl) throw signError ?? new Error("Não foi possível acessar a mídia da automação.");
-      signedMediaUrl = signed.signedUrl;
-    }
+  let anySent = false;
+  try {
+    if (mediaUrl && mediaType) {
+      const { storagePathFromUrl } = await import("@/lib/chat-media.functions");
+      const path = storagePathFromUrl(mediaUrl);
+      if (path) {
+        const { data: signed, error: signError } = await admin.storage.from("chat-media").createSignedUrl(path, 60 * 60 * 24);
+        if (signError || !signed?.signedUrl) throw signError ?? new Error("Não foi possível acessar a mídia da automação.");
+        signedMediaUrl = signed.signedUrl;
+      }
 
-    if (mediaType === "audio") {
-      await waSendAudio(inst, card.numero, signedMediaUrl);
-    } else {
-      await waSendMedia(inst, card.numero, {
-        url: signedMediaUrl,
-        type: mediaType,
-        caption: texto || undefined,
-        fileName: stage.mensagem_midia_nome || undefined,
-        mime: stage.mensagem_midia_mime || undefined,
-      });
-    }
+      let mediaResp: any = null;
+      if (mediaType === "audio") {
+        mediaResp = await waSendAudio(inst, card.numero, signedMediaUrl);
+      } else {
+        mediaResp = await waSendMedia(inst, card.numero, {
+          url: signedMediaUrl,
+          type: mediaType,
+          caption: texto || undefined,
+          fileName: stage.mensagem_midia_nome || undefined,
+          mime: stage.mensagem_midia_mime || undefined,
+        });
+      }
+      anySent = true;
+      const mediaWaId = extractWhatsappMessageId(mediaResp);
 
-    await admin.from("mensagens").insert({
-      company_id: card.company_id,
-      user_id: card.user_id,
-      numero: card.numero,
-      texto: mediaType === "audio" ? "" : texto,
-      direcao: "saida",
-      autor: "automacao",
-      midia_url: mediaUrl,
-      midia_tipo: mediaType,
-      midia_mime: stage.mensagem_midia_mime || null,
-      midia_nome: stage.mensagem_midia_nome || null,
-    });
-
-    if (mediaType === "audio" && texto) {
-      await waSendText(inst, card.numero, texto);
       await admin.from("mensagens").insert({
         company_id: card.company_id,
         user_id: card.user_id,
+        instance_id: (inst as any).id ?? null,
+        provider: (inst as any).provider ?? "dapi",
+        whatsapp_message_id: mediaWaId,
+        status_envio: mediaWaId ? "enviado" : "pendente",
+        numero: card.numero,
+        texto: mediaType === "audio" ? "" : texto,
+        direcao: "saida",
+        autor: "automacao",
+        midia_url: mediaUrl,
+        midia_tipo: mediaType,
+        midia_mime: stage.mensagem_midia_mime || null,
+        midia_nome: stage.mensagem_midia_nome || null,
+      } as any);
+
+      if (mediaType === "audio" && texto) {
+        const txtResp = await waSendText(inst, card.numero, texto);
+        const txtWaId = extractWhatsappMessageId(txtResp);
+        await admin.from("mensagens").insert({
+          company_id: card.company_id,
+          user_id: card.user_id,
+          instance_id: (inst as any).id ?? null,
+          provider: (inst as any).provider ?? "dapi",
+          whatsapp_message_id: txtWaId,
+          status_envio: txtWaId ? "enviado" : "pendente",
+          numero: card.numero,
+          texto,
+          direcao: "saida",
+          autor: "automacao",
+        } as any);
+      }
+    } else {
+      const txtResp = await waSendText(inst, card.numero, texto);
+      anySent = true;
+      const txtWaId = extractWhatsappMessageId(txtResp);
+      await admin.from("mensagens").insert({
+        company_id: card.company_id,
+        user_id: card.user_id,
+        instance_id: (inst as any).id ?? null,
+        provider: (inst as any).provider ?? "dapi",
+        whatsapp_message_id: txtWaId,
+        status_envio: txtWaId ? "enviado" : "pendente",
         numero: card.numero,
         texto,
         direcao: "saida",
+        // Mensagem da régua da etapa: é automação, não o agente de IA.
         autor: "automacao",
-      });
+      } as any);
     }
-  } else {
-    await waSendText(inst, card.numero, texto);
-    await admin.from("mensagens").insert({
-      company_id: card.company_id,
-      user_id: card.user_id,
-      numero: card.numero,
-      texto,
-      direcao: "saida",
-      // Mensagem da régua da etapa: é automação, não o agente de IA.
-      autor: "automacao",
-    });
+  } catch (sendErr) {
+    // Restaurar regua_ultimo_disparo_em solo si nada salió todavía para permitir reintento en el próximo tick
+    if (!anySent) {
+      await admin
+        .from("crm_cards")
+        .update({ regua_ultimo_disparo_em: prevDisparoEm } as any)
+        .eq("id", card.id)
+        .eq("company_id", card.company_id)
+        .eq("regua_ultimo_disparo_em", claimDisparoIso);
+    }
+    throw sendErr;
   }
-
-  await admin.from("crm_cards")
-    .update({ regua_ultimo_disparo_em: new Date().toISOString() })
-    .eq("id", card.id);
 
   return { id: card.id, status: "enviado", sent: true, stage: stage.nome };
 }

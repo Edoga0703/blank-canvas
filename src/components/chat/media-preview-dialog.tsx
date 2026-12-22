@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { X, FileText, Send, Loader2, Trash2 } from "lucide-react";
+import { X, FileText, Send, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ type Props = {
 
 /** Pré-visualização antes de enviar arquivos/imagens no chat. */
 export function MediaPreviewDialog({ files, busy, onRemove, onCancel, onSend }: Props) {
+  const { tr } = useLanguage();
   const [caption, setCaption] = useState("");
   const [index, setIndex] = useState(0);
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
@@ -29,6 +31,7 @@ export function MediaPreviewDialog({ files, busy, onRemove, onCancel, onSend }: 
   useEffect(() => { if (index >= files.length) setIndex(Math.max(0, files.length - 1)); }, [files.length, index]);
 
   const open = files.length > 0;
+  useEffect(() => { if (!open) setCaption(""); }, [open]);
   const current = files[index];
   const currentUrl = current ? urls[index] : null;
   const isImg = current?.type.startsWith("image/") ?? false;
@@ -47,15 +50,23 @@ export function MediaPreviewDialog({ files, busy, onRemove, onCancel, onSend }: 
         <DialogHeader className="border-b bg-muted/40 px-3 py-2.5 sm:px-5 sm:py-3">
           <div className="flex items-center justify-between gap-3">
             <DialogTitle className="min-w-0 truncate text-xs font-medium sm:text-sm sm:text-base">
-              Enviar {files.length > 1 ? `${files.length} arquivos` : "arquivo"}
+              {files.length > 1
+                ? tr(`Enviar ${files.length} archivos`, `Enviar ${files.length} arquivos`, `Send ${files.length} files`)
+                : tr("Enviar archivo", "Enviar arquivo", "Send file")}
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Pré-visualize e envie arquivos para a conversa.
+              {tr(
+                "Previsualiza y envía archivos a la conversación.",
+                "Pré-visualize e envie arquivos para a conversa.",
+                "Preview and send files to the conversation.",
+              )}
             </DialogDescription>
             <button
+              type="button"
               onClick={onCancel}
               className="grid size-9 place-items-center rounded-full text-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
-              title="Cancelar"
+              title={tr("Cancelar", "Cancelar", "Cancel")}
+              aria-label={tr("Cancelar", "Cancelar", "Cancel")}
             >
               <X className="size-4" />
             </button>
@@ -93,7 +104,10 @@ export function MediaPreviewDialog({ files, busy, onRemove, onCancel, onSend }: 
               {files.map((f, i) => (
                 <div key={i} className="relative shrink-0">
                   <button
+                    type="button"
                     onClick={() => setIndex(i)}
+                    aria-label={f.name}
+                    aria-current={i === index ? "true" : undefined}
                     className={cn(
                       "relative size-16 overflow-hidden rounded-xl border-2 transition-colors",
                       i === index ? "border-primary bg-primary/5" : "border-transparent bg-muted hover:bg-muted/80"
@@ -111,9 +125,11 @@ export function MediaPreviewDialog({ files, busy, onRemove, onCancel, onSend }: 
                     )}
                   </button>
                   <button
+                    type="button"
                     onClick={() => onRemove(i)}
                     className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-destructive text-destructive-foreground shadow-sm transition-transform hover:scale-110"
-                    title="Remover"
+                    title={tr("Quitar", "Remover", "Remove")}
+                    aria-label={tr(`Quitar ${f.name}`, `Remover ${f.name}`, `Remove ${f.name}`)}
                   >
                     <X className="size-3" />
                   </button>
@@ -128,18 +144,21 @@ export function MediaPreviewDialog({ files, busy, onRemove, onCancel, onSend }: 
             <Input
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="Adicione uma legenda…"
+              placeholder={tr("Agrega un comentario…", "Adicione uma legenda…", "Add a caption…")}
+              aria-label={tr("Comentario del archivo", "Legenda do arquivo", "File caption")}
               className="flex-1 bg-background"
               onKeyDown={(e) => { if (e.key === "Enter" && !busy) onSend(caption); }}
               autoFocus
             />
             <Button
+              type="button"
               onClick={() => onSend(caption)}
               disabled={busy}
+              aria-label={tr("Enviar", "Enviar", "Send")}
               className="shrink-0 gap-2"
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-              <span className="hidden sm:inline">Enviar</span>
+              <span className="hidden sm:inline">{tr("Enviar", "Enviar", "Send")}</span>
             </Button>
           </div>
         </div>

@@ -49,6 +49,8 @@ export const connectMetaChannel = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
 
     if (data.pageToken.length < 20) {
       return { ok: false as const, error: "Token de acesso inválido ou incompleto." };
@@ -155,7 +157,10 @@ export const disconnectMetaChannel = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { error } = await (supabase as any)
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
+    const { supabaseAdmin: sbAdminDisc } = await import("@/integrations/supabase/client.server");
+    const { error } = await (sbAdminDisc as any)
       .from("whatsapp_instances")
       .delete()
       .eq("company_id", companyId)

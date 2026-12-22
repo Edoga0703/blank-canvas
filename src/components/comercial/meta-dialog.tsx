@@ -40,18 +40,37 @@ export function MetaDialog({
   const [valor, setValor] = useState("");
   const [yearMonth, setYearMonth] = useState(currentYearMonth());
   const [saving, setSaving] = useState(false);
-  const { t, currencySymbol } = useLanguage();
+  const { t, tr, currencySymbol } = useLanguage();
 
   useEffect(() => {
     if (!open) return;
     setUserId(target?.userId ?? "geral");
-    setValor(target?.valorCents ? String((target.valorCents / 100).toFixed(2)).replace(".", ",") : "");
+    setValor(target?.valorCents ? (target.valorCents / 100).toFixed(2) : "");
     setYearMonth(target?.yearMonth ?? currentYearMonth());
-  }, [open, target?.userId, target?.valorCents]);
+  }, [open, target?.userId, target?.valorCents, target?.yearMonth]);
+
+  function parseCurrencyToCents(raw: string): number {
+    const cleaned = String(raw).trim().replace(/[^\d.,]/g, "");
+    if (!cleaned) return 0;
+    const lastDot = cleaned.lastIndexOf(".");
+    const lastComma = cleaned.lastIndexOf(",");
+    let normalized = cleaned;
+    if (lastDot > -1 && lastComma > -1) {
+      normalized = lastComma > lastDot
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+    } else if (lastComma > -1) {
+      normalized = cleaned.replace(",", ".");
+    }
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+  }
 
   async function submit() {
-    const cents = Math.round(Number(String(valor).replace(/\./g, "").replace(",", ".")) * 100);
-    if (!cents || cents <= 0) return toast.error("Informe um valor de meta válido");
+    const cents = parseCurrencyToCents(valor);
+    if (!cents || cents <= 0) {
+      return toast.error(tr("Ingresa un valor de meta válido", "Informe um valor de meta válido", "Enter a valid goal amount"));
+    }
     setSaving(true);
     try {
       const { error } = await supabase.from("crm_goals").upsert(
@@ -64,11 +83,11 @@ export function MetaDialog({
         { onConflict: "company_id,user_id,year_month" },
       );
       if (error) throw error;
-      toast.success("Meta salva");
+      toast.success(tr("Meta guardada", "Meta salva", "Goal saved"));
       onOpenChange(false);
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao salvar meta");
+      toast.error(e?.message ?? tr("Error al guardar la meta", "Erro ao salvar meta", "Failed to save goal"));
     } finally {
       setSaving(false);
     }
@@ -78,34 +97,38 @@ export function MetaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{target?.valorCents ? t("sales.edit_goal", undefined, "Editar meta") : t("sales.new_goal", undefined, "Nova meta")}</DialogTitle>
+          <DialogTitle>
+            {target?.valorCents
+              ? t("sales.edit_goal", undefined, tr("Editar meta", "Editar meta", "Edit goal"))
+              : t("sales.new_goal", undefined, tr("Nueva meta", "Nova meta", "New goal"))}
+          </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div>
-            <Label>{t("sales.responsible", undefined, "Responsável")}</Label>
+            <Label htmlFor="meta-dialog-responsible">{t("sales.responsible", undefined, tr("Responsable", "Responsável", "Owner"))}</Label>
             <Select value={userId} onValueChange={setUserId} disabled={!!target?.userId}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="meta-dialog-responsible"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="geral">{t("sales.general_company_goal", undefined, "Meta geral da empresa")}</SelectItem>
+                <SelectItem value="geral">{t("sales.general_company_goal", undefined, tr("Meta general de la empresa", "Meta geral da empresa", "Overall company goal"))}</SelectItem>
                 {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.nome}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>{t("sales.reference_month", undefined, "Mês de referência")}</Label>
-              <Input type="month" value={yearMonth} onChange={(e) => setYearMonth(e.target.value)} />
+              <Label htmlFor="meta-dialog-month">{t("sales.reference_month", undefined, tr("Mes de referencia", "Mês de referência", "Reference month"))}</Label>
+              <Input id="meta-dialog-month" type="month" value={yearMonth} onChange={(e) => setYearMonth(e.target.value)} />
             </div>
             <div>
-              <Label>{t("sales.goal_value", undefined, "Valor da meta")} ({currencySymbol})</Label>
-              <Input value={valor} onChange={(e) => setValor(e.target.value)} placeholder="50000.00" inputMode="decimal" />
+              <Label htmlFor="meta-dialog-value">{t("sales.goal_value", undefined, tr("Valor de la meta", "Valor da meta", "Goal amount"))} ({currencySymbol})</Label>
+              <Input id="meta-dialog-value" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="50000.00" inputMode="decimal" />
             </div>
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel", undefined, "Cancelar")}</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel", undefined, tr("Cancelar", "Cancelar", "Cancel"))}</Button>
           <Button onClick={submit} disabled={saving}>
-            {saving && <Loader2 className="size-4 animate-spin mr-2" />} {t("sales.save_goal", undefined, "Salvar meta")}
+            {saving && <Loader2 className="size-4 animate-spin mr-2" />} {t("sales.save_goal", undefined, tr("Guardar meta", "Salvar meta", "Save goal"))}
           </Button>
         </DialogFooter>
       </DialogContent>

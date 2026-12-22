@@ -69,10 +69,34 @@ async function handle(request: Request) {
     const body = (await request.json().catch(() => ({}))) as any;
     if (resource === "messages") {
       if (!hasScope("chats:send")) return forbidden("chats:send");
-      const numero = String(body.numero || "").replace(/\D/g, "");
-      const texto = String(body.texto || "");
-      if (!numero || !texto) {
-        return new Response(JSON.stringify({ error: "numero e texto obrigatórios" }), { status: 400, headers: jsonHeaders });
+      const rawNumero = String(body.numero || "").trim();
+      if (rawNumero.startsWith("manual:")) {
+        return new Response(JSON.stringify({ error: "Contato sem número WhatsApp válido (ID manual)." }), { status: 400, headers: jsonHeaders });
+      }
+      const numero = rawNumero.replace(/\D/g, "");
+      const texto = String(body.texto || "").trim();
+      if (!numero || numero.length < 8 || numero.length > 15 || /^0+$/.test(numero) || !texto) {
+        return new Response(JSON.stringify({ error: "numero inválido (8-15 dígitos) ou texto vazio." }), { status: 400, headers: jsonHeaders });
+      }
+      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
+      const [{ data: optedOut }, { data: blocked }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("campaign_optout")
+          .select("id")
+          .eq("company_id", companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+        (supabaseAdmin as any)
+          .from("campaign_blocklist")
+          .select("id")
+          .eq("company_id", companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (optedOut?.id || blocked?.id) {
+        return new Response(JSON.stringify({ error: "Envio bloqueado: contato em opt-out ou blocklist." }), { status: 403, headers: jsonHeaders });
       }
       const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
       const inst = await getActiveInstance(companyId);

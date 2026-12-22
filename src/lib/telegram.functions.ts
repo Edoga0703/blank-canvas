@@ -16,6 +16,8 @@ export const connectTelegram = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
 
     const { requireCapacidade } = await import("./plugin-gate.server");
     await requireCapacidade(supabase, companyId, "telegram");
@@ -89,6 +91,8 @@ export const disconnectTelegram = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
 
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
     const { data: row } = await (sbAdminTok as any)
@@ -134,7 +138,8 @@ export const disconnectTelegram = createServerFn({ method: "POST" })
       }
     }
 
-    const { error } = await (supabase as any)
+    const { supabaseAdmin: sbAdminDiscTg } = await import("@/integrations/supabase/client.server");
+    const { error } = await (sbAdminDiscTg as any)
       .from("whatsapp_instances")
       .delete()
       .eq("company_id", companyId)

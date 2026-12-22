@@ -80,4 +80,56 @@ describe("V23B — AI Workflow Generator & Heatmap Analytics", () => {
     expect(metrics.err1.heatLevel).toBe("critical");
     expect(metrics.err1.errorRate).toBe(50);
   });
+
+  it("acepta puertos dinámicos de ai.classify_and_route y rechaza salidas desde nodos terminales", () => {
+    const okRes = validateAndNormalizeAiGraph({
+      name: "Clasificación IA",
+      graph: {
+        schemaVersion: 1,
+        nodes: [
+          { id: "t1", type: "messaging.inbound_received", version: 1, position: { x: 0, y: 0 }, config: {} },
+          {
+            id: "ai1",
+            type: "ai.classify_and_route",
+            version: 1,
+            position: { x: 0, y: 0 },
+            config: {
+              intents: [
+                { id: "ventas", label: "Ventas", description: "Quiere comprar" },
+                { id: "soporte", label: "Soporte", description: "Necesita ayuda" },
+              ],
+            },
+          },
+          { id: "m1", type: "messaging.send_text", version: 1, position: { x: 0, y: 0 }, config: { text: "Te atiende ventas" } },
+          { id: "end1", type: "control.end", version: 1, position: { x: 0, y: 0 }, config: {} },
+        ],
+        edges: [
+          { id: "e1", source: "t1", sourcePort: "next", target: "ai1", targetPort: "input" },
+          { id: "e2", source: "ai1", sourcePort: "ventas", target: "m1", targetPort: "input" },
+          { id: "e3", source: "ai1", sourcePort: "fallback", target: "end1", targetPort: "input" },
+        ],
+      },
+    });
+    expect(okRes.ok).toBe(true);
+
+    const badTerminal = validateAndNormalizeAiGraph({
+      name: "Terminal inválido",
+      graph: {
+        schemaVersion: 1,
+        nodes: [
+          { id: "t1", type: "messaging.inbound_received", version: 1, position: { x: 0, y: 0 }, config: {} },
+          { id: "end1", type: "control.end", version: 1, position: { x: 0, y: 0 }, config: {} },
+          { id: "m1", type: "messaging.send_text", version: 1, position: { x: 0, y: 0 }, config: { text: "Inalcanzable" } },
+        ],
+        edges: [
+          { id: "e1", source: "t1", sourcePort: "next", target: "end1", targetPort: "input" },
+          { id: "e2", source: "end1", sourcePort: "next", target: "m1", targetPort: "input" },
+        ],
+      },
+    });
+    expect(badTerminal.ok).toBe(false);
+    if (!badTerminal.ok) {
+      expect(badTerminal.errors.some((e) => e.includes("terminal"))).toBe(true);
+    }
+  });
 });

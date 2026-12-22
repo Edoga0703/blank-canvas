@@ -13,7 +13,11 @@ export const financeTools: ToolDefinition[] = [
       type: "object",
       properties: {
         days: { type: "number", description: "Ventana de días hacia atrás (default 30, máx 180)." },
-        status: { type: "string", description: "Filtro opcional de status (ej. pago, pendente, vencido)." },
+        status: {
+          type: "string",
+          enum: ["pendente", "pago", "atrasado", "cancelado"],
+          description: "Filtro opcional de status en fin_lancamento (pendente | pago | atrasado | cancelado).",
+        },
       },
       additionalProperties: false,
     },
@@ -21,7 +25,12 @@ export const financeTools: ToolDefinition[] = [
       const days = Math.max(1, Math.min(180, Math.floor(Number(args.days ?? 30) || 30)));
       const sinceDate = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
       const todayDate = new Date().toISOString().slice(0, 10);
-      const statusFilter = typeof args.status === "string" && args.status.trim() ? args.status.trim() : null;
+      const allowedStatuses = new Set(["pendente", "pago", "atrasado", "cancelado"]);
+      const rawStatus = typeof args.status === "string" && args.status.trim() ? args.status.trim().toLowerCase() : null;
+      const statusFilter = rawStatus === "vencido" ? "atrasado" : rawStatus;
+      if (statusFilter && !allowedStatuses.has(statusFilter)) {
+        throw new Error("status inválido. Valores permitidos: pendente, pago, atrasado, cancelado.");
+      }
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -56,16 +65,23 @@ export const financeTools: ToolDefinition[] = [
       let expenseCents = 0;
       let pendingCents = 0;
       let overdueCount = 0;
+      let cancelledCount = 0;
       const byCategory: Record<string, { tipo: string; total_cents: number; count: number }> = {};
 
       for (const r of (rows ?? []) as any[]) {
         const val = Number(r.valor_cents ?? 0);
         const tipo = String(r.tipo || "").toLowerCase();
+        const st = String(r.status || "").toLowerCase();
+
+        if (st === "cancelado") {
+          cancelledCount += 1;
+          if (statusFilter !== "cancelado") continue;
+        }
+
         const isIncome = tipo === "receita" || tipo === "entrada" || tipo === "income";
         if (isIncome) incomeCents += val;
         else expenseCents += val;
 
-        const st = String(r.status || "").toLowerCase();
         if (st !== "pago" && st !== "cancelado") {
           pendingCents += val;
           if (r.vencimento && String(r.vencimento).slice(0, 10) < todayDate) overdueCount += 1;
@@ -84,6 +100,7 @@ export const financeTools: ToolDefinition[] = [
         period_days: days,
         totals: {
           entries_count: (rows ?? []).length,
+          cancelled_count: cancelledCount,
           income_cents: incomeCents,
           expense_cents: expenseCents,
           net_cents: incomeCents - expenseCents,

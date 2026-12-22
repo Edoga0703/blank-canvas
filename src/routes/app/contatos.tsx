@@ -22,6 +22,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { createContact } from "@/lib/plan.functions";
 import { addBlock, removeBlock, listBlocklist } from "@/lib/campaigns.functions";
+import { normalizePhone } from "@/lib/br-phone";
 import { backfillLeadPhotos } from "@/lib/lead-photos.functions";
 import { assertAndLogContactsExport } from "@/lib/team.functions";
 import { hasPermission } from "@/lib/permissions";
@@ -39,6 +40,18 @@ type SortKey = "nome" | "ultima_em" | "valor";
 type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 25;
+
+// E3 (Edith): chave do blockMap com a MESMA normalização do preview de
+// campanhas (normalizeBr em campaigns.functions.ts = normalizePhone de
+// br-phone). Antes a chave era o numero cru dos dois lados, então formatos
+// distintos (+55/espaços/9º dígito) não marcavam um bloqueado real no
+// badge, no filtro nem na exportação. Sem telefone (manual:/grupo) => ""
+// e nunca casa com o mapa.
+function blockKey(numero: string | null | undefined): string {
+  const raw = String(numero ?? "").trim();
+  if (!raw || raw.startsWith("manual:") || raw.includes("@")) return "";
+  return normalizePhone(raw);
+}
 
 function ContatosPage() {
   const { t, formatCurrency, formatDate, formatNumber, currencySymbol, localeCode, tr } = useLanguage();
@@ -108,8 +121,17 @@ function ContatosPage() {
       nome: profileById.get(m.user_id)?.nome ?? null,
     })));
     const m = new Map<string, { id: string; tipo: "optout" | "blocklist" }>();
-    for (const b of (bl.blocklist ?? []) as any[]) m.set(b.numero, { id: b.id, tipo: "blocklist" });
-    for (const o of (bl.optouts ?? []) as any[]) if (!m.has(o.numero)) m.set(o.numero, { id: o.id, tipo: "optout" });
+    // Primeira ocorrência vence (listBlocklist vem created_at desc) e
+    // blocklist tem precedência sobre opt-out, como antes; variantes do
+    // mesmo número agora colapsam numa chave só (KPI = únicos reais).
+    for (const b of (bl.blocklist ?? []) as any[]) {
+      const key = blockKey(b.numero);
+      if (key && !m.has(key)) m.set(key, { id: b.id, tipo: "blocklist" });
+    }
+    for (const o of (bl.optouts ?? []) as any[]) {
+      const key = blockKey(o.numero);
+      if (key && !m.has(key)) m.set(key, { id: o.id, tipo: "optout" });
+    }
     setBlockMap(m);
     setBlockedCount(m.size);
   }, [companyId, listBlocklistFn]);
@@ -183,8 +205,8 @@ function ContatosPage() {
 
   const filteredCards = useMemo(() => {
     if (statusFilter === "todos") return cards;
-    if (statusFilter === "bloqueados") return cards.filter((c) => blockMap.has(c.numero));
-    return cards.filter((c) => !blockMap.has(c.numero));
+    if (statusFilter === "bloqueados") return cards.filter((c) => blockMap.has(blockKey(c.numero)));
+    return cards.filter((c) => !blockMap.has(blockKey(c.numero)));
   }, [cards, statusFilter, blockMap]);
 
   function stageOf(card: LeadCard) { return stages.find((s) => s.id === card.stage_id) ?? null; }
@@ -242,8 +264,8 @@ function ContatosPage() {
       out.push(...rows);
       if (rows.length < CHUNK) break;
     }
-    if (statusFilter === "bloqueados") return out.filter((c) => blockMap.has(c.numero));
-    if (statusFilter === "ativos") return out.filter((c) => !blockMap.has(c.numero));
+    if (statusFilter === "bloqueados") return out.filter((c) => blockMap.has(blockKey(c.numero)));
+    if (statusFilter === "ativos") return out.filter((c) => !blockMap.has(blockKey(c.numero)));
     return out;
   }
 
@@ -352,7 +374,7 @@ function ContatosPage() {
           responsavel: members.find((m) => m.user_id === c.owner_id)?.nome ?? members.find((m) => m.user_id === c.owner_id)?.email ?? "",
           valor: c.valor != null && c.valor !== "" ? Number(c.valor) : null,
           ultima: c.ultima_em ? new Date(c.ultima_em).toLocaleString(localeCode) : "",
-          bloqueado: blockMap.has(c.numero) ? "Sim" : "Não",
+          bloqueado: blockMap.has(blockKey(c.numero)) ? "Sim" : "Não",
           extras: (c.campos_extras?.respostas ?? []).map((r: any) => `${r.label}: ${r.valor}`).join(" | "),
         }));
         montar("Contatos", [
@@ -378,7 +400,7 @@ function ContatosPage() {
 
 
   async function toggleBlock(c: LeadCard) {
-    const entry = blockMap.get(c.numero);
+    const entry = blockMap.get(blockKey(c.numero));
     try {
       if (entry) {
         await removeBlockFn({ data: { id: entry.id, tipo: entry.tipo } });
@@ -547,7 +569,7 @@ function ContatosPage() {
             {filteredCards.map((c) => {
               const st = stageOf(c);
               const owner = memberOf(c.owner_id);
-              const blocked = blockMap.has(c.numero);
+              const blocked = blockMap.has(blockKey(c.numero));
               const valor = (c.valor ?? 0) > 0 ? formatCurrency(Number(c.valor)) : null;
               const data = new Date(c.ultima_em).toLocaleString(localeCode, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
               return (

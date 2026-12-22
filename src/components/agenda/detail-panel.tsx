@@ -11,6 +11,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   Calendar, Clock, Phone, Building2, User, MapPin, Video, MessageSquare,
   Check, CheckCheck, UserX, Ban, Pencil, Trash2, History, ExternalLink,
@@ -30,6 +31,7 @@ type Props = {
 };
 
 export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, onEditar, onAlterado }: Props) {
+  const { tr, localeCode } = useLanguage();
   const _det = useServerFn(getDetalhesCompromisso);
   const _status = useServerFn(setStatusCompromisso);
   const _del = useServerFn(excluirItem);
@@ -43,7 +45,7 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
     setCarregando(true);
     _det({ data: { id: itemId } } as any)
       .then((r: any) => { if (vivo) setDados(r); })
-      .catch((e: any) => toast.error(e?.message || "Não foi possível abrir os detalhes"))
+      .catch((e: any) => toast.error(e?.message || tr("No se pudieron abrir los detalles", "Não foi possível abrir os detalhes", "Could not load details")))
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
   }, [itemId]);
@@ -54,12 +56,12 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
     if (!itemId) return;
     try {
       await _status({ data: { id: itemId, status } } as any);
-      toast.success("Status atualizado");
+      toast.success(tr("Estado actualizado", "Status atualizado", "Status updated"));
       const r: any = await _det({ data: { id: itemId } } as any);
       setDados(r);
       onAlterado();
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível atualizar");
+      toast.error(e?.message || tr("No se pudo actualizar", "Não foi possível atualizar", "Could not update"));
     }
   }
 
@@ -67,11 +69,11 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
     if (!itemId) return;
     try {
       await _del({ data: { id: itemId } } as any);
-      toast.success("Compromisso excluído");
+      toast.success(tr("Cita eliminada", "Compromisso excluído", "Appointment deleted"));
       onOpenChange(false);
       onAlterado();
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível excluir");
+      toast.error(e?.message || tr("No se pudo eliminar", "Não foi possível excluir", "Could not delete"));
     }
   }
 
@@ -83,7 +85,7 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
         <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 flex-wrap">
-              {item?.nome_lead || item?.titulo || "Compromisso"}
+              {item?.nome_lead || item?.titulo || tr("Cita", "Compromisso", "Appointment")}
               {item && <StatusBadge item={item} />}
             </SheetTitle>
           </SheetHeader>
@@ -99,18 +101,21 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
               {item.titulo && <p className="text-muted-foreground">{item.titulo}</p>}
 
               <div className="space-y-2">
-                <Linha icon={Calendar} texto={new Date(item.agendado_para).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })} />
+                <Linha icon={Calendar} texto={new Date(item.agendado_para).toLocaleDateString(localeCode, { weekday: "long", day: "2-digit", month: "long", year: "numeric" })} />
                 <Linha icon={Clock} texto={`${fmtHora(item.agendado_para)} – ${fmtHora(fimItem(item))} (${duracaoItem(item)} min)`} />
                 {item.numero && <Linha icon={Phone} texto={item.numero} />}
                 {item.empresa_nome && <Linha icon={Building2} texto={item.empresa_nome} />}
-                <Linha icon={User} texto={`Responsável: ${resp?.nome || "Agenda da empresa"}`} />
+                <Linha
+                  icon={User}
+                  texto={`${tr("Responsable", "Responsável", "Owner")}: ${resp?.nome || tr("Agenda de la empresa", "Agenda da empresa", "Company calendar")}`}
+                />
                 {item.modalidade && (
                   <Linha icon={Video} texto={MODALIDADES.find((m) => m.value === item.modalidade)?.label || item.modalidade} />
                 )}
                 {item.local && <Linha icon={MapPin} texto={item.local} />}
                 {item.link_reuniao && (
-                  <a href={item.link_reuniao} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-primary hover:underline">
-                    <ExternalLink className="w-4 h-4" /> Abrir link da reunião
+                  <a href={item.link_reuniao} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-primary hover:underline">
+                    <ExternalLink className="w-4 h-4" /> {tr("Abrir enlace de la reunión", "Abrir link da reunião", "Open meeting link")}
                   </a>
                 )}
               </div>
@@ -120,7 +125,7 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
               )}
               {item.observacoes_internas && (
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1">Observações internas</p>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">{tr("Notas internas", "Observações internas", "Internal notes")}</p>
                   <p className="text-[13px] whitespace-pre-wrap">{item.observacoes_internas}</p>
                 </div>
               )}
@@ -133,14 +138,16 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
               <Separator />
               <div>
                 <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
-                  <MessageSquare className="w-3.5 h-3.5" /> Mensagens relacionadas
+                  <MessageSquare className="w-3.5 h-3.5" /> {tr("Mensajes relacionados", "Mensagens relacionadas", "Related messages")}
                 </p>
-                {dados.mensagens.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma mensagem vinculada.</p>}
+                {dados.mensagens.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{tr("No hay mensajes vinculados.", "Nenhuma mensagem vinculada.", "No linked messages.")}</p>
+                )}
                 <div className="space-y-1.5">
                   {dados.mensagens.map((m: any) => (
                     <div key={m.id} className="rounded-md border p-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium truncate">{m.titulo || "Mensagem"}</span>
+                        <span className="text-xs font-medium truncate">{m.titulo || tr("Mensaje", "Mensagem", "Message")}</span>
                         <StatusBadge item={{ tipo: "mensagem", status: m.status }} className="text-[10px]" />
                       </div>
                       <p className="text-[11px] text-muted-foreground">{fmtDataHora(m.agendado_para)}</p>
@@ -153,9 +160,11 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
               <Separator />
               <div>
                 <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
-                  <History className="w-3.5 h-3.5" /> Histórico
+                  <History className="w-3.5 h-3.5" /> {tr("Historial", "Histórico", "History")}
                 </p>
-                {dados.historico.length === 0 && <p className="text-xs text-muted-foreground">Sem alterações registradas.</p>}
+                {dados.historico.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{tr("Sin cambios registrados.", "Sem alterações registradas.", "No changes recorded.")}</p>
+                )}
                 <ul className="space-y-1">
                   {dados.historico.map((h: any) => (
                     <li key={h.id} className="text-[11px] text-muted-foreground">
@@ -171,31 +180,31 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
                   <div className="grid grid-cols-2 gap-2">
                     {item.card_id && (
                       <Button variant="outline" size="sm" asChild>
-                        <a href={`/app/crm?card=${item.card_id}`}>Abrir contato</a>
+                        <a href={`/app/crm?card=${item.card_id}`}>{tr("Abrir contacto", "Abrir contato", "Open contact")}</a>
                       </Button>
                     )}
                     {item.numero && (
                       <Button variant="outline" size="sm" asChild>
-                        <a href={`/app/conversas?numero=${item.numero}`}>Abrir conversa</a>
+                        <a href={`/app/conversas?numero=${item.numero}`}>{tr("Abrir conversación", "Abrir conversa", "Open chat")}</a>
                       </Button>
                     )}
                     <Button variant="outline" size="sm" onClick={() => mudarStatus("confirmado")}>
-                      <Check className="w-4 h-4 mr-1" /> Confirmar
+                      <Check className="w-4 h-4 mr-1" /> {tr("Confirmar", "Confirmar", "Confirm")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => onEditar(item)}>
-                      <Pencil className="w-4 h-4 mr-1" /> Editar
+                      <Pencil className="w-4 h-4 mr-1" /> {tr("Editar", "Editar", "Edit")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => mudarStatus("concluido")}>
-                      <CheckCheck className="w-4 h-4 mr-1" /> Concluir
+                      <CheckCheck className="w-4 h-4 mr-1" /> {tr("Completar", "Concluir", "Complete")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => mudarStatus("falta")}>
-                      <UserX className="w-4 h-4 mr-1" /> Marcar falta
+                      <UserX className="w-4 h-4 mr-1" /> {tr("Marcar inasistencia", "Marcar falta", "Mark no-show")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => setConfirmar("cancelar")}>
-                      <Ban className="w-4 h-4 mr-1" /> Cancelar
+                      <Ban className="w-4 h-4 mr-1" /> {tr("Cancelar", "Cancelar", "Cancel")}
                     </Button>
                     <Button variant="destructive" size="sm" onClick={() => setConfirmar("excluir")}>
-                      <Trash2 className="w-4 h-4 mr-1" /> Excluir
+                      <Trash2 className="w-4 h-4 mr-1" /> {tr("Eliminar", "Excluir", "Delete")}
                     </Button>
                   </div>
                 </>
@@ -209,16 +218,26 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirmar === "excluir" ? "Excluir compromisso?" : "Cancelar compromisso?"}
+              {confirmar === "excluir"
+                ? tr("¿Eliminar cita?", "Excluir compromisso?", "Delete appointment?")
+                : tr("¿Cancelar cita?", "Cancelar compromisso?", "Cancel appointment?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmar === "excluir"
-                ? "O compromisso será removido da agenda e do Google Agenda. Esta ação não pode ser desfeita."
-                : "O compromisso ficará marcado como cancelado e sai da agenda ativa."}
+                ? tr(
+                    "La cita se eliminará de la agenda y de Google Calendar. Esta acción no se puede deshacer.",
+                    "O compromisso será removido da agenda e do Google Agenda. Esta ação não pode ser desfeita.",
+                    "The appointment will be removed from the calendar and Google Calendar. This action cannot be undone."
+                  )
+                : tr(
+                    "La cita quedará marcada como cancelada y saldrá de la agenda activa.",
+                    "O compromisso ficará marcado como cancelado e sai da agenda ativa.",
+                    "The appointment will be marked as canceled and removed from the active schedule."
+                  )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogCancel>{tr("Volver", "Voltar", "Back")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 const acao = confirmar;
@@ -227,7 +246,7 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
                 else mudarStatus("cancelado");
               }}
             >
-              Confirmar
+              {tr("Confirmar", "Confirmar", "Confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

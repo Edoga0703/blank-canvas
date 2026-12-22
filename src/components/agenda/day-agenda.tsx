@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Plus, MessageSquare, Clock, User, Check, Ban } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   corDoItem, fimItem, fmtHora, mesmoDia, StatusBadge,
   type Bloqueio, type Item, type Profissional, type Servico, type TipoAgendamento,
@@ -20,6 +21,7 @@ type Props = {
 
 /** Agenda cronológica (dia ou semana), em cartões — mais legível que a grade de horas. */
 export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloqueios = [], onAbrirItem, onCriar, onStatus }: Props) {
+  const { tr, localeCode } = useLanguage();
   const hoje = new Date();
 
   const grupos = useMemo(() => dias.map((d) => ({
@@ -48,17 +50,19 @@ export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloquei
             </span>
             <div className="min-w-0">
               <p className="text-sm font-semibold capitalize truncate">
-                {dia.toLocaleDateString("pt-BR", { weekday: "long" })}
+                {dia.toLocaleDateString(localeCode, { weekday: "long" })}
               </p>
               <p className="text-[11px] text-muted-foreground">
-                {dia.toLocaleDateString("pt-BR", { day: "2-digit", month: "long" })} · {lista.length} item(ns)
+                {dia.toLocaleDateString(localeCode, { day: "2-digit", month: "long" })} · {lista.length}{" "}
+                {tr("elemento(s)", "item(ns)", "item(s)")}
               </p>
             </div>
             <Button
               variant="ghost" size="sm" className="ml-auto h-8 text-xs"
+              aria-label={tr("Agregar cita en este día", "Adicionar compromisso neste dia", "Add appointment on this day")}
               onClick={() => onCriar(dia)}
             >
-              <Plus className="w-4 h-4 mr-1" /> Adicionar
+              <Plus className="w-4 h-4 mr-1" /> {tr("Agregar", "Adicionar", "Add")}
             </Button>
           </header>
 
@@ -67,7 +71,7 @@ export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloquei
               {blocos.map((b) => (
                 <li key={b.id} className="flex items-center gap-2 rounded-lg border border-dashed bg-card/90 px-3 py-2">
                   <Ban className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="text-xs font-medium">{b.motivo || "Horário bloqueado"}</span>
+                  <span className="text-xs font-medium">{b.motivo || tr("Horario bloqueado", "Horário bloqueado", "Blocked time")}</span>
                   <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
                     {fmtHora(b.inicio)} – {fmtHora(b.fim)}
                   </span>
@@ -82,7 +86,7 @@ export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloquei
               onClick={() => onCriar(dia)}
               className="w-full px-3 py-6 text-sm text-muted-foreground hover:bg-muted/40"
             >
-              Sem compromissos neste dia. Clique para agendar.
+              {tr("Sin citas este día. Haz clic para agendar.", "Sem compromissos neste dia. Clique para agendar.", "No appointments on this day. Click to schedule.")}
             </button>
           ) : (
             <ul className="space-y-2 p-3">
@@ -104,7 +108,12 @@ export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloquei
                       role="button"
                       tabIndex={0}
                       onClick={() => onAbrirItem(i)}
-                      onKeyDown={(e) => { if (e.key === "Enter") onAbrirItem(i); }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onAbrirItem(i);
+                        }
+                      }}
                       className={`group flex flex-1 cursor-pointer items-center gap-3 rounded-lg border bg-card p-3 transition-all hover:border-primary/40 hover:shadow-sm ${concluido ? "opacity-70" : ""}`}
                     >
                       <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: cor }} aria-hidden="true" />
@@ -113,7 +122,7 @@ export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloquei
                           {i.tipo === "mensagem" && (
                             <MessageSquare className="w-3.5 h-3.5 shrink-0 text-violet-600" aria-hidden="true" />
                           )}
-                          {i.titulo || i.nome_lead || (i.tipo === "mensagem" ? "Mensagem programada" : "Compromisso")}
+                          {i.titulo || i.nome_lead || (i.tipo === "mensagem" ? tr("Mensaje programado", "Mensagem programada", "Scheduled message") : tr("Cita", "Compromisso", "Appointment"))}
                         </p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                           {i.nome_lead && <span className="truncate">{i.nome_lead}</span>}
@@ -129,7 +138,7 @@ export function DayAgenda({ dias, itens, servicos, tipos, profissionais, bloquei
                           className="h-7 shrink-0 px-2 text-[11px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                           onClick={(e) => { e.stopPropagation(); onStatus(i, "concluido"); }}
                         >
-                          <Check className="mr-1 w-3.5 h-3.5" /> Concluir
+                          <Check className="mr-1 w-3.5 h-3.5" /> {tr("Completar", "Concluir", "Complete")}
                         </Button>
                       )}
                       <StatusBadge item={i} className="shrink-0 text-[10px]" />

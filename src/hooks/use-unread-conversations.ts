@@ -1,34 +1,45 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-const readKey = (cid: string) => `conv-read:${cid}`;
+// Clave por usuario: en un navegador compartido, el estado leído/no leído de
+// un agente no debe pisar el de otro. Sin userId se usa la clave legada.
+const readKey = (cid: string, userId?: string | null) =>
+  userId ? `conv-read:${cid}:${userId}` : `conv-read:${cid}`;
 
-export function getConvReadMap(companyId: string): Record<string, string> {
-  if (typeof window === "undefined") return {};
-  try { return JSON.parse(localStorage.getItem(readKey(companyId)) || "{}") || {}; }
+function readStoredMap(key: string): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; }
   catch { return {}; }
 }
 
-export function markConvRead(companyId: string, numero: string, when: string = new Date().toISOString()) {
+export function getConvReadMap(companyId: string, userId?: string | null): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  if (!userId) return readStoredMap(readKey(companyId));
+  // Migración suave: la clave legada (compartida) es la base y la del usuario
+  // manda encima; así el conteo no salta al desplegar y luego diverge por
+  // usuario a medida que cada uno marca leído/no leído.
+  return { ...readStoredMap(readKey(companyId)), ...readStoredMap(readKey(companyId, userId)) };
+}
+
+export function markConvRead(companyId: string, numero: string, when: string = new Date().toISOString(), userId?: string | null) {
   if (typeof window === "undefined" || !companyId || !numero) return;
-  const map = getConvReadMap(companyId);
+  const map = getConvReadMap(companyId, userId);
   map[numero] = when;
-  try { localStorage.setItem(readKey(companyId), JSON.stringify(map)); } catch {}
+  try { localStorage.setItem(readKey(companyId, userId), JSON.stringify(map)); } catch {}
   try { window.dispatchEvent(new CustomEvent("conv-read-changed", { detail: { companyId, numero } })); } catch {}
 }
 
 /** Sentinela: conversa marcada manualmente como "não lida" (estilo WhatsApp). */
 export const CONV_FORCE_UNREAD = "force-unread";
 
-export function markConvUnread(companyId: string, numero: string) {
+export function markConvUnread(companyId: string, numero: string, userId?: string | null) {
   if (typeof window === "undefined" || !companyId || !numero) return;
-  const map = getConvReadMap(companyId);
+  const map = getConvReadMap(companyId, userId);
   map[numero] = CONV_FORCE_UNREAD;
-  try { localStorage.setItem(readKey(companyId), JSON.stringify(map)); } catch {}
+  try { localStorage.setItem(readKey(companyId, userId), JSON.stringify(map)); } catch {}
   try { window.dispatchEvent(new CustomEvent("conv-read-changed", { detail: { companyId, numero } })); } catch {}
 }
 
-let unreadCache: { cid: string; onlyOwnerId: string | null; count: number; at: number } | null = null;
+let unreadCache: { cid: string; onlyOwnerId: string | null; userId: string | null; count: number; at: number } | null = null;
 
 /**
  * Conta conversas cuja última mensagem é de entrada E ainda não foi "lida"
@@ -36,11 +47,12 @@ let unreadCache: { cid: string; onlyOwnerId: string | null; count: number; at: n
  */
 export function useUnreadConversations(
   companyId?: string | null,
-  opts?: { onlyOwnerId?: string | null },
+  opts?: { onlyOwnerId?: string | null; userId?: string | null },
 ) {
   const onlyOwnerId = opts?.onlyOwnerId ?? null;
+  const userId = opts?.userId ?? null;
   const [count, setCount] = useState(() => {
-    if (companyId && unreadCache && unreadCache.cid === companyId && unreadCache.onlyOwnerId === onlyOwnerId) {
+    if (companyId && unreadCache && unreadCache.cid === companyId && unreadCache.onlyOwnerId === onlyOwnerId && unreadCache.userId === userId) {
       return unreadCache.count;
     }
     return 0;
@@ -54,7 +66,7 @@ export function useUnreadConversations(
 
     async function load() {
       // Se foi consultado há menos de 10s e não foi por evento novo, usa cache
-      if (unreadCache && unreadCache.cid === cid && unreadCache.onlyOwnerId === onlyOwnerId && Date.now() - unreadCache.at < 10000) {
+      if (unreadCache && unreadCache.cid === cid && unreadCache.onlyOwnerId === onlyOwnerId && unreadCache.userId === userId && Date.now() - unreadCache.at < 10000) {
         setCount(unreadCache.count);
         return;
       }
@@ -94,7 +106,7 @@ export function useUnreadConversations(
         if (cancelled) return;
         permitidos = new Set(ownedNumbers);
       }
-      const readMap = getConvReadMap(cid);
+      const readMap = getConvReadMap(cid, userId);
       let c = 0;
       for (const [numero, info] of latest.entries()) {
         if (permitidos && !permitidos.has(numero)) continue;
@@ -103,7 +115,7 @@ export function useUnreadConversations(
         const readAt = readMap[numero];
         if (!readAt || new Date(readAt).getTime() < new Date(info.created_at).getTime()) c++;
       }
-      unreadCache = { cid, onlyOwnerId, count: c, at: Date.now() };
+      unreadCache = { cid, onlyOwnerId, userId, count: c, at: Date.now() };
       setCount(c);
     }
 
@@ -137,7 +149,7 @@ export function useUnreadConversations(
       supabase.removeChannel(ch);
       window.removeEventListener("conv-read-changed", onRead);
     };
-  }, [companyId, onlyOwnerId]);
+  }, [companyId, onlyOwnerId, userId]);
 
   return count;
 }

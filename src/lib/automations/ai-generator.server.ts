@@ -171,11 +171,17 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
       } else if (src.type === "control.split_ab") {
         const variants = Array.isArray((src.config as any)?.variants) ? (src.config as any).variants : [];
         for (const v of variants) if (v?.id) allowedPorts.add(String(v.id));
+      } else if (src.type === "ai.classify_and_route") {
+        const intents = Array.isArray((src.config as any)?.intents) ? (src.config as any).intents : [];
+        for (const intent of intents) if (intent?.id) allowedPorts.add(String(intent.id));
+        allowedPorts.add("fallback");
       }
 
-      if (src.type === "messaging.wait_for_reply" && edge.sourcePort === "replied") {
+      if (allowedPorts.size === 0) {
+        errors.push(`Arista "${edge.id}": el nodo terminal "${src.id}" (${src.type}) no admite conexiones de salida.`);
+      } else if (src.type === "messaging.wait_for_reply" && edge.sourcePort === "replied") {
         errors.push(`Arista "${edge.id}": messaging.wait_for_reply usa puerto "reply", no "replied".`);
-      } else if (allowedPorts.size > 0 && !allowedPorts.has(edge.sourcePort)) {
+      } else if (!allowedPorts.has(edge.sourcePort)) {
         errors.push(
           `Arista "${edge.id}": puerto "${edge.sourcePort}" inválido para "${src.type}" (válidos: ${Array.from(allowedPorts).join(", ")}).`,
         );

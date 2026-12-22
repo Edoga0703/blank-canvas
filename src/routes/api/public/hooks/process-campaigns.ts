@@ -63,9 +63,9 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             // 1) Instância ativa e conectada (se a campanha definiu whatsapp_instance_id, NUNCA faz fallback para outro número)
             let inst = null;
             if (c.whatsapp_instance_id) {
-              const { data: specificInst } = await supabaseAdmin
+              const { data: specificInst } = await (supabaseAdmin as any)
                 .from("whatsapp_instances")
-                .select("id, instance_name, instance_token, status, paused, provider, provider_type, phone_number_id, waba_id")
+                .select("id, instance_name, instance_token, status, paused, provider, provider_type, phone_number_id, waba_id, external_connection_id")
                 .eq("id", c.whatsapp_instance_id)
                 .eq("company_id", c.company_id)
                 .maybeSingle();
@@ -81,6 +81,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                   paused: !!specificInst.paused,
                   phone_number_id: specificInst.phone_number_id ?? null,
                   waba_id: specificInst.waba_id ?? null,
+                  external_connection_id: specificInst.external_connection_id ?? null,
                 };
               }
               if (!inst || inst.paused) {
@@ -222,26 +223,36 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
 
             const pularAtivosDias = c.pular_ativos_dias ?? 15;
             const activeTargetIds = new Set<string>();
-            if (pularAtivosDias > 0) {
+            if (pularAtivosDias > 0 && batchVariants.length > 0) {
               const desde = new Date(Date.now() - pularAtivosDias * 86_400_000).toISOString();
-              const checks = await Promise.all(
-                (pending as any[]).map(async (t) => {
-                  const variants = Array.from(
-                    new Set([String(t.contato_numero || ""), normalizeBrNumber(t.contato_numero), ...phoneVariants(t.contato_numero)].filter(Boolean)),
-                  );
-                  if (!variants.length) return { id: t.id, active: false };
-                  const { data: recente } = await supabaseAdmin
+              const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+              const recentes = await fetchPagedRows<{ numero: string }>(
+                () =>
+                  supabaseAdmin
                     .from("mensagens")
-                    .select("id")
+                    .select("numero")
                     .eq("company_id", c.company_id)
-                    .in("numero", variants)
+                    .in("numero", batchVariants)
                     .gte("created_at", desde)
-                    .limit(1);
-                  return { id: t.id, active: Boolean(recente && recente.length > 0) };
-                }),
+                    .order("id", { ascending: true }),
+                { maxRows: 10_000, pageSize: 1000 },
               );
-              for (const chk of checks) {
-                if (chk.active) activeTargetIds.add(chk.id);
+              const ativos = new Set<string>();
+              for (const row of recentes) {
+                const raw = String(row?.numero || "").trim();
+                if (!raw) continue;
+                ativos.add(raw);
+                const norm = normalizeBrNumber(raw);
+                if (norm) ativos.add(norm);
+                for (const v of phoneVariants(raw)) ativos.add(v);
+              }
+              for (const t of pending as any[]) {
+                const variants = [
+                  String(t.contato_numero || ""),
+                  normalizeBrNumber(t.contato_numero),
+                  ...phoneVariants(t.contato_numero),
+                ].filter(Boolean);
+                if (variants.some((v) => ativos.has(v))) activeTargetIds.add(t.id);
               }
             }
 
@@ -396,22 +407,27 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                 }
                 enviados++;
               } catch (e: any) {
+                const errMsg = String(e?.message ?? e).slice(0, 500);
+                const isPermanent =
+                  /invalid|forbidden|blocked|24h|24 horas|response window|advanced access|missing permissions|403|template|recipient|não autorizado|opt_out/i.test(
+                    errMsg,
+                  );
                 const tent = (t.tentativas ?? 0) + 1;
                 const maxT = t.max_tentativas ?? 3;
-                if (tent < maxT) {
+                if (!isPermanent && tent < maxT) {
                   // retry com backoff exponencial (30s, 2min, 8min)
                   const backoffSeg = 30 * Math.pow(4, tent - 1);
                   await supabaseAdmin.from("campaign_target").update({
                     tentativas: tent,
                     proxima_em: new Date(Date.now() + backoffSeg * 1000).toISOString(),
-                    erro: String(e?.message ?? e).slice(0, 500),
-                  }).eq("id", t.id);
+                    erro: errMsg,
+                  }).eq("id", t.id).eq("campaign_id", c.id);
                 } else {
                   await supabaseAdmin.from("campaign_target").update({
                     status: "falhou",
                     tentativas: tent,
-                    erro: String(e?.message ?? e).slice(0, 500),
-                  }).eq("id", t.id);
+                    erro: errMsg,
+                  }).eq("id", t.id).eq("campaign_id", c.id);
                   falhas++;
                 }
               }
@@ -437,7 +453,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               enviados_hoje: enviadosHoje + enviados,
               enviados_hoje_data: hojeLocal,
               proximo_envio_em: new Date(Date.now() + nextDelaySeg * 1000).toISOString(),
-            }).eq("id", c.id);
+            }).eq("id", c.id).eq("company_id", c.company_id);
 
             processed.push({ id: c.id, enviados, falhas, pulados });
           }

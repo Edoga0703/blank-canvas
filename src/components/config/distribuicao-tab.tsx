@@ -18,6 +18,8 @@ import {
   Play,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   getDefaultQueue,
   updateMemberStatus,
@@ -26,6 +28,8 @@ import {
 } from "@/lib/distribution.functions";
 
 export function DistribuicaoTab() {
+  const { tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const fetchQueue = useServerFn(getDefaultQueue);
   const setStatus = useServerFn(updateMemberStatus);
   const setOrder = useServerFn(updateQueueOrder);
@@ -41,7 +45,7 @@ export function DistribuicaoTab() {
       const data = await fetchQueue();
       setQueue(data);
     } catch (e: any) {
-      toast.error("Erro ao carregar fila: " + e.message);
+      toast.error(tr("Error al cargar la cola: ", "Erro ao carregar fila: ", "Failed to load queue: ") + e.message);
     } finally {
       setLoading(false);
     }
@@ -73,7 +77,7 @@ export function DistribuicaoTab() {
         },
       });
     } catch (e: any) {
-      toast.error("Erro ao salvar ordem: " + e.message);
+      toast.error(tr("Error al guardar el orden: ", "Erro ao salvar ordem: ", "Failed to save order: ") + e.message);
       reload();
     }
   };
@@ -87,23 +91,37 @@ export function DistribuicaoTab() {
           m.id === memberId ? { ...m, ativo: !currentStatus } : m
         ),
       });
-      toast.success(currentStatus ? "Distribuição pausada" : "Distribuição ativada");
+      toast.success(
+        currentStatus
+          ? tr("Distribución pausada", "Distribuição pausada", "Distribution paused")
+          : tr("Distribución activada", "Distribuição ativada", "Distribution enabled")
+      );
     } catch (e: any) {
-      toast.error("Erro ao alterar status: " + e.message);
+      toast.error(tr("Error al cambiar el estado: ", "Erro ao alterar status: ", "Failed to update status: ") + e.message);
     }
   };
 
   const handleRemove = async (memberId: string) => {
-    if (!confirm("Tem certeza que deseja remover este membro da fila?")) return;
+    const ok = await confirmDialog({
+      title: tr("¿Quitar este miembro de la cola?", "Remover este membro da fila?", "Remove this member from the queue?"),
+      description: tr(
+        "Dejará de recibir nuevos leads asignados automáticamente hasta que lo vuelvas a agregar.",
+        "Ele deixará de receber novos leads atribuídos automaticamente até ser adicionado novamente.",
+        "They will stop receiving automatically assigned leads until added back."
+      ),
+      confirmLabel: tr("Quitar", "Remover", "Remove"),
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await removeMember({ data: { memberId } });
       setQueue({
         ...queue,
         members: queue.members.filter((m: any) => m.id !== memberId),
       });
-      toast.success("Membro removido da fila");
+      toast.success(tr("Miembro quitado de la cola", "Membro removido da fila", "Member removed from queue"));
     } catch (e: any) {
-      toast.error("Erro ao remover membro: " + e.message);
+      toast.error(tr("Error al quitar el miembro: ", "Erro ao remover membro: ", "Failed to remove member: ") + e.message);
     }
   };
 
@@ -111,7 +129,9 @@ export function DistribuicaoTab() {
     return (
       <div className="flex flex-col items-center justify-center p-20 gap-4">
         <Loader2 className="size-10 animate-spin text-primary opacity-50" />
-        <p className="text-sm text-muted-foreground animate-pulse">Carregando fila única...</p>
+        <p className="text-sm text-muted-foreground animate-pulse">
+          {tr("Cargando cola única...", "Carregando fila única...", "Loading distribution queue...")}
+        </p>
       </div>
     );
   }
@@ -123,13 +143,19 @@ export function DistribuicaoTab() {
           <ListOrdered className="size-10 text-primary/40" />
         </div>
         <div className="max-w-md space-y-2">
-          <h3 className="text-lg font-semibold text-foreground">Fila não inicializada</h3>
+          <h3 className="text-lg font-semibold text-foreground">
+            {tr("Cola no inicializada", "Fila não inicializada", "Queue not initialized")}
+          </h3>
           <p className="text-sm text-muted-foreground">
-            Aguarde um momento enquanto o sistema configura sua fila única de distribuição.
+            {tr(
+              "Espera un momento mientras el sistema configura tu cola única de distribución.",
+              "Aguarde um momento enquanto o sistema configura sua fila única de distribuição.",
+              "Please wait a moment while the system sets up your distribution queue."
+            )}
           </p>
         </div>
         <Button onClick={reload} variant="outline" className="rounded-xl px-8">
-          Tentar Novamente
+          {tr("Intentar de nuevo", "Tentar Novamente", "Try again")}
         </Button>
       </Card>
     );
@@ -140,14 +166,23 @@ export function DistribuicaoTab() {
       <div className="space-y-6 w-full max-w-4xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-muted/30 p-4 rounded-xl border border-border/50">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-foreground">Distribuição de Equipe</h2>
+            <h2 className="text-xl font-bold tracking-tight text-foreground">
+              {tr("Distribución de Equipo", "Distribuição de Equipe", "Team Distribution")}
+            </h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Defina a ordem de prioridade e quem está disponível para receber novos leads.
+              {tr(
+                "Define el orden de prioridad y quién está disponible para recibir nuevos leads.",
+                "Defina a ordem de prioridade e quem está disponível para receber novos leads.",
+                "Set the priority order and who is available to receive new leads."
+              )}
             </p>
           </div>
           <div className="flex items-center gap-3">
             <Badge variant="secondary" className="bg-primary/5 text-primary border-none font-bold px-3 py-1">
-              MODO: {queue.strategy === "round_robin" ? "RODÍZIO (ROUND ROBIN)" : "SEQUENCIAL"}
+              {tr("MODO", "MODO", "MODE")}:{" "}
+              {queue.strategy === "round_robin"
+                ? tr("ROTACIÓN (ROUND ROBIN)", "RODÍZIO (ROUND ROBIN)", "ROUND ROBIN")
+                : tr("SECUENCIAL", "SEQUENCIAL", "SEQUENTIAL")}
             </Badge>
           </div>
         </div>
@@ -159,6 +194,7 @@ export function DistribuicaoTab() {
               Date.now() - new Date(m.profile.last_seen_at).getTime() < 5 * 60 * 1000;
             const isFirst = idx === 0;
             const isLast = idx === queue.members.length - 1;
+            const memberName = m.profile?.nome || tr("Usuario", "Usuário", "User");
 
             return (
               <Card
@@ -177,22 +213,22 @@ export function DistribuicaoTab() {
                       className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-background shadow-sm ${
                         online ? "bg-emerald-500" : "bg-slate-300"
                       }`}
-                      title={online ? "Online" : "Offline"}
+                      title={online ? tr("En línea", "Online", "Online") : tr("Desconectado", "Offline", "Offline")}
                     />
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-base truncate text-foreground">
-                        {m.profile?.nome || "Usuário"}
+                        {memberName}
                       </h3>
                       <span className="text-[10px] font-bold font-mono text-primary bg-primary/5 px-2 py-0.5 rounded-full border border-primary/10 whitespace-nowrap">
-                        ORDEM {idx + 1}
+                        {tr("ORDEN", "ORDEM", "ORDER")} {idx + 1}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                       <MessageSquare className="size-3" />
-                      {m.leads_count || 0} leads atendidos
+                      {m.leads_count || 0} {tr("leads atendidos", "leads atendidos", "leads handled")}
                     </p>
                   </div>
 
@@ -204,6 +240,7 @@ export function DistribuicaoTab() {
                           size="icon"
                           className="size-8 rounded-lg hover:bg-primary/10 hover:text-primary transition-colors"
                           onClick={() => moveMember(idx, "up")}
+                          aria-label={tr(`Subir prioridad de ${memberName}`, `Subir prioridade de ${memberName}`, `Move ${memberName} up`)}
                         >
                           <ArrowUp className="size-4" />
                         </Button>
@@ -214,6 +251,7 @@ export function DistribuicaoTab() {
                           size="icon"
                           className="size-8 rounded-lg hover:bg-primary/10 hover:text-primary transition-colors"
                           onClick={() => moveMember(idx, "down")}
+                          aria-label={tr(`Bajar prioridad de ${memberName}`, `Descer prioridade de ${memberName}`, `Move ${memberName} down`)}
                         >
                           <ArrowDown className="size-4" />
                         </Button>
@@ -226,16 +264,22 @@ export function DistribuicaoTab() {
                         size="icon"
                         className="size-8 rounded-lg hover:bg-amber-500/10 hover:text-amber-500 transition-colors"
                         onClick={() => handleToggle(m.id, m.ativo)}
-                        title={m.ativo ? "Pausar" : "Ativar"}
+                        title={m.ativo ? tr("Pausar", "Pausar", "Pause") : tr("Activar", "Ativar", "Enable")}
+                        aria-label={
+                          m.ativo
+                            ? tr(`Pausar distribución para ${memberName}`, `Pausar distribuição para ${memberName}`, `Pause distribution for ${memberName}`)
+                            : tr(`Activar distribución para ${memberName}`, `Ativar distribuição para ${memberName}`, `Enable distribution for ${memberName}`)
+                        }
                       >
                         {m.ativo ? <Pause className="size-4" /> : <Play className="size-4" />}
                       </Button>
-                      
+
                       <Button
                         variant="ghost"
                         size="icon"
                         className="size-8 rounded-lg hover:bg-destructive/10 hover:text-destructive transition-colors"
                         onClick={() => handleRemove(m.id)}
+                        aria-label={tr(`Quitar a ${memberName} de la cola`, `Remover ${memberName} da fila`, `Remove ${memberName} from queue`)}
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -246,6 +290,7 @@ export function DistribuicaoTab() {
                         checked={m.ativo}
                         onCheckedChange={() => handleToggle(m.id, m.ativo)}
                         className="data-[state=checked]:bg-emerald-500"
+                        aria-label={tr(`Disponibilidad de ${memberName}`, `Disponibilidade de ${memberName}`, `Availability for ${memberName}`)}
                       />
                     </div>
                   </div>
@@ -257,10 +302,15 @@ export function DistribuicaoTab() {
 
         {queue.members.length === 0 && (
           <div className="p-12 text-center text-sm text-muted-foreground bg-muted/10 border border-dashed rounded-2xl italic">
-            Nenhum usuário disponível para distribuição nesta empresa.
+            {tr(
+              "No hay usuarios disponibles para distribución en esta empresa.",
+              "Nenhum usuário disponível para distribuição nesta empresa.",
+              "No users available for distribution in this company."
+            )}
           </div>
         )}
       </div>
+      {ConfirmModal}
     </div>
   );
 }

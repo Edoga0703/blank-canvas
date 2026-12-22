@@ -20,23 +20,9 @@ export const resetCompanyData = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Tabelas para limpar dados (preservando a empresa e usuários)
-    // A ordem importa devido a chaves estrangeiras
+    // Preserva SEMPRE histórico de mensagens (public.mensagens) e trilha de auditoria (public.audit_log).
+    // Lista alinhada às tabelas reais existentes no esquema (ordem respeita FKs).
     const tablesToClear = [
-      "mensagens",
-      "conversas",
-      "crm_cards",
-      "crm_columns",
-      "crm_boards",
-      "contatos",
-      "campanha_alvos",
-      "campanhas",
-      "agendamentos",
-      "quick_replies",
-      "produtos",
-      "servicos",
-      "csat_respostas",
-      "audit_log",
       "automation_step_runs",
       "automation_jobs",
       "automation_executions",
@@ -44,35 +30,59 @@ export const resetCompanyData = createServerFn({ method: "POST" })
       "automation_conversation_control",
       "automation_workflow_versions",
       "automation_workflows",
-      "automation_logs",
-      "ai_training_data",
-      "agent_ai_configs"
+      "crm_cards",
     ];
 
-    // Executar as deleções
+    const startedAt = new Date().toISOString();
+    await supabaseAdmin.from("audit_log").insert({
+      company_id: companyId,
+      user_id: userId,
+      acao: "company_data_reset_started",
+      recurso: "company",
+      detalhes: { timestamp: startedAt, requested_by: userId, tables: tablesToClear },
+    });
+
+    const cleared: string[] = [];
+    const failed: Array<{ table: string; error: string }> = [];
+
     for (const table of tablesToClear) {
       try {
         const { error } = await supabaseAdmin
           .from(table as any)
           .delete()
           .eq("company_id", companyId);
-        
+
         if (error) {
           console.error(`Erro ao limpar tabela ${table}:`, error);
+          failed.push({ table, error: error.message });
+        } else {
+          cleared.push(table);
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error(`Falha crítica ao limpar tabela ${table}:`, err);
+        failed.push({ table, error: String(err?.message || err) });
       }
     }
 
-    // Registrar ação no log de auditoria master
     await supabaseAdmin.from("audit_log").insert({
       company_id: companyId,
       user_id: userId,
-      acao: "company_data_reset",
+      acao: failed.length === 0 ? "company_data_reset_completed" : "company_data_reset_partial",
       recurso: "company",
-      detalhes: { timestamp: new Date().toISOString(), requested_by: userId }
+      detalhes: {
+        timestamp: new Date().toISOString(),
+        requested_by: userId,
+        cleared,
+        failed,
+      },
     });
 
-    return { success: true, message: "Dados da empresa resetados com sucesso." };
-  });
+    return {
+      success: failed.length === 0,
+      cleared,
+      failed,
+      message:
+        failed.length === 0
+          ? "Dados operacionais resetados com sucesso (mensagens e auditoria preservadas)."
+          : `Reset concluído com falhas em ${failed.length} tabela(s).`,
+    };  });

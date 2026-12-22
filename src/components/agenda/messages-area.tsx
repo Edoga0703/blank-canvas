@@ -14,6 +14,7 @@ import {
 import {
   CalendarClock, Send, AlertTriangle, Ban, MoreVertical, Search, X, MessageSquare, ExternalLink,
 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   StatusBadge, fmtData, fmtDataHora, fmtHora, iniciais, mesmoDia,
   type Item, type Profissional,
@@ -33,6 +34,7 @@ type Props = {
 export function MessagesArea({
   mensagens, compromissos, profissionais, podeEditar, onNova, onEditar, onAcao, onExcluir,
 }: Props) {
+  const { tr } = useLanguage();
   const [aba, setAba] = useState<"fila" | "calendario" | "historico">("fila");
   const [busca, setBusca] = useState("");
   const [status, setStatus] = useState("todos");
@@ -73,45 +75,50 @@ export function MessagesArea({
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Metric icon={CalendarClock} label="Programadas" valor={metricas.programadas} cor="text-violet-600" />
-        <Metric icon={Send} label="Enviadas hoje" valor={metricas.enviadasHoje} cor="text-emerald-600" />
-        <Metric icon={AlertTriangle} label="Falhas" valor={metricas.falhas} cor="text-red-600" />
-        <Metric icon={Ban} label="Canceladas" valor={metricas.canceladas} cor="text-muted-foreground" />
+        <Metric icon={CalendarClock} label={tr("Programados", "Programadas", "Scheduled")} valor={metricas.programadas} cor="text-violet-600" />
+        <Metric icon={Send} label={tr("Enviados hoy", "Enviadas hoje", "Sent today")} valor={metricas.enviadasHoje} cor="text-emerald-600" />
+        <Metric icon={AlertTriangle} label={tr("Fallidos", "Falhas", "Failed")} valor={metricas.falhas} cor="text-red-600" />
+        <Metric icon={Ban} label={tr("Cancelados", "Canceladas", "Canceled")} valor={metricas.canceladas} cor="text-muted-foreground" />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs value={aba} onValueChange={(v: any) => setAba(v)}>
           <TabsList className="h-8">
-            <TabsTrigger value="fila" className="text-xs">Fila</TabsTrigger>
-            <TabsTrigger value="calendario" className="text-xs">Calendário</TabsTrigger>
-            <TabsTrigger value="historico" className="text-xs">Histórico</TabsTrigger>
+            <TabsTrigger value="fila" className="text-xs">{tr("Cola", "Fila", "Queue")}</TabsTrigger>
+            <TabsTrigger value="calendario" className="text-xs">{tr("Calendario", "Calendário", "Calendar")}</TabsTrigger>
+            <TabsTrigger value="historico" className="text-xs">{tr("Historial", "Histórico", "History")}</TabsTrigger>
           </TabsList>
         </Tabs>
         <Button size="sm" onClick={onNova}>
-          <MessageSquare className="w-4 h-4 mr-1" /> Programar mensagem
+          <MessageSquare className="w-4 h-4 mr-1" /> {tr("Programar mensaje", "Programar mensagem", "Schedule message")}
         </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2">
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-          <Input className="pl-8 h-8 text-xs" aria-label="Buscar mensagens"
-            placeholder="Buscar por nome, telefone ou conteúdo" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Input
+            className="pl-8 h-8 text-xs"
+            aria-label={tr("Buscar mensajes", "Buscar mensagens", "Search messages")}
+            placeholder={tr("Buscar por nombre, teléfono o contenido", "Buscar por nome, telefone ou conteúdo", "Search by name, phone or content")}
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
         </div>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-8 w-[140px] text-xs" aria-label="Status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[140px] text-xs" aria-label={tr("Estado", "Status", "Status")}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="todos">Todos os status</SelectItem>
-            <SelectItem value="pendente">Programada</SelectItem>
-            <SelectItem value="enviado">Enviada</SelectItem>
-            <SelectItem value="erro">Falhou</SelectItem>
-            <SelectItem value="cancelado">Cancelada</SelectItem>
+            <SelectItem value="todos">{tr("Todos los estados", "Todos os status", "All statuses")}</SelectItem>
+            <SelectItem value="pendente">{tr("Programado", "Programada", "Scheduled")}</SelectItem>
+            <SelectItem value="enviado">{tr("Enviado", "Enviada", "Sent")}</SelectItem>
+            <SelectItem value="erro">{tr("Falló", "Falhou", "Failed")}</SelectItem>
+            <SelectItem value="cancelado">{tr("Cancelado", "Cancelada", "Canceled")}</SelectItem>
           </SelectContent>
         </Select>
         <Select value={resp} onValueChange={setResp}>
-          <SelectTrigger className="h-8 w-[150px] text-xs" aria-label="Responsável"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[150px] text-xs" aria-label={tr("Responsable", "Responsável", "Owner")}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="todos">Todos responsáveis</SelectItem>
+            <SelectItem value="todos">{tr("Todos los responsables", "Todos responsáveis", "All owners")}</SelectItem>
             {profissionais.map((p) => <SelectItem key={p.user_id} value={p.user_id}>{p.nome}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -121,7 +128,7 @@ export function MessagesArea({
         <div className="rounded-lg border bg-card divide-y max-h-[55vh] overflow-auto">
           {filtradas.length === 0 && (
             <div className="p-8 text-center text-sm text-muted-foreground">
-              Nenhuma mensagem nesta visualização.
+              {tr("No hay mensajes en esta vista.", "Nenhuma mensagem nesta visualização.", "No messages in this view.")}
             </div>
           )}
           {aba === "calendario"
@@ -136,53 +143,55 @@ export function MessagesArea({
 
         <aside className="rounded-lg border bg-card p-3">
           {!selecionada ? (
-            <p className="text-sm text-muted-foreground">Selecione uma mensagem para ver os detalhes.</p>
+            <p className="text-sm text-muted-foreground">
+              {tr("Selecciona un mensaje para ver los detalles.", "Selecione uma mensagem para ver os detalhes.", "Select a message to view details.")}
+            </p>
           ) : (
             <div className="space-y-3 text-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold truncate">{selecionada.nome_lead || "Sem nome"}</p>
+                  <p className="font-semibold truncate">{selecionada.nome_lead || tr("Sin nombre", "Sem nome", "Unnamed")}</p>
                   <p className="text-xs text-muted-foreground">{selecionada.numero}</p>
                 </div>
-                <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Fechar" onClick={() => setSelecionada(null)}>
+                <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={tr("Cerrar", "Fechar", "Close")} onClick={() => setSelecionada(null)}>
                   <X className="w-4 h-4" />
                 </Button>
               </div>
               <StatusBadge item={selecionada} />
               <div className="rounded-md bg-muted/50 p-2 text-[13px] whitespace-pre-wrap">{selecionada.mensagem}</div>
               <dl className="space-y-1 text-xs">
-                <Info termo="Data e hora" valor={fmtDataHora(selecionada.agendado_para)} />
-                {selecionada.enviado_em && <Info termo="Enviada em" valor={fmtDataHora(selecionada.enviado_em)} />}
-                <Info termo="Canal" valor={selecionada.canal || "WhatsApp"} />
+                <Info termo={tr("Fecha y hora", "Data e hora", "Date & time")} valor={fmtDataHora(selecionada.agendado_para)} />
+                {selecionada.enviado_em && <Info termo={tr("Enviado el", "Enviada em", "Sent at")} valor={fmtDataHora(selecionada.enviado_em)} />}
+                <Info termo={tr("Canal", "Canal", "Channel")} valor={selecionada.canal || "WhatsApp"} />
                 <Info
-                  termo="Compromisso"
+                  termo={tr("Cita", "Compromisso", "Appointment")}
                   valor={compromissos.find((c) => c.id === (selecionada.appointment_id || ""))?.titulo || "—"}
                 />
                 <Info
-                  termo="Responsável"
+                  termo={tr("Responsable", "Responsável", "Owner")}
                   valor={profissionais.find((p) => p.user_id === selecionada.profissional_id)?.nome || "—"}
                 />
                 {(selecionada.erro || selecionada.motivo_falha) && (
-                  <Info termo="Motivo da falha" valor={selecionada.erro || selecionada.motivo_falha || ""} />
+                  <Info termo={tr("Motivo del error", "Motivo da falha", "Failure reason")} valor={selecionada.erro || selecionada.motivo_falha || ""} />
                 )}
               </dl>
               {podeEditar && (
                 <div className="grid grid-cols-2 gap-2">
                   <Button size="sm" onClick={() => onAcao(selecionada, "enviar_agora")}>
-                    <Send className="w-4 h-4 mr-1" /> Enviar agora
+                    <Send className="w-4 h-4 mr-1" /> {tr("Enviar ahora", "Enviar agora", "Send now")}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => onEditar(selecionada)}>Editar</Button>
-                  <Button size="sm" variant="outline" onClick={() => onAcao(selecionada, "duplicar")}>Duplicar</Button>
-                  <Button size="sm" variant="outline" onClick={() => onAcao(selecionada, "cancelar")}>Cancelar</Button>
+                  <Button size="sm" variant="outline" onClick={() => onEditar(selecionada)}>{tr("Editar", "Editar", "Edit")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => onAcao(selecionada, "duplicar")}>{tr("Duplicar", "Duplicar", "Duplicate")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => onAcao(selecionada, "cancelar")}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
                   {selecionada.numero && (
                     <Button size="sm" variant="outline" asChild className="col-span-2">
                       <a href={`/app/conversas?numero=${selecionada.numero}`}>
-                        <ExternalLink className="w-4 h-4 mr-1" /> Abrir conversa
+                        <ExternalLink className="w-4 h-4 mr-1" /> {tr("Abrir conversación", "Abrir conversa", "Open chat")}
                       </a>
                     </Button>
                   )}
                   <Button size="sm" variant="destructive" className="col-span-2" onClick={() => setConfirmarExcluir(selecionada)}>
-                    Excluir
+                    {tr("Eliminar", "Excluir", "Delete")}
                   </Button>
                 </div>
               )}
@@ -194,17 +203,19 @@ export function MessagesArea({
       <AlertDialog open={!!confirmarExcluir} onOpenChange={(v) => !v && setConfirmarExcluir(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir mensagem?</AlertDialogTitle>
-            <AlertDialogDescription>A mensagem programada será removida definitivamente.</AlertDialogDescription>
+            <AlertDialogTitle>{tr("¿Eliminar mensaje?", "Excluir mensagem?", "Delete message?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tr("El mensaje programado se eliminará definitivamente.", "A mensagem programada será removida definitivamente.", "The scheduled message will be permanently removed.")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogCancel>{tr("Volver", "Voltar", "Back")}</AlertDialogCancel>
             <AlertDialogAction onClick={() => {
               const m = confirmarExcluir;
               setConfirmarExcluir(null);
               setSelecionada(null);
               if (m) onExcluir(m);
-            }}>Excluir</AlertDialogAction>
+            }}>{tr("Eliminar", "Excluir", "Delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -217,7 +228,12 @@ export function MessagesArea({
         role="button"
         tabIndex={0}
         onClick={() => onSelect(m)}
-        onKeyDown={(e) => e.key === "Enter" && onSelect(m)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(m);
+          }
+        }}
         className={`flex items-center gap-2 px-3 py-2 hover:bg-muted/50 cursor-pointer ${sel ? "bg-primary/5" : ""}`}
       >
         <span className="w-7 h-7 shrink-0 rounded-full bg-muted grid place-items-center text-[10px] font-semibold">
@@ -225,7 +241,7 @@ export function MessagesArea({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium truncate">{m.nome_lead || "Sem nome"}</span>
+            <span className="text-sm font-medium truncate">{m.nome_lead || tr("Sin nombre", "Sem nome", "Unnamed")}</span>
             <span className="text-[11px] text-muted-foreground">{fmtData(m.agendado_para)} {fmtHora(m.agendado_para)}</span>
           </div>
           <p className="text-xs text-muted-foreground truncate">{m.mensagem}</p>
@@ -233,17 +249,17 @@ export function MessagesArea({
         <StatusBadge item={m} className="hidden sm:inline-flex" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Ações da mensagem" onClick={(e) => e.stopPropagation()}>
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={tr("Acciones del mensaje", "Ações da mensagem", "Message actions")} onClick={(e) => e.stopPropagation()}>
               <MoreVertical className="w-4 h-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-            <DropdownMenuItem onClick={() => onSelect(m)}>Ver detalhes</DropdownMenuItem>
-            {podeEditar && <DropdownMenuItem onClick={() => onEditar(m)}>Editar</DropdownMenuItem>}
-            {podeEditar && <DropdownMenuItem onClick={() => onAcao(m, "enviar_agora")}>Enviar agora</DropdownMenuItem>}
-            {podeEditar && <DropdownMenuItem onClick={() => onAcao(m, "duplicar")}>Duplicar</DropdownMenuItem>}
-            {podeEditar && m.status === "erro" && <DropdownMenuItem onClick={() => onAcao(m, "reenviar")}>Tentar novamente</DropdownMenuItem>}
-            {podeEditar && <DropdownMenuItem onClick={() => onAcao(m, "cancelar")}>Cancelar</DropdownMenuItem>}
+            <DropdownMenuItem onClick={() => onSelect(m)}>{tr("Ver detalles", "Ver detalhes", "View details")}</DropdownMenuItem>
+            {podeEditar && <DropdownMenuItem onClick={() => onEditar(m)}>{tr("Editar", "Editar", "Edit")}</DropdownMenuItem>}
+            {podeEditar && <DropdownMenuItem onClick={() => onAcao(m, "enviar_agora")}>{tr("Enviar ahora", "Enviar agora", "Send now")}</DropdownMenuItem>}
+            {podeEditar && <DropdownMenuItem onClick={() => onAcao(m, "duplicar")}>{tr("Duplicar", "Duplicar", "Duplicate")}</DropdownMenuItem>}
+            {podeEditar && m.status === "erro" && <DropdownMenuItem onClick={() => onAcao(m, "reenviar")}>{tr("Intentar de nuevo", "Tentar novamente", "Retry")}</DropdownMenuItem>}
+            {podeEditar && <DropdownMenuItem onClick={() => onAcao(m, "cancelar")}>{tr("Cancelar", "Cancelar", "Cancel")}</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

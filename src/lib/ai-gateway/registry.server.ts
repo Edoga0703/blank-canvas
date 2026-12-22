@@ -76,6 +76,63 @@ export function listToolsForScopes(scopes: string[]): ToolDefinition[] {
   return ALL_TOOLS.filter((tool) => scopes.includes(tool.scope));
 }
 
+function matchesSchemaType(value: unknown, expectedType: string): boolean {
+  if (expectedType === "null") return value === null;
+  if (expectedType === "string") return typeof value === "string";
+  if (expectedType === "number") return typeof value === "number" && Number.isFinite(value);
+  if (expectedType === "boolean") return typeof value === "boolean";
+  if (expectedType === "array") return Array.isArray(value);
+  if (expectedType === "object") return value !== null && typeof value === "object" && !Array.isArray(value);
+  return true;
+}
+
+function validateToolArgs(schema: JsonSchemaObject, args: Record<string, any>, toolName: string): void {
+  const props = schema.properties ?? {};
+  const required = Array.isArray(schema.required) ? schema.required : [];
+
+  for (const key of required) {
+    if (args[key] === undefined || args[key] === null) {
+      throw new GatewayHttpError(400, "invalid_params", `Missing required parameter '${key}' for tool '${toolName}'.`);
+    }
+  }
+
+  if (schema.additionalProperties === false) {
+    const unknownKeys = Object.keys(args).filter((k) => !Object.prototype.hasOwnProperty.call(props, k));
+    if (unknownKeys.length > 0) {
+      throw new GatewayHttpError(
+        400,
+        "invalid_params",
+        `Unknown parameter(s) for tool '${toolName}': ${unknownKeys.join(", ")}.`,
+      );
+    }
+  }
+
+  for (const [key, val] of Object.entries(args)) {
+    if (val === undefined) continue;
+    const def = props[key];
+    if (!def || typeof def !== "object") continue;
+
+    if (def.type !== undefined) {
+      const allowedTypes = Array.isArray(def.type) ? def.type : [def.type];
+      if (!allowedTypes.some((t: string) => matchesSchemaType(val, t))) {
+        throw new GatewayHttpError(
+          400,
+          "invalid_params",
+          `Invalid type for parameter '${key}' in tool '${toolName}': expected ${allowedTypes.join(" | ")}.`,
+        );
+      }
+    }
+
+    if (Array.isArray(def.enum) && val !== null && !def.enum.includes(val)) {
+      throw new GatewayHttpError(
+        400,
+        "invalid_params",
+        `Invalid value for parameter '${key}' in tool '${toolName}': allowed values are ${def.enum.join(", ")}.`,
+      );
+    }
+  }
+}
+
 export async function executeGatewayTool(
   auth: GatewayAuthContext,
   toolName: string,
@@ -107,6 +164,7 @@ export async function executeGatewayTool(
   }
 
   const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
+  validateToolArgs(tool.inputSchema, args, tool.name);
 
   try {
     const result = await tool.handler(auth, args);

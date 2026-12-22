@@ -16,8 +16,9 @@ import {
 } from "./shared";
 import { useCapacidadeAtiva } from "@/hooks/use-capacidades";
 import { GoogleCalendarPanel } from "@/components/plugins/google-calendar-panel";
+import { useLanguage } from "@/lib/i18n/context";
 
-const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const DIAS_IDX = [0, 1, 2, 3, 4, 5, 6];
 
 type Regra = {
   weekday: number; ativo: boolean; start_time: string; end_time: string;
@@ -25,7 +26,7 @@ type Regra = {
 };
 
 const regrasPadrao = (): Regra[] =>
-  DIAS.map((_, i) => ({
+  DIAS_IDX.map((i) => ({
     weekday: i, ativo: i >= 1 && i <= 5, start_time: "08:00", end_time: "18:00",
     interval_start: "12:00", interval_end: "13:00",
   }));
@@ -41,6 +42,16 @@ export function SettingsArea({
   onMudou: () => void;
   onNovoBloqueio: () => void;
 }) {
+  const { tr } = useLanguage();
+  const dias = [
+    tr("Domingo", "Domingo", "Sunday"),
+    tr("Lunes", "Segunda", "Monday"),
+    tr("Martes", "Terça", "Tuesday"),
+    tr("Miércoles", "Quarta", "Wednesday"),
+    tr("Jueves", "Quinta", "Thursday"),
+    tr("Viernes", "Sexta", "Friday"),
+    tr("Sábado", "Sábado", "Saturday"),
+  ];
   const _get = useServerFn(getDisponibilidade);
   const _saveDisp = useServerFn(saveDisponibilidade);
   const _delBloq = useServerFn(deleteBloqueio);
@@ -51,7 +62,6 @@ export function SettingsArea({
   const [todas, setTodas] = useState<any[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  
 
   async function carregar() {
     setCarregando(true);
@@ -59,7 +69,7 @@ export function SettingsArea({
       const r: any = await _get();
       setTodas(r ?? []);
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível carregar a disponibilidade.");
+      toast.error(e?.message || tr("No se pudo cargar la disponibilidad.", "Não foi possível carregar a disponibilidade.", "Could not load availability."));
     } finally {
       setCarregando(false);
     }
@@ -111,11 +121,11 @@ export function SettingsArea({
           timezone: extras.tz,
         },
       });
-      toast.success("Disponibilidade salva.");
+      toast.success(tr("Disponibilidad guardada.", "Disponibilidade salva.", "Availability saved."));
       await carregar();
       onMudou();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao salvar.");
+      toast.error(e?.message || tr("Error al guardar.", "Erro ao salvar.", "Failed to save."));
     } finally {
       setSalvando(false);
     }
@@ -126,21 +136,21 @@ export function SettingsArea({
 
   return (
     <Accordion type="multiple" defaultValue={["disp"]} className="space-y-3">
-      <Secao valor="disp" titulo="Disponibilidade da equipe">
+      <Secao valor="disp" titulo={tr("Disponibilidad del equipo", "Disponibilidade da equipe", "Team availability")}>
         <div className="space-y-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="cfg-alvo">Agenda</Label>
+              <Label htmlFor="cfg-alvo">{tr("Agenda", "Agenda", "Calendar")}</Label>
               <Select value={alvo} onValueChange={setAlvo}>
                 <SelectTrigger id="cfg-alvo" className="w-[220px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="empresa">Padrão da empresa</SelectItem>
+                  <SelectItem value="empresa">{tr("Predeterminada de la empresa", "Padrão da empresa", "Company default")}</SelectItem>
                   {profissionais.map((p) => <SelectItem key={p.user_id} value={p.user_id}>{p.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cfg-tz">Fuso horário</Label>
+              <Label htmlFor="cfg-tz">{tr("Zona horaria", "Fuso horário", "Time zone")}</Label>
               <Input id="cfg-tz" className="w-[200px]" value={extras.tz} onChange={(e) => setExtras({ ...extras, tz: e.target.value })} />
             </div>
           </div>
@@ -156,23 +166,23 @@ export function SettingsArea({
                   <div className="flex items-center gap-2 min-w-0">
                     <Switch
                       checked={r.ativo}
-                      aria-label={`Atender na ${DIAS[r.weekday]}`}
+                      aria-label={tr(`Atender el ${dias[r.weekday]}`, `Atender na ${dias[r.weekday]}`, `Available on ${dias[r.weekday]}`)}
                       onCheckedChange={(v) => setRegras(regras.map((x, i) => i === idx ? { ...x, ativo: v } : x))}
                     />
-                    <span className="text-xs truncate">{DIAS[r.weekday]}</span>
+                    <span className="text-xs truncate">{dias[r.weekday]}</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Input type="time" className="h-8 w-[100px]" aria-label="Início" value={r.start_time} disabled={!r.ativo}
+                    <Input type="time" className="h-8 w-[100px]" aria-label={tr("Hora de inicio", "Início", "Start time")} value={r.start_time} disabled={!r.ativo}
                       onChange={(e) => setRegras(regras.map((x, i) => i === idx ? { ...x, start_time: e.target.value } : x))} />
-                    <span className="text-xs text-muted-foreground">até</span>
-                    <Input type="time" className="h-8 w-[100px]" aria-label="Fim" value={r.end_time} disabled={!r.ativo}
+                    <span className="text-xs text-muted-foreground">{tr("a", "até", "to")}</span>
+                    <Input type="time" className="h-8 w-[100px]" aria-label={tr("Hora de fin", "Fim", "End time")} value={r.end_time} disabled={!r.ativo}
                       onChange={(e) => setRegras(regras.map((x, i) => i === idx ? { ...x, end_time: e.target.value } : x))} />
                   </div>
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-muted-foreground">Intervalo</span>
-                    <Input type="time" className="h-8 w-[100px]" aria-label="Intervalo início" value={r.interval_start} disabled={!r.ativo}
+                    <span className="text-xs text-muted-foreground">{tr("Descanso", "Intervalo", "Break")}</span>
+                    <Input type="time" className="h-8 w-[100px]" aria-label={tr("Inicio de descanso", "Intervalo início", "Break start")} value={r.interval_start} disabled={!r.ativo}
                       onChange={(e) => setRegras(regras.map((x, i) => i === idx ? { ...x, interval_start: e.target.value } : x))} />
-                    <Input type="time" className="h-8 w-[100px]" aria-label="Intervalo fim" value={r.interval_end} disabled={!r.ativo}
+                    <Input type="time" className="h-8 w-[100px]" aria-label={tr("Fin de descanso", "Intervalo fim", "Break end")} value={r.interval_end} disabled={!r.ativo}
                       onChange={(e) => setRegras(regras.map((x, i) => i === idx ? { ...x, interval_end: e.target.value } : x))} />
                   </div>
                 </div>
@@ -181,23 +191,27 @@ export function SettingsArea({
           )}
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Campo label="Duração padrão (min)" value={extras.duracao} onChange={(v) => setExtras({ ...extras, duracao: v })} />
-            <Campo label="Intervalo entre atendimentos (min)" value={extras.folga} onChange={(v) => setExtras({ ...extras, folga: v })} />
-            <Campo label="Antecedência mínima (min)" value={extras.antecedencia} onChange={(v) => setExtras({ ...extras, antecedencia: v })} />
-            <Campo label="Prazo máximo (dias)" value={extras.maxDias} onChange={(v) => setExtras({ ...extras, maxDias: v })} />
+            <Campo label={tr("Duración predeterminada (min)", "Duração padrão (min)", "Default duration (min)")} value={extras.duracao} onChange={(v) => setExtras({ ...extras, duracao: v })} />
+            <Campo label={tr("Margen entre citas (min)", "Intervalo entre atendimentos (min)", "Buffer between appointments (min)")} value={extras.folga} onChange={(v) => setExtras({ ...extras, folga: v })} />
+            <Campo label={tr("Anticipación mínima (min)", "Antecedência mínima (min)", "Minimum notice (min)")} value={extras.antecedencia} onChange={(v) => setExtras({ ...extras, antecedencia: v })} />
+            <Campo label={tr("Plazo máximo (días)", "Prazo máximo (dias)", "Max booking window (days)")} value={extras.maxDias} onChange={(v) => setExtras({ ...extras, maxDias: v })} />
           </div>
 
           <Button size="sm" onClick={salvarDisponibilidade} disabled={salvando || !podeEditarAlvo}>
-            {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />} Salvar disponibilidade
+            {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />} {tr("Guardar disponibilidad", "Salvar disponibilidade", "Save availability")}
           </Button>
-          {!podeEditarAlvo && <p className="text-xs text-muted-foreground">Você só pode alterar a sua própria disponibilidade.</p>}
+          {!podeEditarAlvo && (
+            <p className="text-xs text-muted-foreground">
+              {tr("Solo puedes modificar tu propia disponibilidad.", "Você só pode alterar a sua própria disponibilidade.", "You can only edit your own availability.")}
+            </p>
+          )}
         </div>
       </Secao>
 
-      <Secao valor="servicos" titulo="Serviços e duração">
+      <Secao valor="servicos" titulo={tr("Servicios y duración", "Serviços e duração", "Services & duration")}>
         {servicos.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            Nenhum serviço cadastrado. Gerencie os serviços no módulo Comercial → Catálogo.
+            {tr("No hay servicios registrados. Adminístralos en Comercial → Catálogo.", "Nenhum serviço cadastrado. Gerencie os serviços no módulo Comercial → Catálogo.", "No services registered. Manage services in Sales → Catalog.")}
           </p>
         ) : (
           <ul className="divide-y rounded-md border">
@@ -212,27 +226,46 @@ export function SettingsArea({
             ))}
           </ul>
         )}
-        <Button variant="outline" size="sm" className="mt-2" asChild><a href="/app/catalogo">Abrir catálogo</a></Button>
+        <Button variant="outline" size="sm" className="mt-2" asChild>
+          <a href="/app/catalogo">{tr("Abrir catálogo", "Abrir catálogo", "Open catalog")}</a>
+        </Button>
       </Secao>
 
-      <Secao valor="bloqueios" titulo="Feriados e bloqueios">
+      <Secao valor="bloqueios" titulo={tr("Feriados y bloqueos", "Feriados e bloqueios", "Holidays & blocks")}>
         <div className="space-y-2">
-          <Button size="sm" onClick={onNovoBloqueio}><Plus className="w-4 h-4 mr-1" /> Novo bloqueio</Button>
+          <Button size="sm" onClick={onNovoBloqueio}><Plus className="w-4 h-4 mr-1" /> {tr("Nuevo bloqueo", "Novo bloqueio", "New block")}</Button>
           {bloqueios.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nenhum bloqueio cadastrado no período visível.</p>
+            <p className="text-xs text-muted-foreground">
+              {tr("No hay bloqueos registrados en el período visible.", "Nenhum bloqueio cadastrado no período visível.", "No blocks registered in the visible range.")}
+            </p>
           ) : (
             <ul className="divide-y rounded-md border">
               {bloqueios.map((b) => (
                 <li key={b.id} className="flex items-center justify-between px-3 py-2 text-sm">
                   <div>
-                    <p className="font-medium">{b.motivo || "Bloqueio"}</p>
+                    <p className="font-medium">{b.motivo || tr("Bloqueo", "Bloqueio", "Block")}</p>
                     <p className="text-xs text-muted-foreground">
-                      {fmtDataHora(b.inicio)} — {fmtDataHora(b.fim)} ·{" "}
-                      {b.user_id ? profissionais.find((p) => p.user_id === b.user_id)?.nome || "Profissional" : "Toda a equipe"}
+                      {fmtDataHora(b.inicio)} – {fmtDataHora(b.fim)} ·{" "}
+                      {b.user_id
+                        ? profissionais.find((p) => p.user_id === b.user_id)?.nome || tr("Profesional", "Profissional", "Team member")
+                        : tr("Todo el equipo", "Toda a equipe", "Entire team")}
                     </p>
                   </div>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Remover bloqueio"
-                    onClick={async () => { await _delBloq({ data: { id: b.id } }); toast.success("Bloqueio removido."); onMudou(); }}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    aria-label={tr("Quitar bloqueo", "Remover bloqueio", "Remove block")}
+                    onClick={async () => {
+                      try {
+                        await _delBloq({ data: { id: b.id } });
+                        toast.success(tr("Bloqueo eliminado.", "Bloqueio removido.", "Block removed."));
+                        onMudou();
+                      } catch (e: any) {
+                        toast.error(e?.message || tr("No se pudo eliminar el bloqueo.", "Não foi possível remover o bloqueio.", "Could not remove block."));
+                      }
+                    }}
+                  >
                     <Trash2 className="w-4 h-4" />
                   </Button>
                 </li>
@@ -242,16 +275,23 @@ export function SettingsArea({
         </div>
       </Secao>
 
-      <Secao valor="google" titulo="Google Agenda e Meet">
+      <Secao valor="google" titulo={tr("Google Calendar y Meet", "Google Agenda e Meet", "Google Calendar & Meet")}>
         {temGoogle ? (
           <GoogleCalendarPanel />
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">
-              Para sincronizar os compromissos com a agenda do Google e criar salas do Meet, instale os
-              plugins <strong>Google Calendar</strong> e <strong>Google Meet</strong> na Loja de Plugins.
+              {tr(
+                "Para sincronizar las citas con Google Calendar y crear salas de Meet, instala los plugins ",
+                "Para sincronizar os compromissos com a agenda do Google e criar salas do Meet, instale os plugins ",
+                "To sync appointments with Google Calendar and create Meet rooms, install the "
+              )}
+              <strong>Google Calendar</strong> {tr("y", "e", "and")} <strong>Google Meet</strong>{" "}
+              {tr("en la Tienda de Plugins.", "na Loja de Plugins.", "plugins in the Plugin Store.")}
             </p>
-            <Button size="sm" variant="outline" asChild><a href="/app/plugins">Abrir Loja de Plugins</a></Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href="/app/plugins">{tr("Abrir Tienda de Plugins", "Abrir Loja de Plugins", "Open Plugin Store")}</a>
+            </Button>
           </div>
         )}
       </Secao>
@@ -273,7 +313,7 @@ function Campo({ label, value, onChange }: { label: string; value: number; onCha
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
-      <Input id={id} type="number" className="h-8" value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <Input id={id} type="number" min={0} className="h-8" value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   );
 }

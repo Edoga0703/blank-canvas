@@ -173,7 +173,8 @@ export const installPlugin = createServerFn({ method: "POST" })
   .inputValidator((d: { pluginId: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
     const { data: plugin, error: pErr } = await context.supabase
       .from("plugin")
       .select("id, slug, nome, gratuito, preco_mensal, status, visivel_para_clientes, checkout_url")
@@ -237,12 +238,12 @@ export const installPlugin = createServerFn({ method: "POST" })
       payload.preco_cents = 0;
     }
 
-    const { error } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any)
       .from("company_plugin")
       .upsert(payload, { onConflict: "company_id,plugin_id" });
     if (error) throw new Error(error.message);
-    return { ok: true as const, requiresCheckout: false as const };
-  });
+    return { ok: true as const, requiresCheckout: false as const };  });
 
 
 
@@ -251,7 +252,10 @@ export const setPluginAtivo = createServerFn({ method: "POST" })
   .inputValidator((d: { pluginId: string; ativo: boolean }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { error } = await context.supabase
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any)
       .from("company_plugin")
       .update({ ativo: data.ativo })
       .eq("company_id", cid)
@@ -265,7 +269,10 @@ export const savePluginConfig = createServerFn({ method: "POST" })
   .inputValidator((d: { pluginId: string; config: Record<string, any> }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { error } = await context.supabase
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any)
       .from("company_plugin")
       .update({ config: data.config })
       .eq("company_id", cid)
@@ -279,6 +286,8 @@ export const uninstallPlugin = createServerFn({ method: "POST" })
   .inputValidator((d: { pluginId: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
 
     const { data: plugin } = await context.supabase
       .from("plugin")
@@ -289,7 +298,8 @@ export const uninstallPlugin = createServerFn({ method: "POST" })
       throw new Error("Este plugin é essencial e não pode ser removido.");
     }
 
-    const { error } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any)
       .from("company_plugin")
       .delete()
       .eq("company_id", cid)

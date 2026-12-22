@@ -104,8 +104,17 @@ export async function resolveApiTokenByRaw(rawToken: string): Promise<{
 }
 
 export async function resolveEffectiveUserId(companyId: string, preferredUserId: string | null): Promise<string | null> {
-  if (preferredUserId) return preferredUserId;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (preferredUserId) {
+    const { data: member } = await (supabaseAdmin as any)
+      .from("company_user")
+      .select("user_id")
+      .eq("company_id", companyId)
+      .eq("user_id", preferredUserId)
+      .eq("ativo", true)
+      .maybeSingle();
+    return member?.user_id ?? null;
+  }
   const { data } = await (supabaseAdmin as any)
     .from("company_user")
     .select("user_id, role")
@@ -116,7 +125,6 @@ export async function resolveEffectiveUserId(companyId: string, preferredUserId:
     .maybeSingle();
   return data?.user_id ?? null;
 }
-
 export function buildRateLimitHeaders(rl: {
   limitValue: number;
   currentCount: number;
@@ -185,10 +193,12 @@ export async function authenticateGatewayRequest(
     throw new GatewayHttpError(401, "invalid_token", "API token is invalid or revoked.");
   }
 
-  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) {
-    throw new GatewayHttpError(401, "expired_token", "API token has expired.");
+  if (row.expires_at) {
+    const expMs = new Date(row.expires_at).getTime();
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+      throw new GatewayHttpError(401, "expired_token", "API token has expired.");
+    }
   }
-
   const rl = options?.skipRateLimit
     ? { allowed: true, currentCount: 0, limitValue: row.rpm_limit, retryAfterSeconds: 0 }
     : await consumeRateLimit(row.id, "general", row.rpm_limit);
@@ -219,7 +229,13 @@ export async function authenticateGatewayRequest(
   }
 
   const userId = await resolveEffectiveUserId(row.company_id, row.criado_por);
-
+  if (row.criado_por && !userId) {
+    throw new GatewayHttpError(
+      401,
+      "creator_inactive",
+      "The user who created this API token is no longer active in this company. Rotate the token.",
+    );
+  }
   return {
     tokenId: row.id,
     tokenLabel: row.label,

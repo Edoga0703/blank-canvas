@@ -6,6 +6,7 @@ import { Slider } from "@/components/ui/slider";
 import { Loader2, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 
 async function getCroppedBlob(imageSrc: string, area: Area): Promise<Blob> {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -37,6 +38,7 @@ export function CompanyLogoDialog({
   onUploaded: (url: string) => void;
   trigger: React.ReactNode;
 }) {
+  const { tr } = useLanguage();
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -47,7 +49,7 @@ export function CompanyLogoDialog({
 
   function onFile(f: File | null) {
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) return toast.error("Máximo 5MB");
+    if (f.size > 5 * 1024 * 1024) return toast.error(tr("Máximo 5 MB", "Máximo 5MB", "Maximum 5 MB"));
     const r = new FileReader();
     r.onload = () => {
       setSrc(r.result as string);
@@ -78,9 +80,9 @@ export function CompanyLogoDialog({
       onUploaded(url);
       window.dispatchEvent(new CustomEvent("company:updated", { detail: { logo_url: url } }));
       setOpen(false);
-      toast.success("Logo atualizada");
+      toast.success(tr("Logo actualizado", "Logo atualizada", "Logo updated"));
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao enviar");
+      toast.error(e?.message ?? tr("No se pudo subir el logo", "Falha ao enviar", "Failed to upload"));
     } finally {
       setSaving(false);
     }
@@ -93,14 +95,17 @@ export function CompanyLogoDialog({
         type="file"
         accept="image/png,image/jpeg,image/webp"
         className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          onFile(e.target.files?.[0] ?? null);
+          e.target.value = "";
+        }}
       />
       <span onClick={() => inputRef.current?.click()}>{trigger}</span>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Ajustar logo da empresa</DialogTitle>
+            <DialogTitle>{tr("Ajustar logo de la empresa", "Ajustar logo da empresa", "Adjust company logo")}</DialogTitle>
           </DialogHeader>
           <div className="relative w-full h-72 bg-muted rounded-lg overflow-hidden">
             {src && (
@@ -118,16 +123,23 @@ export function CompanyLogoDialog({
             )}
           </div>
           <div className="space-y-2">
-            <div className="text-xs text-muted-foreground">Zoom</div>
-            <Slider value={[zoom]} min={1} max={3} step={0.05} onValueChange={(v) => setZoom(v[0])} />
+            <div className="text-xs text-muted-foreground">{tr("Zoom", "Zoom", "Zoom")}</div>
+            <Slider
+              aria-label={tr("Zoom del logo", "Zoom da logo", "Logo zoom")}
+              value={[zoom]}
+              min={1}
+              max={3}
+              step={0.05}
+              onValueChange={(v) => setZoom(v[0])}
+            />
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => inputRef.current?.click()}>
-              <Upload className="size-4 mr-1.5" /> Trocar imagem
+              <Upload className="size-4 mr-1.5" /> {tr("Cambiar imagen", "Trocar imagem", "Change image")}
             </Button>
             <Button onClick={onSave} disabled={saving}>
               {saving ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : null}
-              Salvar logo
+              {tr("Guardar logo", "Salvar logo", "Save logo")}
             </Button>
           </DialogFooter>
         </DialogContent>

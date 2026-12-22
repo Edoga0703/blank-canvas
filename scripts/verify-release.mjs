@@ -80,8 +80,9 @@ const migrationPairs = [
   "20261221220000_automation_test_sandbox_v23a.sql",
   "20261222010000_meta_data_deletion_requests.sql",
   "20261222020000_security_rls_and_partner_withdrawal_atomic.sql",
+  "20261222190000_ola1_seguridad_aditiva.sql",
+  "20261222190100_ola1_seguridad_restrictiva.sql",
 ];
-
 let migrationsOk = true;
 let migrationsDetail = [];
 

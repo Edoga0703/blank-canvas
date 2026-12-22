@@ -6,6 +6,7 @@ import { Slider } from "@/components/ui/slider";
 import { Loader2, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 
 async function getCroppedBlob(imageSrc: string, area: Area): Promise<Blob> {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -35,6 +36,7 @@ export function AvatarUploadDialog({
   onUploaded: (url: string) => void;
   trigger: React.ReactNode;
 }) {
+  const { tr } = useLanguage();
   const [open, setOpen] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -45,7 +47,7 @@ export function AvatarUploadDialog({
 
   function onFile(f: File | null) {
     if (!f) return;
-    if (f.size > 5 * 1024 * 1024) return toast.error("Máximo 5MB");
+    if (f.size > 5 * 1024 * 1024) return toast.error(tr("Máximo 5 MB", "Máximo 5MB", "Maximum 5 MB"));
     const r = new FileReader();
     r.onload = () => {
       setSrc(r.result as string);
@@ -76,9 +78,9 @@ export function AvatarUploadDialog({
       onUploaded(url);
       window.dispatchEvent(new CustomEvent("profile:updated", { detail: { avatar_url: url } }));
       setOpen(false);
-      toast.success("Foto atualizada");
+      toast.success(tr("Foto actualizada", "Foto atualizada", "Photo updated"));
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao enviar");
+      toast.error(e?.message ?? tr("No se pudo subir la foto", "Falha ao enviar", "Failed to upload"));
     } finally {
       setSaving(false);
     }
@@ -91,14 +93,17 @@ export function AvatarUploadDialog({
         type="file"
         accept="image/png,image/jpeg,image/webp"
         className="hidden"
-        onChange={(e) => onFile(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          onFile(e.target.files?.[0] ?? null);
+          e.target.value = "";
+        }}
       />
       <span onClick={() => inputRef.current?.click()}>{trigger}</span>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Ajustar foto de perfil</DialogTitle>
+            <DialogTitle>{tr("Ajustar foto de perfil", "Ajustar foto de perfil", "Adjust profile photo")}</DialogTitle>
           </DialogHeader>
           <div className="relative w-full h-72 bg-muted rounded-lg overflow-hidden">
             {src && (
@@ -116,16 +121,23 @@ export function AvatarUploadDialog({
             )}
           </div>
           <div className="space-y-2">
-            <div className="text-xs text-muted-foreground">Zoom</div>
-            <Slider value={[zoom]} min={1} max={3} step={0.05} onValueChange={(v) => setZoom(v[0])} />
+            <div className="text-xs text-muted-foreground">{tr("Zoom", "Zoom", "Zoom")}</div>
+            <Slider
+              aria-label={tr("Zoom de imagen", "Zoom da imagem", "Image zoom")}
+              value={[zoom]}
+              min={1}
+              max={3}
+              step={0.05}
+              onValueChange={(v) => setZoom(v[0])}
+            />
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => inputRef.current?.click()}>
-              <Upload className="size-4 mr-1.5" /> Trocar imagem
+              <Upload className="size-4 mr-1.5" /> {tr("Cambiar imagen", "Trocar imagem", "Change image")}
             </Button>
             <Button onClick={onSave} disabled={saving}>
               {saving ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : null}
-              Salvar foto
+              {tr("Guardar foto", "Salvar foto", "Save photo")}
             </Button>
           </DialogFooter>
         </DialogContent>

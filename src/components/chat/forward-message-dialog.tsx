@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { Forward, Lock, Search, Users } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   listarDestinosEncaminhamento,
   encaminharMensagem,
@@ -19,6 +20,7 @@ export function ForwardMessageDialog({
   onOpenChange: (v: boolean) => void;
   messageId: string | null;
 }) {
+  const { tr } = useLanguage();
   const listarFn = useServerFn(listarDestinosEncaminhamento);
   const encaminharFn = useServerFn(encaminharMensagem);
 
@@ -30,11 +32,19 @@ export function ForwardMessageDialog({
 
   useEffect(() => {
     if (!open) { setSelecionados([]); setBusca(""); return; }
+    let cancelled = false;
     setLoading(true);
     listarFn({ data: {} })
-      .then((r: any) => setDestinos(r ?? []))
-      .catch((e: any) => toast.error(e?.message ?? "Não foi possível carregar os contatos."))
-      .finally(() => setLoading(false));
+      .then((r: any) => { if (!cancelled) setDestinos(r ?? []); })
+      .catch((e: any) => {
+        if (!cancelled) {
+          toast.error(
+            e?.message ?? tr("No se pudieron cargar los contactos.", "Não foi possível carregar os contatos.", "Could not load contacts."),
+          );
+        }
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [open]);
 
   const filtrados = useMemo(() => {
@@ -48,7 +58,13 @@ export function ForwardMessageDialog({
 
   function toggle(d: DestinoEncaminhar) {
     if (!d.permitido) {
-      toast.error(d.motivo ?? "Você não tem permissão para enviar mensagem para este contato.");
+      toast.error(
+        d.motivo ?? tr(
+          "No tienes permiso para enviar mensajes a este contacto.",
+          "Você não tem permissão para enviar mensagem para este contato.",
+          "You do not have permission to message this contact.",
+        ),
+      );
       return;
     }
     setSelecionados((s) => s.includes(d.numero) ? s.filter((n) => n !== d.numero) : [...s, d.numero]);
@@ -60,11 +76,30 @@ export function ForwardMessageDialog({
     try {
       const r: any = await encaminharFn({ data: { messageId, destinos: selecionados } });
       const falhas = (r?.resultados ?? []).filter((x: any) => !x.ok);
-      if (r?.enviados) toast.success(`Mensagem encaminhada para ${r.enviados} conversa(s).`);
-      if (falhas.length) toast.error(`${falhas.length} não recebeu: ${falhas[0]?.erro ?? "falha no envio"}`);
+      if (r?.enviados) {
+        toast.success(
+          tr(
+            `Mensaje reenviado a ${r.enviados} conversación(es).`,
+            `Mensagem encaminhada para ${r.enviados} conversa(s).`,
+            `Message forwarded to ${r.enviados} conversation(s).`,
+          ),
+        );
+      }
+      if (falhas.length) {
+        const fallbackErr = tr("error al enviar", "falha no envio", "send failed");
+        toast.error(
+          tr(
+            `${falhas.length} no recibió el mensaje: ${falhas[0]?.erro ?? fallbackErr}`,
+            `${falhas.length} não recebeu: ${falhas[0]?.erro ?? fallbackErr}`,
+            `${falhas.length} failed to receive: ${falhas[0]?.erro ?? fallbackErr}`,
+          ),
+        );
+      }
       if (r?.enviados) onOpenChange(false);
     } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível encaminhar a mensagem.");
+      toast.error(
+        e?.message ?? tr("No se pudo reenviar el mensaje.", "Não foi possível encaminhar a mensagem.", "Could not forward the message."),
+      );
     } finally {
       setEnviando(false);
     }
@@ -75,7 +110,7 @@ export function ForwardMessageDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[15px]">
-            <Forward className="size-4" /> Encaminhar mensagem
+            <Forward className="size-4" /> {tr("Reenviar mensaje", "Encaminhar mensagem", "Forward message")}
           </DialogTitle>
         </DialogHeader>
 
@@ -84,15 +119,22 @@ export function ForwardMessageDialog({
           <Input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar contato ou grupo…"
+            placeholder={tr("Buscar contacto o grupo…", "Buscar contato ou grupo…", "Search contact or group…")}
+            aria-label={tr("Buscar contacto o grupo", "Buscar contato ou grupo", "Search contact or group")}
             className="pl-9 h-9"
           />
         </div>
 
         <div className="max-h-[50vh] overflow-y-auto -mx-2 px-2 space-y-0.5">
-          {loading && <div className="py-8 text-center text-[13px] text-muted-foreground">Carregando…</div>}
+          {loading && (
+            <div className="py-8 text-center text-[13px] text-muted-foreground">
+              {tr("Cargando…", "Carregando…", "Loading…")}
+            </div>
+          )}
           {!loading && !filtrados.length && (
-            <div className="py-8 text-center text-[13px] text-muted-foreground">Nenhuma conversa encontrada.</div>
+            <div className="py-8 text-center text-[13px] text-muted-foreground">
+              {tr("No se encontró ninguna conversación.", "Nenhuma conversa encontrada.", "No conversations found.")}
+            </div>
           )}
           {filtrados.map((d) => {
             const marcado = selecionados.includes(d.numero);
@@ -100,6 +142,8 @@ export function ForwardMessageDialog({
               <button
                 key={d.numero}
                 type="button"
+                aria-pressed={marcado}
+                aria-disabled={!d.permitido}
                 onClick={() => toggle(d)}
                 className={`w-full flex items-center gap-3 px-2 py-2 rounded-xl text-left transition ${
                   marcado ? "bg-[color:var(--brand-soft)]" : "hover:bg-[color:var(--panel-2)]"
@@ -116,7 +160,7 @@ export function ForwardMessageDialog({
                     {d.nome || d.numero}
                   </div>
                   <div className="text-[11.5px] text-muted-foreground truncate">
-                    {d.permitido ? (d.grupo ? "Grupo" : d.numero) : d.motivo}
+                    {d.permitido ? (d.grupo ? tr("Grupo", "Grupo", "Group") : d.numero) : d.motivo}
                   </div>
                 </div>
                 {d.permitido ? (
@@ -131,10 +175,17 @@ export function ForwardMessageDialog({
 
         <div className="flex items-center justify-between gap-3 pt-1">
           <span className="text-[12px] text-muted-foreground">
-            {selecionados.length ? `${selecionados.length} selecionada(s)` : "Selecione as conversas"}
+            {selecionados.length
+              ? tr(
+                  `${selecionados.length} seleccionada(s)`,
+                  `${selecionados.length} selecionada(s)`,
+                  `${selecionados.length} selected`,
+                )
+              : tr("Selecciona las conversaciones", "Selecione as conversas", "Select conversations")}
           </span>
           <Button size="sm" disabled={!selecionados.length || enviando} onClick={() => void enviar()}>
-            <Forward className="size-4 mr-1" /> {enviando ? "Enviando…" : "Encaminhar"}
+            <Forward className="size-4 mr-1" />{" "}
+            {enviando ? tr("Enviando…", "Enviando…", "Sending…") : tr("Reenviar", "Encaminhar", "Forward")}
           </Button>
         </div>
       </DialogContent>

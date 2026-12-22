@@ -40,7 +40,7 @@ export function buildOpenApiSpec(origin: string) {
         description: `${tool.description}\n\nScope requerido: \`${tool.scope}\` | Riesgo: \`${tool.risk}\`${tool.rateBucket === "ai_test" ? " | Límite adicional: 10 req/min" : ""}`,
         tags: [tool.category],
         requestBody: {
-          required: false,
+          required: Array.isArray(tool.inputSchema.required) && tool.inputSchema.required.length > 0,
           content: {
             "application/json": {
               schema: tool.inputSchema,
@@ -63,6 +63,7 @@ export function buildOpenApiSpec(origin: string) {
               },
             },
           },
+          "400": { description: "Parámetros inválidos o JSON malformado" },
           "401": { description: "Token inválido o expirado" },
           "403": { description: `Falta el scope ${tool.scope}` },
           "429": { description: "Rate limit excedido" },
@@ -71,16 +72,22 @@ export function buildOpenApiSpec(origin: string) {
     };
 
     if (tool.risk === "read") {
-      const parameters = Object.entries(tool.inputSchema.properties || {}).map(([name, schema]: [string, any]) => ({
-        name,
-        in: "query",
-        required: (tool.inputSchema.required || []).includes(name),
-        description: schema?.description || undefined,
-        schema: {
-          type: schema?.type === "array" || schema?.type === "object" ? "string" : schema?.type || "string",
-          ...(schema?.enum ? { enum: schema.enum } : {}),
-        },
-      }));
+      const parameters = Object.entries(tool.inputSchema.properties || {}).map(([name, schema]: [string, any]) => {
+        const rawType = Array.isArray(schema?.type)
+          ? schema.type.find((t: unknown) => t !== "null") || "string"
+          : schema?.type || "string";
+        const queryType = rawType === "array" || rawType === "object" ? "string" : rawType;
+        return {
+          name,
+          in: "query",
+          required: (tool.inputSchema.required || []).includes(name),
+          description: schema?.description || undefined,
+          schema: {
+            type: queryType,
+            ...(schema?.enum ? { enum: schema.enum } : {}),
+          },
+        };
+      });
       entry.get = {
         operationId: `${tool.name}_get`,
         summary: `${tool.title} (GET)`,
@@ -103,7 +110,7 @@ export function buildOpenApiSpec(origin: string) {
         "API REST y OpenAPI 3.1 generada dinámicamente desde el registro unificado de herramientas MCP de Capiconversa CRM.",
     },
     servers: [{ url: baseUrl, description: "Capiconversa Production / Current Origin" }],
-    security: [{ BearerAuth: [] }],
+    security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }],
     components: {
       securitySchemes: {
         BearerAuth: {
@@ -111,6 +118,12 @@ export function buildOpenApiSpec(origin: string) {
           scheme: "bearer",
           bearerFormat: "azp_token",
           description: "Token de API generado en /app/integracoes (formato azp_...).",
+        },
+        ApiKeyAuth: {
+          type: "apiKey",
+          in: "header",
+          name: "X-API-Key",
+          description: "Token de API alternativo vía cabecera X-API-Key (formato azp_...).",
         },
       },
     },

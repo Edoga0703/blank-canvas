@@ -256,10 +256,14 @@ function ConfigPage() {
     if (!companyId) return;
     setReseting(true);
     try {
-      await resetData({ data: { companyId } });
-      toast.success("Todos os dados da empresa foram removidos com sucesso.");
-      window.location.reload();
-    } catch (error: any) {
+      const result: any = await resetData({ data: { companyId } });
+      if (result?.success) {
+        toast.success(result.message || "Dados operacionais resetados com sucesso.");
+        window.location.reload();
+      } else {
+        const failedTables = (result?.failed ?? []).map((f: any) => f.table).join(", ");
+        toast.error(`${result?.message || "Reset concluído com falhas."}${failedTables ? ` Tabelas com falha: ${failedTables}.` : ""}`);
+      }    } catch (error: any) {
       toast.error(error.message || "Erro ao resetar dados.");
     } finally {
       setReseting(false);
@@ -631,8 +635,7 @@ function ConfigPage() {
                   <div className="space-y-0.5">
                     <div className="text-sm font-medium">Limpar todos os dados</div>
                     <div className="text-xs text-muted-foreground max-w-sm">
-                      Remove permanentemente conversas, contatos, campanhas, cards do CRM e configurações de IA. Sua conta e empresa permanecem ativas.
-                    </div>
+                      Remove permanentemente os cards/leads do CRM e as automações (fluxos, execuções e jobs). Mensagens, auditoria, campanhas, catálogo e configurações de IA são preservados. Sua conta e empresa permanecem ativas.                    </div>
                   </div>
                   
                   <AlertDialog>
@@ -645,9 +648,8 @@ function ConfigPage() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>Você tem certeza absoluta?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          Esta ação excluirá permanentemente todos os seus dados operacionais (mensagens, leads, automações). 
-                          Não há como desfazer isso.
-                        </AlertDialogDescription>
+                          Esta ação excluirá permanentemente os cards/leads do CRM e as automações (fluxos, execuções e jobs). O histórico de mensagens e a auditoria serão preservados.
+                          Não há como desfazer isso.                        </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
                         <AlertDialogCancel>Cancelar</AlertDialogCancel>

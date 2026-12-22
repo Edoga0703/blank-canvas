@@ -583,9 +583,31 @@ export const crmTools: ToolDefinition[] = [
       if (!card) throw new Error("Lead no encontrado en esta empresa.");
 
       const patch: Record<string, any> = { updated_at: new Date().toISOString() };
-      if (args.owner_id !== undefined) patch.owner_id = args.owner_id ? String(args.owner_id).trim() : null;
+      if (args.owner_id !== undefined) {
+        const cleanOwnerId = args.owner_id ? String(args.owner_id).trim() : null;
+        if (cleanOwnerId) {
+          const { data: member } = await (supabaseAdmin as any)
+            .from("company_user")
+            .select("user_id")
+            .eq("company_id", ctx.companyId)
+            .eq("user_id", cleanOwnerId)
+            .maybeSingle();
+          if (!member) throw new Error("El responsable (owner_id) no pertenece a esta empresa.");
+        }
+        patch.owner_id = cleanOwnerId;
+      }
       if (args.department_id !== undefined) {
-        patch.department_id = args.department_id ? String(args.department_id).trim() : null;
+        const cleanDeptId = args.department_id ? String(args.department_id).trim() : null;
+        if (cleanDeptId) {
+          const { data: dept } = await (supabaseAdmin as any)
+            .from("department")
+            .select("id")
+            .eq("company_id", ctx.companyId)
+            .eq("id", cleanDeptId)
+            .maybeSingle();
+          if (!dept) throw new Error("El departamento (department_id) no existe en esta empresa.");
+        }
+        patch.department_id = cleanDeptId;
       }
 
       if (Array.isArray(args.add_tags) || Array.isArray(args.remove_tags)) {
@@ -874,8 +896,22 @@ export const crmTools: ToolDefinition[] = [
 
       const patch: Record<string, any> = {};
       if (typeof args.nome === "string" && args.nome.trim()) patch.nome = args.nome.trim();
-      if (typeof args.tipo === "string") patch.tipo = args.tipo;
-      if (typeof args.modo_atendimento === "string") patch.modo_atendimento = args.modo_atendimento;
+      if (typeof args.tipo === "string") {
+        const allowedTipos = ["normal", "ganho", "perda"];
+        const nextTipo = args.tipo.trim();
+        if (!allowedTipos.includes(nextTipo)) {
+          throw new Error(`tipo inválido: usa ${allowedTipos.join(", ")}.`);
+        }
+        patch.tipo = nextTipo;
+      }
+      if (typeof args.modo_atendimento === "string") {
+        const allowedModos = ["ia", "auto", "manual"];
+        const nextModo = args.modo_atendimento.trim();
+        if (!allowedModos.includes(nextModo)) {
+          throw new Error(`modo_atendimento inválido: usa ${allowedModos.join(", ")}.`);
+        }
+        patch.modo_atendimento = nextModo;
+      }
       if (typeof args.bloqueada_para_ia === "boolean") patch.bloqueada_para_ia = args.bloqueada_para_ia;
       if (args.sla_horas === null) {
         patch.sla_horas = null;
@@ -991,23 +1027,40 @@ export const crmTools: ToolDefinition[] = [
       additionalProperties: false,
     },
     handler: async (ctx, args) => {
-      const numero = String(args.numero || "").replace(/\D/g, "");
+      const rawNumero = String(args.numero || "").trim();
+      const numero = rawNumero.replace(/\D/g, "");
       const action = String(args.action || "").trim();
       if (!numero || numero.length < 8) throw new Error("numero inválido.");
       if (!["check", "add", "remove"].includes(action)) throw new Error("action debe ser check, add o remove.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
 
       if (action === "check") {
-        const { data, error } = await (supabaseAdmin as any)
-          .from("campaign_optout")
-          .select("id, numero, motivo, origem, created_at")
-          .eq("company_id", ctx.companyId)
-          .eq("numero", numero)
-          .limit(1)
-          .maybeSingle();
+        const [{ data, error }, { data: blockedRow }] = await Promise.all([
+          (supabaseAdmin as any)
+            .from("campaign_optout")
+            .select("id, numero, motivo, origem, created_at")
+            .eq("company_id", ctx.companyId)
+            .in("numero", optCandidates)
+            .limit(1)
+            .maybeSingle(),
+          (supabaseAdmin as any)
+            .from("campaign_blocklist")
+            .select("id, numero")
+            .eq("company_id", ctx.companyId)
+            .in("numero", optCandidates)
+            .limit(1)
+            .maybeSingle(),
+        ]);
         if (error) throw new Error(`Error al consultar opt-out: ${error.message}`);
-        return { ok: true, numero, opted_out: Boolean(data?.id), record: data ?? null };
+        return {
+          ok: true,
+          numero,
+          opted_out: Boolean(data?.id),
+          blocked: Boolean(blockedRow?.id),
+          record: data ?? null,
+        };
       }
 
       if (action === "add") {
@@ -1015,31 +1068,46 @@ export const crmTools: ToolDefinition[] = [
           .from("campaign_optout")
           .select("id, numero, motivo, origem, created_at")
           .eq("company_id", ctx.companyId)
-          .eq("numero", numero)
+          .in("numero", optCandidates)
           .limit(1)
           .maybeSingle();
-        if (existing?.id) {
-          return { ok: true, numero, opted_out: true, already_existed: true, record: existing };
+
+        let record = existing;
+        let alreadyExisted = Boolean(existing?.id);
+        if (!existing?.id) {
+          const { data: inserted, error } = await (supabaseAdmin as any)
+            .from("campaign_optout")
+            .insert({
+              company_id: ctx.companyId,
+              numero,
+              motivo: String(args.motivo || "Registrado vía MCP").trim().slice(0, 200),
+              origem: "mcp_gateway",
+            } as any)
+            .select("id, numero, motivo, origem, created_at")
+            .single();
+          if (error) throw new Error(`Error al registrar opt-out: ${error.message}`);
+          record = inserted;
         }
-        const { data: inserted, error } = await (supabaseAdmin as any)
-          .from("campaign_optout")
-          .insert({
-            company_id: ctx.companyId,
-            numero,
-            motivo: String(args.motivo || "Registrado vía MCP").trim().slice(0, 200),
-            origem: "mcp_gateway",
+
+        // Cancelar envíos pendientes en campañas para este contacto (paridad con optout.server.ts)
+        await (supabaseAdmin as any)
+          .from("campaign_target")
+          .update({
+            status: "pulado",
+            erro: "Opt-out registrado vía MCP",
           } as any)
-          .select("id, numero, motivo, origem, created_at")
-          .single();
-        if (error) throw new Error(`Error al registrar opt-out: ${error.message}`);
-        return { ok: true, numero, opted_out: true, already_existed: false, record: inserted };
+          .eq("company_id", ctx.companyId)
+          .in("contato_numero", optCandidates)
+          .eq("status", "pendente");
+
+        return { ok: true, numero, opted_out: true, already_existed: alreadyExisted, record };
       }
 
       const { error } = await (supabaseAdmin as any)
         .from("campaign_optout")
         .delete()
         .eq("company_id", ctx.companyId)
-        .eq("numero", numero);
+        .in("numero", optCandidates);
       if (error) throw new Error(`Error al quitar opt-out: ${error.message}`);
       return { ok: true, numero, opted_out: false };
     },

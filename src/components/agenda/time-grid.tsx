@@ -5,6 +5,7 @@ import {
   type Bloqueio, type Item, type Servico, type TipoAgendamento,
 } from "./shared";
 import { Lock, MessageSquare } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 export type Coluna = {
   key: string;
@@ -36,6 +37,7 @@ const HORAS = Array.from({ length: GRID_END_HOUR - GRID_START_HOUR + 1 }, (_, i)
 export function TimeGrid({
   colunas, servicos, tipos, step, podeEditar, onSlotClick, onItemClick, onMove,
 }: Props) {
+  const { tr } = useLanguage();
   const [drag, setDrag] = useState<{ id: string; dyMin: number; mode: "move" | "resize" } | null>(null);
   const startY = useRef(0);
   const startX = useRef(0);
@@ -65,9 +67,16 @@ export function TimeGrid({
       if (Math.abs(dy) > 3 || Math.abs(ev.clientX - startX.current) > 3) arrastou.current = true;
       setDrag({ id: item.id, dyMin: snap(dy / PX_PER_MIN, step), mode });
     };
+    const cancelar = () => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", cancelar);
+      setDrag(null);
+    };
     const soltar = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", mover);
       window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", cancelar);
       const dyMin = snap((ev.clientY - startY.current) / PX_PER_MIN, step);
       const destino = mode === "move" ? colunaEm(ev.clientX, ev.clientY) : null;
       setDrag(null);
@@ -93,6 +102,7 @@ export function TimeGrid({
     };
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", cancelar);
   }
 
   const agora = new Date();
@@ -107,7 +117,7 @@ export function TimeGrid({
           className="sticky top-0 z-20 grid bg-card/95 backdrop-blur border-b"
           style={{ gridTemplateColumns: `64px repeat(${colunas.length}, minmax(0,1fr))` }}
         >
-          <div className="px-2 py-2 text-[11px] text-muted-foreground">Horário</div>
+          <div className="px-2 py-2 text-[11px] text-muted-foreground">{tr("Horario", "Horário", "Time")}</div>
           {colunas.map((c) => (
             <div
               key={c.key}
@@ -186,10 +196,10 @@ export function TimeGrid({
                     key={b.id}
                     className="absolute left-1 right-1 rounded-md border border-dashed border-muted-foreground/40 bg-muted/80 px-2 py-1 text-[11px] text-muted-foreground flex items-center gap-1"
                     style={{ top: topPx(ini), height: alturaPx((fim.getTime() - ini.getTime()) / 60000) }}
-                    title={b.motivo || "Horário bloqueado"}
+                    title={b.motivo || tr("Horario bloqueado", "Horário bloqueado", "Blocked time")}
                   >
                     <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{b.motivo || "Bloqueado"}</span>
+                    <span className="truncate">{b.motivo || tr("Bloqueado", "Bloqueado", "Blocked")}</span>
                   </div>
                 );
               })}
@@ -204,7 +214,10 @@ export function TimeGrid({
                 const cor = corDoItem(item, servicos, tipos);
                 const cancelado = item.status === "cancelado";
                 const ehMensagem = item.tipo === "mensagem";
-                const rotulo = item.titulo || item.nome_lead || (ehMensagem ? "Mensagem programada" : "Compromisso");
+                const rotulo =
+                  item.titulo ||
+                  item.nome_lead ||
+                  (ehMensagem ? tr("Mensaje programado", "Mensagem programada", "Scheduled message") : tr("Cita", "Compromisso", "Appointment"));
                 return (
                   <div
                     key={item.id}
@@ -215,7 +228,13 @@ export function TimeGrid({
                       if (arrastou.current) { arrastou.current = false; return; }
                       onItemClick(item);
                     }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); onItemClick(item); } }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onItemClick(item);
+                      }
+                    }}
                     onPointerDown={(e) => iniciarDrag(e, item, "move")}
                     className={`absolute left-1 right-1 rounded-[10px] border px-2 py-1 text-left shadow-sm overflow-hidden group focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${cancelado ? "opacity-60 line-through" : ""} ${arrastando ? "z-30 opacity-80" : "z-10"} ${podeEditar ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"}`}
                     style={{
@@ -239,7 +258,7 @@ export function TimeGrid({
                       <div
                         onPointerDown={(e) => iniciarDrag(e, item, "resize")}
                         className="absolute bottom-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-foreground/10"
-                        aria-label="Alterar duração"
+                        aria-label={tr("Cambiar duración", "Alterar duração", "Change duration")}
                       />
                     )}
                   </div>

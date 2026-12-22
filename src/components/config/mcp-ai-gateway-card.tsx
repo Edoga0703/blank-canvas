@@ -82,7 +82,21 @@ export function McpAiGatewayCard({ onTokenChange }: { onTokenChange?: () => void
     void refresh();
   }, []);
 
-  const activeToken = useMemo(() => tokens.find((t) => !t.revogado) ?? null, [tokens]);
+  const activeToken = useMemo(
+    () =>
+      tokens.find(
+        (t) => !t.revogado && (!t.expires_at || new Date(t.expires_at).getTime() > Date.now()),
+      ) ?? null,
+    [tokens],
+  );
+
+  useEffect(() => {
+    if (!activeToken) return;
+    const detected = detectPresetKey(activeToken.scopes);
+    if (detected !== "custom") {
+      setPreset(detected);
+    }
+  }, [activeToken?.id]);
   const tokenPlaceholder = revealedToken || "<TU_TOKEN_AZP>";
 
   const mcpSnippet = useMemo(
@@ -152,6 +166,10 @@ curl ${origin}/api/public/v1/tools/list_agents \\
         const arr = Array.isArray(json) ? json : [json];
         const toolsRes = arr.find((x: any) => x?.id === 1);
         const resRes = arr.find((x: any) => x?.id === 2);
+        const rpcErr = toolsRes?.error || resRes?.error;
+        if (rpcErr) {
+          throw new Error(rpcErr?.message || "JSON-RPC error");
+        }
         const toolCount = Array.isArray(toolsRes?.result?.tools) ? toolsRes.result.tools.length : 0;
         const resourceCount = Array.isArray(resRes?.result?.resources) ? resRes.result.resources.length : 0;
         toast.success(`MCP conectado en ${ms} ms (${toolCount} tools, ${resourceCount} recursos disponibles).`);
@@ -169,9 +187,12 @@ curl ${origin}/api/public/v1/tools/list_agents \\
     }
   }
 
-  async function handleCreateOrRotate(isRotate: boolean) {
+  async function handleCreateOrRotate(isRotate: boolean, preserveCurrentScopes = false) {
     const cleanLabel = label.trim() || activeToken?.label || "Conectar IA externa";
-    const scopes = MCP_SCOPE_PRESETS[preset].scopes;
+    const scopes =
+      preserveCurrentScopes && Array.isArray(activeToken?.scopes) && activeToken.scopes.length > 0
+        ? activeToken.scopes
+        : MCP_SCOPE_PRESETS[preset].scopes;
     if (isRotate) {
       const ok = await confirmAction({
         title: "¿Rotar el token activo?",
@@ -287,7 +308,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
                       size="sm"
                       variant="outline"
                       disabled={submitting}
-                      onClick={() => void handleCreateOrRotate(true)}
+                      onClick={() => void handleCreateOrRotate(true, true)}
                     >
                       {submitting ? (
                         <Loader2 className="size-3.5 mr-1 animate-spin" />

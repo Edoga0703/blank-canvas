@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/public/content/drafts")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { authenticateGatewayRequest, GatewayHttpError, hasScope } = await import(
+        const { authenticateGatewayRequest, buildRateLimitHeaders, GatewayHttpError, hasScope } = await import(
           "@/lib/ai-gateway/auth.server"
         );
         let auth;
@@ -30,10 +30,13 @@ export const Route = createFileRoute("/api/public/content/drafts")({
           });
         }
 
+        const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
+        const jsonHeaders = { "Content-Type": "application/json", ...rlHeaders };
+
         if (!hasScope(auth, "social:write") && !hasScope(auth, "social:publish")) {
           return new Response(
             JSON.stringify({ ok: false, error: "Forbidden: scope 'social:write' requerido para crear borradores." }),
-            { status: 403, headers: { "Content-Type": "application/json" } },
+            { status: 403, headers: jsonHeaders },
           );
         }
 
@@ -64,13 +67,14 @@ export const Route = createFileRoute("/api/public/content/drafts")({
                   ok: true,
                   idempotent: true,
                   postId: existingPost.id,
+                  state: existingPost.approval_state,
                   approvalState: existingPost.approval_state,
                   status: existingPost.status,
                   targets: existingTargets || [],
                 }),
                 {
                   status: 200,
-                  headers: { "Content-Type": "application/json" },
+                  headers: jsonHeaders,
                 }
               );
             }
@@ -222,11 +226,12 @@ export const Route = createFileRoute("/api/public/content/drafts")({
                     ok: true,
                     postId: existing.id,
                     state: existing.approval_state,
+                    approvalState: existing.approval_state,
                     status: existing.status,
                     idempotent: true,
                     targets: existing.content_post_targets || [],
                   }),
-                  { status: 200, headers: { "Content-Type": "application/json" } }
+                  { status: 200, headers: jsonHeaders }
                 );
               }
             }
@@ -255,10 +260,10 @@ export const Route = createFileRoute("/api/public/content/drafts")({
             .select("id, platform, status");
 
           if (targetsErr) {
-            await (supabaseAdmin as any).from("content_posts").delete().eq("id", post.id);
+            await (supabaseAdmin as any).from("content_posts").delete().eq("id", post.id).eq("company_id", companyId);
             return new Response(
               JSON.stringify({ ok: false, error: `Erro ao associar alvos: ${targetsErr.message}` }),
-              { status: 500, headers: { "Content-Type": "application/json" } }
+              { status: 500, headers: jsonHeaders }
             );
           }
 
@@ -267,13 +272,14 @@ export const Route = createFileRoute("/api/public/content/drafts")({
               ok: true,
               postId: post.id,
               state: post.approval_state,
+              approvalState: post.approval_state,
               status: post.status,
               message: "Borrador de IA registrado com sucesso. Aguardando revisão e aprovação humana no Capiconversa.",
               targets: insertedTargets || [],
             }),
             {
               status: 201,
-              headers: { "Content-Type": "application/json" },
+              headers: jsonHeaders,
             }
           );
         } catch (err: any) {

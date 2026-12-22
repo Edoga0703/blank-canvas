@@ -46,7 +46,7 @@ export const executeContactsImportFn = createServerFn({ method: "POST" })
 
     const contacts = Array.isArray(data.normalizedContacts) ? data.normalizedContacts : [];
     if (contacts.length === 0) {
-      return { ok: true, totalProcessed: 0, updatedCount: 0, insertedCount: 0, errorsCount: 0 };
+      return { ok: true, totalProcessed: 0, updatedCount: 0, insertedCount: 0, errorsCount: 0, skippedDuplicatesCount: 0 };
     }
 
     const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");

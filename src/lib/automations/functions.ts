@@ -413,6 +413,13 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
       } catch (err) {
         console.error("Error sincronizando webhook endpoints:", err);
       }
+
+      try {
+        const { syncWorkflowTriggerIndex } = await import("./events.server");
+        await syncWorkflowTriggerIndex(companyId, wf.id, ver.id, graphToUse, true);
+      } catch (err) {
+        console.error("Error sincronizando trigger index al crear publicado:", err);
+      }
     }
 
     return { id: wf.id };
@@ -436,6 +443,8 @@ export const renameWorkflowFn = createServerFn({ method: "POST" })
       .update({ name: data.name, updated_by: context.userId, updated_at: nowIso })
       .eq("id", data.workflowId)
       .eq("company_id", companyId)
+      .is("archived_at", null)
+      .neq("status", "archived")
       .select("id, name, updated_at")
       .single();
 
@@ -459,13 +468,17 @@ export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
     // Verificar que el flujo pertenezca a la empresa
     const { data: wfCheck, error: checkErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
-      .select("id, ui_mode, updated_at")
+      .select("id, ui_mode, updated_at, status, archived_at")
       .eq("id", data.workflowId)
       .eq("company_id", companyId)
       .maybeSingle();
 
     if (checkErr || !wfCheck) {
       throw new Error("El flujo no existe o no pertenece a esta empresa.");
+    }
+
+    if (wfCheck.archived_at || wfCheck.status === "archived") {
+      throw new Error("No se puede guardar un borrador en un flujo archivado.");
     }
 
     if (
@@ -556,7 +569,7 @@ export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
 
 export const publishWorkflowFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { workflowId: string; graph: any; name?: string }) => {
+  .inputValidator((d: { workflowId: string; graph: any; name?: string; expectedUpdatedAt?: string | null }) => {
     if (!d?.workflowId || !d?.graph) throw new Error("Datos incompletos");
     return d;
   })
@@ -568,13 +581,31 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
     // 1. Validar que el flujo pertenece a la empresa
     const { data: wfCheck, error: checkErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
-      .select("id")
+      .select("id, updated_at, status, archived_at")
       .eq("id", data.workflowId)
       .eq("company_id", companyId)
       .maybeSingle();
 
     if (checkErr || !wfCheck) {
       throw new Error("El flujo no existe o no pertenece a esta empresa.");
+    }
+
+    if (wfCheck.archived_at || wfCheck.status === "archived") {
+      throw new Error("No se puede publicar un flujo archivado.");
+    }
+
+    // F1: mismo control de conflicto que guardar borrador; sin esto una
+    // pestaña vieja publicaba y activaba sobre cambios nuevos sin aviso.
+    // expectedUpdatedAt es opcional por compatibilidad con llamadores que
+    // aún no lo envían (esos quedan sin protección, como hasta hoy).
+    if (
+      data.expectedUpdatedAt &&
+      wfCheck.updated_at &&
+      new Date(wfCheck.updated_at).getTime() !== new Date(data.expectedUpdatedAt).getTime()
+    ) {
+      throw new Error(
+        "CONFLICT_STALE_WORKFLOW: Este flujo fue modificado en otra pestaña o por otro usuario. Recarga el editor antes de publicar para no sobrescribir cambios."
+      );
     }
 
     // 2. Validación exhaustiva de estructura de grafo
@@ -666,7 +697,7 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
         companyId,
         data.workflowId,
         publishedVer.id,
-        (publishedVer as any).graph || null,
+        parsedGraph,
         true
       );
     } catch (err) {
@@ -710,12 +741,16 @@ export const toggleWorkflowStatusFn = createServerFn({ method: "POST" })
 
     const { data: wf, error: wfErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
-      .select("id, active_version_id")
+      .select("id, active_version_id, status, archived_at")
       .eq("id", data.workflowId)
       .eq("company_id", companyId)
       .maybeSingle();
 
     if (wfErr || !wf) throw new Error("Flujo no encontrado o no pertenece a esta empresa.");
+
+    if (wf.archived_at || wf.status === "archived") {
+      throw new Error("No se puede cambiar el estado de un flujo archivado.");
+    }
 
     if (data.status === "published" && !wf.active_version_id) {
       throw new Error("No se puede activar un flujo sin una versión publicada. Abre el canvas y haz clic en 'Publicar'.");

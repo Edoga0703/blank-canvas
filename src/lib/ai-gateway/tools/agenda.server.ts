@@ -132,16 +132,39 @@ export const agendaTools: ToolDefinition[] = [
       const weekday = new Date(`${dateStr}T12:00:00.000Z`).getUTCDay();
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data: rules } = await (supabaseAdmin as any)
-        .from("agenda_disponibilidade")
-        .select("weekday, start_time, end_time, interval_start, interval_end, timezone, duracao_padrao_min, folga_min")
-        .eq("company_id", ctx.companyId)
-        .eq("weekday", weekday)
-        .eq("ativo", true)
-        .limit(5);
+      const [{ data: rules }, { data: anyCompanyRule }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("agenda_disponibilidade")
+          .select("weekday, start_time, end_time, interval_start, interval_end, timezone, duracao_padrao_min, folga_min")
+          .eq("company_id", ctx.companyId)
+          .eq("weekday", weekday)
+          .eq("ativo", true)
+          .limit(5),
+        (supabaseAdmin as any)
+          .from("agenda_disponibilidade")
+          .select("timezone, duracao_padrao_min")
+          .eq("company_id", ctx.companyId)
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
       const rule = (rules ?? [])[0];
-      const timeZone = String(rule?.timezone || "America/Sao_Paulo");
+      const timeZone = String(rule?.timezone || anyCompanyRule?.timezone || "America/Sao_Paulo");
+      if (!rule && anyCompanyRule) {
+        const durMinClosed = Math.max(
+          10,
+          Math.min(240, Math.floor(Number(args.duration_min ?? anyCompanyRule?.duracao_padrao_min ?? 30) || 30)),
+        );
+        return {
+          ok: true,
+          date: dateStr,
+          timezone: timeZone,
+          duration_min: durMinClosed,
+          closed: true,
+          available_count: 0,
+          slots: [],
+        };
+      }
       const dayStartMs = zonedDateTimeToUtcMs(dateStr, 0, timeZone);
       const dayEndMs = zonedDateTimeToUtcMs(dateStr, 24 * 60, timeZone) - 1;
       const dayStartIso = new Date(dayStartMs).toISOString();
@@ -239,15 +262,31 @@ export const agendaTools: ToolDefinition[] = [
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
       const windowStartIso = new Date(start.getTime() - 12 * 3600_000).toISOString();
-      const { data: candidates } = await (supabaseAdmin as any)
-        .from("mensagem_agendada")
-        .select("id, titulo, agendado_para, fim_em, duracao_min, status")
-        .eq("company_id", ctx.companyId)
-        .eq("tipo", "compromisso")
-        .neq("status", "cancelado")
-        .lt("agendado_para", end.toISOString())
-        .gte("agendado_para", windowStartIso)
-        .limit(50);
+      const [{ data: candidates }, { data: blockConflicts }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("mensagem_agendada")
+          .select("id, titulo, agendado_para, fim_em, duracao_min, status")
+          .eq("company_id", ctx.companyId)
+          .eq("tipo", "compromisso")
+          .neq("status", "cancelado")
+          .lt("agendado_para", end.toISOString())
+          .gte("agendado_para", windowStartIso)
+          .limit(50),
+        (supabaseAdmin as any)
+          .from("agenda_bloqueio")
+          .select("id, inicio, fim, motivo")
+          .eq("company_id", ctx.companyId)
+          .lt("inicio", end.toISOString())
+          .gt("fim", start.toISOString())
+          .limit(1),
+      ]);
+
+      const blockHit = (blockConflicts ?? [])[0];
+      if (blockHit) {
+        throw new Error(
+          `Horario bloqueado en agenda${blockHit.motivo ? ` (${blockHit.motivo})` : ""}: ${blockHit.inicio} - ${blockHit.fim}.`,
+        );
+      }
 
       const conflict = ((candidates ?? []) as any[]).find((c) => {
         const cStart = new Date(c.agendado_para).getTime();
@@ -265,17 +304,16 @@ export const agendaTools: ToolDefinition[] = [
       let numero = typeof args.numero === "string" && args.numero.trim() ? args.numero.trim() : "";
       let nomeLead = typeof args.nome_lead === "string" && args.nome_lead.trim() ? args.nome_lead.trim() : null;
 
-      if (cardId && (!numero || !nomeLead)) {
+      if (cardId) {
         const { data: card } = await (supabaseAdmin as any)
           .from("crm_cards")
-          .select("numero, nome")
+          .select("id, numero, nome")
           .eq("company_id", ctx.companyId)
           .eq("id", cardId)
           .maybeSingle();
-        if (card) {
-          if (!numero && card.numero) numero = String(card.numero).trim();
-          if (!nomeLead && card.nome) nomeLead = String(card.nome).trim();
-        }
+        if (!card) throw new Error("Lead (card_id) no encontrado en esta empresa.");
+        if (!numero && card.numero) numero = String(card.numero).trim();
+        if (!nomeLead && card.nome) nomeLead = String(card.nome).trim();
       }
       if (!numero) numero = "sem-numero";
 
@@ -291,7 +329,12 @@ export const agendaTools: ToolDefinition[] = [
         agendado_para: start.toISOString(),
         fim_em: end.toISOString(),
         duracao_min: duracaoMin,
-        status: typeof args.status === "string" && args.status.trim() ? args.status.trim() : "agendado",
+        status: (() => {
+          const allowed = ["agendado", "confirmado", "concluido", "cancelado"];
+          const s = typeof args.status === "string" && args.status.trim() ? args.status.trim() : "agendado";
+          if (!allowed.includes(s)) throw new Error(`status inválido: usa ${allowed.join(", ")}.`);
+          return s;
+        })(),
         created_by: ctx.userId,
       };
 
@@ -324,7 +367,11 @@ export const agendaTools: ToolDefinition[] = [
       type: "object",
       properties: {
         appointment_id: { type: "string", description: "UUID de la cita en mensagem_agendada." },
-        status: { type: "string", description: "agendado | confirmado | concluido | cancelado" },
+        status: {
+          type: "string",
+          enum: ["agendado", "confirmado", "concluido", "cancelado"],
+          description: "agendado | confirmado | concluido | cancelado",
+        },
         titulo: { type: "string" },
         inicio_iso: { type: "string" },
         fim_iso: { type: "string" },
@@ -337,7 +384,11 @@ export const agendaTools: ToolDefinition[] = [
       if (!id) throw new Error("appointment_id es obligatorio.");
       const patch: any = {};
       if (typeof args.status === "string" && args.status.trim()) {
+        const allowedStatuses = ["agendado", "confirmado", "concluido", "cancelado"];
         const nextStatus = args.status.trim();
+        if (!allowedStatuses.includes(nextStatus)) {
+          throw new Error(`status inválido: usa ${allowedStatuses.join(", ")}.`);
+        }
         patch.status = nextStatus;
         if (nextStatus === "cancelado") patch.cancelado_em = new Date().toISOString();
         if (nextStatus === "concluido") patch.concluido_em = new Date().toISOString();
@@ -347,19 +398,85 @@ export const agendaTools: ToolDefinition[] = [
         patch.titulo = t;
         patch.mensagem = t;
       }
-      if (args.inicio_iso) patch.agendado_para = parseIsoOrThrow(args.inicio_iso, "inicio_iso").toISOString();
-      if (args.fim_iso) patch.fim_em = parseIsoOrThrow(args.fim_iso, "fim_iso").toISOString();
-      if (patch.agendado_para && patch.fim_em) {
-        const diffMin = Math.round(
-          (new Date(patch.fim_em).getTime() - new Date(patch.agendado_para).getTime()) / 60_000,
-        );
+      const hasTimeChange = Boolean(args.inicio_iso || args.fim_iso);
+      const parsedStart = args.inicio_iso ? parseIsoOrThrow(args.inicio_iso, "inicio_iso") : null;
+      const parsedEnd = args.fim_iso ? parseIsoOrThrow(args.fim_iso, "fim_iso") : null;
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      if (hasTimeChange) {
+        const { data: existingAppt } = await (supabaseAdmin as any)
+          .from("mensagem_agendada")
+          .select("id, agendado_para, fim_em, duracao_min, status")
+          .eq("company_id", ctx.companyId)
+          .eq("id", id)
+          .eq("tipo", "compromisso")
+          .maybeSingle();
+        if (!existingAppt) throw new Error("Cita no encontrada en esta empresa.");
+
+        const prevDurMin = Math.max(5, Number(existingAppt.duracao_min) || 30);
+        const effStart = parsedStart ?? new Date(existingAppt.agendado_para);
+        const effEnd =
+          parsedEnd ??
+          (parsedStart
+            ? new Date(effStart.getTime() + prevDurMin * 60_000)
+            : existingAppt.fim_em
+              ? new Date(existingAppt.fim_em)
+              : new Date(effStart.getTime() + prevDurMin * 60_000));
+
+        const diffMin = Math.round((effEnd.getTime() - effStart.getTime()) / 60_000);
         if (diffMin <= 0) throw new Error("fim_iso debe ser posterior a inicio_iso.");
+
+        const effectiveStatus = patch.status ?? existingAppt.status;
+        if (effectiveStatus !== "cancelado") {
+          const windowStartIso = new Date(effStart.getTime() - 12 * 3600_000).toISOString();
+          const [{ data: candidates }, { data: blockConflicts }] = await Promise.all([
+            (supabaseAdmin as any)
+              .from("mensagem_agendada")
+              .select("id, titulo, agendado_para, fim_em, duracao_min, status")
+              .eq("company_id", ctx.companyId)
+              .eq("tipo", "compromisso")
+              .neq("id", id)
+              .neq("status", "cancelado")
+              .lt("agendado_para", effEnd.toISOString())
+              .gte("agendado_para", windowStartIso)
+              .limit(50),
+            (supabaseAdmin as any)
+              .from("agenda_bloqueio")
+              .select("id, inicio, fim, motivo")
+              .eq("company_id", ctx.companyId)
+              .lt("inicio", effEnd.toISOString())
+              .gt("fim", effStart.toISOString())
+              .limit(1),
+          ]);
+
+          const blockHit = (blockConflicts ?? [])[0];
+          if (blockHit) {
+            throw new Error(
+              `Horario bloqueado en agenda${blockHit.motivo ? ` (${blockHit.motivo})` : ""}: ${blockHit.inicio} - ${blockHit.fim}.`,
+            );
+          }
+
+          const conflict = ((candidates ?? []) as any[]).find((c) => {
+            const cStart = new Date(c.agendado_para).getTime();
+            const cEnd = c.fim_em ? new Date(c.fim_em).getTime() : cStart + (Number(c.duracao_min) || 30) * 60_000;
+            return effStart.getTime() < cEnd && effEnd.getTime() > cStart;
+          });
+          if (conflict) {
+            throw new Error(
+              `Horario ocupado por la cita '${conflict.titulo || "Sin título"}' (${conflict.agendado_para} - ${conflict.fim_em || ""}).`,
+            );
+          }
+        }
+
+        patch.agendado_para = effStart.toISOString();
+        patch.fim_em = effEnd.toISOString();
         patch.duracao_min = diffMin;
       }
+
       if (Object.keys(patch).length === 0) throw new Error("Debes enviar al menos un campo para actualizar.");
       patch.updated_at = new Date().toISOString();
 
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data, error } = await (supabaseAdmin as any)
         .from("mensagem_agendada")
         .update(patch)

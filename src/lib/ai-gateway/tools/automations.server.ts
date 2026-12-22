@@ -288,11 +288,14 @@ export const automationTools: ToolDefinition[] = [
 
       const { data: wf } = await admin
         .from("automation_workflows")
-        .select("id, name, description")
+        .select("id, name, description, status, archived_at")
         .eq("company_id", ctx.companyId)
         .eq("id", workflowId)
         .maybeSingle();
       if (!wf) throw new Error("Workflow no encontrado en esta empresa.");
+      if (wf.archived_at || wf.status === "archived") {
+        throw new Error("No se puede guardar un borrador en un workflow archivado.");
+      }
 
       const parsedGraph = WorkflowGraphSchema.parse(args.graph);
       const structRes = validateWorkflowGraphStructure(parsedGraph);
@@ -443,6 +446,25 @@ export const automationTools: ToolDefinition[] = [
           preview = `Respondería comentario: "${cfg.message || ""}"`;
         } else if (currentNode.type === "http.webhook") {
           preview = `HTTP ${cfg.method || "POST"} -> ${cfg.url || "URL"} (no ejecutado en dry-run)`;
+        } else if (currentNode.type === "condition.router") {
+          const branches = Array.isArray(cfg.branches) ? cfg.branches : [];
+          portTaken = branches[0]?.id ? String(branches[0].id) : "fallback";
+          preview = `Router (${branches.length} ramas) => ${portTaken}`;
+        } else if (currentNode.type === "control.split_ab") {
+          const variants = Array.isArray(cfg.variants) ? cfg.variants : [];
+          portTaken = variants[0]?.id ? String(variants[0].id) : "variant_a";
+          preview = `Split A/B (${variants.length} variantes) => ${portTaken}`;
+        } else if (currentNode.type === "ai.classify_and_route") {
+          const intents = Array.isArray(cfg.intents) ? cfg.intents : [];
+          portTaken = intents[0]?.id ? String(intents[0].id) : "fallback";
+          preview = `Clasificación IA (${intents.length} intenciones) => ${portTaken}`;
+        } else if (
+          currentNode.type === "control.end" ||
+          currentNode.type === "messaging.route_to_human" ||
+          currentNode.type === "telegram.route_to_human"
+        ) {
+          portTaken = null;
+          preview = `Nodo terminal (${curType})`;
         }
 
         steps.push({ node_id: curId, type: curType, port_taken: portTaken, preview });
@@ -485,6 +507,17 @@ export const automationTools: ToolDefinition[] = [
       const { WorkflowGraphSchema, validateWorkflowGraphStructure } = await import("@/lib/automations/schema");
       const { validateWorkflowNodes } = await import("@/lib/automations/functions");
       const admin = supabaseAdmin as any;
+
+      const { data: wfCheck } = await admin
+        .from("automation_workflows")
+        .select("id, status, archived_at")
+        .eq("company_id", ctx.companyId)
+        .eq("id", workflowId)
+        .maybeSingle();
+      if (!wfCheck) throw new Error("Workflow no encontrado en esta empresa.");
+      if (wfCheck.archived_at || wfCheck.status === "archived") {
+        throw new Error("No se puede publicar un workflow archivado.");
+      }
 
       let verQ = admin
         .from("automation_workflow_versions")
@@ -529,6 +562,21 @@ export const automationTools: ToolDefinition[] = [
         .single();
 
       if (wfErr || !wf) throw new Error(`Error al publicar workflow: ${wfErr?.message}`);
+
+      try {
+        const { syncWorkflowWebhookEndpoints } = await import("@/lib/automations/webhook-endpoints.server");
+        await syncWorkflowWebhookEndpoints(admin, ctx.companyId, workflowId, parsedGraph);
+      } catch (whErr: any) {
+        console.warn("[mcp publish_workflow] syncWorkflowWebhookEndpoints warning:", whErr?.message);
+      }
+
+      try {
+        const { syncWorkflowTriggerIndex } = await import("@/lib/automations/events.server");
+        await syncWorkflowTriggerIndex(ctx.companyId, workflowId, ver.id, parsedGraph, true);
+      } catch (tiErr: any) {
+        console.warn("[mcp publish_workflow] syncWorkflowTriggerIndex warning:", tiErr?.message);
+      }
+
       return { ok: true, workflow: wf, published_version_number: ver.version_number };
     },
   },
@@ -558,11 +606,14 @@ export const automationTools: ToolDefinition[] = [
 
       const { data: existing } = await admin
         .from("automation_workflows")
-        .select("id, active_version_id")
+        .select("id, active_version_id, status, archived_at")
         .eq("company_id", ctx.companyId)
         .eq("id", workflowId)
         .maybeSingle();
       if (!existing) throw new Error("Workflow no encontrado en esta empresa.");
+      if (existing.archived_at || existing.status === "archived") {
+        throw new Error("No se puede cambiar el estado de un workflow archivado.");
+      }
 
       if (status === "published" && !existing.active_version_id) {
         throw new Error("No se puede activar un workflow sin versión publicada. Usa publish_workflow primero.");
@@ -577,6 +628,30 @@ export const automationTools: ToolDefinition[] = [
         .single();
 
       if (error || !updated) throw new Error(`Error al actualizar estado: ${error?.message}`);
+
+      try {
+        const { syncWorkflowTriggerIndex } = await import("@/lib/automations/events.server");
+        let activeGraph: any = null;
+        if (status === "published" && existing.active_version_id) {
+          const { data: verRow } = await admin
+            .from("automation_workflow_versions")
+            .select("graph")
+            .eq("id", existing.active_version_id)
+            .eq("company_id", ctx.companyId)
+            .maybeSingle();
+          activeGraph = verRow?.graph || null;
+        }
+        await syncWorkflowTriggerIndex(
+          ctx.companyId,
+          workflowId,
+          existing.active_version_id || null,
+          activeGraph,
+          status === "published",
+        );
+      } catch (tiErr: any) {
+        console.warn("[mcp set_workflow_status] syncWorkflowTriggerIndex warning:", tiErr?.message);
+      }
+
       return { ok: true, workflow: updated };
     },
   },

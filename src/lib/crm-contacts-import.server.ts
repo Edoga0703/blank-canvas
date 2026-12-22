@@ -31,6 +31,9 @@ export interface ContactsImportExecutionResult {
   updatedCount: number;
   insertedCount: number;
   errorsCount: number;
+  // E5 (Edith): duplicados exactos saltados en el reintento fila a fila,
+  // aparte de errores reales.
+  skippedDuplicatesCount: number;
   error?: string;
 }
 
@@ -212,7 +215,7 @@ export async function executeContactsImport(
   normalizedContacts: NormalizedContactItem[],
 ): Promise<ContactsImportExecutionResult> {
   if (!normalizedContacts || normalizedContacts.length === 0) {
-    return { ok: true, totalProcessed: 0, updatedCount: 0, insertedCount: 0, errorsCount: 0 };
+    return { ok: true, totalProcessed: 0, updatedCount: 0, insertedCount: 0, errorsCount: 0, skippedDuplicatesCount: 0 };
   }
 
   const uniqueNumbers = normalizedContacts.map((c) => c.numero);
@@ -253,6 +256,7 @@ export async function executeContactsImport(
   let updatedCount = 0;
   let insertedCount = 0;
   let errorsCount = 0;
+  let skippedDuplicatesCount = 0;
 
   // 2. ACTUALIZACIÓN QUIRÚRGICA DE CONTACTOS EXISTENTES
   // Para garantizar máximo rendimiento y cero conflictos, procesamos en lotes concurrentes
@@ -332,8 +336,25 @@ export async function executeContactsImport(
         .insert(payload);
 
       if (insertError) {
-        console.error("[contacts-import] Error insertando lote nuevo:", insertError);
-        errorsCount += slice.length;
+        // E5 (Edith): un duplicado (unique company_id+numero, p.ej. creado
+        // entre la comprobación y el insert) envenenaba el lote entero de
+        // 200. Reintento fila a fila SOLO del lote fallido: los buenos
+        // entran, el duplicado exacto se cuenta aparte y solo el resto
+        // suma error. Sin upsert: nunca pisa tipo_contato/etapa de un lead.
+        console.error("[contacts-import] Error insertando lote nuevo, reintento fila a fila:", insertError);
+        for (const row of payload) {
+          const { error: rowError } = await (supabaseAdmin as any)
+            .from("crm_cards")
+            .insert(row);
+          if (!rowError) {
+            insertedCount++;
+          } else if ((rowError as any)?.code === "23505") {
+            skippedDuplicatesCount++;
+          } else {
+            console.error("[contacts-import] Error insertando contacto:", rowError);
+            errorsCount++;
+          }
+        }
       } else {
         insertedCount += slice.length;
       }
@@ -346,5 +367,6 @@ export async function executeContactsImport(
     updatedCount,
     insertedCount,
     errorsCount,
+    skippedDuplicatesCount,
   };
 }

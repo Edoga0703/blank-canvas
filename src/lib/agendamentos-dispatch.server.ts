@@ -1,4 +1,4 @@
-import { getActiveInstance, waSendText } from "./wa-dispatch.server";
+import { getActiveInstance, getActiveInstanceForContact, waSendText } from "./wa-dispatch.server";
 
 const TIME_BUDGET_MS = 18_000;
 const TRANSIENT_ERROR_RE =
@@ -40,14 +40,48 @@ export async function executeAgendamentosDispatch() {
       .from("mensagem_agendada")
       .update({ status: "enviando", updated_at: new Date().toISOString() })
       .eq("id", row.id)
+      .eq("company_id", row.company_id)
       .eq("status", "pendente")
       .select("id")
       .maybeSingle();
     if (!claimed) continue;
 
     try {
-      const inst = await getActiveInstance(row.company_id);
-      if (!inst) throw new Error("Nenhuma conexão ativa de mensageria encontrada");
+      // Compliance: bloquear envío si el destinatario figura en opt-out o blocklist (incluyendo variantes BR)
+      const { phoneVariants } = await import("@/lib/br-phone");
+      const rawNum = String(row.numero || "").trim();
+      const digitsNum = rawNum.replace(/\D/g, "");
+      const optCandidates = Array.from(
+        new Set([rawNum, digitsNum, ...phoneVariants(rawNum)].filter((v) => v.length >= 6)),
+      );
+      if (optCandidates.length > 0) {
+        const [{ data: optout }, { data: blocked }] = await Promise.all([
+          (supabaseAdmin as any)
+            .from("campaign_optout")
+            .select("id")
+            .eq("company_id", row.company_id)
+            .in("numero", optCandidates)
+            .limit(1)
+            .maybeSingle(),
+          (supabaseAdmin as any)
+            .from("campaign_blocklist")
+            .select("id")
+            .eq("company_id", row.company_id)
+            .in("numero", optCandidates)
+            .limit(1)
+            .maybeSingle(),
+        ]);
+        if (optout || blocked) {
+          throw new Error(
+            `OPT_OUT_SUPPRESSED: contacto ${digitsNum || rawNum} figura en opt-out o blocklist; envío programado bloqueado.`
+          );
+        }
+      }
+
+      const inst =
+        (await getActiveInstanceForContact(row.company_id, row.numero)) ||
+        (await getActiveInstance(row.company_id));
+      if (!inst || inst.paused) throw new Error("Nenhuma conexão ativa de mensageria encontrada");
 
       let texto = row.mensagem as string;
       if (row.link_reuniao && !texto.includes(row.link_reuniao)) {
@@ -55,7 +89,9 @@ export async function executeAgendamentosDispatch() {
       }
 
       // Envio agnóstico multicanal
-      await waSendText(inst, row.numero, texto);
+      const sendResp = await waSendText(inst, row.numero, texto);
+      const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+      const waId = extractWhatsappMessageId(sendResp);
 
       const sentIso = new Date().toISOString();
       await (supabaseAdmin as any)
@@ -67,7 +103,8 @@ export async function executeAgendamentosDispatch() {
           motivo_falha: null,
           updated_at: sentIso,
         })
-        .eq("id", row.id);
+        .eq("id", row.id)
+        .eq("company_id", row.company_id);
 
       // Resolver user_id para satisfazer chave NOT NULL na tabela mensagens
       const { data: member } = await (supabaseAdmin as any)
@@ -78,7 +115,7 @@ export async function executeAgendamentosDispatch() {
         .limit(1)
         .maybeSingle();
 
-      // 3. Registrar instance_id, provider y autor = "agendamento"
+      // 3. Registrar instance_id, provider, whatsapp_message_id, status_envio y autor = "agendamento"
       const msgPayload: any = {
         company_id: row.company_id,
         user_id: member?.user_id || null,
@@ -88,8 +125,13 @@ export async function executeAgendamentosDispatch() {
         autor: "agendamento",
         instance_id: (inst as any).id || null,
         provider: (inst as any).provider || "dapi",
+        whatsapp_message_id: waId,
+        status_envio: waId ? "enviado" : "pendente",
       };
-      await (supabaseAdmin as any).from("mensagens").insert(msgPayload);
+      const { error: msgInsErr } = await (supabaseAdmin as any).from("mensagens").insert(msgPayload);
+      if (msgInsErr && (msgInsErr as any).code !== "23505") {
+        console.warn("[agendamentos-dispatch] mensagens insert warning:", msgInsErr.message);
+      }
 
       results.push({ id: row.id, ok: true });
     } catch (e: any) {
@@ -108,7 +150,8 @@ export async function executeAgendamentosDispatch() {
             motivo_falha: errMsg,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", row.id);
+          .eq("id", row.id)
+          .eq("company_id", row.company_id);
         results.push({ id: row.id, retryAt, error: errMsg });
       } else {
         await (supabaseAdmin as any)
@@ -119,7 +162,8 @@ export async function executeAgendamentosDispatch() {
             motivo_falha: errMsg,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", row.id);
+          .eq("id", row.id)
+          .eq("company_id", row.company_id);
         results.push({ id: row.id, error: errMsg });
       }
     }

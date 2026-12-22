@@ -61,6 +61,9 @@ export const listAvailableTags = createServerFn({ method: "GET" })
         .from("crm_cards")
         .select("tags", withCount ? { count: "exact" } : undefined)
         .eq("company_id", companyId)
+        // E2 (Edith): contactos internos/de agenda no entran a campañas;
+        // mismo criterio que kanban/contatos/analizadores.
+        .or("tipo_contato.is.null,tipo_contato.neq.interno")
         .order("id", { ascending: true })
         .range(from, to),
     );
@@ -91,7 +94,10 @@ export const previewAudience = createServerFn({ method: "POST" })
           .from("crm_cards")
           .select("numero, nome, tags", withCount ? { count: "exact" } : undefined)
           .eq("company_id", companyId)
-          .not("numero", "like", "%@g.us%");
+          .not("numero", "like", "%@g.us%")
+          // E2 (Edith): internos fuera de la audiencia CRM (paridad con
+          // startCampaign). CSV/custom_targets explícito no se toca.
+          .or("tipo_contato.is.null,tipo_contato.neq.interno");
         if (data.tags && data.tags.length) q = q.overlaps("tags", data.tags);
         return q.order("id", { ascending: true }).range(from, to);
       }),
@@ -439,6 +445,9 @@ export const startCampaign = createServerFn({ method: "POST" })
           .select("numero, nome, tags")
           .eq("company_id", companyId)
           .not("numero", "like", "%@g.us%")
+          // E2 (Edith): internos fuera al iniciar en origen CRM, igual
+          // que previewAudience. Origen csv explícito no se toca.
+          .or("tipo_contato.is.null,tipo_contato.neq.interno")
           .order("id", { ascending: true })
           .range(fromIdx, fromIdx + pageSize - 1);
         if ((c.filtro_tags ?? []).length) q = q.overlaps("tags", c.filtro_tags as string[]);
@@ -458,6 +467,94 @@ export const startCampaign = createServerFn({ method: "POST" })
       }
     }
     if (map.size === 0) throw new Error("Nenhum contato encontrado para disparo.");
+
+    // E1 (Edith): a mesma exclusão do previewAudience antes de criar os
+    // targets, para os dois orígenes (csv e crm): opt-out + blocklist +
+    // contact_pause pausado + ativos recentes (pular_ativos_dias). O
+    // processador (process-campaigns) volta a filtrar no envio, mas sem
+    // isto os targets pendentes e total_destinatarios ficavam inflados
+    // em relação ao preview. Se alguma consulta falhar, nada foi apagado
+    // nem inserido ainda: a campanha fica como estava (fail-closed).
+    // Paginado completo com fetchAllPagedRows (o mesmo helper do preview);
+    // maxRows sem teto porque o default do helper corta em 100 mil linhas.
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
+    const pularAtivosDias = Number((c as any).pular_ativos_dias ?? 15);
+    const [opt, blk, pau] = await Promise.all([
+      fetchAllPagedRows<{ numero: string }>(
+        (from, to, withCount) =>
+          supabase
+            .from("campaign_optout")
+            .select("numero", withCount ? { count: "exact" } : undefined)
+            .eq("company_id", companyId)
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: Number.MAX_SAFE_INTEGER },
+      ),
+      fetchAllPagedRows<{ numero: string }>(
+        (from, to, withCount) =>
+          supabase
+            .from("campaign_blocklist")
+            .select("numero", withCount ? { count: "exact" } : undefined)
+            .eq("company_id", companyId)
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: Number.MAX_SAFE_INTEGER },
+      ),
+      fetchAllPagedRows<{ numero: string }>(
+        (from, to, withCount) =>
+          supabase
+            .from("contact_pause")
+            .select("numero", withCount ? { count: "exact" } : undefined)
+            .eq("company_id", companyId)
+            .eq("pausado", true)
+            .order("numero", { ascending: true })
+            .order("user_id", { ascending: true })
+            .range(from, to),
+        { maxRows: Number.MAX_SAFE_INTEGER },
+      ),
+    ]);
+    const bloq = new Set<string>([
+      ...opt.map((x) => normalizeBr(x.numero)),
+      ...blk.map((x) => normalizeBr(x.numero)),
+      ...pau.map((x) => normalizeBr(x.numero)),
+    ]);
+
+    const ativosNumeros = new Set<string>();
+    if (pularAtivosDias > 0) {
+      const desde = new Date(Date.now() - pularAtivosDias * 86400000).toISOString();
+      const recentes = await fetchAllPagedRows<{ numero: string }>(
+        (from, to, withCount) =>
+          supabase
+            .from("mensagens")
+            .select("numero", withCount ? { count: "exact" } : undefined)
+            .eq("company_id", companyId)
+            .gte("created_at", desde)
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: Number.MAX_SAFE_INTEGER },
+      );
+      for (const r of recentes) ativosNumeros.add(normalizeBr(r.numero));
+    }
+
+    // Mesma ordem de contagem do preview: bloqueado primeiro, ativo depois.
+    let excluidosBloqueados = 0;
+    let excluidosAtivosRecentes = 0;
+    for (const num of Array.from(map.keys())) {
+      if (bloq.has(num)) {
+        map.delete(num);
+        excluidosBloqueados++;
+        continue;
+      }
+      if (ativosNumeros.has(num)) {
+        map.delete(num);
+        excluidosAtivosRecentes++;
+      }
+    }
+    if (map.size === 0) {
+      throw new Error(
+        `Todos os destinatários foram excluídos (opt-out/bloqueio/pausa: ${excluidosBloqueados}; ativos recentes: ${excluidosAtivosRecentes}).`,
+      );
+    }
 
     await supabase.from("campaign_target").delete().eq("campaign_id", c.id).eq("company_id", companyId);
     const inserts = Array.from(map.entries()).map(([numero, nome]) => ({
@@ -488,7 +585,13 @@ export const startCampaign = createServerFn({ method: "POST" })
       concluido_em: null,
     }).eq("id", c.id).eq("company_id", companyId);
     if (error) throw new Error(error.message);
-    return { ok: true, total: inserts.length };
+    return {
+      ok: true,
+      total: inserts.length,
+      excluidosBloqueados,
+      excluidosAtivosRecentes,
+      pulados: excluidosBloqueados + excluidosAtivosRecentes,
+    };
   });
 
 export const pauseCampaign = createServerFn({ method: "POST" })
@@ -529,30 +632,46 @@ export const listBlocklist = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { fetchPagedRows } = await import("./supabase-paging.server");
+    // E4 (Edith): paginado completo com fetchAllPagedRows (o mesmo helper
+    // do previewAudience), sem o teto silencioso de 10 mil linhas por lista
+    // que deixava KPI/badges/filtro de Contatos incompletos e divergentes
+    // do preview. maxRows sem teto porque o default do helper corta em
+    // 100 mil. Contrato aditivo: quem já consome só lê optouts/blocklist;
+    // total*/truncated* ficam explícitos para consumidores futuros.
+    const { fetchAllPagedRows } = await import("./ai-admin.server");
     const [opt, blk] = await Promise.all([
-      fetchPagedRows<any>(
-        () =>
+      fetchAllPagedRows<any>(
+        (from, to, withCount) =>
           supabase
             .from("campaign_optout")
-            .select("*")
+            .select("*", withCount ? { count: "exact" } : undefined)
             .eq("company_id", companyId)
             .order("created_at", { ascending: false })
-            .order("id", { ascending: true }),
-        { maxRows: 10_000, pageSize: 1000 },
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: Number.MAX_SAFE_INTEGER },
       ),
-      fetchPagedRows<any>(
-        () =>
+      fetchAllPagedRows<any>(
+        (from, to, withCount) =>
           supabase
             .from("campaign_blocklist")
-            .select("*")
+            .select("*", withCount ? { count: "exact" } : undefined)
             .eq("company_id", companyId)
             .order("created_at", { ascending: false })
-            .order("id", { ascending: true }),
-        { maxRows: 10_000, pageSize: 1000 },
+            .order("id", { ascending: true })
+            .range(from, to),
+        { maxRows: Number.MAX_SAFE_INTEGER },
       ),
     ]);
-    return { optouts: opt, blocklist: blk };
+    return {
+      optouts: opt,
+      blocklist: blk,
+      totalOptouts: opt.length,
+      totalBlocklist: blk.length,
+      truncatedOptouts: false,
+      truncatedBlocklist: false,
+      truncated: false,
+    };
   });
 
 export const addBlock = createServerFn({ method: "POST" })

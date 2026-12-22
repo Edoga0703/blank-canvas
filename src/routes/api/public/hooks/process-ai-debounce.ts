@@ -55,6 +55,8 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
 
           if (listErr) throw listErr;
 
+          const startedAt = Date.now();
+          const maxTimeMs = 7_500;
           let claimedCount = 0;
           let executedCount = 0;
           let skippedCount = 0;
@@ -62,6 +64,8 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
           const { processAiResponse } = await import("@/lib/ai-engine.server");
 
           for (const row of candidates || []) {
+            if (Date.now() - startedAt >= maxTimeMs - 1_000) break;
+
             const claimIso = new Date().toISOString();
             const leaseIso = new Date(Date.now() + 90_000).toISOString();
             let claimQuery = (supabaseAdmin as any)
@@ -73,10 +77,13 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
                 updated_at: claimIso,
               })
               .eq("id", row.id)
+              .eq("company_id", row.company_id)
               .eq("status", row.status);
 
             if (row.status === "processing") {
               claimQuery = claimQuery.lt("lease_until", claimIso);
+            } else if (row.status === "debouncing") {
+              claimQuery = claimQuery.lte("debounce_until", claimIso);
             }
 
             const { data: claimed, error: claimErr } = await claimQuery
@@ -123,7 +130,8 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
                     lease_until: null,
                     updated_at: new Date().toISOString(),
                   })
-                  .eq("id", row.id);
+                  .eq("id", row.id)
+                  .eq("company_id", row.company_id);
                 skippedCount += 1;
                 continue;
               }
@@ -155,7 +163,8 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
                     lease_until: null,
                     updated_at: new Date().toISOString(),
                   })
-                  .eq("id", row.id);
+                  .eq("id", row.id)
+                  .eq("company_id", row.company_id);
               } catch {}
             }
           }

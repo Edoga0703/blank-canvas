@@ -270,8 +270,7 @@ function ApiTab({ isBusiness }: { isBusiness: boolean }) {
   async function handleCreate() {
     if (!label.trim()) return;
     try {
-      const created: any = await create({ data: { label: label.trim() } });
-      if (created?.plainToken) setLastPlainToken(created.plainToken);
+      const created: any = await create({ data: { label: label.trim(), scopes: ["crm:read", "chats:read"] } });      if (created?.plainToken) setLastPlainToken(created.plainToken);
       setLabel("");
       toast.success("Token criado");
       await refresh();
@@ -291,7 +290,7 @@ function ApiTab({ isBusiness }: { isBusiness: boolean }) {
       <Card className="p-4">
         <h3 className="font-semibold mb-1">Base URL</h3>
         <code className="text-xs">{typeof window !== "undefined" ? window.location.origin : ""}/api/public/v1/?resource=contacts</code>
-        <p className="text-xs text-muted-foreground mt-2">Autentique com <code>Authorization: Bearer &lt;token&gt;</code>. Recursos: <code>contacts</code> (GET), <code>messages</code> (GET/POST).</p>
+        <p className="text-xs text-muted-foreground mt-2">Autentique com <code>Authorization: Bearer &lt;token&gt;</code>. Recursos: <code>contacts</code> (GET), <code>messages</code> (GET).</p>
       </Card>
 
       <div className="flex gap-2">

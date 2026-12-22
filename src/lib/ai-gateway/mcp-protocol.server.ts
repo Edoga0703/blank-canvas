@@ -160,7 +160,7 @@ async function handleSingleRpc(
       if (!auth.scopes.includes("crm:read")) {
         return { response: rpcError(id, -32003, "Token lacks required scope 'crm:read'.") };
       }
-      const [{ data: pipelines }, { data: stages }] = await Promise.all([
+      const [{ data: pipelines, error: pipeErr }, { data: stages, error: stageErr }] = await Promise.all([
         (supabaseAdmin as any)
           .from("crm_pipeline")
           .select("id, nome, tipo, ativo, ordem, agent_id")
@@ -172,6 +172,10 @@ async function handleSingleRpc(
           .eq("company_id", auth.companyId)
           .order("ordem", { ascending: true }),
       ]);
+
+      if (pipeErr || stageErr) {
+        return { response: rpcError(id, -32603, "Failed to read CRM pipelines resource.") };
+      }
       return {
         response: {
           jsonrpc: "2.0",
@@ -193,13 +197,16 @@ async function handleSingleRpc(
       if (!auth.scopes.includes("catalog:read")) {
         return { response: rpcError(id, -32003, "Token lacks required scope 'catalog:read'.") };
       }
-      const { data: products } = await (supabaseAdmin as any)
+      const { data: products, error: prodErr } = await (supabaseAdmin as any)
         .from("produto")
         .select("id, nome, preco, descricao, ativo, sku, categoria, tipo")
         .eq("company_id", auth.companyId)
         .eq("ativo", true)
         .order("ordem", { ascending: true })
         .limit(50);
+      if (prodErr) {
+        return { response: rpcError(id, -32603, "Failed to read active catalog resource.") };
+      }
       return {
         response: {
           jsonrpc: "2.0",
@@ -221,12 +228,15 @@ async function handleSingleRpc(
       if (!auth.scopes.includes("agents:read")) {
         return { response: rpcError(id, -32003, "Token lacks required scope 'agents:read'.") };
       }
-      const { data: agents } = await (supabaseAdmin as any)
+      const { data: agents, error: agentErr } = await (supabaseAdmin as any)
         .from("agent_config")
         .select("id, nome, nome_agente, tipo, is_default, ai_provider, ai_model, active_version, updated_at")
         .eq("company_id", auth.companyId)
         .order("is_default", { ascending: false })
         .limit(20);
+      if (agentErr) {
+        return { response: rpcError(id, -32603, "Failed to read active agents resource.") };
+      }
       return {
         response: {
           jsonrpc: "2.0",
@@ -301,19 +311,20 @@ async function handleSingleRpc(
     try {
       const result = await executeGatewayTool(auth, name, args);
       const serialized = serializeToolPayload(result);
+      const isPlainObject = result !== null && typeof result === "object" && !Array.isArray(result);
       return {
         response: {
           jsonrpc: "2.0",
           id,
           result: {
             content: [{ type: "text", text: serialized.text }],
-            ...(serialized.truncated ? {} : { structuredContent: result }),
+            ...(!serialized.truncated && isPlainObject ? { structuredContent: result } : {}),
             isError: false,
           },
         },
       };
     } catch (err: any) {
-      if (err instanceof GatewayHttpError && (err.status === 404)) {
+      if (err instanceof GatewayHttpError && (err.code === "tool_not_found" || err.code === "invalid_params")) {
         return { response: rpcError(id, -32602, err.message) };
       }
       const message = sanitizeToolErrorMessage(err);
@@ -394,7 +405,10 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     if (body.length === 0) {
       return jsonResponse(rpcError(null, -32600, "Empty batch request"), 400, rlHeaders);
     }
-    const batchItems = body.slice(0, 25);
+    if (body.length > 25) {
+      return jsonResponse(rpcError(null, -32600, "Batch request exceeds maximum of 25 items"), 400, rlHeaders);
+    }
+    const batchItems = body;
     const responses: any[] = [];
     let latestRlHeaders = rlHeaders;
 

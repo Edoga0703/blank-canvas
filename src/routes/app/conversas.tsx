@@ -1,3 +1,11 @@
+// Saneo de filas ya guardadas con "[object Object]" (ingesta Meta sin guarda
+// de tipo, corregida en meta-sync/meta-webhook): se muestra "…" en vez del
+// literal. La limpieza de la BD es SQL/datos y queda fuera de esta tanda.
+function cleanDisplayText(text?: string | null): string {
+  const value = (text ?? "").trim();
+  return value === "[object Object]" ? "…" : (text ?? "");
+}
+
 function highlightMatchedTextInSnippet(text: string, query: string) {
   if (!text) return "";
   if (!query || query.trim().length < 2) return text;
@@ -477,7 +485,7 @@ function ConversasPage() {
   const getQuickLabel = (key: Filter) => {
     switch (key) {
       case "todas": return t("chat.quick_all", undefined, "Todas");
-      case "nao_lidas": return t("chat.quick_unread", undefined, "No leídas");
+      case "nao_lidas": return t("chat.quick_unread", undefined, "Esperando respuesta");
       case "minhas": return t("chat.quick_mine", undefined, "Mías");
       case "equipe": return t("chat.quick_team", undefined, "Equipo");
       case "grupos": return t("chat.filter_groups", undefined, "Grupos");
@@ -684,8 +692,8 @@ function ConversasPage() {
   const checkedProfilePicsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (companyId) setReadMap(getConvReadMap(companyId));
-  }, [companyId]);
+    if (companyId) setReadMap(getConvReadMap(companyId, userId));
+  }, [companyId, userId]);
 
   // ---- Búsqueda Global (Mensajes y Contactos) ----
   const searchMessagesGlobalFn = useServerFn(searchMessagesGlobal);
@@ -863,16 +871,16 @@ function ConversasPage() {
   const markRead = useCallback((numero: string) => {
     if (!companyId || !numero) return;
     const when = new Date().toISOString();
-    markConvRead(companyId, numero, when);
+    markConvRead(companyId, numero, when, userId);
     setReadMap((p) => ({ ...p, [numero]: when }));
-  }, [companyId]);
+  }, [companyId, userId]);
 
   const markUnread = useCallback((numero: string) => {
     if (!companyId || !numero) return;
-    markConvUnread(companyId, numero);
+    markConvUnread(companyId, numero, userId);
     setReadMap((p) => ({ ...p, [numero]: CONV_FORCE_UNREAD }));
     toast.success("Conversa marcada como não lida");
-  }, [companyId]);
+  }, [companyId, userId]);
 
   // Não lidas no padrão WhatsApp: mensagens de entrada posteriores à última
   // leitura OU à última resposta enviada pela equipe naquela conversa.
@@ -4228,7 +4236,7 @@ function ConversasPage() {
                           : c.last.midia_tipo === "audio" ? <><MicIcon className="size-3 shrink-0" /><span>{t("chat.media_audio", undefined, "Audio")}</span></>
                           : c.last.midia_tipo === "video" ? <><VideoIcon className="size-3 shrink-0" /><span>{t("chat.media_video", undefined, "Video")}</span></>
                           : c.last.midia_tipo === "document" ? <><FileText className="size-3 shrink-0" /><span>{t("chat.media_document", undefined, "Documento")}</span></>
-                          : <span className="truncate">{c.last.texto || "…"}</span>}
+                          : <span className="truncate">{cleanDisplayText(c.last.texto) || "…"}</span>}
                       </p>
                       <div className="flex items-center flex-wrap gap-1 mt-0.5">
                         {!conversaEhGrupo && transferidaPelaIa && !on && (
@@ -4346,7 +4354,7 @@ function ConversasPage() {
                               </span>
                               {contact.ultima_mensagem && (
                                 <p className="text-[11.5px] text-muted-foreground/80 line-clamp-1 italic">
-                                  {contact.ultima_mensagem}
+                                  {cleanDisplayText(contact.ultima_mensagem)}
                                 </p>
                               )}
                             </div>
@@ -5735,7 +5743,7 @@ const Bubble = memo(function Bubble({
                   ? <ChatLocation loc={parseLocationText(m.texto)!} outbound={isOut} onForward={() => setForwardOpen(true)} />
                   : (
                     m.texto === "[ÁUDIO]" ? null : (
-                      <FormattedMessageText text={m.texto} className="text-[14px] sm:text-[14px]" highlightText={highlightText} />
+                      <FormattedMessageText text={cleanDisplayText(m.texto)} className="text-[14px] sm:text-[14px]" highlightText={highlightText} />
                     )
                   )
               )}

@@ -93,18 +93,21 @@ export const MCP_SCOPE_PRESETS: Record<
 export const MCP_DEFAULT_SCOPES: McpScope[] = [...MCP_SCOPE_PRESETS.trainer.scopes];
 
 export function sanitizeMcpScopes(input: unknown): McpScope[] {
-  if (!Array.isArray(input)) return [...MCP_DEFAULT_SCOPES];
+  if (!Array.isArray(input)) {
+    throw new Error("Selecione ao menos um escopo válido para o token de API.");
+  }
   const allowed = new Set<string>(MCP_SCOPES);
-  const unique = Array.from(
-    new Set(
-      input
-        .map((s) => String(s || "").trim())
-        .filter((s): s is McpScope => allowed.has(s)),
-    ),
-  );
-  return unique.length > 0 ? unique : [...MCP_DEFAULT_SCOPES];
+  const cleaned = input.map((s) => String(s || "").trim()).filter(Boolean);
+  const invalid = cleaned.filter((s) => !allowed.has(s));
+  if (invalid.length > 0) {
+    throw new Error(`Escopo(s) inválido(s): ${invalid.join(", ")}`);
+  }
+  const unique = Array.from(new Set(cleaned)) as McpScope[];
+  if (unique.length === 0) {
+    throw new Error("Selecione ao menos um escopo válido para o token de API.");
+  }
+  return unique;
 }
-
 export function detectPresetKey(scopes: string[] | null | undefined): McpScopePresetKey | "custom" {
   const arr = Array.isArray(scopes) ? [...scopes].sort() : [];
   const match = (preset: McpScopePresetKey) => {

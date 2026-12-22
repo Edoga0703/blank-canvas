@@ -45,13 +45,15 @@ export function TagsTab() {
   }, [rows, busca]);
 
   async function onSave() {
-    if (!dlg.nome.trim()) return toast.error("Informe o nome");
+    if (!dlg.nome.trim()) {
+      return toast.error(tr("Ingresa el nombre", "Informe o nome", "Enter a name"));
+    }
     setSaving(true);
     try {
       if (dlg.id) await update({ data: { id: dlg.id, nome: dlg.nome, cor: dlg.cor } });
       else await create({ data: { nome: dlg.nome, cor: dlg.cor } });
       setDlg({ open: false, nome: "", cor: COLORS[0] });
-      toast.success("Salvo");
+      toast.success(tr("Guardado", "Salvo", "Saved"));
       await reload();
     } catch (e: any) { toast.error(e?.message); }
     finally { setSaving(false); }
@@ -78,14 +80,18 @@ export function TagsTab() {
           <div className="size-9 sm:size-11 rounded-xl bg-primary/10 grid place-items-center text-primary"><TagIcon className="size-5" /></div>
           <div>
             <div className="text-xl sm:text-2xl font-bold leading-none">{rows.length}</div>
-            <div className="text-xs text-muted-foreground mt-1">Tags criadas</div>
+            <div className="text-xs text-muted-foreground mt-1">
+              {tr("Etiquetas creadas", "Tags criadas", "Tags created")}
+            </div>
           </div>
         </Card>
         <Card className="p-3 sm:p-4 flex items-center gap-2 sm:gap-3">
           <div className="size-9 sm:size-11 rounded-xl bg-emerald-500/10 grid place-items-center text-emerald-600"><Users className="size-5" /></div>
           <div>
             <div className="text-xl sm:text-2xl font-bold leading-none">{totalContatos}</div>
-            <div className="text-xs text-muted-foreground mt-1">Contatos taggeados</div>
+            <div className="text-xs text-muted-foreground mt-1">
+              {tr("Contactos etiquetados", "Contatos taggeados", "Tagged contacts")}
+            </div>
           </div>
         </Card>
       </div>
@@ -93,41 +99,75 @@ export function TagsTab() {
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input placeholder="Buscar tags..." className="pl-9 h-9 sm:h-10" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Input
+            placeholder={tr("Buscar etiquetas...", "Buscar tags...", "Search tags...")}
+            aria-label={tr("Buscar etiquetas", "Buscar tags", "Search tags")}
+            className="pl-9 h-9 sm:h-10"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
         </div>
         <Dialog open={dlg.open} onOpenChange={(o) => setDlg((d) => ({ ...d, open: o }))}>
           <DialogTrigger asChild>
-            <Button className="h-9 sm:h-10 shrink-0" onClick={() => setDlg({ open: true, nome: "", cor: COLORS[0] })}>
-              <Plus className="size-4 sm:mr-1.5" /> <span className="hidden sm:inline">Nova Tag</span>
+            <Button
+              className="h-9 sm:h-10 shrink-0"
+              aria-label={tr("Nueva etiqueta", "Nova Tag", "New Tag")}
+              onClick={() => setDlg({ open: true, nome: "", cor: COLORS[0] })}
+            >
+              <Plus className="size-4 sm:mr-1.5" />{" "}
+              <span className="hidden sm:inline">{tr("Nueva etiqueta", "Nova Tag", "New Tag")}</span>
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-[95vw] sm:max-w-lg">
-            <DialogHeader><DialogTitle>{dlg.id ? "Editar tag" : "Nova tag"}</DialogTitle></DialogHeader>
+            <DialogHeader>
+              <DialogTitle>
+                {dlg.id
+                  ? tr("Editar etiqueta", "Editar tag", "Edit tag")
+                  : tr("Nueva etiqueta", "Nova tag", "New tag")}
+              </DialogTitle>
+            </DialogHeader>
             <div className="space-y-3">
               <div>
-                <Label>Nome</Label>
-                <Input autoFocus value={dlg.nome} onChange={(e) => setDlg({ ...dlg, nome: e.target.value })} placeholder="Ex.: Cliente VIP" />
+                <Label htmlFor="tag-name">{tr("Nombre", "Nome", "Name")}</Label>
+                <Input
+                  id="tag-name"
+                  autoFocus
+                  value={dlg.nome}
+                  onChange={(e) => setDlg({ ...dlg, nome: e.target.value })}
+                  placeholder={tr("Ej.: Cliente VIP", "Ex.: Cliente VIP", "e.g., VIP Customer")}
+                />
               </div>
               <div>
-                <Label>Cor</Label>
+                <Label>{tr("Color", "Cor", "Color")}</Label>
                 <div className="flex flex-wrap gap-2 mt-1.5">
                   {COLORS.map((c) => (
-                    <button key={c} type="button" onClick={() => setDlg({ ...dlg, cor: c })}
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={tr(`Seleccionar color ${c}`, `Selecionar cor ${c}`, `Select color ${c}`)}
+                      aria-pressed={dlg.cor === c}
+                      onClick={() => setDlg({ ...dlg, cor: c })}
                       className={`size-8 rounded-full border-2 ${dlg.cor === c ? "border-foreground scale-110" : "border-transparent"}`}
-                      style={{ background: c }} />
+                      style={{ background: c }}
+                    />
                   ))}
                 </div>
               </div>
               <div className="pt-1">
-                <div className="text-[11px] text-muted-foreground mb-1">Prévia</div>
+                <div className="text-[11px] text-muted-foreground mb-1">{tr("Vista previa", "Prévia", "Preview")}</div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium text-white" style={{ background: dlg.cor }}>
-                  <TagIcon className="size-3" /> {dlg.nome || "Nome da tag"}
+                  <TagIcon className="size-3" /> {dlg.nome || tr("Nombre de la etiqueta", "Nome da tag", "Tag name")}
                 </span>
               </div>
             </div>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setDlg({ open: false, nome: "", cor: COLORS[0] })}>Cancelar</Button>
-              <Button onClick={onSave} disabled={saving}>{saving && <Loader2 className="size-4 mr-1.5 animate-spin" />}Salvar</Button>
+              <Button variant="ghost" onClick={() => setDlg({ open: false, nome: "", cor: COLORS[0] })}>
+                {tr("Cancelar", "Cancelar", "Cancel")}
+              </Button>
+              <Button onClick={onSave} disabled={saving}>
+                {saving && <Loader2 className="size-4 mr-1.5 animate-spin" />}
+                {tr("Guardar", "Salvar", "Save")}
+              </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -136,7 +176,9 @@ export function TagsTab() {
       {loading ? (
         <div className="grid place-items-center py-10"><Loader2 className="animate-spin text-muted-foreground" /></div>
       ) : filtered.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-8">Nenhuma tag encontrada.</p>
+        <p className="text-sm text-muted-foreground text-center py-8">
+          {tr("No se encontraron etiquetas.", "Nenhuma tag encontrada.", "No tags found.")}
+        </p>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map((t) => (
@@ -149,13 +191,29 @@ export function TagsTab() {
                   style={{ background: t.cor ?? "#64748B" }} title={t.nome}>
                   {t.nome}
                 </span>
-                <div className="text-[11px] text-muted-foreground mt-1">{t.contatos} contato{t.contatos === 1 ? "" : "s"}</div>
+                <div className="text-[11px] text-muted-foreground mt-1">
+                  {t.contatos}{" "}
+                  {t.contatos === 1
+                    ? tr("contacto", "contato", "contact")
+                    : tr("contactos", "contatos", "contacts")}
+                </div>
               </div>
               <div className="flex gap-0.5 shrink-0">
-                <Button size="icon" variant="ghost" onClick={() => setDlg({ open: true, id: t.id, nome: t.nome, cor: t.cor ?? COLORS[0] })}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={tr(`Editar ${t.nome}`, `Editar ${t.nome}`, `Edit ${t.nome}`)}
+                  onClick={() => setDlg({ open: true, id: t.id, nome: t.nome, cor: t.cor ?? COLORS[0] })}
+                >
                   <Pencil className="size-3.5" />
                 </Button>
-                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => onDelete(t.id, t.nome)}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="text-destructive"
+                  aria-label={tr(`Eliminar ${t.nome}`, `Excluir ${t.nome}`, `Delete ${t.nome}`)}
+                  onClick={() => onDelete(t.id, t.nome)}
+                >
                   <Trash2 className="size-3.5" />
                 </Button>
               </div>

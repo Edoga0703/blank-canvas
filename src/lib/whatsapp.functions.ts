@@ -323,6 +323,8 @@ export const setWhatsappPaused = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const q = supabase
       .from("whatsapp_instances")
       .select("instance_name")
@@ -332,10 +334,13 @@ export const setWhatsappPaused = createServerFn({ method: "POST" })
       : q.order("updated_at", { ascending: false }).limit(1));
     const row = (rows ?? [])[0] ?? null;
     if (!row?.instance_name) throw new Error("Instância não encontrada");
-    await (supabase as any)
+    const { supabaseAdmin: sbAdminPaused } = await import("@/integrations/supabase/client.server");
+    const { error: pausedErr } = await (sbAdminPaused as any)
       .from("whatsapp_instances")
       .update({ paused: data.paused })
+      .eq("company_id", companyId)
       .eq("instance_name", row.instance_name);
+    if (pausedErr) throw new Error(pausedErr.message);
     return { ok: true, paused: data.paused, instanceName: row.instance_name };
   });
 
@@ -345,7 +350,8 @@ export const reconfigureWebhook = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para reconfigurar webhooks.");    const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
     let q = (sbAdminTok as any)
       .from("whatsapp_instances")
       .select("instance_name,webhook_token,provider,provider_type")
@@ -380,9 +386,9 @@ export const reconfigureWebhook = createServerFn({ method: "POST" })
         webhook_configured_at: new Date().toISOString(),
         last_state_at: new Date().toISOString(),
       } as any)
+      .eq("company_id", companyId)
       .eq("instance_name", row.instance_name);
-    return { ok: true, webhookUrl };
-  });
+    return { ok: true };  });
 
 export const disconnectWhatsapp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -401,9 +407,11 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
       ? q.eq("instance_name", data.instanceName).limit(1)
       : q.order("updated_at", { ascending: false }).limit(1));
     const row = (rows ?? [])[0] ?? null;
-    const targetName = row?.instance_name || data.instanceName;
-    if (targetName) {
-      const prov = String(row?.provider || row?.provider_type || "dapi");
+    if (!row?.instance_name) {
+      throw new Error("Instância não encontrada nesta empresa.");
+    }
+    const targetName = row.instance_name;
+    if (targetName) {      const prov = String(row?.provider || row?.provider_type || "dapi");
       if (prov === "oficial_meta") {
         // En Coexistencia no se llama /deregister ni D-API; solo marcar desconectada en BD.
         try {
@@ -457,10 +465,12 @@ export const deleteWhatsapp = createServerFn({ method: "POST" })
       : q.order("updated_at", { ascending: false }).limit(1))
       .maybeSingle();
 
-    const targetInstanceName = row?.instance_name || data.instanceName;
+    if (!row?.instance_name) {
+      throw new Error("Instância não encontrada nesta empresa.");
+    }
+    const targetInstanceName = row.instance_name;
 
-    if (targetInstanceName) {
-      const prov = String(row?.provider || row?.provider_type || "dapi");
+    if (targetInstanceName) {      const prov = String(row?.provider || row?.provider_type || "dapi");
       if (prov === "dapi" || prov === "dapi_official" || String(targetInstanceName).startsWith("dapi_")) {
         const { dapiDeleteSession } = await import("./dapi.server");
         try { await dapiDeleteSession(targetInstanceName); } catch (e) { console.warn("[dapi.delete]", e); }
@@ -1340,6 +1350,55 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
       finalAudio.endsWith(".ogg") ||
       finalAudio.includes(".ogg?");
 
+    // Guard SSRF fail-closed: ninguna URL del cliente llega al proveedor.
+    // Se valida (HTTPS + host público + DNS), se descarga con tope en streaming
+    // revalidando cada redirect, y se entrega como data: URI.
+    // assertSafeWebhookUrlWithDns LANZA si no es segura y devuelve URL
+    // (http-security.server.ts:71-74); no existe propiedad .ok.
+    const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+    if (finalAudio.startsWith("data:")) {
+      const rawB64 = finalAudio.split(",")[1] ?? "";
+      if (Math.floor((rawB64.length * 3) / 4) > MAX_AUDIO_BYTES) {
+        throw new Error("Áudio excede o tamanho máximo permitido (15 MB).");
+      }
+    } else if (/^https?:\/\//i.test(finalAudio)) {
+      const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+      let currentUrl = (await assertSafeWebhookUrlWithDns(finalAudio)).toString();
+      let audioBuf: Buffer | null = null;
+      let audioMime = (finalMime || "audio/ogg").split(";")[0].trim();
+      for (let hop = 0; hop <= 3 && !audioBuf; hop++) {
+        const fetchRes = await fetch(currentUrl, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
+        if (fetchRes.status >= 300 && fetchRes.status < 400) {
+          const loc = fetchRes.headers.get("location");
+          if (!loc || hop === 3) throw new Error("URL de áudio bloqueada por política de segurança.");
+          currentUrl = (await assertSafeWebhookUrlWithDns(new URL(loc, currentUrl).toString())).toString();
+          continue;
+        }
+        if (!fetchRes.ok || !fetchRes.body) throw new Error("Não foi possível baixar o áudio.");
+        const ct = (fetchRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        if (/^audio\/[a-z0-9.+-]+$/.test(ct)) audioMime = ct;
+        const reader = fetchRes.body.getReader();
+        const chunks: Buffer[] = [];
+        let total = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_AUDIO_BYTES) {
+            await reader.cancel().catch(() => null);
+            throw new Error("Áudio excede o tamanho máximo permitido (15 MB).");
+          }
+          chunks.push(Buffer.from(value));
+        }
+        audioBuf = Buffer.concat(chunks);
+      }
+      if (!audioBuf || audioBuf.byteLength === 0) throw new Error("Não foi possível baixar o áudio.");
+      finalAudio = `data:${audioMime};base64,${audioBuf.toString("base64")}`;
+      finalMime = audioMime;
+    } else {
+      throw new Error("Formato de áudio não suportado.");
+    }
+
     // Si el audio proviene de grabación WebM en navegador (Chrome/Edge), intentamos remuxear a OGG Opus nativo
     // para que WhatsApp lo trate como nota de voz PTT impecable sin errores de reproducción en móviles.
     if (!isAlreadyOgg && (finalMime.includes("webm") || finalAudio.includes(".webm") || finalAudio.includes("audio/webm"))) {
@@ -1349,13 +1408,7 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
         if (finalAudio.startsWith("data:")) {
           const raw = finalAudio.split(",")[1];
           if (raw) inBuf = Buffer.from(raw, "base64");
-        } else if (finalAudio.startsWith("http")) {
-          const fetchRes = await fetch(finalAudio, { signal: AbortSignal.timeout(10_000) });
-          if (fetchRes.ok) {
-            inBuf = Buffer.from(await fetchRes.arrayBuffer());
-          }
-        }
-        if (inBuf && inBuf.length > 0) {
+        }        if (inBuf && inBuf.length > 0) {
           const oggBuf = await remuxWebmToOggOpus(inBuf);
           if (oggBuf && oggBuf.length > 0) {
             finalAudio = `data:audio/ogg;codecs=opus;base64,${oggBuf.toString("base64")}`;
@@ -1480,8 +1533,7 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
         companyId, mensagemId: insertedId, kind: "audio",
         payload: {
           numero: data.numero,
-          audio: data.audio,
-          storageKey: data.storageKey ?? null,
+          audio: finalAudio,          storageKey: data.storageKey ?? null,
           instanceId: inst.id ?? null,
           replyToExternalMessageId: resolvedReplyAudio.whatsappMessageId ?? null,
         },
@@ -1881,20 +1933,30 @@ export const handleChatAction = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
 
+    if (data.action === "arquivar" || data.action === "desarquivar") {
+      // Interino 0 SQL: no hay columna de archivado; antes devolvía ok:true
+      // sin tocar la BD (falso éxito). Rechazar con error claro hasta que
+      // exista el archivado real (migración).
+      throw new Error("Archivar conversaciones aún no está disponible.");
+    }
     if (data.action === "excluir" || data.action === "excluir_local") {
       const { assertPermission } = await import("./permissions.server");
       await assertPermission(supabase, companyId, userId, "conversas.delete", "Você não tem permissão para excluir conversas.");
-      await supabase.from("mensagens").delete().eq("company_id", companyId).eq("numero", data.numero);
-      await supabase.from("crm_cards").update({ owner_id: null } as any).eq("company_id", companyId).eq("numero", data.numero);
-      await supabase.from("crm_cards").delete().eq("company_id", companyId).eq("numero", data.numero);
+      const { error: delMsgError } = await supabase.from("mensagens").delete().eq("company_id", companyId).eq("numero", data.numero);
+      if (delMsgError) throw new Error(delMsgError.message);
+      const { error: clearOwnerError } = await supabase.from("crm_cards").update({ owner_id: null } as any).eq("company_id", companyId).eq("numero", data.numero);
+      if (clearOwnerError) throw new Error(clearOwnerError.message);
+      const { error: delCardError } = await supabase.from("crm_cards").delete().eq("company_id", companyId).eq("numero", data.numero);
+      if (delCardError) throw new Error(delCardError.message);
     } else if (data.action === "bloquear" || data.action === "desbloquear") {
-      await supabase
+      const { error: pauseError } = await supabase
         .from("contact_pause")
         .upsert({
           company_id: companyId,
           numero: data.numero,
           pausado: data.action === "bloquear",
         } as any, { onConflict: "company_id,numero" });
+      if (pauseError) throw new Error(pauseError.message);
     }
     return { ok: true };
   });
@@ -1981,12 +2043,25 @@ export const connectDapiOfficial = createServerFn({ method: "POST" })
       data.sessionId?.trim() ||
       `dapi_meta_${companyId.replace(/-/g, "").slice(0, 8)}_${crypto.randomUUID().slice(0, 4)}`;
 
-    const { data: existingOfficial } = await (sbAdminTok as any)
+    const { data: existingGlobal } = await (sbAdminTok as any)
       .from("whatsapp_instances")
-      .select("id")
-      .eq("company_id", companyId)
+      .select("id, company_id")
       .eq("instance_name", instanceName)
       .maybeSingle();
+    if (existingGlobal?.company_id && existingGlobal.company_id !== companyId) {
+      throw new Error("Esta instância já está vinculada a outra empresa.");
+    }
+    if (data.phoneNumberId?.trim()) {
+      const { data: existingPhoneOwner } = await (sbAdminTok as any)
+        .from("whatsapp_instances")
+        .select("id, company_id")
+        .eq("phone_number_id", data.phoneNumberId.trim())
+        .maybeSingle();
+      if (existingPhoneOwner?.company_id && existingPhoneOwner.company_id !== companyId) {
+        throw new Error("Este número oficial já está vinculado a outra empresa.");
+      }
+    }
+    const existingOfficial = existingGlobal?.company_id === companyId ? existingGlobal : null;
 
     if (!existingOfficial) {
       const { assertWithinLimit } = await import("./plan-limits.server");
@@ -2017,8 +2092,16 @@ export const connectDapiOfficial = createServerFn({ method: "POST" })
     const resolvedPhone =
       (data.phoneNumber || connInfo?.displayPhoneNumber || "").replace(/\D/g, "") || null;
 
-    await (sbAdminTok as any).from("whatsapp_instances").upsert(
-      {
+    const { data: existingInst } = await (sbAdminTok as any)
+      .from("whatsapp_instances")
+      .select("company_id")
+      .eq("instance_name", instanceName)
+      .maybeSingle();
+    if (existingInst?.company_id && existingInst.company_id !== companyId) {
+      throw new Error("Esta instância já está vinculada a outra empresa.");
+    }
+
+    await (sbAdminTok as any).from("whatsapp_instances").upsert(      {
         company_id: companyId,
         user_id: userId,
         instance_name: instanceName,

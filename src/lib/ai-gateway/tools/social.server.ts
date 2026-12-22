@@ -538,10 +538,11 @@ export const socialTools: ToolDefinition[] = [
   {
     name: "retry_content_post_target",
     title: "Reintentar destino fallido",
-    description: "Reencola un content_post_targets en estado failed o failed_terminal verificando company_id.",
+    description:
+      "Reencola y publica un content_post_targets en estado failed o failed_terminal verificando company_id y que el post padre esté aprobado y no cancelado.",
     category: "social",
-    scope: "social:write",
-    risk: "write",
+    scope: "social:publish",
+    risk: "live_action",
     inputSchema: {
       type: "object",
       properties: {
@@ -557,6 +558,33 @@ export const socialTools: ToolDefinition[] = [
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const admin = supabaseAdmin as any;
       const nowIso = new Date().toISOString();
+
+      const { data: existingTarget, error: lookupErr } = await admin
+        .from("content_post_targets")
+        .select("id, post_id, status")
+        .eq("id", targetId)
+        .eq("company_id", ctx.companyId)
+        .maybeSingle();
+
+      if (lookupErr || !existingTarget || !["failed", "failed_terminal"].includes(String(existingTarget.status || ""))) {
+        throw new Error("Solo se pueden reintentar destinos fallidos pertenecientes a esta empresa.");
+      }
+
+      const { data: parentPost, error: parentErr } = await admin
+        .from("content_posts")
+        .select("id, status, approval_state")
+        .eq("id", existingTarget.post_id)
+        .eq("company_id", ctx.companyId)
+        .maybeSingle();
+
+      if (parentErr || !parentPost) {
+        throw new Error("La publicación padre no existe o no pertenece a esta empresa.");
+      }
+      if (parentPost.status === "cancelled" || parentPost.approval_state !== "approved") {
+        throw new Error(
+          `No se puede reintentar un destino cuya publicación está en estado '${parentPost.status}' / '${parentPost.approval_state}'.`,
+        );
+      }
 
       const { data: target, error } = await admin
         .from("content_post_targets")

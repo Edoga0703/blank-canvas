@@ -93,6 +93,8 @@ export const createApiToken = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (!data.label) throw new Error("Debes indicar un nombre para el token.");
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
     const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
     const { sanitizeMcpScopes } = await import("@/lib/ai-gateway/scopes");
 
@@ -170,8 +172,10 @@ export const rotateApiToken = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
     const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
-    const { sanitizeMcpScopes } = await import("@/lib/ai-gateway/scopes");
+    const { sanitizeMcpScopes, MCP_DEFAULT_SCOPES } = await import("@/lib/ai-gateway/scopes");
 
     const { data: current } = await (context.supabase as any)
       .from("api_token")
@@ -183,7 +187,11 @@ export const rotateApiToken = createServerFn({ method: "POST" })
       .maybeSingle();
 
     const nextLabel = data.label || current?.label || "MCP & IA Token";
-    const nextScopes = sanitizeMcpScopes(data.scopes ?? current?.scopes);
+    const inheritedScopes =
+      Array.isArray(current?.scopes) && current.scopes.length > 0
+        ? current.scopes
+        : MCP_DEFAULT_SCOPES;
+    const nextScopes = sanitizeMcpScopes(data.scopes !== undefined ? data.scopes : inheritedScopes);
     const nextExpires =
       data.expiresAt !== undefined
         ? data.expiresAt
@@ -231,6 +239,8 @@ export const revokeApiToken = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
     const { error } = await (context.supabase as any)
       .from("api_token")
       .update({ revogado: true, updated_at: new Date().toISOString() })

@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   CalendarClock, Check, CheckCheck, Clock, AlertCircle, Ban, UserX, Loader2, Send,
 } from "lucide-react";
-import { getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
+import { getLocaleCode, getSavedLanguage, useLanguage } from "@/lib/i18n/context";
 
 export type Item = {
   id: string;
@@ -90,12 +90,34 @@ export function statusInfo(item: { tipo: string; status: string }) {
 }
 
 export function StatusBadge({ item, className = "" }: { item: { tipo: string; status: string }; className?: string }) {
+  const { tr } = useLanguage();
   const s = statusInfo(item);
   const Icon = s.icon;
+  const labelMap: Record<string, string> = item.tipo === "mensagem"
+    ? {
+        rascunho: tr("Borrador", "Rascunho", "Draft"),
+        pendente: tr("Programado", "Programada", "Scheduled"),
+        processando: tr("Procesando", "Processando", "Processing"),
+        enviado: tr("Enviado", "Enviada", "Sent"),
+        entregue: tr("Entregado", "Entregue", "Delivered"),
+        lida: tr("Leído", "Lida", "Read"),
+        erro: tr("Falló", "Falhou", "Failed"),
+        cancelado: tr("Cancelado", "Cancelada", "Canceled"),
+      }
+    : {
+        agendado: tr("Agendado", "Agendado", "Scheduled"),
+        aguardando: tr("Esperando confirmación", "Aguardando confirmação", "Awaiting confirmation"),
+        confirmado: tr("Confirmado", "Confirmado", "Confirmed"),
+        em_atendimento: tr("En atención", "Em atendimento", "In progress"),
+        concluido: tr("Completado", "Concluído", "Completed"),
+        reagendado: tr("Reprogramado", "Reagendado", "Rescheduled"),
+        cancelado: tr("Cancelado", "Cancelado", "Canceled"),
+        falta: tr("Inasistencia", "Falta", "No-show"),
+      };
   return (
     <Badge variant="outline" className={`gap-1 font-medium ${s.cls} ${className}`}>
       <Icon className="w-3 h-3" aria-hidden="true" />
-      {s.label}
+      {labelMap[item.status] ?? s.label}
     </Badge>
   );
 }

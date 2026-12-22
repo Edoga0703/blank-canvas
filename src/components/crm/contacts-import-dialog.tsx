@@ -401,7 +401,7 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
 
       if (res.ok) {
         toast.success(
-          `¡Sincronización completada! ${res.updatedCount} nombres actualizados en CRM y chat, ${res.insertedCount} contactos nuevos registrados.`,
+          `¡Sincronización completada! ${res.updatedCount} nombres actualizados en CRM y chat, ${res.insertedCount} contactos nuevos registrados.${res.skippedDuplicatesCount ? ` ${res.skippedDuplicatesCount} duplicado(s) saltado(s).` : ""}${res.errorsCount ? ` ${res.errorsCount} con error.` : ""}`,
           { id: tId, duration: 6000 },
         );
         onOpenChange(false);

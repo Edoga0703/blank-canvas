@@ -374,9 +374,12 @@ export interface ResolvedMessagingTarget {
 }
 
 async function assertRecipientNotSuppressed(companyId: string, destination: string): Promise<void> {
+  const { phoneVariants } = await import("@/lib/br-phone");
   const raw = String(destination || "").trim();
   const digits = raw.replace(/\D/g, "");
-  const candidates = Array.from(new Set([raw, digits].filter((v) => v.length >= 6)));
+  const candidates = Array.from(
+    new Set([raw, digits, ...phoneVariants(raw)].filter((v) => v.length >= 6)),
+  );
   if (candidates.length === 0) return;
 
   const [{ data: optout }, { data: blocked }] = await Promise.all([
@@ -459,8 +462,10 @@ export async function resolveMessagingTarget(
     }
 
     if (!targetInstanceId) {
-      const { getActiveInstance } = await import("@/lib/wa-dispatch.server");
-      const activeInst = await getActiveInstance(ctx.companyId).catch(() => null);
+      const { getActiveInstance, getActiveInstanceForContact } = await import("@/lib/wa-dispatch.server");
+      const activeInst =
+        (await getActiveInstanceForContact(ctx.companyId, destination).catch(() => null)) ||
+        (await getActiveInstance(ctx.companyId).catch(() => null));
       if (activeInst) {
         targetInstanceId = (activeInst as any).id || activeInst.instance_name;
       }
@@ -474,7 +479,7 @@ export async function resolveMessagingTarget(
   const isTargetUuid = UUID_REGEX.test(String(targetInstanceId));
   let instQuery = (supabaseAdmin as any)
     .from("whatsapp_instances")
-    .select("id, company_id, instance_name, instance_token, provider, provider_type, phone_number_id, waba_id, status, paused")
+    .select("id, company_id, instance_name, instance_token, provider, provider_type, phone_number_id, waba_id, external_connection_id, status, paused")
     .eq("company_id", ctx.companyId);
   instQuery = isTargetUuid
     ? instQuery.eq("id", targetInstanceId)
@@ -790,9 +795,11 @@ registerNode({
       copy_code: o.copy_code ? interpolateVariables(o.copy_code, ctx.context) : undefined,
     }));
 
-    // Tentativa de botões nativos NativeFlow quando WhatsApp D-API e <= 4 opções
+    // Tentativa de botões nativos NativeFlow quando WhatsApp D-API (não oficial Meta) e <= 4 opções
     let sentNative = false;
-    if (target.isWhatsApp && options.length <= 4 && target.instanceRow.instance_name) {
+    const rawProv = String(target.instanceRow.provider || target.instanceRow.provider_type || "dapi").toLowerCase();
+    const isUnofficialDapi = rawProv === "dapi";
+    if (target.isWhatsApp && isUnofficialDapi && options.length <= 4 && target.instanceRow.instance_name) {
       try {
         const { dapiSendButtons } = await import("@/lib/dapi.server");
         await dapiSendButtons(
@@ -1287,6 +1294,8 @@ registerNode({
     if (!destination) {
       throw new Error("Destinatário ou conversa do Telegram não encontrada no contexto de execução.");
     }
+
+    await assertRecipientNotSuppressed(ctx.companyId, destination);
 
     // Buscar a conexão de Telegram Business da empresa
     const { data: instanceRow } = await (supabaseAdmin as any)
@@ -2681,9 +2690,18 @@ async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Pr
         const loc = res.headers.get("location");
         if (!loc) throw new Error(`Redirección HTTP ${res.status} sin Location.`);
         const nextSafeUrl = await assertSafeWebhookUrlWithDns(new URL(loc, safeUrl).toString());
+        // Seguridad: eliminar headers sensibles si el redirect cambia de origen (evita fuga de tokens/API keys)
+        const redirectHeaders: Record<string, string> =
+          nextSafeUrl.origin === safeUrl.origin
+            ? headersObj
+            : Object.fromEntries(
+                Object.entries(headersObj).filter(
+                  ([k]) => !/authorization|api[-_]?key|token|secret|cookie|password/i.test(k),
+                ),
+              );
         res = await fetch(nextSafeUrl.toString(), {
           method: config.method,
-          headers: headersObj,
+          headers: redirectHeaders,
           body: bodyData,
           redirect: "manual",
           signal: AbortSignal.timeout(config.timeoutMs || 4500),
