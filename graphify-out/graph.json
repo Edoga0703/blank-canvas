@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T06:46:06.296392+00:00",
+  "generated_at": "2026-12-22T07:01:35.575749+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2091,7 +2091,7 @@
     },
     {
       "path": "src/lib/ai-gateway/prompts.server.ts",
-      "bytes": 3334
+      "bytes": 4045
     },
     {
       "path": "src/lib/ai-gateway/registry.server.ts",
@@ -2103,15 +2103,15 @@
     },
     {
       "path": "src/lib/ai-gateway/scopes.ts",
-      "bytes": 3647
+      "bytes": 3699
     },
     {
       "path": "src/lib/ai-gateway/auth.server.ts",
-      "bytes": 8281
+      "bytes": 8090
     },
     {
       "path": "src/lib/ai-gateway/mcp-protocol.server.ts",
-      "bytes": 7711
+      "bytes": 14260
     },
     {
       "path": "src/lib/content/queue.server.ts",
@@ -2399,7 +2399,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/crm.server.ts",
-      "bytes": 37022
+      "bytes": 42920
     },
     {
       "path": "src/lib/ai-gateway/tools/knowledge.server.ts",
@@ -2407,7 +2407,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/chats.server.ts",
-      "bytes": 17186
+      "bytes": 21933
     },
     {
       "path": "src/assets/avatars/av-m2.png.asset.json",
@@ -3107,7 +3107,7 @@
     },
     {
       "path": "src/components/config/mcp-ai-gateway-card.tsx",
-      "bytes": 15715
+      "bytes": 18538
     },
     {
       "path": "src/components/config/funcoes-tab.tsx",
@@ -11901,6 +11901,10 @@
     },
     {
       "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/mcp-protocol.server.ts",
       "target": "./prompts.server"
     },
     {
@@ -13312,6 +13316,14 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/crm.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
       "source": "src/lib/ai-gateway/tools/knowledge.server.ts",
       "target": "../registry.server"
     },
@@ -13338,6 +13350,18 @@
     {
       "source": "src/lib/ai-gateway/tools/chats.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/whatsapp-helpers"
     },
     {
       "source": "src/lib/ai-gateway/tools/chats.server.ts",
@@ -20282,6 +20306,10 @@
     {
       "source": "src/components/config/mcp-ai-gateway-card.tsx",
       "target": "sonner"
+    },
+    {
+      "source": "src/components/config/mcp-ai-gateway-card.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/components/config/mcp-ai-gateway-card.tsx",

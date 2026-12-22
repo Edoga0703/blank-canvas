@@ -164,12 +164,30 @@ export const chatTools: ToolDefinition[] = [
       additionalProperties: false,
     },
     handler: async (ctx, args) => {
-      const numero = String(args.numero || "").replace(/\D/g, "");
+      const rawNumero = String(args.numero || "").trim();
+      if (rawNumero.startsWith("manual:")) {
+        throw new Error("El contacto no tiene un número de WhatsApp válido (ID manual interno).");
+      }
+      const numero = rawNumero.replace(/\D/g, "");
       const texto = String(args.texto || "").trim();
-      if (!numero || !texto) throw new Error("numero y texto son obligatorios.");
+      if (!numero || numero.length < 8 || numero.length > 15 || /^0+$/.test(numero)) {
+        throw new Error("numero inválido: debe tener entre 8 y 15 dígitos en formato internacional.");
+      }
+      if (!texto) throw new Error("texto es obligatorio.");
       if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar mensajes.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: optedOut } = await (supabaseAdmin as any)
+        .from("campaign_optout")
+        .select("id, motivo")
+        .eq("company_id", ctx.companyId)
+        .eq("numero", numero)
+        .limit(1)
+        .maybeSingle();
+      if (optedOut?.id) {
+        throw new Error("Envío bloqueado: este contacto solicitó baja (opt-out) y no puede recibir mensajes.");
+      }
+
       const { getActiveInstanceForContact, getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
       const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
 
@@ -198,6 +216,91 @@ export const chatTools: ToolDefinition[] = [
       }
 
       return { ok: true, numero, whatsapp_message_id: waId, provider: inst.provider };
+    },
+  },
+  {
+    name: "send_whatsapp_template",
+    title: "Enviar plantilla HSM de WhatsApp",
+    description:
+      "Envía una plantilla aprobada (HSM) de WhatsApp al número destino (funciona fuera de la ventana de 24h en Meta Cloud API). Respeta campaign_optout. Requiere scope chats:send.",
+    category: "chats",
+    scope: "chats:send",
+    risk: "live_action",
+    inputSchema: {
+      type: "object",
+      properties: {
+        numero: { type: "string", description: "Número destino en formato internacional (solo dígitos)." },
+        template_name: { type: "string", description: "Nombre exacto de la plantilla aprobada en Meta." },
+        language: { type: "string", description: "Código de idioma (ej: es, es_ES, pt_BR, en_US). Default: es." },
+        body_params: {
+          type: "array",
+          items: { type: "string" },
+          description: "Parámetros posicionales opcionales para {{1}}, {{2}} del cuerpo de la plantilla.",
+        },
+      },
+      required: ["numero", "template_name"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const rawNumero = String(args.numero || "").trim();
+      if (rawNumero.startsWith("manual:")) {
+        throw new Error("El contacto no tiene un número de WhatsApp válido (ID manual interno).");
+      }
+      const numero = rawNumero.replace(/\D/g, "");
+      const templateName = String(args.template_name || "").trim();
+      const language = String(args.language || "es").trim() || "es";
+      if (!numero || numero.length < 8 || numero.length > 15 || /^0+$/.test(numero)) {
+        throw new Error("numero inválido: debe tener entre 8 y 15 dígitos en formato internacional.");
+      }
+      if (!templateName) throw new Error("template_name es obligatorio.");
+      if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar plantillas.");
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: optedOut } = await (supabaseAdmin as any)
+        .from("campaign_optout")
+        .select("id")
+        .eq("company_id", ctx.companyId)
+        .eq("numero", numero)
+        .limit(1)
+        .maybeSingle();
+      if (optedOut?.id) {
+        throw new Error("Envío bloqueado: este contacto solicitó baja (opt-out) y no puede recibir plantillas.");
+      }
+
+      const { getActiveInstanceForContact, getActiveInstance, waSendTemplate } = await import("@/lib/wa-dispatch.server");
+      const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+
+      const inst =
+        (await getActiveInstanceForContact(ctx.companyId, numero, ctx.userId)) ||
+        (await getActiveInstance(ctx.companyId));
+      if (!inst) throw new Error("No hay ninguna conexión de WhatsApp activa en esta empresa.");
+
+      const bodyParams = Array.isArray(args.body_params)
+        ? args.body_params.map((v: any) => ({ type: "text", text: String(v ?? "") }))
+        : [];
+      const components = bodyParams.length > 0 ? [{ type: "body", parameters: bodyParams }] : undefined;
+
+      const resp = await waSendTemplate(inst, numero, { name: templateName, language, components });
+      const waId = extractWhatsappMessageId(resp);
+
+      const summaryText = `[HSM: ${templateName} (${language})]`;
+      const { error: insErr } = await (supabaseAdmin as any).from("mensagens").insert({
+        company_id: ctx.companyId,
+        user_id: ctx.userId,
+        instance_id: inst.id ?? null,
+        provider: inst.provider,
+        whatsapp_message_id: waId,
+        status_envio: waId ? "enviado" : "pendente",
+        numero,
+        direcao: "saida",
+        autor: "automacao",
+        texto: summaryText,
+      });
+      if (insErr && insErr.code !== "23505") {
+        console.warn("[mcp send_whatsapp_template] insert warning:", insErr.message);
+      }
+
+      return { ok: true, numero, template_name: templateName, language, whatsapp_message_id: waId, provider: inst.provider };
     },
   },
   {

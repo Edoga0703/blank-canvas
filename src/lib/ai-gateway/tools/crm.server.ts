@@ -903,4 +903,145 @@ export const crmTools: ToolDefinition[] = [
       return { ok: true, stage: data };
     },
   },
+  {
+    name: "tag_lead",
+    title: "Agregar o quitar etiquetas a un lead",
+    description:
+      "Agrega y/o quita etiquetas en crm_card.tags de forma idempotente (sin duplicados) buscando por card_id o numero.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        card_id: { type: "string", description: "UUID de la tarjeta en crm_card." },
+        numero: { type: "string", description: "Número del contacto (alternativa a card_id)." },
+        add: { type: "array", items: { type: "string" }, description: "Etiquetas a agregar." },
+        remove: { type: "array", items: { type: "string" }, description: "Etiquetas a quitar." },
+      },
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const cardId = args.card_id ? String(args.card_id).trim() : "";
+      const numero = args.numero ? String(args.numero).trim() : "";
+      if (!cardId && !numero) throw new Error("Debes enviar card_id o numero.");
+
+      const toAdd = Array.isArray(args.add)
+        ? args.add.map((t: any) => String(t || "").trim()).filter(Boolean)
+        : [];
+      const toRemove = new Set(
+        Array.isArray(args.remove)
+          ? args.remove.map((t: any) => String(t || "").trim().toLowerCase()).filter(Boolean)
+          : [],
+      );
+      if (toAdd.length === 0 && toRemove.size === 0) {
+        throw new Error("Debes enviar al menos una etiqueta en add o remove.");
+      }
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      let q = (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, numero, nome, tags")
+        .eq("company_id", ctx.companyId);
+      q = cardId ? q.eq("id", cardId) : q.eq("numero", numero);
+      const { data: card, error: fetchErr } = await q.limit(1).maybeSingle();
+
+      if (fetchErr) throw new Error(`Error al buscar lead: ${fetchErr.message}`);
+      if (!card) throw new Error("Lead no encontrado en esta empresa.");
+
+      const current: string[] = Array.isArray(card.tags) ? card.tags.map((t: any) => String(t)) : [];
+      const filtered = current.filter((t) => !toRemove.has(t.trim().toLowerCase()));
+      const seen = new Set(filtered.map((t) => t.trim().toLowerCase()));
+      for (const tag of toAdd) {
+        const key = tag.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          filtered.push(tag);
+        }
+      }
+
+      const { data: updated, error: updErr } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .update({ tags: filtered } as any)
+        .eq("company_id", ctx.companyId)
+        .eq("id", card.id)
+        .select("id, numero, nome, tags")
+        .single();
+
+      if (updErr) throw new Error(`Error al actualizar etiquetas: ${updErr.message}`);
+      return { ok: true, lead: updated };
+    },
+  },
+  {
+    name: "manage_optout",
+    title: "Consultar o gestionar opt-out (baja)",
+    description:
+      "Verifica (check), registra (add) o elimina (remove) un número en public.campaign_optout para la empresa actual.",
+    category: "crm",
+    scope: "crm:write",
+    risk: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        numero: { type: "string", description: "Número en formato internacional (solo dígitos)." },
+        action: { type: "string", enum: ["check", "add", "remove"], description: "Acción a ejecutar." },
+        motivo: { type: "string", description: "Motivo opcional cuando action='add'." },
+      },
+      required: ["numero", "action"],
+      additionalProperties: false,
+    },
+    handler: async (ctx, args) => {
+      const numero = String(args.numero || "").replace(/\D/g, "");
+      const action = String(args.action || "").trim();
+      if (!numero || numero.length < 8) throw new Error("numero inválido.");
+      if (!["check", "add", "remove"].includes(action)) throw new Error("action debe ser check, add o remove.");
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+      if (action === "check") {
+        const { data, error } = await (supabaseAdmin as any)
+          .from("campaign_optout")
+          .select("id, numero, motivo, origem, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("numero", numero)
+          .limit(1)
+          .maybeSingle();
+        if (error) throw new Error(`Error al consultar opt-out: ${error.message}`);
+        return { ok: true, numero, opted_out: Boolean(data?.id), record: data ?? null };
+      }
+
+      if (action === "add") {
+        const { data: existing } = await (supabaseAdmin as any)
+          .from("campaign_optout")
+          .select("id, numero, motivo, origem, created_at")
+          .eq("company_id", ctx.companyId)
+          .eq("numero", numero)
+          .limit(1)
+          .maybeSingle();
+        if (existing?.id) {
+          return { ok: true, numero, opted_out: true, already_existed: true, record: existing };
+        }
+        const { data: inserted, error } = await (supabaseAdmin as any)
+          .from("campaign_optout")
+          .insert({
+            company_id: ctx.companyId,
+            numero,
+            motivo: String(args.motivo || "Registrado vía MCP").trim().slice(0, 200),
+            origem: "mcp_gateway",
+          } as any)
+          .select("id, numero, motivo, origem, created_at")
+          .single();
+        if (error) throw new Error(`Error al registrar opt-out: ${error.message}`);
+        return { ok: true, numero, opted_out: true, already_existed: false, record: inserted };
+      }
+
+      const { error } = await (supabaseAdmin as any)
+        .from("campaign_optout")
+        .delete()
+        .eq("company_id", ctx.companyId)
+        .eq("numero", numero);
+      if (error) throw new Error(`Error al quitar opt-out: ${error.message}`);
+      return { ok: true, numero, opted_out: false };
+    },
+  },
 ];

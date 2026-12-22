@@ -1,6 +1,7 @@
 import {
   authenticateGatewayRequest,
   buildRateLimitHeaders,
+  consumeRateLimit,
   GatewayHttpError,
   type GatewayAuthContext,
 } from "./auth.server";
@@ -9,8 +10,38 @@ import { executeGatewayTool, listToolsForScopes } from "./registry.server";
 const PROTOCOL_VERSION = "2025-03-26";
 const SERVER_INFO = {
   name: "capiconversa-mcp",
-  version: "1.0.0",
+  version: "1.1.0",
 };
+const MAX_TOOL_TEXT_CHARS = 36_000;
+
+function buildToolAnnotations(name: string, risk: "read" | "write" | "live_action") {
+  const isRead = risk === "read";
+  const isDestructive = risk === "live_action" || /^(delete|remove|revoke|cancel)_/.test(name);
+  const isIdempotent = isRead || /^(upsert|toggle|update|tag|manage)_/.test(name);
+  return {
+    readOnlyHint: isRead,
+    destructiveHint: isDestructive,
+    idempotentHint: isIdempotent,
+    openWorldHint: risk === "live_action",
+  };
+}
+
+function serializeToolPayload(result: any): { text: string; truncated: boolean } {
+  const raw = JSON.stringify(result);
+  if (raw.length <= MAX_TOOL_TEXT_CHARS) {
+    return { text: raw, truncated: false };
+  }
+  const preview = raw.slice(0, MAX_TOOL_TEXT_CHARS - 400);
+  const wrapped = JSON.stringify({
+    ok: true,
+    truncated: true,
+    original_chars: raw.length,
+    max_chars: MAX_TOOL_TEXT_CHARS,
+    note: "Respuesta truncada por seguridad de contexto MCP. Usa filtros o limit más pequeño para obtener resultados puntuales.",
+    preview,
+  });
+  return { text: wrapped, truncated: true };
+}
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -75,17 +106,145 @@ async function handleSingleRpc(
           capabilities: {
             tools: { listChanged: false },
             prompts: { listChanged: false },
+            resources: { subscribe: false, listChanged: false },
           },
           serverInfo: SERVER_INFO,
           instructions:
-            "Capiconversa CRM MCP Gateway. Use update_agent_draft + test_agent_reply before publish_agent_draft.",
+            "Capiconversa CRM MCP Gateway v1.1. Use update_agent_draft + test_agent_reply before publish_agent_draft. Respect campaign_optout before messaging.",
         },
       },
     };
   }
 
+  if (method === "resources/templates/list") {
+    return { response: { jsonrpc: "2.0", id, result: { resourceTemplates: [] } } };
+  }
+
   if (method === "resources/list") {
-    return { response: { jsonrpc: "2.0", id, result: { resources: [] } } };
+    const resources: Array<{ uri: string; name: string; description: string; mimeType: string }> = [];
+    if (auth.scopes.includes("crm:read")) {
+      resources.push({
+        uri: "capiconversa://crm/pipelines",
+        name: "CRM Pipelines y Etapas",
+        description: "Lista de embudos activos y sus etapas ordenadas para la empresa actual.",
+        mimeType: "application/json",
+      });
+    }
+    if (auth.scopes.includes("catalog:read")) {
+      resources.push({
+        uri: "capiconversa://catalog/active",
+        name: "Catálogo de Productos Activos",
+        description: "Hasta 50 productos o servicios activos (ativo=true) del catálogo de la empresa.",
+        mimeType: "application/json",
+      });
+    }
+    if (auth.scopes.includes("agents:read")) {
+      resources.push({
+        uri: "capiconversa://agents/active",
+        name: "Agentes IA Configurados",
+        description: "Resumen de agentes IA activos de la empresa (modelo, versión y estado).",
+        mimeType: "application/json",
+      });
+    }
+    return { response: { jsonrpc: "2.0", id, result: { resources } } };
+  }
+
+  if (method === "resources/read") {
+    const uri = String(params?.uri || "").trim();
+    if (!uri) {
+      return { response: rpcError(id, -32602, "Missing required parameter: params.uri") };
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    if (uri === "capiconversa://crm/pipelines") {
+      if (!auth.scopes.includes("crm:read")) {
+        return { response: rpcError(id, -32003, "Token lacks required scope 'crm:read'.") };
+      }
+      const [{ data: pipelines }, { data: stages }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("crm_pipeline")
+          .select("id, nome, tipo, ativo, ordem, agent_id")
+          .eq("company_id", auth.companyId)
+          .order("ordem", { ascending: true }),
+        (supabaseAdmin as any)
+          .from("crm_stage")
+          .select("id, pipeline_id, nome, ordem, tipo, modo_atendimento, bloqueada_para_ia, sla_horas")
+          .eq("company_id", auth.companyId)
+          .order("ordem", { ascending: true }),
+      ]);
+      return {
+        response: {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            contents: [
+              {
+                uri,
+                mimeType: "application/json",
+                text: JSON.stringify({ pipelines: pipelines ?? [], stages: stages ?? [] }),
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    if (uri === "capiconversa://catalog/active") {
+      if (!auth.scopes.includes("catalog:read")) {
+        return { response: rpcError(id, -32003, "Token lacks required scope 'catalog:read'.") };
+      }
+      const { data: products } = await (supabaseAdmin as any)
+        .from("produto")
+        .select("id, nome, preco, descricao, ativo, sku, categoria, tipo")
+        .eq("company_id", auth.companyId)
+        .eq("ativo", true)
+        .order("ordem", { ascending: true })
+        .limit(50);
+      return {
+        response: {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            contents: [
+              {
+                uri,
+                mimeType: "application/json",
+                text: JSON.stringify({ count: (products ?? []).length, products: products ?? [] }),
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    if (uri === "capiconversa://agents/active") {
+      if (!auth.scopes.includes("agents:read")) {
+        return { response: rpcError(id, -32003, "Token lacks required scope 'agents:read'.") };
+      }
+      const { data: agents } = await (supabaseAdmin as any)
+        .from("agent_config")
+        .select("id, nome, nome_agente, tipo, is_default, ai_provider, ai_model, active_version, updated_at")
+        .eq("company_id", auth.companyId)
+        .order("is_default", { ascending: false })
+        .limit(20);
+      return {
+        response: {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            contents: [
+              {
+                uri,
+                mimeType: "application/json",
+                text: JSON.stringify({ count: (agents ?? []).length, agents: agents ?? [] }),
+              },
+            ],
+          },
+        },
+      };
+    }
+
+    return { response: rpcError(id, -32602, `Unknown resource URI: ${uri}`) };
   }
 
   if (method === "prompts/list") {
@@ -120,6 +279,7 @@ async function handleSingleRpc(
       title: t.title,
       description: t.description,
       inputSchema: t.inputSchema,
+      annotations: buildToolAnnotations(t.name, t.risk),
     }));
     return {
       response: {
@@ -140,13 +300,14 @@ async function handleSingleRpc(
 
     try {
       const result = await executeGatewayTool(auth, name, args);
+      const serialized = serializeToolPayload(result);
       return {
         response: {
           jsonrpc: "2.0",
           id,
           result: {
-            content: [{ type: "text", text: JSON.stringify(result) }],
-            structuredContent: result,
+            content: [{ type: "text", text: serialized.text }],
+            ...(serialized.truncated ? {} : { structuredContent: result }),
             isError: false,
           },
         },
@@ -197,6 +358,7 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
       version: SERVER_INFO.version,
       protocolVersion: PROTOCOL_VERSION,
       transport: "streamable-http",
+      capabilities: ["tools", "resources", "prompts"],
       auth: "Bearer azp_...",
       openapi: "/api/public/v1/openapi.json",
     });
@@ -232,15 +394,34 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     if (body.length === 0) {
       return jsonResponse(rpcError(null, -32600, "Empty batch request"), 400, rlHeaders);
     }
+    const batchItems = body.slice(0, 25);
     const responses: any[] = [];
-    for (const item of body.slice(0, 25)) {
+    let latestRlHeaders = rlHeaders;
+
+    for (let i = 0; i < batchItems.length; i++) {
+      const item = batchItems[i];
+      if (i > 0) {
+        const extraRl = await consumeRateLimit(auth.tokenId, "general", auth.rpmLimit);
+        latestRlHeaders = buildRateLimitHeaders(extraRl);
+        if (!extraRl.allowed) {
+          responses.push(
+            rpcError(
+              item?.id ?? null,
+              -32029,
+              `Rate limit exceeded (${extraRl.limitValue} req/min). Retry in ${extraRl.retryAfterSeconds}s.`,
+              { code: "rate_limit_exceeded", retryAfterSeconds: extraRl.retryAfterSeconds },
+            ),
+          );
+          continue;
+        }
+      }
       const res = await handleSingleRpc(auth, item);
       if (!res.isNotification && res.response) responses.push(res.response);
     }
     if (responses.length === 0) {
-      return new Response(null, { status: 202, headers: { ...CORS_HEADERS, ...rlHeaders } });
+      return new Response(null, { status: 202, headers: { ...CORS_HEADERS, ...latestRlHeaders } });
     }
-    return jsonResponse(responses, 200, rlHeaders);
+    return jsonResponse(responses, 200, latestRlHeaders);
   }
 
   const res = await handleSingleRpc(auth, body);

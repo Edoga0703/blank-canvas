@@ -51,6 +51,15 @@ const PROMPTS: Array<{
     render: () =>
       `Usa list_pipelines_and_stages, get_sales_and_goals_summary(days=30) y get_ads_performance_summary(days=30). Identifica en qué etapa se pierden más leads y recomienda 3 mejoras de seguimiento o automatización.`,
   },
+  {
+    meta: {
+      name: "auditoria_optout_y_campana_segura",
+      description: "Verifica opt-out, plantillas HSM aprobadas y estado del contacto antes de cualquier envío por WhatsApp.",
+      arguments: [{ name: "numero", description: "Número destino a verificar (formato internacional)", required: false }],
+    },
+    render: (args) =>
+      `${args.numero ? `Ejecuta manage_optout(numero="${args.numero}", action="check") y get_conversation_messages(numero="${args.numero}"). ` : ""}Revisa list_quick_replies_and_templates para confirmar plantillas HSM aprobadas. Confirma si el contacto está libre de opt-out y si corresponde texto libre (<24h) o send_whatsapp_template antes de enviar nada.`,
+  },
 ];
 
 export function listMcpPrompts(): McpPromptMeta[] {

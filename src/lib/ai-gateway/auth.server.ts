@@ -80,20 +80,11 @@ export async function resolveApiTokenByRaw(rawToken: string): Promise<{
   const cols =
     "id, company_id, label, criado_por, revogado, expires_at, ultimo_uso_em, token_prefix, scopes, rpm_limit";
 
-  let { data } = await (supabaseAdmin as any)
+  const { data } = await (supabaseAdmin as any)
     .from("api_token")
     .select(cols)
     .eq("token_hash", tokenHash)
     .maybeSingle();
-
-  if (!data) {
-    const legacy = await (supabaseAdmin as any)
-      .from("api_token")
-      .select(cols)
-      .eq("token", token)
-      .maybeSingle();
-    data = legacy.data ?? null;
-  }
 
   if (!data) return null;
 
