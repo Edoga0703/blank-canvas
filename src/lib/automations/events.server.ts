@@ -234,8 +234,10 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               // Si matched es válido pero no existe outEdge?.target, cerrar como succeeded y liberar control
               await (supabaseAdmin as any)
                 .from("automation_executions")
-                .update({ status: "succeeded", finished_at: new Date().toISOString() })
-                .eq("id", exec.id);
+                .update({ status: "succeeded", wake_at: null, finished_at: new Date().toISOString() })
+                .eq("id", exec.id)
+                .eq("company_id", companyId)
+                .eq("status", "waiting");
               try {
                 const { releaseWorkflowControl } = await import("./conversation-control.server");
                 await releaseWorkflowControl({
@@ -276,7 +278,8 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               await (supabaseAdmin as any)
                 .from("automation_executions")
                 .update({ context: { ...(exec.context || {}), _retries: updatedRetries } })
-                .eq("id", exec.id);
+                .eq("id", exec.id)
+                .eq("company_id", companyId);
 
               wokeCount++; // Bloquea el fallback de IA
             } else {
@@ -304,8 +307,10 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
                 // Sin rama fallback: cerrar limpio y liberar control
                 await (supabaseAdmin as any)
                   .from("automation_executions")
-                  .update({ status: "succeeded", finished_at: new Date().toISOString() })
-                  .eq("id", exec.id);
+                  .update({ status: "succeeded", wake_at: null, finished_at: new Date().toISOString() })
+                  .eq("id", exec.id)
+                  .eq("company_id", companyId)
+                  .eq("status", "waiting");
                 try {
                   const { releaseWorkflowControl } = await import("./conversation-control.server");
                   await releaseWorkflowControl({
@@ -370,6 +375,21 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               (e) => e.source === exec.current_node_id && (e.sourcePort === "valid" || e.sourcePort === "next")
             );
             if (validEdge?.target) {
+              const updatedCardContext: any = { ...(exec.context?.card || {}) };
+              if (cfg.targetField === "nome") updatedCardContext.nome = String(parsed.value);
+              else if (cfg.targetField === "email") updatedCardContext.email = String(parsed.value);
+              else if (cfg.targetField === "valor") updatedCardContext.valor = Number(parsed.value) || 0;
+              else if (cfg.targetField === "telefone") updatedCardContext.telefone = String(parsed.value);
+
+              const collectContextPatch: any = {
+                lastReply: replyPayload,
+                card: updatedCardContext,
+                collected: { ...(exec.context?.collected || {}), [fieldName]: parsed.value },
+              };
+              if (cfg.targetField === "nome") {
+                collectContextPatch.lead_name = String(parsed.value);
+              }
+
               const { data: woke, error: wakeErr } = await (supabaseAdmin as any)
                 .rpc("automation_resume_waiting", {
                   p_company_id: companyId,
@@ -377,10 +397,7 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
                   p_expected_node: exec.current_node_id,
                   p_target_node: validEdge.target,
                   p_job_key: "job_" + exec.id + "_" + validEdge.target + "_valid",
-                  p_context_patch: {
-                    lastReply: replyPayload,
-                    collected: { ...(exec.context?.collected || {}), [fieldName]: parsed.value },
-                  },
+                  p_context_patch: collectContextPatch,
                   p_require_due: false,
                 });
               if (wakeErr) throw wakeErr;
@@ -389,8 +406,10 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               // Si parsed.valid es true pero no existe validEdge?.target, cerrar como succeeded y liberar control
               await (supabaseAdmin as any)
                 .from("automation_executions")
-                .update({ status: "succeeded", finished_at: new Date().toISOString() })
-                .eq("id", exec.id);
+                .update({ status: "succeeded", wake_at: null, finished_at: new Date().toISOString() })
+                .eq("id", exec.id)
+                .eq("company_id", companyId)
+                .eq("status", "waiting");
               try {
                 const { releaseWorkflowControl } = await import("./conversation-control.server");
                 await releaseWorkflowControl({
@@ -430,7 +449,8 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               await (supabaseAdmin as any)
                 .from("automation_executions")
                 .update({ context: { ...(exec.context || {}), _retries: updatedRetries } })
-                .eq("id", exec.id);
+                .eq("id", exec.id)
+                .eq("company_id", companyId);
 
               wokeCount++;
             } else {
@@ -457,8 +477,10 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               } else {
                 await (supabaseAdmin as any)
                   .from("automation_executions")
-                  .update({ status: "succeeded", finished_at: new Date().toISOString() })
-                  .eq("id", exec.id);
+                  .update({ status: "succeeded", wake_at: null, finished_at: new Date().toISOString() })
+                  .eq("id", exec.id)
+                  .eq("company_id", companyId)
+                  .eq("status", "waiting");
                 try {
                   const { releaseWorkflowControl } = await import("./conversation-control.server");
                   await releaseWorkflowControl({

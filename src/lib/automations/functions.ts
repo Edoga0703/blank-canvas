@@ -1181,7 +1181,7 @@ export const cancelExecutionFn = createServerFn({ method: "POST" })
 
     const { data: exec, error: execErr } = await (supabaseAdmin as any)
       .from("automation_executions")
-      .select("id, company_id, status, external_conversation_id, source_channel")
+      .select("id, company_id, status, external_conversation_id, source_channel, source_instance_id")
       .eq("id", data.executionId)
       .eq("company_id", companyId)
       .maybeSingle();
@@ -1195,6 +1195,7 @@ export const cancelExecutionFn = createServerFn({ method: "POST" })
         .from("automation_executions")
         .update({
           status: "cancelled",
+          wake_at: null,
           finished_at: new Date().toISOString(),
           error_code: "CANCELLED_BY_USER",
           error_summary: "Cancelada manualmente pelo operador",
@@ -1216,6 +1217,7 @@ export const cancelExecutionFn = createServerFn({ method: "POST" })
             companyId,
             externalConversationId: exec.external_conversation_id,
             executionId: data.executionId,
+            instanceId: exec.source_instance_id,
           });
         } catch (relErr: any) {
           console.warn("[cancelExecutionFn] Aviso liberando controle do bot:", relErr?.message);

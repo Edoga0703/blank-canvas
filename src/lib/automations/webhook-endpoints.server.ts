@@ -23,6 +23,7 @@ export async function syncWorkflowWebhookEndpoints(
   const { data: existingEndpoints, error: fetchErr } = await supabaseAdmin
     .from("automation_webhook_endpoints")
     .select("id, node_id, token, active")
+    .eq("company_id", companyId)
     .eq("workflow_id", workflowId);
 
   if (fetchErr) {
@@ -42,6 +43,7 @@ export async function syncWorkflowWebhookEndpoints(
         await supabaseAdmin
           .from("automation_webhook_endpoints")
           .update({ active: false, updated_at: new Date().toISOString() })
+          .eq("company_id", companyId)
           .eq("id", ep.id);
       } catch (err) {
         console.error("[syncWorkflowWebhookEndpoints] Error al desactivar endpoint:", err);
