@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T12:20:25.652869+00:00",
+  "generated_at": "2026-12-22T13:29:44.660671+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2211,7 +2211,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 92355
+      "bytes": 92369
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2223,11 +2223,11 @@
     },
     {
       "path": "src/lib/automations/test-runner.server.ts",
-      "bytes": 9706
+      "bytes": 10227
     },
     {
       "path": "src/lib/automations/node-catalog.ts",
-      "bytes": 32400
+      "bytes": 33413
     },
     {
       "path": "src/lib/integracoes/adapters.server.ts",
@@ -2315,7 +2315,7 @@
     },
     {
       "path": "src/lib/automations/__tests__/test-runner.test.ts",
-      "bytes": 4196
+      "bytes": 6361
     },
     {
       "path": "src/lib/automations/__tests__/split-ab.test.ts",
@@ -2339,7 +2339,7 @@
     },
     {
       "path": "src/lib/automations/__tests__/node-catalog.test.ts",
-      "bytes": 1793
+      "bytes": 2837
     },
     {
       "path": "src/lib/automations/__tests__/registry.test.ts",
@@ -2507,7 +2507,7 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 120786
+      "bytes": 121044
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2519,7 +2519,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 294036
+      "bytes": 297694
     },
     {
       "path": "src/routes/app/campanhas.tsx",
