@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T13:54:03.550448+00:00",
+  "generated_at": "2026-12-22T14:02:52.665224+00:00",
   "files": [
     {
       "path": "package.json",
@@ -791,7 +791,7 @@
     },
     {
       "path": "src/components/onboarding-tour.tsx",
-      "bytes": 7724
+      "bytes": 11709
     },
     {
       "path": "src/components/theme-toggle.tsx",
@@ -887,7 +887,7 @@
     },
     {
       "path": "src/routes/trocar-senha.tsx",
-      "bytes": 2932
+      "bytes": 4283
     },
     {
       "path": "src/routes/wa.callback.tsx",
@@ -979,7 +979,7 @@
     },
     {
       "path": "src/routes/csat.$token.tsx",
-      "bytes": 8900
+      "bytes": 9341
     },
     {
       "path": "src/routes/entrar.tsx",
@@ -987,7 +987,7 @@
     },
     {
       "path": "src/routes/__root.tsx",
-      "bytes": 12264
+      "bytes": 12877
     },
     {
       "path": "src/routes/app.tsx",
@@ -999,7 +999,7 @@
     },
     {
       "path": "src/routes/index.tsx",
-      "bytes": 19979
+      "bytes": 20360
     },
     {
       "path": "src/routes/master.tsx",
@@ -2495,7 +2495,7 @@
     },
     {
       "path": "src/routes/app/onboarding.tsx",
-      "bytes": 26609
+      "bytes": 27607
     },
     {
       "path": "src/routes/app/catalogo.tsx",
@@ -5037,27 +5037,11 @@
     },
     {
       "source": "src/components/onboarding-tour.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/onboarding-tour.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/onboarding-tour.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/onboarding-tour.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/onboarding-tour.tsx",
-      "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
-    },
-    {
-      "source": "src/components/onboarding-tour.tsx",
       "target": "@/config/brand"
+    },
+    {
+      "source": "src/components/onboarding-tour.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/theme-toggle.tsx",
@@ -5350,6 +5334,10 @@
     {
       "source": "src/routes/trocar-senha.tsx",
       "target": "sonner"
+    },
+    {
+      "source": "src/routes/trocar-senha.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/routes/trocar-senha.tsx",
