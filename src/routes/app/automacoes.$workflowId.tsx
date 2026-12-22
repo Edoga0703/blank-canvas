@@ -24,6 +24,16 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { DeletableEdge } from "@/components/automations/deletable-edge";
+import { AutomationPalette } from "@/components/automations/palette/AutomationPalette";
+import {
+  AutomationSecretsDialog,
+  type AutomationSecretSummary,
+} from "@/components/automations/secrets/AutomationSecretsDialog";
+import {
+  ExtendedNodeInspectors,
+  EXTENDED_INSPECTOR_TYPES,
+} from "@/components/automations/inspector/ExtendedNodeInspectors";
+import type { AutomationLang } from "@/lib/automations/node-catalog";
 
 const edgeTypes = { deletable: DeletableEdge };
 
@@ -43,6 +53,7 @@ import {
   cancelExecutionFn,
   simulateWorkflowDryRunFn,
   listApprovedHsmTemplatesFn,
+  listAutomationSecretsFn,
   renameWorkflowFn,
 } from "@/lib/automations/functions";
 import { Button } from "@/components/ui/button";
@@ -100,6 +111,7 @@ import {
   FileCheck2,
   Upload,
   Copy,
+  KeyRound,
   Settings,
   GitFork,
   Shuffle,
@@ -1436,7 +1448,8 @@ function AutomacaoCanvasPage() {
 }
 
 function AutomacaoCanvasInner() {
-  const { currency, currencySymbol, tr } = useLanguage();
+  const { currency, currencySymbol, tr, language } = useLanguage();
+  const autoLang: AutomationLang = language === "pt" ? "pt" : language === "en" ? "en" : "es";
   const { screenToFlowPosition, setCenter } = useReactFlow();
   const { workflowId } = Route.useParams();
   const getWorkflow = useServerFn(getWorkflowFn);
@@ -1541,6 +1554,16 @@ function AutomacaoCanvasInner() {
   const [approvedHsmTemplates, setApprovedHsmTemplates] = useState<
     Array<{ id: string; nome: string; idioma: string | null; categoria: string | null; status: string | null }>
   >([]);
+  const listAutomationSecrets = useServerFn(listAutomationSecretsFn);
+  const [paletteCollapsed, setPaletteCollapsed] = useState(false);
+  const [secretsDialogOpen, setSecretsDialogOpen] = useState(false);
+  const [automationSecrets, setAutomationSecrets] = useState<AutomationSecretSummary[]>([]);
+
+  useEffect(() => {
+    listAutomationSecrets()
+      .then((rows) => setAutomationSecrets(rows || []))
+      .catch(() => {});
+  }, [listAutomationSecrets]);
 
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) || null,
@@ -2797,6 +2820,17 @@ function AutomacaoCanvasInner() {
           <Button
             variant="outline"
             size="sm"
+            onClick={() => setSecretsDialogOpen(true)}
+            className="gap-1.5 text-xs"
+            title={tr("Segredos", "Secretos", "Secrets")}
+          >
+            <KeyRound className="size-3.5" />
+            {tr("Segredos", "Secretos", "Secrets")}
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handleDuplicate}
             disabled={duplicating || saving || publishing}
             className="gap-1.5 text-xs"
@@ -2832,386 +2866,13 @@ function AutomacaoCanvasInner() {
       {/* Main Area */}
       {activeTab === "canvas" ? (
         <div className="flex-1 flex overflow-hidden relative">
-          {/* Paleta Lateral Plegável */}
-          <aside className="w-64 border-r bg-card/60 backdrop-blur p-4 space-y-5 overflow-y-auto shrink-0 z-10 text-xs">
-            <div>
-              <h4 className="font-semibold text-muted-foreground uppercase text-[10px] tracking-wider mb-2">
-                Disparadores (Triggers)
-              </h4>
-              <div className="space-y-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.inbound_received", "Mensagem Recebida")}
-                  onClick={() => addNodeFromPalette("messaging.inbound_received", "Mensagem Recebida")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <MessageSquare className="size-3.5" /> Mensagem Recebida
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "meta.comment_received", "Comentário no Instagram/FB")}
-                  onClick={() => addNodeFromPalette("meta.comment_received", "Comentário no Instagram/FB")}
-                  className="w-full justify-start text-xs gap-2 border-fuchsia-500/30 text-fuchsia-700 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950"
-                >
-                  <MessageSquareQuote className="size-3.5 text-fuchsia-600" /> Comentário Instagram/FB
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_created", "Novo Lead no Funil")}
-                  onClick={() => addNodeFromPalette("crm.card_created", "Novo Lead no Funil")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <UserPlus className="size-3.5" /> Novo Lead no Funil
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_stage_changed", "Etapa Modificada")}
-                  onClick={() => addNodeFromPalette("crm.card_stage_changed", "Etapa Modificada")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <ArrowRightLeft className="size-3.5" /> Etapa Modificada
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_owner_changed", "Responsável Alterado")}
-                  onClick={() => addNodeFromPalette("crm.card_owner_changed", "Responsável Alterado")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <UserCheck className="size-3.5" /> Responsável Alterado
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.card_tags_changed", "Tag Modificada")}
-                  onClick={() => addNodeFromPalette("crm.card_tags_changed", "Tag Modificada")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <Tag className="size-3.5" /> Tag Modificada
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-muted-foreground uppercase text-[10px] tracking-wider mb-2">
-                Ações de Conversa
-              </h4>
-              <div className="space-y-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_text", "Enviar Mensagem")}
-                  onClick={() => addNodeFromPalette("messaging.send_text", "Enviar Mensagem")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <Send className="size-3.5" /> Enviar Mensagem
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_media", "Enviar Mídia")}
-                  onClick={() => addNodeFromPalette("messaging.send_media", "Enviar Mídia")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <Image className="size-3.5" /> Enviar Mídia (Foto/Doc)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_interactive", "Menu / Botões")}
-                  onClick={() => addNodeFromPalette("messaging.send_interactive", "Menu / Botões")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <ListChecks className="size-3.5" /> Menu / Botões Interativos
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.collect_input", "Capturar Informação")}
-                  onClick={() => addNodeFromPalette("messaging.collect_input", "Capturar Informação")}
-                  className="w-full justify-start text-xs gap-2 border-teal-500/30 text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
-                >
-                  <FormInput className="size-3.5" /> Capturar Dado no CRM
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.send_template", "Modelo WhatsApp (HSM)")}
-                  onClick={() => addNodeFromPalette("messaging.send_template", "Modelo WhatsApp (HSM)")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <FileCheck2 className="size-3.5" /> Modelo WhatsApp (HSM)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.handoff_to_ai", "Handoff para IA")}
-                  onClick={() => addNodeFromPalette("messaging.handoff_to_ai", "Handoff para IA")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <Bot className="size-3.5" /> Derivar para IA
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.route_to_human", "Derivar para Humano")}
-                  onClick={() => addNodeFromPalette("messaging.route_to_human", "Derivar para Humano")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <UserCheck className="size-3.5" /> Derivar para Atendente
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "meta.send_private_reply", "Enviar DM Privado (Meta)")}
-                  onClick={() => addNodeFromPalette("meta.send_private_reply", "Enviar DM Privado (Meta)")}
-                  className="w-full justify-start text-xs gap-2 border-fuchsia-500/30 text-fuchsia-700 hover:bg-fuchsia-50 dark:hover:bg-fuchsia-950"
-                >
-                  <Send className="size-3.5 text-fuchsia-600" /> Enviar DM Privado (Meta)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "meta.reply_comment", "Responder Comentário Público")}
-                  onClick={() => addNodeFromPalette("meta.reply_comment", "Responder Comentário Público")}
-                  className="w-full justify-start text-xs gap-2 border-pink-500/30 text-pink-700 hover:bg-pink-50 dark:hover:bg-pink-950"
-                >
-                  <MessageSquareQuote className="size-3.5 text-pink-600" /> Responder Comentário (Meta)
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-muted-foreground uppercase text-[10px] tracking-wider mb-2">
-                Ações no CRM
-              </h4>
-              <div className="space-y-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.ensure_lead", "Garantir Lead no CRM")}
-                  onClick={() => addNodeFromPalette("crm.ensure_lead", "Garantir Lead no CRM")}
-                  className="w-full justify-start text-xs gap-2 border-indigo-500/30 text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950"
-                >
-                  <UserPlus className="size-3.5 text-indigo-600" /> Garantir Lead no CRM
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.move_card_to_stage", "Mover de Etapa")}
-                  onClick={() => addNodeFromPalette("crm.move_card_to_stage", "Mover de Etapa")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <KanbanSquare className="size-3.5" /> Mover de Etapa
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.add_tag", "Adicionar Etiqueta")}
-                  onClick={() => addNodeFromPalette("crm.add_tag", "Adicionar Etiqueta")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950"
-                >
-                  <Tag className="size-3.5" /> Adicionar Etiqueta
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.remove_tag", "Remover Etiqueta")}
-                  onClick={() => addNodeFromPalette("crm.remove_tag", "Remover Etiqueta")}
-                  className="w-full justify-start text-xs gap-2 border-rose-500/30 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950"
-                >
-                  <Tag className="size-3.5" /> Remover Etiqueta
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "crm.assign_card", "Atribuir Responsável")}
-                  onClick={() => addNodeFromPalette("crm.assign_card", "Atribuir Responsável")}
-                  className="w-full justify-start text-xs gap-2 border-teal-500/30 text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
-                >
-                  <UserCheck className="size-3.5" /> Atribuir Responsável
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sky-600 dark:text-sky-400 uppercase text-[10px] tracking-wider mb-2 flex items-center gap-1.5">
-                <Send className="size-3" /> Telegram Oficial
-              </h4>
-              <div className="space-y-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.business_message_received", "Telegram: Mensagem Recebida")}
-                  onClick={() => addNodeFromPalette("telegram.business_message_received", "Telegram: Mensagem Recebida")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
-                >
-                  <Send className="size-3.5" /> Telegram Business (Gatilho)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.channel_post_published", "Telegram: Post em Canal")}
-                  onClick={() => addNodeFromPalette("telegram.channel_post_published", "Telegram: Post em Canal")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
-                >
-                  <Radio className="size-3.5" /> Post em Canal (Gatilho)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.channel_comment_received", "Telegram: Comentário em Canal")}
-                  onClick={() => addNodeFromPalette("telegram.channel_comment_received", "Telegram: Comentário em Canal")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
-                >
-                  <MessageCircle className="size-3.5" /> Comentário Canal (Gatilho)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.send_business_reply", "Telegram: Responder em Business")}
-                  onClick={() => addNodeFromPalette("telegram.send_business_reply", "Telegram: Responder em Business")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
-                >
-                  <Send className="size-3.5" /> Responder Business
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.publish_to_channel", "Telegram: Publicar no Canal")}
-                  onClick={() => addNodeFromPalette("telegram.publish_to_channel", "Telegram: Publicar no Canal")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950 dark:text-sky-300"
-                >
-                  <Share2 className="size-3.5" /> Publicar no Canal
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "telegram.route_to_human", "Telegram: Derivar a Atendente")}
-                  onClick={() => addNodeFromPalette("telegram.route_to_human", "Telegram: Derivar a Atendente")}
-                  className="w-full justify-start text-xs gap-2 border-rose-500/30 text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950 dark:text-rose-300"
-                >
-                  <UserCheck className="size-3.5" /> Derivar para Atendente
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-purple-600 dark:text-purple-400 uppercase text-[10px] tracking-wider mb-2 flex items-center gap-1.5">
-                <Sparkles className="size-3" /> IA & Conversões
-              </h4>
-              <div className="space-y-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "ai.classify_and_route", "IA: Classificar Intenção")}
-                  onClick={() => addNodeFromPalette("ai.classify_and_route", "IA: Classificar Intenção")}
-                  className="w-full justify-start text-xs gap-2 border-purple-500/30 text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950 dark:text-purple-300"
-                >
-                  <Sparkles className="size-3.5 text-purple-600" /> IA: Classificar Intenção
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "ai.extract_fields", "IA: Extrair Dados CRM")}
-                  onClick={() => addNodeFromPalette("ai.extract_fields", "IA: Extrair Dados CRM")}
-                  className="w-full justify-start text-xs gap-2 border-purple-500/30 text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950 dark:text-purple-300"
-                >
-                  <BrainCircuit className="size-3.5 text-purple-600" /> IA: Extrair Dados CRM
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "meta.capi_event", "Meta CAPI: Evento de Conversão")}
-                  onClick={() => addNodeFromPalette("meta.capi_event", "Meta CAPI: Evento de Conversão")}
-                  className="w-full justify-start text-xs gap-2 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950 dark:text-emerald-300"
-                >
-                  <TrendingUp className="size-3.5 text-emerald-600" /> Meta CAPI (Conversão)
-                </Button>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-muted-foreground uppercase text-[10px] tracking-wider mb-2">
-                Lógica & Espera
-              </h4>
-              <div className="space-y-1.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "condition.if_else", "Condição Se / Não")}
-                  onClick={() => addNodeFromPalette("condition.if_else", "Condição Se / Não")}
-                  className="w-full justify-start text-xs gap-2 border-amber-500/30 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950"
-                >
-                  <GitBranch className="size-3.5" /> Condição Se / Não
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "messaging.wait_for_reply", "Aguardar Resposta")}
-                  onClick={() => addNodeFromPalette("messaging.wait_for_reply", "Aguardar Resposta")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950"
-                >
-                  <Hourglass className="size-3.5" /> Esperar Resposta
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "control.wait_duration", "Esperar Tempo")}
-                  onClick={() => addNodeFromPalette("control.wait_duration", "Esperar Tempo")}
-                  className="w-full justify-start text-xs gap-2 border-sky-500/30 text-sky-700 hover:bg-sky-50 dark:hover:bg-sky-950"
-                >
-                  <Clock className="size-3.5" /> Esperar Tempo
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  draggable
-                  onDragStart={(e) => handlePaletteDragStart(e, "control.end", "Fim do Fluxo")}
-                  onClick={() => addNodeFromPalette("control.end", "Fim do Fluxo")}
-                  className="w-full justify-start text-xs gap-2 border-slate-500/30 text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-950"
-                >
-                  <CheckCircle2 className="size-3.5" /> Fim do Fluxo
-                </Button>
-              </div>
-            </div>
-          </aside>
+          {/* Paleta Lateral Plegável (V22B — Fuente Única node-catalog.ts) */}
+          <AutomationPalette
+            lang={autoLang}
+            onAddNode={(type, label) => addNodeFromPalette(type, label)}
+            collapsed={paletteCollapsed}
+            onToggleCollapse={() => setPaletteCollapsed((v) => !v)}
+          />
 
           {/* Canvas React Flow Central */}
           <main className="flex-1 h-full w-full bg-slate-50 dark:bg-slate-950 relative">
@@ -3349,6 +3010,25 @@ function AutomacaoCanvasInner() {
                 </div>
 
                 {/* 2. Formulários Especializados por Tipo de Nó */}
+
+                {EXTENDED_INSPECTOR_TYPES.has(selectedNode.data.type as string) && (
+                  <ExtendedNodeInspectors
+                    node={{
+                      id: selectedNode.id,
+                      data: {
+                        type: selectedNode.data.type as string,
+                        config: (selectedNode.data.config as Record<string, any>) || {},
+                      },
+                    }}
+                    lang={autoLang}
+                    updateNodeConfig={(nodeId, patch) => {
+                      Object.entries(patch).forEach(([k, v]) => updateNodeConfig(nodeId, k, v));
+                    }}
+                    webhookEndpoints={webhookEndpoints}
+                    secrets={automationSecrets}
+                    onOpenSecrets={() => setSecretsDialogOpen(true)}
+                  />
+                )}
 
                 {/* messaging.inbound_received (Trigger) */}
                 {selectedNode.data.type === "messaging.inbound_received" && (
@@ -6381,6 +6061,13 @@ function AutomacaoCanvasInner() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+
+      <AutomationSecretsDialog
+        open={secretsDialogOpen}
+        onOpenChange={setSecretsDialogOpen}
+        lang={autoLang}
+        onSecretsChanged={setAutomationSecrets}
+      />
     </div>
   );
 }

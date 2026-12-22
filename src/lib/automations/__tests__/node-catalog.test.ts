@@ -1,0 +1,51 @@
+import { describe, it, expect } from "vitest";
+import { AUTOMATION_NODE_CATALOG, getDefaultNodeConfig } from "../node-catalog";
+import { getNodeDefinition } from "../registry.server";
+
+const NEWLY_EXPOSED_12 = [
+  "webhook.inbound",
+  "form.submitted",
+  "meta.lead_ad_received",
+  "appointment.created",
+  "appointment.status_changed",
+  "condition.router",
+  "control.business_hours",
+  "control.split_ab",
+  "crm.update_field",
+  "crm.round_robin_assign",
+  "internal.notify",
+  "http.webhook",
+];
+
+describe("node-catalog.ts (V22B)", () => {
+  it("contains exactly 45 unique active nodes", () => {
+    const types = AUTOMATION_NODE_CATALOG.map((item) => item.type);
+    const unique = new Set(types);
+    expect(AUTOMATION_NODE_CATALOG.length).toBe(45);
+    expect(unique.size).toBe(45);
+  });
+
+  it("excludes legacy duplicate crm.move_card_stage", () => {
+    expect(AUTOMATION_NODE_CATALOG.some((n) => n.type === "crm.move_card_stage")).toBe(false);
+  });
+
+  it("includes all 12 newly exposed nodes and matches registry.server.ts", () => {
+    for (const type of NEWLY_EXPOSED_12) {
+      expect(AUTOMATION_NODE_CATALOG.some((n) => n.type === type)).toBe(true);
+      expect(getNodeDefinition(type)).toBeDefined();
+    }
+  });
+
+  it("provides non-empty PT/ES/EN labels and localized default configs", () => {
+    for (const item of AUTOMATION_NODE_CATALOG) {
+      expect(item.label.pt.trim().length).toBeGreaterThan(0);
+      expect(item.label.es.trim().length).toBeGreaterThan(0);
+      expect(item.label.en.trim().length).toBeGreaterThan(0);
+    }
+
+    const ptText = getDefaultNodeConfig("messaging.send_text", "pt").text;
+    const esText = getDefaultNodeConfig("messaging.send_text", "es").text;
+    expect(ptText).toContain("Olá");
+    expect(esText).toContain("Hola");
+  });
+});
