@@ -93,4 +93,51 @@ describe("test-runner.server (V23A)", () => {
     });
     expect(resOpt2.visitedNodeIds).toContain("a_o2");
   });
+
+  it("simulates canonical canvas schemas (bodyText/options, mediaUrl, promptText/valid)", () => {
+    const graph: WorkflowGraph = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "t1", type: "messaging.inbound_received", version: 1, name: "Trigger", position: { x: 0, y: 0 }, config: {} },
+        {
+          id: "m1",
+          type: "messaging.send_media",
+          version: 1,
+          name: "Foto",
+          position: { x: 100, y: 0 },
+          config: { mediaType: "image", mediaUrl: "https://capiconversa.com/demo.png", caption: "Catálogo" },
+        },
+        {
+          id: "i1",
+          type: "messaging.send_interactive",
+          version: 1,
+          name: "Menu",
+          position: { x: 200, y: 0 },
+          config: { bodyText: "¿Qué buscas?", options: [{ id: "opt_1", label: "Precios" }] },
+        },
+        {
+          id: "c1",
+          type: "messaging.collect_input",
+          version: 1,
+          name: "Email",
+          position: { x: 300, y: 0 },
+          config: { promptText: "¿Cuál es tu correo?" },
+        },
+        { id: "end1", type: "messaging.send_text", version: 1, name: "Fin", position: { x: 400, y: 0 }, config: { text: "Gracias" } },
+      ],
+      edges: [
+        { id: "e1", source: "t1", sourcePort: "next", target: "m1", targetPort: "input" },
+        { id: "e2", source: "m1", sourcePort: "next", target: "i1", targetPort: "input" },
+        { id: "e3", source: "i1", sourcePort: "opt_1", target: "c1", targetPort: "input" },
+        { id: "e4", source: "c1", sourcePort: "valid", target: "end1", targetPort: "input" },
+      ],
+      settings: {} as any,
+    };
+
+    const res = simulateWorkflowInteractive({ graph, sampleText: "hola", channel: "whatsapp" });
+    expect(res.visitedNodeIds).toEqual(["t1", "m1", "i1", "c1", "end1"]);
+    expect(res.messages.some((m) => m.kind === "media" && m.mediaUrl === "https://capiconversa.com/demo.png")).toBe(true);
+    expect(res.messages.some((m) => m.kind === "interactive" && m.text === "¿Qué buscas?" && m.buttons?.[0]?.id === "opt_1")).toBe(true);
+    expect(res.messages.some((m) => m.text === "¿Cuál es tu correo?")).toBe(true);
+  });
 });

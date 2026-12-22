@@ -1917,7 +1917,7 @@ export const listApprovedHsmTemplatesFn = createServerFn({ method: "GET" })
       .from("message_hsm_template")
       .select("id, nome, idioma, categoria, status")
       .eq("company_id", companyId)
-      .eq("status", "APPROVED")
+      .in("status", ["aprovado", "APPROVED"])
       .order("nome", { ascending: true })
       .limit(200);
 

@@ -3566,7 +3566,13 @@ function AutomacaoCanvasInner() {
                 {/* messaging.wait_for_reply (Wait) */}
                 {selectedNode.data.type === "messaging.wait_for_reply" && (
                   <div className="space-y-1.5">
-                    <Label>Tempo Limite de Espera (minutos)</Label>
+                    <Label>
+                      {tr(
+                        "Tiempo límite de espera (minutos)",
+                        "Tempo Limite de Espera (minutos)",
+                        "Wait Timeout (minutes)",
+                      )}
+                    </Label>
                     <Input
                       type="number"
                       min={1}
@@ -3574,7 +3580,11 @@ function AutomacaoCanvasInner() {
                       onChange={(e) => updateNodeConfig(selectedNode.id, "timeoutMinutes", Number(e.target.value))}
                     />
                     <p className="text-[10px] text-muted-foreground">
-                      Se o cliente não responder antes desse prazo, o fluxo segue pela saída &quot;Tempo Esgotado&quot;.
+                      {tr(
+                        "Si el cliente no responde antes de este plazo, el flujo sigue por la salida \"Tiempo agotado\". Si la dejas sin conectar, la ejecución finaliza y libera la conversación automáticamente.",
+                        "Se o cliente não responder antes desse prazo, o fluxo segue pela saída \"Tempo Esgotado\". Se ficar sem conexão, a execução encerra e libera a conversa automaticamente.",
+                        "If the contact doesn't reply before this deadline, the flow follows the \"Timeout\" output. If left unconnected, the execution ends and releases the conversation automatically.",
+                      )}
                     </p>
                   </div>
                 )}
@@ -4733,10 +4743,18 @@ function AutomacaoCanvasInner() {
                     <div className="p-3 bg-emerald-500/10 border border-emerald-200 rounded-xl text-xs text-emerald-900 space-y-1">
                       <p className="font-semibold flex items-center gap-1.5">
                         <FileCheck2 className="size-4 text-emerald-600" />
-                        Modelo WhatsApp HSM (Meta Cloud API / D-API)
+                        {tr(
+                          "Plantilla WhatsApp HSM (Meta Cloud API / D-API)",
+                          "Modelo WhatsApp HSM (Meta Cloud API / D-API)",
+                          "WhatsApp HSM Template (Meta Cloud API / D-API)",
+                        )}
                       </p>
                       <p className="text-[11px] text-emerald-800 leading-relaxed">
-                        Dispara modelos oficiais aprovados pela Meta para abertura da janela de 24 horas com leads inativos ou reengajamento.
+                        {tr(
+                          "Envía plantillas oficiales aprobadas por Meta para abrir la ventana de 24 horas con leads inactivos o campañas de reenganche.",
+                          "Dispara modelos oficiais aprovados pela Meta para abertura da janela de 24 horas com leads inativos ou reengajamento.",
+                          "Sends official Meta-approved templates to open the 24-hour window with inactive leads or re-engagement.",
+                        )}
                       </p>
                     </div>
 
@@ -4801,28 +4819,61 @@ function AutomacaoCanvasInner() {
                       </div>
                     )}
 
+                    {approvedHsmTemplates.length === 0 && (
+                      <p className="text-[11px] text-amber-700 bg-amber-500/10 border border-amber-200 rounded-lg px-2.5 py-2">
+                        {tr(
+                          "No se encontraron plantillas aprobadas sincronizadas. Puedes escribir el nombre manualmente si ya fue aprobado en Meta.",
+                          "Nenhum modelo aprovado sincronizado encontrado. Você pode digitar o nome manualmente se ele já estiver aprovado na Meta.",
+                          "No synced approved templates found. You can enter the name manually if it is already approved in Meta.",
+                        )}
+                      </p>
+                    )}
+
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Nome do Modelo (Template Name) *</Label>
+                      <Label className="text-xs">
+                        {tr("Nombre de la plantilla (Template Name) *", "Nome do Modelo (Template Name) *", "Template Name *")}
+                      </Label>
                       <Input
-                        placeholder="Ex: notificacao_proposta_v1"
+                        placeholder={tr("Ej: notificacion_propuesta_v1", "Ex: notificacao_proposta_v1", "e.g. proposal_notice_v1")}
                         value={((selectedNode.data.config as any)?.templateName as string) || ""}
                         onChange={(e) => updateNodeConfig(selectedNode.id, "templateName", e.target.value.trim())}
                       />
+                      {approvedHsmTemplates.length > 0 &&
+                        Boolean((selectedNode.data.config as any)?.templateName) &&
+                        !approvedHsmTemplates.some(
+                          (tpl) => tpl.nome === ((selectedNode.data.config as any)?.templateName as string),
+                        ) && (
+                          <p className="text-[10px] text-amber-700">
+                            {tr(
+                              "Esta plantilla no coincide con ninguna aprobada en tu lista; verifica el nombre exacto en Meta antes de publicar.",
+                              "Este modelo não corresponde a nenhum aprovado na sua lista; verifique o nome exato na Meta antes de publicar.",
+                              "This template does not match any approved template in your list; verify the exact name in Meta before publishing.",
+                            )}
+                          </p>
+                        )}
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Código do Idioma *</Label>
+                      <Label className="text-xs">
+                        {tr("Código de idioma *", "Código do Idioma *", "Language Code *")}
+                      </Label>
                       <Input
-                        placeholder="pt_BR"
+                        placeholder="es"
                         value={((selectedNode.data.config as any)?.languageCode as string) || "pt_BR"}
                         onChange={(e) => updateNodeConfig(selectedNode.id, "languageCode", e.target.value.trim())}
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label className="text-xs">URL da Mídia do Cabeçalho (Opcional)</Label>
+                      <Label className="text-xs">
+                        {tr("URL multimedia del encabezado (Opcional)", "URL da Mídia do Cabeçalho (Opcional)", "Header Media URL (Optional)")}
+                      </Label>
                       <Input
-                        placeholder="https://... (para templates com imagem ou documento de cabeçalho)"
+                        placeholder={tr(
+                          "https://... (para plantillas con imagen o documento)",
+                          "https://... (para templates com imagem ou documento de cabeçalho)",
+                          "https://... (for templates with image or document header)",
+                        )}
                         value={((selectedNode.data.config as any)?.headerMediaUrl as string) || ""}
                         onChange={(e) => updateNodeConfig(selectedNode.id, "headerMediaUrl", e.target.value.trim() || undefined)}
                       />

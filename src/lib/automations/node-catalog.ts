@@ -308,7 +308,7 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       en: "Pauses execution for seconds, minutes, hours, or days.",
     },
     outputPorts: ["next"],
-    defaultConfig: () => ({ durationValue: 5, durationUnit: "minutes", seconds: 300 }),
+    defaultConfig: () => ({ amount: 5, unit: "minutes" }),
   },
   {
     type: "control.business_hours",
@@ -406,7 +406,7 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       en: "Sends an image, audio, video, or document.",
     },
     outputPorts: ["next"],
-    defaultConfig: () => ({ mediaType: "image", url: "", caption: "" }),
+    defaultConfig: () => ({ mediaType: "image", mediaUrl: "", caption: "" }),
   },
   {
     type: "messaging.send_interactive",
@@ -420,10 +420,14 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       es: "Envía botones o menú interactivo por WhatsApp.",
       en: "Sends WhatsApp interactive buttons or list.",
     },
-    outputPorts: ["next"],
+    outputPorts: ["opt_1", "opt_2", "fallback", "timeout"],
     defaultConfig: (lang) => ({
-      body: pick(lang, "Escolha uma opção:", "Elige una opción:", "Choose an option:"),
-      buttons: [],
+      bodyText: pick(lang, "Escolha uma opção:", "Elige una opción:", "Choose an option:"),
+      options: [
+        { id: "opt_1", label: pick(lang, "Opção 1", "Opción 1", "Option 1"), type: "quick_reply" },
+        { id: "opt_2", label: pick(lang, "Opção 2", "Opción 2", "Option 2"), type: "quick_reply" },
+      ],
+      timeoutMinutes: 60,
     }),
   },
   {
@@ -468,11 +472,12 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       es: "Pregunta, valida y guarda la respuesta en una variable.",
       en: "Asks, validates, and stores the reply in a variable.",
     },
-    outputPorts: ["next", "timeout"],
+    outputPorts: ["valid", "invalid", "timeout"],
     defaultConfig: (lang) => ({
-      prompt: pick(lang, "Qual é o seu e-mail?", "¿Cuál es tu correo?", "What is your email?"),
-      targetVariable: "email",
-      validationType: "text",
+      promptText: pick(lang, "Qual é o seu e-mail?", "¿Cuál es tu correo?", "What is your email?"),
+      targetField: "email",
+      validationType: "email",
+      timeoutMinutes: 60,
     }),
   },
   {
@@ -487,8 +492,8 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       es: "Pasa la conversación al equipo y pausa automatizaciones.",
       en: "Hands the conversation off to a human team.",
     },
-    outputPorts: ["next"],
-    defaultConfig: () => ({}),
+    outputPorts: [],
+    defaultConfig: () => ({ reason: "Cliente solicitó asesor humano" }),
   },
   {
     type: "messaging.handoff_to_ai",
@@ -547,8 +552,8 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       es: "Deriva la conversación de Telegram al equipo.",
       en: "Routes the Telegram conversation to a human agent.",
     },
-    outputPorts: ["next"],
-    defaultConfig: () => ({}),
+    outputPorts: [],
+    defaultConfig: () => ({ reason: "Solicitação de atendimento humano via Telegram" }),
   },
 
   // =========================================================================
@@ -627,7 +632,7 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       en: "Assigns the lead to a specific user.",
     },
     outputPorts: ["next"],
-    defaultConfig: () => ({ userId: "" }),
+    defaultConfig: () => ({ ownerId: "" }),
   },
   {
     type: "crm.update_field",
@@ -675,8 +680,24 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       es: "Clasifica la intención del mensaje y elige la ruta.",
       en: "Classifies message intent and routes accordingly.",
     },
-    outputPorts: ["next"],
-    defaultConfig: () => ({ categories: [] }),
+    outputPorts: ["intent_1", "intent_2", "fallback"],
+    defaultConfig: (lang) => ({
+      sourceText: "{{trigger.text}}",
+      includeRecentHistory: true,
+      intents: [
+        {
+          id: "intent_1",
+          label: pick(lang, "Vendas", "Ventas", "Sales"),
+          description: pick(lang, "Interesse em comprar ou preços", "Interés en comprar o precios", "Interest in buying or pricing"),
+        },
+        {
+          id: "intent_2",
+          label: pick(lang, "Suporte", "Soporte", "Support"),
+          description: pick(lang, "Dúvidas técnicas ou problemas", "Dudas técnicas o problemas", "Technical questions or issues"),
+        },
+      ],
+      minConfidence: 0.6,
+    }),
   },
   {
     type: "ai.extract_fields",

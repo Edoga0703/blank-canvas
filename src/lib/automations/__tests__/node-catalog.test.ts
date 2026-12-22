@@ -48,4 +48,20 @@ describe("node-catalog.ts (V22B)", () => {
     expect(ptText).toContain("Olá");
     expect(esText).toContain("Hola");
   });
+
+  it("aligns terminal outputPorts and canonical config keys with registry.server.ts", () => {
+    const routeHuman = AUTOMATION_NODE_CATALOG.find((n) => n.type === "messaging.route_to_human");
+    const tgRouteHuman = AUTOMATION_NODE_CATALOG.find((n) => n.type === "telegram.route_to_human");
+    const collectInput = AUTOMATION_NODE_CATALOG.find((n) => n.type === "messaging.collect_input");
+    expect(routeHuman?.outputPorts).toEqual([]);
+    expect(tgRouteHuman?.outputPorts).toEqual([]);
+    expect(collectInput?.outputPorts).toEqual(["valid", "invalid", "timeout"]);
+
+    const interactiveCfg = getDefaultNodeConfig("messaging.send_interactive", "es");
+    expect(interactiveCfg.bodyText).toBeTruthy();
+    expect(Array.isArray(interactiveCfg.options)).toBe(true);
+    expect(getDefaultNodeConfig("messaging.send_media", "es")).toHaveProperty("mediaUrl");
+    expect(getDefaultNodeConfig("crm.assign_card", "es")).toHaveProperty("ownerId");
+    expect(getDefaultNodeConfig("control.wait_duration", "es")).toHaveProperty("amount");
+  });
 });
