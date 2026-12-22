@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T06:31:10.024507+00:00",
+  "generated_at": "2026-12-22T06:44:36.692195+00:00",
   "files": [
     {
       "path": "package.json",
@@ -939,7 +939,7 @@
     },
     {
       "path": "src/routes/f.$slug.tsx",
-      "bytes": 10998
+      "bytes": 11526
     },
     {
       "path": "src/routes/esqueci-senha.tsx",
@@ -979,7 +979,7 @@
     },
     {
       "path": "src/routes/csat.$token.tsx",
-      "bytes": 8863
+      "bytes": 8900
     },
     {
       "path": "src/routes/entrar.tsx",
@@ -1323,11 +1323,11 @@
     },
     {
       "path": "src/lib/csat-config.functions.ts",
-      "bytes": 4178
+      "bytes": 4180
     },
     {
       "path": "src/lib/csat-chat.server.ts",
-      "bytes": 6225
+      "bytes": 6258
     },
     {
       "path": "src/lib/grupos.functions.ts",
@@ -2507,11 +2507,11 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 120533
+      "bytes": 120786
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 38320
+      "bytes": 38751
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -2527,7 +2527,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 192288
+      "bytes": 192420
     },
     {
       "path": "src/routes/app/parceiro.tsx",
@@ -2555,7 +2555,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 45974
+      "bytes": 46145
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -3031,7 +3031,7 @@
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
-      "bytes": 91760
+      "bytes": 92347
     },
     {
       "path": "src/components/crm/crm-bulk-analyzer-dialog.tsx",
@@ -3155,7 +3155,7 @@
     },
     {
       "path": "src/components/config/horarios-tab.tsx",
-      "bytes": 8558
+      "bytes": 10278
     },
     {
       "path": "src/components/config/integracao-guias.tsx",
@@ -20942,6 +20942,10 @@
     {
       "source": "src/components/config/horarios-tab.tsx",
       "target": "@/lib/business-hours"
+    },
+    {
+      "source": "src/components/config/horarios-tab.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/config/integracao-guias.tsx",
