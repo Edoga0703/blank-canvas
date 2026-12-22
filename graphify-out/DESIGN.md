@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-22T00:51:08.977240+00:00
+Generated: 2026-12-22T01:38:03.647021+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -243,6 +243,7 @@ Generated: 2026-12-22T00:51:08.977240+00:00
 - checkbox
 - collapsible
 - command
+- confirm-dialog
 - context-menu
 - dialog
 - drawer
@@ -465,6 +466,7 @@ Generated: 2026-12-22T00:51:08.977240+00:00
 - src/components/ui/checkbox.tsx
 - src/components/ui/collapsible.tsx
 - src/components/ui/command.tsx
+- src/components/ui/confirm-dialog.tsx
 - src/components/ui/context-menu.tsx
 - src/components/ui/dialog.tsx
 - src/components/ui/drawer.tsx
