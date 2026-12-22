@@ -40,21 +40,37 @@ export const Route = createFileRoute("/api/public/lead-capture")({
           const body = bodySchema.parse(json);
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-          const { resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
+          const { resolveApiTokenByRaw, consumeRateLimit, buildRateLimitHeaders } = await import(
+            "@/lib/ai-gateway/auth.server"
+          );
           const tok = await resolveApiTokenByRaw(body.company_token);
           if (!tok || tok.revogado) return cors(new Response("invalid token", { status: 401 }));
           if (tok.expires_at && new Date(tok.expires_at).getTime() <= Date.now()) {
             return cors(new Response("expired token", { status: 401 }));
           }
 
+          if (!tok.scopes.includes("leads:capture") && !tok.scopes.includes("crm:write")) {
+            return cors(new Response("forbidden: token missing scope leads:capture", { status: 403 }));
+          }
+
+          const rl = await consumeRateLimit(tok.id, "general", tok.rpm_limit);
+          if (!rl.allowed) {
+            return cors(
+              new Response("rate limit exceeded", {
+                status: 429,
+                headers: buildRateLimitHeaders(rl),
+              }),
+            );
+          }
+
           const raw = String(
             body.numero ?? body.telefone ?? body.phone ?? body.phone_number ?? body.whatsapp ?? ""
           );
           let numero = normalizePhone(raw);
-          if (!numero || numero.length < 9) {
+          if (!numero || numero.length < 10 || numero.length > 15 || /^(\d)\1+$/.test(numero) || /^0+$/.test(numero)) {
             return cors(
               new Response(
-                `numero inválido (recebido: "${raw.slice(0, 40)}"). Envie o campo "numero" com formato internacional (ex: E.164).`,
+                `numero inválido (recebido: "${raw.slice(0, 40)}"). Envie o campo "numero" com formato internacional (10–15 dígitos reais).`,
                 { status: 400 }
               )
             );

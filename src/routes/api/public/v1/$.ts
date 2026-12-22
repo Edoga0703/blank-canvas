@@ -1,21 +1,38 @@
-// API pública /api/public/v1/* — autenticação via Bearer token (tabela api_token)
+// API pública /api/public/v1/* — autenticación via Bearer token con scopes y rate limit fail-closed
 import { createFileRoute } from "@tanstack/react-router";
 
-async function authToken(request: Request): Promise<{ companyId: string; userId: string | null } | null> {
-  const { extractRawTokenFromRequest, resolveApiTokenByRaw } = await import("@/lib/ai-gateway/auth.server");
-  const raw = extractRawTokenFromRequest(request);
-  if (!raw) return null;
-  const data = await resolveApiTokenByRaw(raw);
-  if (!data || data.revogado) return null;
-  if (data.expires_at && new Date(data.expires_at).getTime() <= Date.now()) return null;
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  await (supabaseAdmin as any).from("api_token").update({ ultimo_uso_em: new Date().toISOString() }).eq("id", data.id);
-  return { companyId: data.company_id as string, userId: data.criado_por as string | null };
-}
-
 async function handle(request: Request) {
-  const auth = await authToken(request);
-  if (!auth) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  const {
+    authenticateGatewayRequest,
+    buildRateLimitHeaders,
+    GatewayHttpError,
+  } = await import("@/lib/ai-gateway/auth.server");
+
+  let auth: Awaited<ReturnType<typeof authenticateGatewayRequest>>;
+  try {
+    auth = await authenticateGatewayRequest(request);
+  } catch (err: any) {
+    if (err instanceof GatewayHttpError) {
+      return new Response(JSON.stringify({ error: err.message, code: err.code }), {
+        status: err.status,
+        headers: { "Content-Type": "application/json", ...err.headers },
+      });
+    }
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
+  const jsonHeaders = { "Content-Type": "application/json", ...rlHeaders };
+  const hasScope = (scope: string) => auth.scopes.includes(scope);
+  const forbidden = (scope: string) =>
+    new Response(
+      JSON.stringify({ error: `Forbidden: token missing required scope '${scope}'.` }),
+      { status: 403, headers: jsonHeaders },
+    );
+
   const { companyId, userId } = auth;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const url = new URL(request.url);
@@ -23,33 +40,48 @@ async function handle(request: Request) {
 
   if (request.method === "GET") {
     if (resource === "contacts") {
-      const { data } = await (supabaseAdmin as any).from("crm_cards")
+      if (!hasScope("crm:read")) return forbidden("crm:read");
+      const { data } = await (supabaseAdmin as any)
+        .from("crm_cards")
         .select("id, numero, nome, tags, stage_id, valor, utm_source, utm_medium, utm_campaign, ultima_em")
-        .eq("company_id", companyId).order("ultima_em", { ascending: false }).limit(200);
-      return Response.json({ data: data ?? [] });
+        .eq("company_id", companyId)
+        .order("ultima_em", { ascending: false })
+        .limit(200);
+      return Response.json({ data: data ?? [] }, { headers: rlHeaders });
     }
     if (resource === "messages") {
+      if (!hasScope("chats:read")) return forbidden("chats:read");
       const numero = url.searchParams.get("numero") || "";
-      let q = (supabaseAdmin as any).from("mensagens")
+      let q = (supabaseAdmin as any)
+        .from("mensagens")
         .select("id, numero, direcao, autor, texto, created_at")
-        .eq("company_id", companyId).order("created_at", { ascending: false }).limit(100);
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: false })
+        .limit(100);
       if (numero) q = q.eq("numero", numero);
       const { data } = await q;
-      return Response.json({ data: data ?? [] });
+      return Response.json({ data: data ?? [] }, { headers: rlHeaders });
     }
-    return new Response(JSON.stringify({ error: "Unknown resource" }), { status: 400 });
+    return new Response(JSON.stringify({ error: "Unknown resource" }), { status: 400, headers: jsonHeaders });
   }
 
   if (request.method === "POST") {
-    const body = await request.json().catch(() => ({})) as any;
+    const body = (await request.json().catch(() => ({}))) as any;
     if (resource === "messages") {
+      if (!hasScope("chats:send")) return forbidden("chats:send");
       const numero = String(body.numero || "").replace(/\D/g, "");
       const texto = String(body.texto || "");
-      if (!numero || !texto) return new Response(JSON.stringify({ error: "numero e texto obrigatórios" }), { status: 400 });
+      if (!numero || !texto) {
+        return new Response(JSON.stringify({ error: "numero e texto obrigatórios" }), { status: 400, headers: jsonHeaders });
+      }
       const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
       const inst = await getActiveInstance(companyId);
-      if (!inst) return new Response(JSON.stringify({ error: "WhatsApp não conectado" }), { status: 400 });
-      if (!userId) return new Response(JSON.stringify({ error: "Token sem owner; recrie o token." }), { status: 400 });
+      if (!inst) {
+        return new Response(JSON.stringify({ error: "WhatsApp não conectado" }), { status: 400, headers: jsonHeaders });
+      }
+      if (!userId) {
+        return new Response(JSON.stringify({ error: "Token sem owner; recrie o token." }), { status: 400, headers: jsonHeaders });
+      }
       try {
         const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
         const resp = await waSendText(inst, numero, texto);
@@ -65,19 +97,19 @@ async function handle(request: Request) {
           direcao: "saida",
           autor: "automacao",
           texto,
-        });
+        } as any);
         if (insErr && insErr.code !== "23505") {
           console.warn("[api/public/v1] mensagens insert warning:", insErr.message);
         }
-        return Response.json({ ok: true, whatsapp_message_id: waId });
+        return Response.json({ ok: true, whatsapp_message_id: waId }, { headers: rlHeaders });
       } catch (e: any) {
-        return new Response(JSON.stringify({ error: String(e?.message ?? e) }), { status: 500 });
+        return new Response(JSON.stringify({ error: String(e?.message ?? e) }), { status: 500, headers: jsonHeaders });
       }
     }
-    return new Response(JSON.stringify({ error: "Unknown resource" }), { status: 400 });
+    return new Response(JSON.stringify({ error: "Unknown resource" }), { status: 400, headers: jsonHeaders });
   }
 
-  return new Response("Method Not Allowed", { status: 405 });
+  return new Response("Method Not Allowed", { status: 405, headers: rlHeaders });
 }
 
 export const Route = createFileRoute("/api/public/v1/$")({

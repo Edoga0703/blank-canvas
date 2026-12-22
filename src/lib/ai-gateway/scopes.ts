@@ -12,6 +12,7 @@ export const MCP_SCOPES = [
   "chats:send",
   "crm:read",
   "crm:write",
+  "leads:capture",
   "social:read",
   "social:write",
   "social:publish",
@@ -26,12 +27,19 @@ export const MCP_SCOPES = [
 
 export type McpScope = (typeof MCP_SCOPES)[number];
 
-export type McpScopePresetKey = "readonly" | "trainer" | "full";
+export type McpScopePresetKey = "lead_capture" | "readonly" | "trainer" | "full";
 
 export const MCP_SCOPE_PRESETS: Record<
   McpScopePresetKey,
   { key: McpScopePresetKey; label: string; description: string; scopes: McpScope[] }
 > = {
+  lead_capture: {
+    key: "lead_capture",
+    label: "Solo captación de leads (Web / Formularios)",
+    description:
+      "Token aislado y seguro para formularios públicos o landing pages: únicamente permite crear leads entrantes vía /api/public/lead-capture, sin acceso de lectura ni envío de mensajes.",
+    scopes: ["leads:capture"],
+  },
   readonly: {
     key: "readonly",
     label: "Solo lectura / Analista",

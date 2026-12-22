@@ -39,13 +39,17 @@ export async function emitWebhook(companyId: string, event: OutboundEvent | stri
       : (endpoints ?? []).filter((e: any) => !e.eventos?.length || e.eventos.includes(event));
     if (!list.length) return;
 
+    const { assertSafeWebhookUrl } = await import("@/lib/automations/http-security.server");
     const body = JSON.stringify({ event, company_id: companyId, data: payload, timestamp: new Date().toISOString() });
     await Promise.all(list.map(async (ep: any) => {
       const sig = await hmacSha256Hex(ep.secret, body);
-      let status: number | null = null; let erro: string | null = null;
+      let status: number | null = null;
+      let erro: string | null = null;
       try {
-        const r = await fetch(ep.url, {
+        const safeUrl = assertSafeWebhookUrl(String(ep.url || ""));
+        const r = await fetch(safeUrl.toString(), {
           method: "POST",
+          redirect: "manual",
           headers: {
             "Content-Type": "application/json",
             "X-Capiconversa-Event": event,
@@ -55,13 +59,21 @@ export async function emitWebhook(companyId: string, event: OutboundEvent | stri
           signal: AbortSignal.timeout(10_000),
         });
         status = r.status;
-        if (!r.ok) erro = `HTTP ${r.status}`;
+        if (r.status >= 300 && r.status < 400) {
+          erro = `Redirect bloqueado por política anti-SSRF (HTTP ${r.status})`;
+        } else if (!r.ok) {
+          erro = `HTTP ${r.status}`;
+        }
       } catch (e: any) {
         erro = String(e?.message ?? e).slice(0, 500);
       }
       await (supabaseAdmin as any).from("webhook_delivery_log").insert({
-        company_id: companyId, endpoint_id: ep.id, evento: event, status_code: status, erro,
-      });
+        company_id: companyId,
+        endpoint_id: ep.id,
+        evento: event,
+        status_code: status,
+        erro,
+      } as any);
     }));
   } catch (e) {
     console.warn("[emitWebhook]", e);

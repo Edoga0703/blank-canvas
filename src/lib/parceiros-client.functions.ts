@@ -68,16 +68,8 @@ export const getPartnerReferralStats = createServerFn({ method: "POST" })
  */
 export const requestPartnerWithdrawal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ amountCents: z.number().positive() }).parse(d))
+  .inputValidator((d) => z.object({ amountCents: z.number().int().positive() }).parse(d))
   .handler(async ({ context, data }) => {
-    const { data: partner } = await context.supabase
-      .from("parceiro")
-      .select("id, saldo_atual_cents")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-
-    if (!partner) throw new Error("Parceiro não encontrado.");
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: cfgRow } = await (supabaseAdmin as any)
       .from("master_settings")
@@ -88,21 +80,30 @@ export const requestPartnerWithdrawal = createServerFn({ method: "POST" })
 
     if (data.amountCents < minWithdrawCents) {
       throw new Error(
-        `Valor mínimo para saque é ${(minWithdrawCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.`,
+        `Valor mínimo para saque é ${(minWithdrawCents / 100).toLocaleString("pt-BR", {
+          style: "currency",
+          currency: "BRL",
+        })}.`,
       );
     }
-    if (partner.saldo_atual_cents < data.amountCents) {
-      throw new Error("Saldo insuficiente.");
+
+    const { data: rows, error } = await (supabaseAdmin as any).rpc(
+      "request_partner_withdrawal_atomic",
+      {
+        p_user_id: context.userId,
+        p_amount_cents: data.amountCents,
+        p_min_withdraw_cents: minWithdrawCents,
+      },
+    );
+
+    if (error) {
+      throw new Error(error.message || "Falha ao solicitar saque.");
     }
 
-    const { error } = await context.supabase
-      .from("parceiro_saque")
-      .insert({
-        parceiro_id: partner.id,
-        valor_cents: data.amountCents,
-        status: "pendente"
-      });
-
-    if (error) throw error;
-    return { ok: true };
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    return {
+      ok: true,
+      saqueId: row?.saque_id ?? null,
+      novoSaldoCents: typeof row?.novo_saldo_cents === "number" ? row.novo_saldo_cents : null,
+    };
   });

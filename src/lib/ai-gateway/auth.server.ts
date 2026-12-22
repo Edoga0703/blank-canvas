@@ -106,7 +106,8 @@ export async function resolveApiTokenByRaw(rawToken: string): Promise<{
     expires_at: data.expires_at ?? null,
     ultimo_uso_em: data.ultimo_uso_em ?? null,
     token_prefix: data.token_prefix ?? (token.slice(0, 12) || null),
-    scopes: Array.isArray(data.scopes) && data.scopes.length > 0 ? data.scopes : [...MCP_SCOPES],
+    // Seguridad fail-closed: un token sin scopes explícitos NO recibe permisos completos.
+    scopes: Array.isArray(data.scopes) ? data.scopes.filter((s: unknown) => typeof s === "string" && s.length > 0) : [],
     rpm_limit: Number(data.rpm_limit) > 0 ? Number(data.rpm_limit) : 60,
   };
 }
@@ -159,16 +160,19 @@ export async function consumeRateLimit(
   });
 
   if (error) {
-    console.warn("[ai-gateway] rate limit rpc warning:", error.message);
-    return { allowed: true, currentCount: 1, limitValue: limit, retryAfterSeconds: 0 };
+    console.error("[ai-gateway] rate limit rpc error (fail-closed):", error.message);
+    return { allowed: false, currentCount: limit, limitValue: limit, retryAfterSeconds: 15 };
   }
 
   const row = Array.isArray(data) ? data[0] : data;
+  if (!row) {
+    return { allowed: false, currentCount: limit, limitValue: limit, retryAfterSeconds: 15 };
+  }
   return {
-    allowed: row ? Boolean(row.allowed) : true,
-    currentCount: Number(row?.current_count ?? 1),
-    limitValue: Number(row?.limit_value ?? limit),
-    retryAfterSeconds: Number(row?.retry_after_seconds ?? 0),
+    allowed: Boolean(row.allowed),
+    currentCount: Number(row.current_count ?? limit),
+    limitValue: Number(row.limit_value ?? limit),
+    retryAfterSeconds: Number(row.retry_after_seconds ?? 0),
   };
 }
 
