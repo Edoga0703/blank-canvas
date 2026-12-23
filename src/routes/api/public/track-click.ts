@@ -183,7 +183,7 @@ export const Route = createFileRoute("/api/public/track-click")({
           );
         } catch (e: any) {
           console.error("[track-click.GET] Error:", e?.message);
-          return cors(Response.json({ ok: false, error: e?.message }, { status: 500 }));
+          return cors(Response.json({ ok: false, error: "Internal error" }, { status: 500 }));
         }
       },
 
@@ -253,7 +253,7 @@ export const Route = createFileRoute("/api/public/track-click")({
           );
         } catch (e: any) {
           console.error("[track-click.POST] Error:", e?.message);
-          return cors(Response.json({ ok: false, error: e?.message }, { status: 400 }));
+          return cors(Response.json({ ok: false, error: "dados inválidos" }, { status: 400 }));
         }
       },
     },

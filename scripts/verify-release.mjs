@@ -516,21 +516,19 @@ try {
   report("Validador Estático de Colunas PostgREST", false, e.message);
 }
 
-// ── Candado i18n: evitar ternarios binarios (es ? ... : pt) en módulos migrados ──
+// ── Candado i18n global: evitar ternarios binarios (es ? ... : pt) en todo src/ ──
 try {
-  const i18nProtectedFiles = [
-    "src/routes/app/agente.tsx",
-    "src/components/agente/agent-simple-mode.tsx",
-    "src/components/agente/agent-secretary-panel.tsx",
-    "src/components/agente/agent-analytics-panel.tsx",
-    "src/components/agente/agent-tools-panel.tsx",
-    "src/components/agente/agent-versions-dialog.tsx",
-    "src/routes/app/crm.tsx",
-    "src/components/crm/lead-drawer.tsx",
-    "src/routes/app/conexao.tsx",
-    "src/routes/app/automacoes.index.tsx",
-    "src/routes/app/automacoes.$workflowId.tsx",
-  ];
+  const walkI18n = (dir, out = []) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkI18n(full, out);
+      else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+    }
+    return out;
+  };
+  const i18nProtectedFiles = walkI18n(path.join(rootDir, "src")).map((abs) =>
+    path.relative(rootDir, abs).replace(/\\/g, "/")
+  );
   const binaryTernaryRe = /(?:language\s*===\s*["']es["']\s*\?|isEs\s*\?)/g;
   const i18nViolations = [];
   for (const rel of i18nProtectedFiles) {
@@ -549,10 +547,10 @@ try {
     }
   }
   report(
-    "Candado i18n (0 ternarios binarios es/pt sin rama en)",
+    "Candado i18n global (0 ternarios binarios es/pt sin rama en)",
     i18nViolations.length === 0,
     i18nViolations.length === 0
-      ? `0 violaciones en ${i18nProtectedFiles.length} archivos protegidos`
+      ? `0 violaciones en ${i18nProtectedFiles.length} archivos protegidos (todo src/)`
       : `${i18nViolations.length} violación(es):\n      ${i18nViolations.slice(0, 15).join("\n      ")}`
   );
 } catch (e) {
@@ -566,46 +564,22 @@ try {
 // assertPermission/requireSuperAdmin o justificarlo aquí explícitamente.
 try {
   const adminWriteBaseline = new Set([
-  "src/lib/agendamentos.functions.ts:saveAgendamento",
-  "src/lib/agendamentos.functions.ts:deleteAgendamento",
-  "src/lib/agendamentos.functions.ts:saveProfissionalHorarios",
-  "src/lib/chat-assist.functions.ts:salvarConfigAssistenteChat",
   "src/lib/chat-media.functions.ts:resolveChatMediaUrl",
   "src/lib/chat-notes.functions.ts:CHAT_SYSTEM_EVENT_PREFIX",
   "src/lib/chat-notes.functions.ts:createChatInternalNote",
-  "src/lib/chat-notes.functions.ts:releaseChatWithAudit",
   "src/lib/checkout.functions.ts:createCheckoutCompany",
   "src/lib/comercial.functions.ts:registerSale",
   "src/lib/contact-card.functions.ts:enviarCartaoContato",
-  "src/lib/crm-lead-analyzer.functions.ts:applyStageMovement",
   "src/lib/csat.functions.ts:submitCsat",
-  "src/lib/distribution.functions.ts:getDefaultQueue",
-  "src/lib/distribution.functions.ts:updateQueueOrder",
   "src/lib/forward.functions.ts:encaminharMensagem",
   "src/lib/google.functions.ts:disconnectGoogle",
   "src/lib/google.functions.ts:createGoogleCalendarEvent",
-  "src/lib/google.functions.ts:setGoogleCalendar",
-  "src/lib/google.functions.ts:gerarLinkMeet",
-  "src/lib/grupos.functions.ts:enviarMensagemGrupo",
   "src/lib/grupos.functions.ts:detalhesGrupo",
-  "src/lib/grupos.functions.ts:criarGrupoWhatsapp",
-  "src/lib/grupos.functions.ts:atualizarConfigGrupo",
-  "src/lib/grupos.functions.ts:atualizarFotoGrupo",
-  "src/lib/grupos.functions.ts:sairDoGrupo",
-  "src/lib/hsm-templates.functions.ts:saveHsmTemplate",
-  "src/lib/hsm-templates.functions.ts:syncHsmTemplatesFromMeta",
-  "src/lib/invoices.functions.ts:setEmissor",
-  "src/lib/lead-coach.functions.ts:analyzeLeadConversation",
   "src/lib/lead-photos.functions.ts:backfillLeadPhotos",
   "src/lib/lead-photos.functions.ts:resignLeadPhotoUrls",
-  "src/lib/meta.functions.ts:backfillMetaProfiles",
-  "src/lib/omnichannel-content.functions.ts:recordContentAttributionEvent",
   "src/lib/plan-checkout.functions.ts:reconcileAnnualAndUsdChargeMasterFn",
-  "src/lib/sectors.functions.ts:transferToSector",
   "src/lib/sectors.functions.ts:responderTransferencia",
   "src/lib/signup-welcome.functions.ts:sendSignupWelcome",
-  "src/lib/subscription.functions.ts:cancelMySubscription",
-  "src/lib/subscription.functions.ts:reactivateMySubscription",
   "src/lib/support.functions.ts:createTicket",
   "src/lib/support.functions.ts:setTicketStatus",
   "src/lib/support.functions.ts:setTicketMeta",
@@ -618,9 +592,6 @@ try {
   "src/lib/team.functions.ts:listCompanyInstances",
   "src/lib/team.functions.ts:recordLogin",
   "src/lib/telegram-mtproto.functions.ts:checkTelegramQrStatus",
-  "src/lib/telegram-mtproto.functions.ts:submitTelegram2faPassword",
-  "src/lib/telegram-mtproto.functions.ts:linkTelegramChannels",
-  "src/lib/telegram-mtproto.functions.ts:disconnectTelegramQrAccount",
   "src/lib/test-disparo.functions.ts:sendTestMessageToClient",
   "src/lib/whatsapp.functions.ts:checkWhatsappStatus",
   "src/lib/whatsapp.functions.ts:sendWhatsappText",
@@ -629,12 +600,7 @@ try {
   "src/lib/whatsapp.functions.ts:sendWhatsappAudio",
   "src/lib/whatsapp.functions.ts:testAiReply",
   "src/lib/whatsapp.functions.ts:enqueueAgentPlaygroundJob",
-  "src/lib/whatsapp.functions.ts:notifyDisconnectedInstance",
-  // Justificados 2026-12-22 (tanda49, gate completo 12-48): supabaseAdmin solo
-  // hace SELECT de slug para unicidad global; la escritura va por
-  // context.supabase (RLS) acotada a company_id, con requireSupabaseAuth.
-  "src/lib/lead-forms.functions.ts:saveLeadForm",
-  "src/lib/lead-forms.functions.ts:duplicateLeadForm"
+  "src/lib/whatsapp.functions.ts:notifyDisconnectedInstance"
 ]);
   const guardRe = /assertPermission|assertSuper|requireAdminCompany|assertCompanyAdmin|assertCanManageTeam|assertCanEdit|requireCapacidade|requireAgentManager|assertAdmin|assertCompanyAdminOrOwner|requireSuperAdmin/;
   const adminViolations = [];

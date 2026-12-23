@@ -1,5 +1,6 @@
 import { Bot } from "lucide-react";
 import { AgentAvatar } from "@/components/agente/agent-avatar";
+import { useLanguage } from "@/lib/i18n/context";
 
 export function AgentStatusCard({
   status, tempoMedio, taxaQualificacao, numero, agentTraits
@@ -10,24 +11,35 @@ export function AgentStatusCard({
   numero?: string | null;
   agentTraits?: any | null;
 }) {
-  const label = status === "connected" ? "Ativo" : status === "connecting" ? "Conectando" : "Desconectado";
-  const sub = status === "connected" ? "respondendo automaticamente" : status === "connecting" ? "preparando conexão" : "configure a conexão";
+  const { tr } = useLanguage();
+  const label =
+    status === "connected"
+      ? tr("Activo", "Ativo", "Active")
+      : status === "connecting"
+        ? tr("Conectando", "Conectando", "Connecting")
+        : tr("Desconectado", "Desconectado", "Disconnected");
+  const sub =
+    status === "connected"
+      ? tr("respondiendo automáticamente", "respondendo automaticamente", "replying automatically")
+      : status === "connecting"
+        ? tr("preparando conexión", "preparando conexão", "preparing connection")
+        : tr("configura la conexión", "configure a conexão", "configure connection");
   const dotColor = status === "connected" ? "#00E676" : status === "connecting" ? "#FFB020" : "#FF5A5A";
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
-      <h3 className="font-display text-[15px] font-semibold">Status do Agente</h3>
-      <p className="text-xs text-muted-foreground mb-4">tempo real</p>
-      <div className="flex items-center gap-3.5 pb-4 border-b border-border">
+      <h3 className="font-display text-[15px] font-semibold">{tr("Estado del Agente", "Status do Agente", "Agent Status")}</h3>
+      <p className="text-xs text-muted-foreground mb-4">{tr("tiempo real", "tempo real", "real time")}</p>
+      <div className="flex items-center gap-3.5 pb-4 border-b border-border" role="status" aria-live="polite">
         <div className="size-13 w-[52px] h-[52px] rounded-2xl overflow-hidden grid place-items-center text-[#00E676] bg-[rgba(37,211,102,.14)] ring-1 ring-border/50">
           {agentTraits ? (
             <AgentAvatar traits={agentTraits} size={52} />
           ) : (
-            <Bot className="size-6" />
+            <Bot className="size-6" aria-hidden="true" />
           )}
         </div>
         <div className="min-w-0">
           <div className="font-display font-bold text-base flex items-center gap-2">
-            <span className="relative inline-flex">
+            <span className="relative inline-flex" aria-hidden="true">
               <span className="size-2 rounded-full" style={{ background: dotColor }} />
               {status === "connected" && (
                 <span className="absolute inset-0 size-2 rounded-full animate-ping" style={{ background: dotColor, opacity: 0.6 }} />
@@ -38,9 +50,9 @@ export function AgentStatusCard({
           <div className="text-xs text-muted-foreground">{sub}</div>
         </div>
       </div>
-      <Row label="Tempo médio" value={tempoMedio ?? "—"} />
-      <Row label="Número conectado" value={numero || "—"} mono />
-      <Row label="Taxa de qualificação" value={taxaQualificacao ?? "—"} accent />
+      <Row label={tr("Tiempo promedio", "Tempo médio", "Average time")} value={tempoMedio ?? "—"} />
+      <Row label={tr("Número conectado", "Número conectado", "Connected number")} value={numero || "—"} mono />
+      <Row label={tr("Tasa de calificación", "Taxa de qualificação", "Qualification rate")} value={taxaQualificacao ?? "—"} accent />
     </div>
   );
 }

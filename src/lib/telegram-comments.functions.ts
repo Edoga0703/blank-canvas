@@ -35,6 +35,8 @@ export const replySocialComment = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish", "Sem permissão para responder comentários nas redes sociais.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -96,6 +98,7 @@ export const replySocialComment = createServerFn({ method: "POST" })
         const { data: inst } = await admin
           .from("whatsapp_instances")
           .select("instance_name")
+          .eq("company_id", companyId)
           .eq("id", socialAcc.instance_id)
           .maybeSingle();
 
@@ -128,6 +131,8 @@ export const syncPostComments = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish", "Sem permissão para sincronizar comentários.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -173,6 +178,8 @@ export const createLeadFromComment = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish", "Sem permissão para converter comentários em leads.");
     const { convertCommentToLead } = await import("./telegram-comments.server");
     return convertCommentToLead(companyId, data.commentId, {
       stageId: data.stageId,
@@ -206,6 +213,9 @@ export const generateTrackedUtmLink = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     try {
       const url = new URL(data.baseUrl);
+      if (url.protocol !== "http:" && url.protocol !== "https:") {
+        throw new Error("Protocolo de URL não permitido.");
+      }
       url.searchParams.set("utm_source", data.source);
       url.searchParams.set("utm_medium", data.medium);
       url.searchParams.set("utm_campaign", data.campaign);

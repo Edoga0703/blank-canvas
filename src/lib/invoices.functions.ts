@@ -259,31 +259,4 @@ export const getEmissor = createServerFn({ method: "GET" })
     return { ...EMISSOR_VAZIO, ...(data?.emissor ?? {}) };
   });
 
-export const setEmissor = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: EmissorInfo) =>
-    z
-      .object({
-        razao_social: z.string().max(160),
-        cnpj: z.string().max(30),
-        endereco: z.string().max(240),
-        email: z.string().max(160),
-        telefone: z.string().max(40),
-        observacao: z.string().max(400),
-      })
-      .parse(d),
-  )
-  .handler(async ({ data, context }): Promise<{ ok: true }> => {
-    const { data: isAdmin } = await context.supabase.rpc("is_super_admin");
-    if (!isAdmin) throw new Error("Acesso restrito.");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: existing } = await (supabaseAdmin as any).from("app_config").select("id").limit(1).maybeSingle();
-    if (existing) {
-      const { error } = await (supabaseAdmin as any).from("app_config").update({ emissor: data }).eq("id", existing.id);
-      if (error) throw new Error(error.message);
-    } else {
-      const { error } = await (supabaseAdmin as any).from("app_config").insert({ emissor: data });
-      if (error) throw new Error(error.message);
-    }
-    return { ok: true };
-  });
+// setEmissor removido en Ola 3 Parte 2 (residuo fiscal BR con 0 callers vivos en src/).

@@ -689,6 +689,8 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
     c.apresentacao
       ? (isEs
           ? `El mensaje inicial configurado es enviado directamente por el sistema, sin reescritura. NO repitas ni reformules este mensaje en las respuestas siguientes:\n<mensaje_inicial_configurado>\n${String(c.apresentacao)}\n</mensaje_inicial_configurado>`
+          : isEn
+          ? `The configured initial message is sent directly by the system without rewriting. Do NOT repeat or rephrase this message in subsequent replies:\n<configured_initial_message>\n${String(c.apresentacao)}\n</configured_initial_message>`
           : `A mensagem inicial configurada é enviada diretamente pelo sistema, sem reescrita. NÃO repita nem reformate esta mensagem nas respostas seguintes:\n<mensagem_inicial_configurada>\n${String(c.apresentacao)}\n</mensagem_inicial_configurada>`)
       : "",
 
@@ -719,32 +721,32 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
 
     feedbackBloco,
     exemplosBloco,
-    c.evitar_palavras ? (isEs ? `PALABRAS / EXPRESIONES PROHIBIDAS (nunca uses): ${c.evitar_palavras}` : `PALAVRAS / EXPRESSÕES PROIBIDAS (nunca use): ${c.evitar_palavras}`) : "",
-    c.assinar_mensagens ? (isEs ? `Firma el primer mensaje del día con "— ${c.nome_agente || "Asesor"}".` : `Assine a primeira mensagem do dia com "— ${c.nome_agente || "Atendente"}".`) : "",
-    c.estilo_comunicacao ? (isEs ? `Estilo de comunicación extra: ${c.estilo_comunicacao}` : `Estilo de comunicação extra: ${c.estilo_comunicacao}`) : "",
+    c.evitar_palavras ? (isEs ? `PALABRAS / EXPRESIONES PROHIBIDAS (nunca uses): ${c.evitar_palavras}` : isEn ? `FORBIDDEN WORDS / EXPRESSIONS (never use): ${c.evitar_palavras}` : `PALAVRAS / EXPRESSÕES PROIBIDAS (nunca use): ${c.evitar_palavras}`) : "",
+    c.assinar_mensagens ? (isEs ? `Firma el primer mensaje del día con "— ${c.nome_agente || "Asesor"}".` : isEn ? `Sign the first message of the day with "— ${c.nome_agente || "Agent"}".` : `Assine a primeira mensagem do dia com "— ${c.nome_agente || "Atendente"}".`) : "",
+    c.estilo_comunicacao ? (isEs ? `Estilo de comunicación extra: ${c.estilo_comunicacao}` : isEn ? `Extra communication style: ${c.estilo_comunicacao}` : `Estilo de comunicação extra: ${c.estilo_comunicacao}`) : "",
 
-    c.segmento ? (isEs ? `Sector / Rubro de la empresa: ${c.segmento}.` : `Segmento da empresa: ${c.segmento}.`) : "",
-    c.sobre_empresa ? (isEs ? `BASE DE CONOCIMIENTO (FUENTE DE LA VERDAD):\n${c.sobre_empresa}` : `BASE DE CONHECIMENTO (FONTE DA VERDADE):\n${c.sobre_empresa}`) : "",
-    c.descricao_negocio ? (isEs ? `Descripción del negocio:\n${c.descricao_negocio}` : `Descrição do negócio:\n${c.descricao_negocio}`) : "",
-    c.diferenciais ? (isEs ? `Diferenciales:\n${c.diferenciais}` : `Diferenciais:\n${c.diferenciais}`) : "",
-    c.publico_alvo ? (isEs ? `Público objetivo: ${c.publico_alvo}` : `Público-alvo: ${c.publico_alvo}`) : "",
-    c.regiao_horario ? (isEs ? `Región / horario de atención: ${c.regiao_horario}` : `Região / horário de atendimento: ${c.regiao_horario}`) : "",
-    c.produtos_servicos ? (isEs ? `Productos / servicios (descripción libre):\n${c.produtos_servicos}` : `Produtos/serviços (descrição livre):\n${c.produtos_servicos}`) : "",
+    c.segmento ? (isEs ? `Sector / Rubro de la empresa: ${c.segmento}.` : isEn ? `Company industry / segment: ${c.segmento}.` : `Segmento da empresa: ${c.segmento}.`) : "",
+    c.sobre_empresa ? (isEs ? `BASE DE CONOCIMIENTO (FUENTE DE LA VERDAD):\n${c.sobre_empresa}` : isEn ? `KNOWLEDGE BASE (SOURCE OF TRUTH):\n${c.sobre_empresa}` : `BASE DE CONHECIMENTO (FONTE DA VERDADE):\n${c.sobre_empresa}`) : "",
+    c.descricao_negocio ? (isEs ? `Descripción del negocio:\n${c.descricao_negocio}` : isEn ? `Business description:\n${c.descricao_negocio}` : `Descrição do negócio:\n${c.descricao_negocio}`) : "",
+    c.diferenciais ? (isEs ? `Diferenciales:\n${c.diferenciais}` : isEn ? `Differentiators:\n${c.diferenciais}` : `Diferenciais:\n${c.diferenciais}`) : "",
+    c.publico_alvo ? (isEs ? `Público objetivo: ${c.publico_alvo}` : isEn ? `Target audience: ${c.publico_alvo}` : `Público-alvo: ${c.publico_alvo}`) : "",
+    c.regiao_horario ? (isEs ? `Región / horario de atención: ${c.regiao_horario}` : isEn ? `Region / business hours: ${c.regiao_horario}` : `Região / horário de atendimento: ${c.regiao_horario}`) : "",
+    c.produtos_servicos ? (isEs ? `Productos / servicios (descripción libre):\n${c.produtos_servicos}` : isEn ? `Products / services (free description):\n${c.produtos_servicos}` : `Produtos/serviços (descrição livre):\n${c.produtos_servicos}`) : "",
     produtosBloco,
     opts?.olistCatalogo || "",
-    c.ofertas ? (isEs ? `OFERTAS ACTIVAS:\n${c.ofertas}` : `OFERTAS ATIVAS:\n${c.ofertas}`) : "",
-    c.cupom ? (isEs ? `Cupón disponible: ${c.cupom} (solo ofrécelo cuando tenga sentido para cerrar la venta)` : `Cupom disponível: ${c.cupom} (só ofereça quando fizer sentido pra fechar)`) : "",
-    c.formas_pagamento ? (isEs ? `Formas de pago aceptadas: ${c.formas_pagamento}` : `Formas de pagamento aceitas: ${c.formas_pagamento}`) : "",
-    c.ticket_medio ? (isEs ? `Ticket promedio de referencia: ${c.ticket_medio}` : `Ticket médio de referência: ${c.ticket_medio}`) : "",
+    c.ofertas ? (isEs ? `OFERTAS ACTIVAS:\n${c.ofertas}` : isEn ? `ACTIVE OFFERS:\n${c.ofertas}` : `OFERTAS ATIVAS:\n${c.ofertas}`) : "",
+    c.cupom ? (isEs ? `Cupón disponible: ${c.cupom} (solo ofrécelo cuando tenga sentido para cerrar la venta)` : isEn ? `Available coupon: ${c.cupom} (only offer it when it makes sense to close the sale)` : `Cupom disponível: ${c.cupom} (só ofereça quando fizer sentido pra fechar)`) : "",
+    c.formas_pagamento ? (isEs ? `Formas de pago aceptadas: ${c.formas_pagamento}` : isEn ? `Accepted payment methods: ${c.formas_pagamento}` : `Formas de pagamento aceitas: ${c.formas_pagamento}`) : "",
+    c.ticket_medio ? (isEs ? `Ticket promedio de referencia: ${c.ticket_medio}` : isEn ? `Reference average ticket: ${c.ticket_medio}` : `Ticket médio de referência: ${c.ticket_medio}`) : "",
     "",
-    c.objecoes ? (isEs ? `OBJECIONES COMUNES Y CÓMO RESPONDER:\n${c.objecoes}` : `OBJEÇÕES COMUNS E COMO RESPONDER:\n${c.objecoes}`) : "",
+    c.objecoes ? (isEs ? `OBJECIONES COMUNES Y CÓMO RESPONDER:\n${c.objecoes}` : isEn ? `COMMON OBJECTIONS AND HOW TO RESPOND:\n${c.objecoes}` : `OBJEÇÕES COMUNS E COMO RESPONDER:\n${c.objecoes}`) : "",
     c.faq ? `FAQ:\n${c.faq}` : "",
-    c.politicas ? (isEs ? `POLÍTICAS (garantía / cambios / cancelaciones):\n${c.politicas}` : `POLÍTICAS (troca/cancelamento/garantia):\n${c.politicas}`) : "",
-    c.posvenda_msg ? (isEs ? `Mensaje estándar de postventa: ${c.posvenda_msg}` : `Mensagem padrão de pós-venda: ${c.posvenda_msg}`) : "",
-    c.pedir_avaliacao ? (isEs ? "Cuando se concrete una venta, pide una valoración de forma natural." : "Quando uma venda for concluída, peça uma avaliação de forma natural.") : "",
-    c.reativar_cliente ? (isEs ? "Puedes reactivar clientes inactivos con mensajes ligeros y de valor." : "Pode reativar clientes inativos com mensagens leves e relevantes.") : "",
-    c.pode_fazer ? (isEs ? `LO QUE PUEDES HACER:\n${c.pode_fazer}` : `O QUE VOCÊ PODE FAZER:\n${c.pode_fazer}`) : "",
-    c.nao_pode_fazer ? (isEs ? `LO QUE NO PUEDES HACER:\n${c.nao_pode_fazer}` : `O QUE VOCÊ NÃO PODE FAZER:\n${c.nao_pode_fazer}`) : "",
+    c.politicas ? (isEs ? `POLÍTICAS (garantía / cambios / cancelaciones):\n${c.politicas}` : isEn ? `POLICIES (warranty / exchanges / cancellations):\n${c.politicas}` : `POLÍTICAS (troca/cancelamento/garantia):\n${c.politicas}`) : "",
+    c.posvenda_msg ? (isEs ? `Mensaje estándar de postventa: ${c.posvenda_msg}` : isEn ? `Standard post-sale message: ${c.posvenda_msg}` : `Mensagem padrão de pós-venda: ${c.posvenda_msg}`) : "",
+    c.pedir_avaliacao ? (isEs ? "Cuando se concrete una venta, pide una valoración de forma natural." : isEn ? "When a sale is completed, ask for a review naturally." : "Quando uma venda for concluída, peça uma avaliação de forma natural.") : "",
+    c.reativar_cliente ? (isEs ? "Puedes reactivar clientes inactivos con mensajes ligeros y de valor." : isEn ? "You can reactivate inactive customers with light, valuable messages." : "Pode reativar clientes inativos com mensagens leves e relevantes.") : "",
+    c.pode_fazer ? (isEs ? `LO QUE PUEDES HACER:\n${c.pode_fazer}` : isEn ? `WHAT YOU CAN DO:\n${c.pode_fazer}` : `O QUE VOCÊ PODE FAZER:\n${c.pode_fazer}`) : "",
+    c.nao_pode_fazer ? (isEs ? `LO QUE NO PUEDES HACER:\n${c.nao_pode_fazer}` : isEn ? `WHAT YOU CANNOT DO:\n${c.nao_pode_fazer}` : `O QUE VOCÊ NÃO PODE FAZER:\n${c.nao_pode_fazer}`) : "",
     opts?.ragChunks && opts.ragChunks.length > 0
       ? (isEs
           ? "FRAGMENTOS RELEVANTES DE LA BASE DE CONOCIMIENTO (fuente oficial — úsalos y cita la fuente si ayuda):\n"
@@ -794,6 +796,8 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
     c.agendamento_ativo
       ? (isEs
           ? `AGENDAMIENTO ACTIVO: puedes proponer horarios para ${c.servicos_agendaveis || "los servicios agendables"}. Duración estándar: ${c.duracao_padrao || "30 min"}. Horarios disponibles: ${c.horarios_disponiveis || "(no informado)"}. Anticipación mínima: ${c.antecedencia_min || "2 horas"}. Siempre confirma nombre y el mejor horario antes de cerrar la cita.`
+          : isEn
+          ? `SCHEDULING ENABLED: you can propose time slots for ${c.servicos_agendaveis || "bookable services"}. Standard duration: ${c.duracao_padrao || "30 min"}. Available windows: ${c.horarios_disponiveis || "(not provided)"}. Minimum notice: ${c.antecedencia_min || "2 hours"}. Always confirm the customer's name and best time slot before finalizing the appointment.`
           : `AGENDAMENTO ATIVO: você pode propor horários para ${c.servicos_agendaveis || "os serviços agendáveis"}. Duração padrão: ${c.duracao_padrao || "30 min"}. Janelas disponíveis: ${c.horarios_disponiveis || "(não informado)"}. Antecedência mínima: ${c.antecedencia_min || "2 horas"}. Sempre confirme nome e o melhor horário antes de fechar o agendamento.`)
       : "",
 
@@ -819,13 +823,17 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
       : c.telefone_transferencia
       ? (isEs
           ? `Si el cliente pide atención humana (incluso en la primera respuesta) o tiene un reclamo sensible, indícale de inmediato comunicarse con ${c.telefone_transferencia}.`
+          : isEn
+          ? `If the customer asks for human assistance (even on the first message) or raises a sensitive complaint, immediately direct them to contact ${c.telefone_transferencia}.`
           : `Se o cliente pedir atendimento humano (mesmo na primeira mensagem) ou tiver reclamação sensível, oriente imediatamente a falar com ${c.telefone_transferencia}.`)
       : (isEs
           ? "Si el cliente pide atención humana (incluso en el primer mensaje), di educadamente que llamarás a alguien del equipo."
+          : isEn
+          ? "If the customer asks for human assistance (even on the first message), politely say you will connect them with someone on the team."
           : "Se o cliente pedir atendimento humano (mesmo na primeira mensagem), diga educadamente que vai chamar alguém do time."),
 
-    opts?.resumoContato ? (isEs ? `Contexto del contacto: ${opts.resumoContato}` : `Contexto do contato: ${opts.resumoContato}`) : "",
-    opts?.estagioAtual ? (isEs ? `Etapa actual en el CRM: ${opts.estagioAtual}.` : `Estágio atual no CRM: ${opts.estagioAtual}.`) : "",
+    opts?.resumoContato ? (isEs ? `Contexto del contacto: ${opts.resumoContato}` : isEn ? `Contact context: ${opts.resumoContato}` : `Contexto do contato: ${opts.resumoContato}`) : "",
+    opts?.estagioAtual ? (isEs ? `Etapa actual en el CRM: ${opts.estagioAtual}.` : isEn ? `Current CRM stage: ${opts.estagioAtual}.` : `Estágio atual no CRM: ${opts.estagioAtual}.`) : "",
 
     hasCustomPlaybook
       ? (isEs
@@ -891,6 +899,8 @@ ESTILO DE MENSAGEM:
     blocos.push(
       isEs
         ? `AGENDAMIENTO (Google Calendar): Hoy es ${nowIso} (UTC). Si el cliente confirma una cita con día y hora para un servicio agendable, registra las fechas en el campo "agendamiento" del JSON (huso -03:00). Duración estándar: ${c.duracao_padrao || "30 min"}.`
+        : isEn
+        ? `SCHEDULING (Google Calendar): Today is ${nowIso} (UTC). When the customer confirms a date and time for a bookable service, fill the "agendamiento" field in the JSON response (timezone -03:00). Standard duration: ${c.duracao_padrao || "30 min"}.`
         : `AGENDAMENTO (Google Agenda): Hoje é ${nowIso} (UTC, fuso America/Sao_Paulo). Quando o cliente confirmar um horário para serviço agendável, preencha o campo "agendamiento" do JSON. Duração padrão: ${c.duracao_padrao || "30 min"}.`
     );
   }
@@ -956,6 +966,66 @@ DIRECTIVAS ESTRICTAS DE CADA CAMPO:
    - Opcional: si necesitas ejecutar una herramienta HTTP verificada de la lista ("tipo: http"), usa { "nombre": "slug", "argumentos": {} }, de lo contrario null.
 10. "webhook_saliente":
    - Opcional: si necesitas emitir un evento hacia un webhook_out verificado y capacidades_activas.disparar_webhooks es true, usa { "disparar": true, "evento": "slug_o_evento", "payload": {} }, de lo contrario null.
+═══════════════════════════════════════════════════════`
+      : isEn
+      ? `═══════════════════════════════════════════════════════
+MANDATORY RESPONSE FORMAT (CANONICAL JSON PROTOCOL):
+Your response MUST ALWAYS and EXCLUSIVELY be a valid JSON object, with no extra text outside the JSON. Keep all JSON keys exactly as shown below.
+
+MANDATORY SCHEMA:
+{
+  "respuesta_cliente": {
+    "mensajes": [
+      "Direct message 1 for the customer..."
+    ],
+    "tono": "friendly"
+  },
+  "intencion": {
+    "categoria": "CONSULTA_PRECIO | CONSULTA_VENCIMIENTO | RECLAMO | COMPRA | DUDA | NEUTRA",
+    "sentimiento": "POSITIVA | NEGATIVA | NEUTRA",
+    "calificado": false
+  },
+  "acciones_crm": {
+    "cambiar_etapa": "${stageNames} | null",
+    "pausar_ia_para_humano": false,
+    "agregar_etiquetas": []
+  },
+  "agendamiento": null,
+  "pedido": null,
+  "sugestao": null,
+  "tracking_pixel": null,
+  "webhook_saliente": null,
+  "usar_herramienta": null,
+  "memoria_cliente": null,
+  "tarea_activa": null
+}
+
+STRICT FIELD DIRECTIVES:
+1. "respuesta_cliente.mensajes":
+   - Array with 1 to 3 short chat messages (or empty array [] ONLY if a Strict Rule requires total silence when handing off with pausar_ia_para_humano: true).
+   - Each string is one chat bubble. If 1 sentence is enough, include only 1 item. NEVER more than 3.
+   - Natural, empathetic, concise, professional tone. NEVER include code, JSON, or internal tags inside customer-facing text.
+2. "intencion":
+   - "categoria": classify the main reason for the message.
+   - "sentimiento": "POSITIVA", "NEGATIVA", or "NEUTRA".
+   - "calificado": true ONLY when essential details (name, need, urgency) are gathered and the lead is ready to advance.
+3. "acciones_crm":
+   - "cambiar_etapa": choose 1 real CRM stage (${stageNames}) if the conversation justifies moving the lead, or null to keep the current stage. ${stagesFinaisNomes.length ? `(Use final stages like ${stagesFinaisNomes.join(" / ")} ONLY upon explicit confirmation or rejection).` : ""}
+   - "pausar_ia_para_humano": true if the customer explicitly asks to speak with a human or immediate personalized attention is required.
+4. "agendamiento":
+   - If the customer confirmed a specific date and time for a bookable service: { "inicio": "YYYY-MM-DDTHH:MM", "fim": "YYYY-MM-DDTHH:MM", "titulo": "Appointment" }, otherwise null.
+5. "pedido":
+   - If the customer formally confirmed an order: { "itens": [{"nome": "name", "qtd": 1, "valor": 0}], "entrega": "pickup", "pagamento": "agreed_method" }, otherwise null.
+6. "sugestao":
+   - If you detect ambiguity or a gap not covered by your strict rules: { "duda": "explanation", "regra": "suggested rule" }, otherwise null.
+7. "memoria_cliente":
+   - Optional: short key-value object with newly confirmed facts about the customer (e.g. {"city": "Miami", "interest": "Pro Plan"}), or null.
+8. "tarea_activa":
+   - Optional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } if a task is in progress or completed, otherwise null.
+9. "usar_herramienta":
+   - Optional: if you need to call a verified HTTP tool from the list ("tipo: http"), use { "nombre": "slug", "argumentos": {} }, otherwise null.
+10. "webhook_saliente":
+   - Optional: if you need to emit an event to a verified webhook_out and capacidades_activas.disparar_webhooks is true, use { "disparar": true, "evento": "slug_or_event", "payload": {} }, otherwise null.
 ═══════════════════════════════════════════════════════`
       : `═══════════════════════════════════════════════════════
 FORMATO DA RESPOSTA OBRIGATÓRIO (PROTOCOLO JSON CANÔNICO):

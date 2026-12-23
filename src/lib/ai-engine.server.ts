@@ -303,6 +303,64 @@ export async function processAiResponse(
         .eq("numero", number);
     }
 
+    // ARQ-093a: Guarda anti-loop contra eco de instancia propia o mensaje saliente (from_me)
+    const normalizedInboundDigits = String(number || "").replace(/\D/g, "");
+    if (normalizedInboundDigits.length >= 8) {
+      const [{ data: ownInstances }, { data: inboundMsgRow }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("whatsapp_instances")
+          .select("id, numero")
+          .eq("company_id", companyId)
+          .not("numero", "is", null),
+        inboundMessageId
+          ? (supabaseAdmin as any)
+              .from("mensagens")
+              .select("direcao, raw_payload")
+              .eq("company_id", companyId)
+              .eq("id", inboundMessageId)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      const isSelfInstanceEcho = ((ownInstances as any[]) ?? []).some((instRow: any) => {
+        const instDigits = String(instRow?.numero || "").replace(/\D/g, "");
+        return instDigits.length >= 8 && instDigits === normalizedInboundDigits;
+      });
+      const rawPayloadObj =
+        inboundMsgRow?.raw_payload && typeof inboundMsgRow.raw_payload === "object"
+          ? (inboundMsgRow.raw_payload as Record<string, any>)
+          : null;
+      const isFromMeMsg =
+        inboundMsgRow?.direcao === "saida" ||
+        rawPayloadObj?.fromMe === true ||
+        rawPayloadObj?.from_me === true ||
+        rawPayloadObj?.key?.fromMe === true;
+      if (isSelfInstanceEcho || isFromMeMsg) {
+        console.warn(`[ai-engine] Anti-loop guard: skipping self-echo/from_me message for ${number} (echo=${isSelfInstanceEcho}, fromMe=${isFromMeMsg})`);
+        await (supabaseAdmin as any)
+          .from("ai_message_processing")
+          .update({ status: "skipped", error_message: "self_echo_or_from_me" })
+          .eq("id", processing.id);
+        return;
+      }
+    }
+
+    // ARQ-091: Verificar estado de cobro/suscripción (companyCanWrite) además de saldo de créditos
+    const { companyCanWrite } = await import("@/lib/billing/access.server");
+    const canWriteBilling = await companyCanWrite(companyId);
+    if (!canWriteBilling) {
+      console.warn(`[ai-engine] Company ${companyId} is in read-only/expired billing state (${company?.status_cobranca}). Skipping AI.`);
+      await supabaseAdmin.from("audit_log").insert({
+        company_id: companyId,
+        acao: "ai_error",
+        detalhes: { error: "Empresa em modo somente leitura ou assinatura vencida.", status_cobranca: company?.status_cobranca ?? null }
+      } as any);
+      await (supabaseAdmin as any)
+        .from("ai_message_processing")
+        .update({ status: "skipped", error_message: "company_read_only" })
+        .eq("id", processing.id);
+      return;
+    }
+
     if (!company || (company.creditos_saldo ?? 0) <= 0) {
       console.warn(`[ai-engine] Insufficient credits for ${companyId}: ${company?.creditos_saldo}`);
       await supabaseAdmin.from("audit_log").insert({
@@ -730,6 +788,46 @@ export async function processAiResponse(
     traceAgentId = cfg.id ?? null;
     traceProvider = cfg.ai_provider || traceProvider;
     traceModel = cfg.ai_model || null;
+
+    // ARQ-093b: Guarda anti-loop bot-a-bot (máx. 15 respuestas consecutivas de IA en 30 min sin intervención humana)
+    const loopWindowIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const { data: recentOutRows } = await (supabaseAdmin as any)
+      .from("mensagens")
+      .select("autor")
+      .eq("company_id", companyId)
+      .eq("numero", number)
+      .eq("direcao", "saida")
+      .gte("created_at", loopWindowIso)
+      .order("created_at", { ascending: false })
+      .limit(16);
+    let consecutiveAiReplies = 0;
+    for (const row of (recentOutRows as any[]) ?? []) {
+      if (row?.autor === "ia") consecutiveAiReplies += 1;
+      else break;
+    }
+    if (consecutiveAiReplies >= 15) {
+      console.warn(`[ai-engine] Anti-loop guard triggered for ${number}: ${consecutiveAiReplies} consecutive AI replies in 30m without human intervention.`);
+      await supabaseAdmin.from("contact_pause").upsert(
+        {
+          company_id: companyId,
+          numero: number,
+          pausado: true,
+          pausado_por: "ia_loop_guard",
+          pausado_em: new Date().toISOString(),
+        } as any,
+        { onConflict: "company_id,numero" },
+      );
+      await supabaseAdmin.from("audit_log").insert({
+        company_id: companyId,
+        acao: "ai_loop_guard_triggered",
+        detalhes: { numero: number, consecutive_ai_replies: consecutiveAiReplies, window_minutes: 30 },
+      } as any);
+      await (supabaseAdmin as any)
+        .from("ai_message_processing")
+        .update({ status: "skipped", error_message: "ai_consecutive_loop_guard" })
+        .eq("id", processing.id);
+      return;
+    }
 
     // 3. Pre-Router determinista antes de cargar historial, catálogo y RAG
     const [{ count: catalogCount }, { count: indexedChunksCount }] = await Promise.all([

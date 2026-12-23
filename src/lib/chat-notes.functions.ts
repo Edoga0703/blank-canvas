@@ -114,7 +114,8 @@ export const listChatInternalNotes = createServerFn({ method: "POST" })
       ? [data.numero]
       : Array.from(new Set([data.numero, ...phoneVariants(data.numero)])).filter(Boolean);
 
-    const limit = Math.min(200, Math.max(10, Number(data.limit) || 100));
+    const rawLimit = Number(data.limit);
+    const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(10, Math.floor(rawLimit))) : 100;
     const { data: rows, error } = await (supabase as any)
       .from("chat_internal_notes")
       .select("id, company_id, numero, author_id, author_name, body, mentioned_user_ids, created_at")
@@ -143,6 +144,9 @@ export const createChatInternalNote = createServerFn({ method: "POST" })
     if (!data.numero) throw new Error("Número ausente.");
     if (trimmed.length === 0 || trimmed.length > 4000) {
       throw new Error("A nota interna deve ter entre 1 e 4000 caracteres.");
+    }
+    if (trimmed.startsWith(CHAT_SYSTEM_EVENT_PREFIX)) {
+      throw new Error("Conteúdo reservado para eventos do sistema.");
     }
 
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -215,12 +219,23 @@ export const deleteChatInternalNote = createServerFn({ method: "POST" })
 
     const { data: noteRow } = await (supabase as any)
       .from("chat_internal_notes")
-      .select("id, body")
+      .select("id, body, author_id")
       .eq("company_id", companyId)
       .eq("id", data.noteId)
       .maybeSingle();
+    if (!noteRow) throw new Error("Nota não encontrada.");
     if (parseChatSystemEvent((noteRow as any)?.body)) {
       throw new Error("Eventos do sistema não podem ser excluídos.");
+    }
+    if ((noteRow as any).author_id && (noteRow as any).author_id !== userId) {
+      const { assertPermission } = await import("./permissions.server");
+      await assertPermission(
+        supabase,
+        companyId,
+        userId,
+        "conversas.delete",
+        "Você só pode excluir suas próprias notas internas.",
+      );
     }
 
     const { error } = await (supabase as any)
@@ -452,6 +467,8 @@ export const recordCloseChatAudit = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     if (!data.numero) return { ok: false };
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const note = await insertChatSystemEventServer(supabaseAdmin, {
       companyId,

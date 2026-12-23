@@ -12,6 +12,8 @@ export const getDefaultQueue = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await getOwnedCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     
     // 1. Busca a primeira fila (padrão)
@@ -101,7 +103,7 @@ export const getDefaultQueue = createServerFn({ method: "POST" })
 export const updateMemberStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    memberId: z.string(),
+    memberId: z.string().trim().min(1),
     ativo: z.boolean()
   }))
   .handler(async ({ context, data }) => {
@@ -121,10 +123,10 @@ export const updateMemberStatus = createServerFn({ method: "POST" })
 export const updateQueueOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    queueId: z.string(),
+    queueId: z.string().trim().min(1),
     memberOrders: z.array(z.object({
-      memberId: z.string(),
-      ordem: z.number()
+      memberId: z.string().trim().min(1),
+      ordem: z.number().int().min(0)
     }))
   }))
   .handler(async ({ context, data }) => {
@@ -209,13 +211,16 @@ export async function getNextUserInQueue(supabaseAdmin: any, queueId: string): P
     `[getNextUserInQueue] Fila ${queueId} → user ${member.user_id} (ordem ${member.ordem}, anterior ordem ${lastOrdem})`
   );
 
-  await supabaseAdmin
+  let updQ = supabaseAdmin
     .from("crm_queue_members")
     .update({
       last_assigned_at: new Date().toISOString(),
       leads_count: (member.leads_count || 0) + 1,
     })
     .eq("id", member.id);
+  if (queue.company_id) updQ = updQ.eq("company_id", queue.company_id);
+  const { error: updErr } = await updQ;
+  if (updErr) console.warn("[getNextUserInQueue] Falha ao atualizar contador do membro:", updErr.message);
 
   return member.user_id;
 }
@@ -232,7 +237,7 @@ export const upsertQueue = createServerFn({ method: "POST" })
 export const removeMemberFromQueue = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    memberId: z.string()
+    memberId: z.string().trim().min(1)
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;

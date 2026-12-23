@@ -1053,10 +1053,10 @@ export const listAuditLogs = createServerFn({ method: "POST" })
       .order("id", { ascending: false })
       .range(fromIdx, toIdx);
 
-    if (data.userId?.trim()) q = q.eq("user_id", data.userId.trim());
-    if (data.acao?.trim()) q = q.ilike("acao", `%${data.acao.trim().replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
-    if (data.from?.trim()) q = q.gte("created_at", `${data.from.trim()}T00:00:00.000Z`);
-    if (data.to?.trim()) q = q.lte("created_at", `${data.to.trim()}T23:59:59.999Z`);
+    if ((typeof data.userId === "string" ? data.userId : "").trim()) q = q.eq("user_id", (typeof data.userId === "string" ? data.userId : "").trim());
+    if ((typeof data.acao === "string" ? data.acao : "").trim()) q = q.ilike("acao", `%${(typeof data.acao === "string" ? data.acao : "").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
+    if ((typeof data.from === "string" ? data.from : "").trim()) q = q.gte("created_at", `${(typeof data.from === "string" ? data.from : "").trim()}T00:00:00.000Z`);
+    if ((typeof data.to === "string" ? data.to : "").trim()) q = q.lte("created_at", `${(typeof data.to === "string" ? data.to : "").trim()}T23:59:59.999Z`);
 
     const { data: rows, count, error } = await q;
     if (error) throw new Error(error.message);

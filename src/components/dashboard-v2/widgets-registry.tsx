@@ -49,11 +49,14 @@ export interface WidgetMeta {
 const PIE_COLORS = ["#2563EB", "#4B81EF", "#10B981", "#F59E0B", "#8B5CF6", "#94A3B8"];
 
 function useLocalizedRangeLabel(range: Range): string {
-  const { t } = useLanguage();
-  if (range === "today") return t("dashboard.range_today", undefined, "hoy");
-  if (range === "7d") return t("dashboard.range_7d", undefined, "últimos 7 días");
-  if (range === "90d") return t("dashboard.range_90d", undefined, "últimos 90 días");
-  return t("dashboard.range_30d", undefined, "este mes");
+  const { t, tr } = useLanguage();
+  if (range === "today") return t("dashboard.range_today", undefined, tr("hoy", "hoje", "today"));
+  if (range === "7d") return t("dashboard.range_7d", undefined, tr("últimos 7 días", "últimos 7 dias", "last 7 days"));
+  if (range === "90d") return t("dashboard.range_90d", undefined, tr("últimos 90 días", "últimos 90 dias", "last 90 days"));
+  if (typeof range === "string" && range.startsWith("custom:")) {
+    return t("dashboard.range_custom", undefined, tr("período personalizado", "período personalizado", "custom period"));
+  }
+  return t("dashboard.range_30d", undefined, tr("este mes", "este mês", "this month"));
 }
 
 function Header({ title, Icon }: { title: string; Icon: LucideIcon }) {
@@ -69,7 +72,7 @@ function Header({ title, Icon }: { title: string; Icon: LucideIcon }) {
 
 function Delta({ value, suffix = "" }: { value: number | null | undefined; suffix?: string }) {
   const { formatNumber } = useLanguage();
-  if (value === null || value === undefined || value === 0) return null;
+  if (value === null || value === undefined || !Number.isFinite(value) || value === 0) return null;
   const pos = value > 0;
   return (
     <span className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
@@ -178,7 +181,7 @@ function BarBig({ data }: { data: { stage: string; count: number }[] }) {
         <Tooltip
            cursor={{ fill: "rgba(37, 99, 235, 0.06)" }}
           wrapperStyle={{ zIndex: 50, outline: "none" }}
-          contentStyle={{ background: "#ffffff", border: "1px solid #e5e7eb", borderRadius: 10, fontSize: 12, boxShadow: "0 6px 20px -8px rgba(0,0,0,0.25)" }}
+          contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 12, boxShadow: "0 6px 20px -8px rgba(0,0,0,0.25)" }}
         />
          <Bar dataKey="count" fill="var(--chart-1)" radius={[8, 8, 0, 0]} maxBarSize={48} />
       </BarChart>
@@ -251,11 +254,13 @@ function PieBig({ data }: { data: { name: string; value: number }[] }) {
 }
 
 function ProgressBig({ value, label, labelKey, Icon }: { value: number; label: string; labelKey?: string; Icon: LucideIcon }) {
-  const { t } = useLanguage();
-  const pct = Math.max(0, Math.min(100, value));
+  const { t, tr } = useLanguage();
+  const safeVal = Number.isFinite(value) ? value : 0;
+  const pct = Math.max(0, Math.min(100, safeVal));
+  const titleText = labelKey ? t(labelKey, undefined, label) : label;
   return (
     <div className="h-full flex flex-col justify-between p-3.5 sm:p-5 bg-card border border-border/60 rounded-2xl overflow-hidden shadow-sm">
-      <Header title={labelKey ? t(labelKey, undefined, label) : label} Icon={Icon} />
+      <Header title={titleText} Icon={Icon} />
       <div className="flex-1 flex flex-col justify-center min-w-0">
         <div className="flex items-baseline gap-1">
           <div
@@ -267,11 +272,70 @@ function ProgressBig({ value, label, labelKey, Icon }: { value: number; label: s
           <div className="text-primary/70 font-semibold text-lg">%</div>
         </div>
       </div>
-      <div className="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
+      <div
+        role="progressbar"
+        aria-valuenow={Math.round(pct)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={titleText}
+        className="mt-3 h-1.5 rounded-full bg-muted overflow-hidden"
+      >
         <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${pct}%` }} />
       </div>
-      <div className="text-[11px] text-muted-foreground mt-2">{t("dashboard.in_period", undefined, "en el período")}</div>
+      <div className="text-[11px] text-muted-foreground mt-2">{t("dashboard.in_period", undefined, tr("en el período", "no período", "in period"))}</div>
     </div>
+  );
+}
+
+function CsatScoreWidget({ metrics, range }: { metrics: DashboardMetrics; range: Range }) {
+  const { tr } = useLanguage();
+  const avg = Number.isFinite(metrics.csatAvg) ? metrics.csatAvg : 0;
+  return (
+    <KpiBig
+      label={tr("CSAT promedio", "CSAT médio", "Average CSAT")}
+      value={metrics.csatCount > 0 ? `${avg.toFixed(1)} / 5` : "—"}
+      delta={<span className="text-[11px] text-muted-foreground">{metrics.csatCount} {tr("resp.", "resp.", "resp.")}</span>}
+      range={range}
+      color="emerald"
+      Icon={Star}
+    />
+  );
+}
+
+function CsatResponseRateWidget({ chart, metrics, range }: { chart: ChartKind; metrics: DashboardMetrics; range: Range }) {
+  const { tr } = useLanguage();
+  const label = tr("Respuesta CSAT", "Resposta CSAT", "CSAT Response");
+  const rate = Number.isFinite(metrics.csatResponseRate) ? metrics.csatResponseRate : 0;
+  if (chart === "kpi") {
+    return <KpiBig label={label} value={`${rate}%`} delta={<span className="text-[11px] text-muted-foreground">{metrics.csatCount}/{metrics.csatSent}</span>} range={range} color="cyan" Icon={Smile} />;
+  }
+  return <ProgressBig value={rate} label={label} Icon={Smile} />;
+}
+
+function CsatBreakdownWidget({ chart, metrics }: { chart: ChartKind; metrics: DashboardMetrics }) {
+  const { tr } = useLanguage();
+  const data = [
+    { name: tr("Promotores (5)", "Promotores (5)", "Promoters (5)"), value: metrics.csatPromoters },
+    { name: tr("Neutros (4)", "Neutros (4)", "Passives (4)"), value: metrics.csatNeutrals },
+    { name: tr("Detractores (1-3)", "Detratores (1-3)", "Detractors (1-3)"), value: metrics.csatDetractors },
+  ];
+  return (
+    <ChartCard label={tr("CSAT — distribución", "CSAT — distribuição", "CSAT — breakdown")} Icon={PieIcon}>
+      {chart === "bar"
+        ? <BarBig data={data.map(d => ({ stage: d.name, count: d.value }))} />
+        : <PieBig data={data} />}
+    </ChartCard>
+  );
+}
+
+function SalesByItemWidget({ chart, metrics }: { chart: ChartKind; metrics: DashboardMetrics }) {
+  const { tr } = useLanguage();
+  return (
+    <ChartCard label={tr("Ventas por artículo", "Vendas por Item", "Sales by item")} Icon={PieIcon}>
+      {chart === "bar"
+        ? <BarBig data={metrics.salesByItem.map(s => ({ stage: s.name, count: s.value }))} />
+        : <PieBig data={metrics.salesByItem} />}
+    </ChartCard>
   );
 }
 
@@ -812,16 +876,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     icon: Star,
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
-    render: ({ metrics, range }) => (
-      <KpiBig
-        label="CSAT médio"
-        value={metrics.csatCount > 0 ? `${metrics.csatAvg.toFixed(1)} / 5` : "—"}
-        delta={<span className="text-[11px] text-muted-foreground">{metrics.csatCount} resp.</span>}
-        range={range}
-        color="emerald"
-        Icon={Star}
-      />
-    ),
+    render: ({ metrics, range }) => <CsatScoreWidget metrics={metrics} range={range} />,
   },
   {
     id: "kpi_csat_response_rate",
@@ -831,12 +886,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     icon: Smile,
     defaultChart: "progress",
     supportedCharts: ["progress", "kpi"],
-    render: ({ chart, metrics, range }) => {
-      if (chart === "kpi") {
-        return <KpiBig label="Resposta CSAT" value={`${metrics.csatResponseRate}%`} delta={<span className="text-[11px] text-muted-foreground">{metrics.csatCount}/{metrics.csatSent}</span>} range={range} color="cyan" Icon={Smile} />;
-      }
-      return <ProgressBig value={metrics.csatResponseRate} label="Resposta CSAT" Icon={Smile} />;
-    },
+    render: ({ chart, metrics, range }) => <CsatResponseRateWidget chart={chart} metrics={metrics} range={range} />,
   },
   {
     id: "chart_csat_breakdown",
@@ -846,20 +896,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     icon: PieIcon,
     defaultChart: "pie",
     supportedCharts: ["pie", "bar"],
-    render: ({ chart, metrics }) => {
-      const data = [
-        { name: "Promotores (5)", value: metrics.csatPromoters },
-        { name: "Neutros (4)", value: metrics.csatNeutrals },
-        { name: "Detratores (1-3)", value: metrics.csatDetractors },
-      ];
-      return (
-        <ChartCard label="CSAT — distribuição" Icon={PieIcon}>
-          {chart === "bar"
-            ? <BarBig data={data.map(d => ({ stage: d.name, count: d.value }))} />
-            : <PieBig data={data} />}
-        </ChartCard>
-      );
-    },
+    render: ({ chart, metrics }) => <CsatBreakdownWidget chart={chart} metrics={metrics} />,
   },
   {
     id: "chart_sales_by_item",
@@ -869,13 +906,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     icon: PieIcon,
     defaultChart: "pie",
     supportedCharts: ["pie", "bar"],
-    render: ({ chart, metrics }) => (
-      <ChartCard label="Vendas por Item" Icon={PieIcon}>
-        {chart === "bar"
-          ? <BarBig data={metrics.salesByItem.map(s => ({ stage: s.name, count: s.value }))} />
-          : <PieBig data={metrics.salesByItem} />}
-      </ChartCard>
-    ),
+    render: ({ chart, metrics }) => <SalesByItemWidget chart={chart} metrics={metrics} />,
   },
   ...ATENDIMENTO_WIDGETS,
   ...OPS_WIDGETS,

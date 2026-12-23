@@ -25,7 +25,7 @@ async function carregarPerfil(supabase: any, userId: string): Promise<Perfil> {
   const companyId = await resolveCompanyIdCached(supabase, userId);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const [{ data: membro }, { data: superRow }] = await Promise.all([
-    supabaseAdmin.from("company_user").select("role").eq("company_id", companyId).eq("user_id", userId).maybeSingle(),
+    supabaseAdmin.from("company_user").select("role").eq("company_id", companyId).eq("user_id", userId).eq("ativo", true).maybeSingle(),
     supabaseAdmin.from("user_roles").select("role").eq("user_id", userId).eq("role", "super_admin").maybeSingle(),
   ]);
   const role = String((membro as any)?.role ?? "");
@@ -51,7 +51,8 @@ export const listarDestinosEncaminhamento = createServerFn({ method: "POST" })
     const perfil = await carregarPerfil(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const busca = (data?.busca ?? "").trim().toLowerCase();
+    const busca = (typeof data?.busca === "string" ? data.busca : "").trim().toLowerCase();
+    const buscaDigits = busca.replace(/\D/g, "");
 
     const [{ data: cards }, { data: company }] = await Promise.all([
       supabaseAdmin
@@ -89,7 +90,7 @@ export const listarDestinosEncaminhamento = createServerFn({ method: "POST" })
     }
 
     const filtrada = busca
-      ? lista.filter((d) => (d.nome ?? "").toLowerCase().includes(busca) || d.numero.includes(busca.replace(/\D/g, "")))
+      ? lista.filter((d) => (d.nome ?? "").toLowerCase().includes(busca) || (buscaDigits.length > 0 && d.numero.includes(buscaDigits)))
       : lista;
 
     // Destinos liberados primeiro
@@ -106,14 +107,17 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await (await import("./billing/access.server")).assertCompanyCanWrite(perfil.companyId);
 
-    const destinos = Array.from(new Set((data.destinos ?? []).map((n) => String(n).trim()).filter(Boolean)));
+    const messageId = typeof data?.messageId === "string" ? data.messageId.trim() : "";
+    if (!messageId) throw new Error("Mensagem inválida.");
+    const rawDestinos = Array.isArray(data?.destinos) ? data.destinos : [];
+    const destinos = Array.from(new Set(rawDestinos.map((n) => (typeof n === "string" ? n.trim() : "")).filter(Boolean)));
     if (!destinos.length) throw new Error("Escolha pelo menos um destino.");
     if (destinos.length > 20) throw new Error("Encaminhe para no máximo 20 conversas por vez.");
 
     const { data: msg } = await supabaseAdmin
       .from("mensagens")
       .select("id,numero,texto,midia_url,midia_tipo,midia_mime,midia_nome,whatsapp_message_id")
-      .eq("id", data.messageId)
+      .eq("id", messageId)
       .eq("company_id", perfil.companyId)
       .maybeSingle();
     if (!msg) throw new Error("Mensagem não encontrada.");
@@ -150,7 +154,7 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
       const { data: att } = await (supabaseAdmin as any)
         .from("message_attachments")
         .select("storage_key, storage_url, provider_url")
-        .eq("mensagem_id", data.messageId)
+        .eq("mensagem_id", messageId)
         .eq("company_id", perfil.companyId)
         .limit(1)
         .maybeSingle();
@@ -243,7 +247,7 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
           }
         }
 
-        await supabaseAdmin.from("mensagens").insert({
+        const { error: insErr } = await supabaseAdmin.from("mensagens").insert({
           company_id: perfil.companyId, user_id: userId, numero: destino,
           contato_nome: grupo ? null : (cardsPorNumero.get(destino)?.nome ?? null),
           direcao: "saida", autor: "humano",
@@ -255,6 +259,9 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
           whatsapp_message_id: waId,
           status_envio: waId ? "enviado" : "pendente",
         } as any);
+        if (insErr) {
+          console.warn("[encaminharMensagem] Falha ao registrar mensagem encaminhada:", insErr.message);
+        }
 
         resultados.push({ numero: destino, ok: true });
       } catch (e: any) {

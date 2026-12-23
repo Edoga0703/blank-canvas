@@ -3,33 +3,11 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { resolveCompanyIdCached } from "./company-cache";
 import {
-  dapiCreateGroup,
-  dapiGetGroupInfo,
-  dapiGetGroupInvite,
-  dapiHandleGroupJoinRequests,
-  dapiLeaveGroup,
-  dapiListGroupJoinRequests,
-  dapiListGroups,
-  dapiManageGroupParticipants,
-  dapiMuteChat,
-  dapiRevokeGroupInvite,
-  dapiSendText,
-  dapiSetIgnoreSettings,
-  dapiUpdateGroupMeta,
-  dapiUpdateGroupPicture,
-  dapiUpdateGroupSettings,
-} from "./dapi.server";
-import {
   GRP_PREF_GLOBAL_KEY,
   GRP_PREF_PREFIX,
   normalizeGroupPrefEntry,
   type CompanyGroupPreferences,
 } from "./group-prefs";
-import {
-  deleteGroupPrefRowServer,
-  loadGroupPreferencesServer,
-  saveGroupPrefRowServer,
-} from "./group-prefs.server";
 
 export type GrupoWhatsapp = {
   jid: string;
@@ -157,6 +135,10 @@ function normalizeParticipant(p: any): GrupoParticipante {
 }
 
 async function sincronizarGruposInternal(admin: any, companyId: string): Promise<{ synced: number; groups: GrupoWhatsapp[] }> {
+  const [{ loadGroupPreferencesServer }, { dapiListGroups }] = await Promise.all([
+    import("./group-prefs.server"),
+    import("./dapi.server"),
+  ]);
   const [instancias, prefs] = await Promise.all([
     listarInstanciasDapi(admin, companyId),
     loadGroupPreferencesServer(admin, companyId),
@@ -266,6 +248,7 @@ export const getGruposStatus = createServerFn({ method: "GET" })
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    const { loadGroupPreferencesServer } = await import("./group-prefs.server");
     const [{ data: company }, instancias, prefs] = await Promise.all([
       supabaseAdmin.from("company").select("grupos_ativos").eq("id", companyId).maybeSingle(),
       listarInstanciasDapi(supabaseAdmin, companyId),
@@ -303,6 +286,10 @@ export const toggleGruposAtivos = createServerFn({ method: "POST" })
       .eq("id", companyId);
     if (error) throw new Error(error.message);
 
+    const [{ loadGroupPreferencesServer }, { dapiSetIgnoreSettings }] = await Promise.all([
+      import("./group-prefs.server"),
+      import("./dapi.server"),
+    ]);
     const [instancias, prefs] = await Promise.all([
       listarInstanciasDapi(supabaseAdmin, companyId),
       loadGroupPreferencesServer(supabaseAdmin, companyId),
@@ -368,6 +355,7 @@ export const listarGrupos = createServerFn({ method: "GET" })
       .maybeSingle();
     if (!(company as any)?.grupos_ativos) return [];
 
+    const { loadGroupPreferencesServer } = await import("./group-prefs.server");
     const [{ data }, { data: msgInsts }, prefs] = await Promise.all([
       (supabaseAdmin as any)
         .from("whatsapp_grupo")
@@ -422,7 +410,13 @@ export const enviarMensagemGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view");
+    const [{ supabaseAdmin }, { loadGroupPreferencesServer }, { dapiSendText }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./group-prefs.server"),
+      import("./dapi.server"),
+    ]);
 
     const { data: company } = await supabaseAdmin
       .from("company")
@@ -541,6 +535,10 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
       .eq("jid", data.jid)
       .maybeSingle();
 
+    const [{ dapiGetGroupInfo, dapiListGroups, dapiListGroupJoinRequests }, { loadGroupPreferencesServer }] = await Promise.all([
+      import("./dapi.server"),
+      import("./group-prefs.server"),
+    ]);
     const instancias = await listarInstanciasDapi(supabaseAdmin, companyId);
     const conectadas = instancias.filter((i) => (i.status === "connected" || i.status === "open") && !i.paused);
     const preferredInst = await instanciaDapi(supabaseAdmin, companyId, row?.instance_id);
@@ -719,6 +717,7 @@ export const criarGrupoWhatsapp = createServerFn({ method: "POST" })
       throw new Error("Nenhuma conexão WhatsApp QR Code conectada para criar grupo.");
     }
 
+    const { dapiCreateGroup } = await import("./dapi.server");
     const created = await dapiCreateGroup(
       inst.instance_name,
       { name: data.nome, participants: data.participantes, description: data.descricao },
@@ -774,6 +773,7 @@ export const gerenciarParticipanteGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
+    const { dapiManageGroupParticipants } = await import("./dapi.server");
     await dapiManageGroupParticipants(
       inst.instance_name,
       data.jid,
@@ -806,6 +806,7 @@ export const linkConviteGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
+    const { dapiRevokeGroupInvite, dapiGetGroupInvite } = await import("./dapi.server");
     const link = data.revogar
       ? await dapiRevokeGroupInvite(inst.instance_name, data.jid, inst.instance_token)
       : await dapiGetGroupInvite(inst.instance_name, data.jid, inst.instance_token);
@@ -845,6 +846,7 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
+    const { dapiUpdateGroupSettings, dapiUpdateGroupMeta } = await import("./dapi.server");
     if (data.announce !== undefined || data.locked !== undefined) {
       await dapiUpdateGroupSettings(
         inst.instance_name,
@@ -907,6 +909,7 @@ export const atualizarFotoGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
+    const { dapiUpdateGroupPicture, dapiGetGroupInfo } = await import("./dapi.server");
     await dapiUpdateGroupPicture(inst.instance_name, data.jid, data.picture, inst.instance_token);
 
     let updatedFotoUrl: string | null = data.picture.startsWith("http") ? data.picture.trim() : null;
@@ -965,6 +968,7 @@ export const gerenciarSolicitacoesGrupo = createServerFn({ method: "POST" })
       throw new Error("Número de participante inválido.");
     }
 
+    const { dapiHandleGroupJoinRequests } = await import("./dapi.server");
     await dapiHandleGroupJoinRequests(
       inst.instance_name,
       data.jid,
@@ -982,7 +986,10 @@ export const getGroupPreferences = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<CompanyGroupPreferences> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ supabaseAdmin }, { loadGroupPreferencesServer }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./group-prefs.server"),
+    ]);
     return loadGroupPreferencesServer(supabaseAdmin, companyId);
   });
 
@@ -1009,6 +1016,10 @@ export const saveGlobalGroupPreferences = createServerFn({ method: "POST" })
       "Sem permissão para alterar configurações de grupos.",
     );
 
+    const [{ loadGroupPreferencesServer, saveGroupPrefRowServer }, { dapiSetIgnoreSettings }] = await Promise.all([
+      import("./group-prefs.server"),
+      import("./dapi.server"),
+    ]);
     const current = await loadGroupPreferencesServer(supabaseAdmin, companyId);
     const nextDisabled = new Set(current.disabledInstanceIds);
     if (data.instanceId && data.instanceGroupsEnabled !== undefined) {
@@ -1077,7 +1088,18 @@ export const saveGroupPreference = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<CompanyGroupPreferences> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "conexao.manage",
+      "Sem permissão para alterar configurações de grupos.",
+    );
+    const [{ supabaseAdmin }, { loadGroupPreferencesServer, deleteGroupPrefRowServer, saveGroupPrefRowServer }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./group-prefs.server"),
+    ]);
     const current = await loadGroupPreferencesServer(supabaseAdmin, companyId);
     const existing = current.groups[data.jid] ?? {};
     const merged = normalizeGroupPrefEntry({
@@ -1119,7 +1141,19 @@ export const silenciarGrupoWhatsapp = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "conexao.manage",
+      "Sem permissão para silenciar grupos.",
+    );
+    const [{ supabaseAdmin }, { dapiMuteChat }, { loadGroupPreferencesServer, saveGroupPrefRowServer }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("./dapi.server"),
+      import("./group-prefs.server"),
+    ]);
 
     const { data: grpRow } = await (supabaseAdmin as any)
       .from("whatsapp_grupo")
@@ -1187,6 +1221,10 @@ export const sairDoGrupo = createServerFn({ method: "POST" })
       throw new Error("Conexão WhatsApp desconectada.");
     }
 
+    const [{ dapiLeaveGroup }, { deleteGroupPrefRowServer }] = await Promise.all([
+      import("./dapi.server"),
+      import("./group-prefs.server"),
+    ]);
     await dapiLeaveGroup(inst.instance_name, data.jid, inst.instance_token);
     await Promise.allSettled([
       (supabaseAdmin as any)
@@ -1207,9 +1245,11 @@ export const buscarContatosParaGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<Array<{ numero: string; nome: string | null }>> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const q = String(data?.search || "").trim();
+    const q = (typeof data?.search === "string" ? data.search : "").trim();
     let query = (supabaseAdmin as any)
       .from("crm_cards")
       .select("numero, nome")

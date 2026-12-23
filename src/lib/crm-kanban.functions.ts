@@ -81,19 +81,22 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
       includeMeta?: boolean;
       stageLimits?: Record<string, number>;
       defaultLimit?: number;
-    }) => ({
-      pipelineId: d?.pipelineId ? String(d.pipelineId).trim() : null,
-      ownerFilter: String(d?.ownerFilter || "all"),
-      canalFilter: String(d?.canalFilter || "all"),
-      showArchived: Boolean(d?.showArchived),
-      search: String(d?.search || "").trim(),
-      dateField: sanitizeDateField(d?.dateField),
-      dateFrom: sanitizeIsoTimestamp(d?.dateFrom),
-      dateTo: sanitizeIsoTimestamp(d?.dateTo),
-      includeMeta: d?.includeMeta !== false,
-      stageLimits: d?.stageLimits && typeof d.stageLimits === "object" ? d.stageLimits : {},
-      defaultLimit: Math.max(10, Math.min(200, Number(d?.defaultLimit) || 40)),
-    }),
+    }) => {
+      const rawDefaultLimit = Number(d?.defaultLimit);
+      return {
+        pipelineId: typeof d?.pipelineId === "string" && d.pipelineId.trim() ? d.pipelineId.trim() : null,
+        ownerFilter: typeof d?.ownerFilter === "string" && d.ownerFilter.trim() ? d.ownerFilter.trim() : "all",
+        canalFilter: typeof d?.canalFilter === "string" && d.canalFilter.trim() ? d.canalFilter.trim() : "all",
+        showArchived: Boolean(d?.showArchived),
+        search: typeof d?.search === "string" ? d.search.trim() : "",
+        dateField: sanitizeDateField(d?.dateField),
+        dateFrom: sanitizeIsoTimestamp(d?.dateFrom),
+        dateTo: sanitizeIsoTimestamp(d?.dateTo),
+        includeMeta: d?.includeMeta !== false,
+        stageLimits: d?.stageLimits && typeof d.stageLimits === "object" ? d.stageLimits : {},
+        defaultLimit: Number.isFinite(rawDefaultLimit) ? Math.max(10, Math.min(200, Math.floor(rawDefaultLimit))) : 40,
+      };
+    },
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -165,6 +168,13 @@ export const fetchKanbanBoard = createServerFn({ method: "POST" })
         resolvedPipelineId =
           pipelines.find((p) => !p.oculto)?.id ?? pipelines[0]?.id ?? null;
       }
+    } else if (
+      vis.myPipelineIds.length > 0 &&
+      !vis.canViewAllLeads &&
+      !vis.modoOperacional &&
+      (!resolvedPipelineId || !vis.myPipelineIds.includes(resolvedPipelineId))
+    ) {
+      resolvedPipelineId = vis.myPipelineIds[0] ?? null;
     }
 
     const { data: snap, error: rpcErr } = await (supabaseAdmin as any).rpc("crm_kanban_snapshot", {
@@ -251,19 +261,21 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
       dateTo?: string | null;
     }) => {
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      const rawStageId = String(d?.stageId || "").trim();
+      const rawStageId = typeof d?.stageId === "string" ? d.stageId.trim() : "";
       if (!UUID_RE.test(rawStageId)) throw new Error("stageId inválido");
-      const rawPipelineId = d?.pipelineId ? String(d.pipelineId).trim() : null;
+      const rawPipelineId = typeof d?.pipelineId === "string" && d.pipelineId.trim() ? d.pipelineId.trim() : null;
       if (rawPipelineId && !UUID_RE.test(rawPipelineId)) throw new Error("pipelineId inválido");
+      const rawOffset = Number(d?.offset);
+      const rawLimit = Number(d?.limit);
       return {
         pipelineId: rawPipelineId,
         stageId: rawStageId,
-        offset: Math.max(0, Number(d?.offset) || 0),
-        limit: Math.max(10, Math.min(200, Number(d?.limit) || 40)),
-        ownerFilter: String(d?.ownerFilter || "all"),
-        canalFilter: String(d?.canalFilter || "all"),
+        offset: Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0,
+        limit: Number.isFinite(rawLimit) ? Math.max(10, Math.min(200, Math.floor(rawLimit))) : 40,
+        ownerFilter: typeof d?.ownerFilter === "string" && d.ownerFilter.trim() ? d.ownerFilter.trim() : "all",
+        canalFilter: typeof d?.canalFilter === "string" && d.canalFilter.trim() ? d.canalFilter.trim() : "all",
         showArchived: Boolean(d?.showArchived),
-        search: String(d?.search || "").trim(),
+        search: typeof d?.search === "string" ? d.search.trim() : "",
         dateField: sanitizeDateField(d?.dateField),
         dateFrom: sanitizeIsoTimestamp(d?.dateFrom),
         dateTo: sanitizeIsoTimestamp(d?.dateTo),
@@ -277,6 +289,22 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const perms = await assertPermission(supabase, companyId, userId, "crm.view");
     const vis = await resolveBoardVisibility(companyId, userId, perms);
+
+    const { data: stageCfg } = await (supabaseAdmin as any)
+      .from("crm_stage")
+      .select("id,pipeline_id,tipo,arquivar_perdidos_dias")
+      .eq("id", data.stageId)
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (!stageCfg) return { cards: [], pauses: {} };
+
+    const restringePipelines = vis.myPipelineIds.length > 0 && !vis.canViewAllLeads && !vis.modoOperacional;
+    if (restringePipelines) {
+      const targetPipeId = stageCfg.pipeline_id ?? data.pipelineId;
+      if (targetPipeId && !vis.myPipelineIds.includes(targetPipeId)) {
+        return { cards: [], pauses: {} };
+      }
+    }
 
     let q = (supabaseAdmin as any)
       .from("crm_cards")
@@ -313,12 +341,6 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
     }
 
     if (!data.showArchived) {
-      const { data: stageCfg } = await (supabaseAdmin as any)
-        .from("crm_stage")
-        .select("tipo,arquivar_perdidos_dias")
-        .eq("id", data.stageId)
-        .eq("company_id", companyId)
-        .maybeSingle();
       const dias = Number(stageCfg?.arquivar_perdidos_dias) || 0;
       if (stageCfg?.tipo === "perda" && dias > 0) {
         const cutoff = new Date(Date.now() - dias * 86400000).toISOString();

@@ -54,8 +54,8 @@ export const publishPostToMeta = createServerFn({ method: "POST" })
       mediaType?: "image" | "video";
     }) => ({
       channelId: String(input.channelId),
-      mediaUrl: String(input.mediaUrl).trim(),
-      caption: input.caption?.trim() || "",
+      mediaUrl: String(input?.mediaUrl ?? "").trim(),
+      caption: (typeof input?.caption === "string" ? input?.caption : "").trim() || "",
       mediaType: input.mediaType || "image",
     }),
   )

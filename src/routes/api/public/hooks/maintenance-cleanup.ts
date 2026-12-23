@@ -10,12 +10,15 @@ export const Route = createFileRoute("/api/public/hooks/maintenance-cleanup")({
         if (denied) return denied;
 
         const { data, error } = await (supabaseAdmin as any).rpc("maintenance_cleanup");
+        if (error) {
+          console.error("[maintenance-cleanup] RPC failed:", error?.message ?? error);
+        }
         return Response.json(
           {
             ok: !error,
             executedAt: new Date().toISOString(),
-            summary: data ?? null,
-            error: error?.message ?? null,
+            summary: error ? null : (data ?? null),
+            error: error ? "Error interno ejecutando mantenimiento" : null,
           },
           { status: error ? 500 : 200 },
         );

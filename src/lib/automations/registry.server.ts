@@ -1749,7 +1749,7 @@ registerNode({
     const trigger = ctx.context.trigger || {};
     const commentId = String(trigger.commentId || trigger.comment_id || trigger.id || "").trim();
     if (!commentId) {
-      throw new Error("No se encontró commentId en el contexto para responder al comentario.");
+      throw new Error("PERMANENT_ERROR: No se encontró commentId en el contexto para responder al comentario.");
     }
 
     // 1. Selección aleatoria entre variantes para evitar bloqueos por repetición de texto
@@ -1762,7 +1762,7 @@ registerNode({
     }
     const finalMessage = interpolateVariables(template, ctx.context);
     if (!finalMessage.trim()) {
-      throw new Error("El mensaje de respuesta al comentario está vacío.");
+      throw new Error("PERMANENT_ERROR: El mensaje de respuesta al comentario está vacío.");
     }
 
     // 2. Retardo no bloqueante: Ya programado de forma diferida en automation_jobs (run_after) por la cola.
@@ -1779,7 +1779,7 @@ registerNode({
       .maybeSingle();
 
     if (instErr || !inst?.instance_token) {
-      throw new Error(`Instancia de Meta no encontrada o sin token (${instanceId || 'indefinida'}).`);
+      throw new Error(`PERMANENT_ERROR: Instancia de Meta no encontrada o sin token (${instanceId || 'indefinida'}).`);
     }
 
     const { metaReplyToComment } = await import("@/lib/meta.server");
@@ -1821,12 +1821,17 @@ registerNode({
     const trigger = ctx.context.trigger || {};
     const commentId = String(trigger.commentId || trigger.comment_id || trigger.id || "").trim();
     if (!commentId) {
-      throw new Error("No se encontró commentId en el contexto para enviar respuesta privada.");
+      throw new Error("PERMANENT_ERROR: No se encontró commentId en el contexto para enviar respuesta privada.");
+    }
+
+    const candidateRecipient = String(trigger.senderId || ctx.externalConversationId || ctx.context?.card?.numero || "").trim();
+    if (candidateRecipient) {
+      await assertRecipientNotSuppressed(ctx.companyId, candidateRecipient);
     }
 
     const finalMessage = interpolateVariables(config.message, ctx.context);
     if (!finalMessage.trim()) {
-      throw new Error("El mensaje privado a enviar está vacío.");
+      throw new Error("PERMANENT_ERROR: El mensaje privado a enviar está vacío.");
     }
 
     const instanceId = ctx.sourceInstanceId || trigger.instanceId;
@@ -1838,7 +1843,7 @@ registerNode({
       .maybeSingle();
 
     if (instErr || !inst?.instance_token) {
-      throw new Error(`Instancia de Meta no encontrada o sin token (${instanceId || 'indefinida'}).`);
+      throw new Error(`PERMANENT_ERROR: Instancia de Meta no encontrada o sin token (${instanceId || 'indefinida'}).`);
     }
 
     const { metaSendPrivateReply, isPermanentMetaPrivateReplyError } = await import("@/lib/meta.server");
@@ -2594,13 +2599,14 @@ registerNode({
       const cleanPhone = config.whatsappNotifyPhone.replace(/\D/g, "");
       if (cleanPhone.length >= 8) {
         try {
+          await assertRecipientNotSuppressed(ctx.companyId, cleanPhone);
           const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
           const inst = await getActiveInstance(ctx.companyId);
           if (inst) {
             await waSendText(inst, cleanPhone, `🔔 *${title}*\n\n${message}`);
           }
         } catch (waErr) {
-          console.warn("[internal.notify] Falha no envio WhatsApp:", waErr);
+          console.warn("[internal.notify] Falha ou bloqueio compliance no envio WhatsApp:", waErr);
         }
       }
     }
@@ -2731,7 +2737,9 @@ async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Pr
     }
 
     if (!res.ok && !config.continueOnError) {
-      throw new Error(`Webhook HTTP retornou status ${res.status}: ${textSlice.slice(0, 200)}`);
+      const isPermanentHttp = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+      const prefix = isPermanentHttp ? "PERMANENT_ERROR: " : "";
+      throw new Error(`${prefix}Webhook HTTP retornou status ${res.status}: ${textSlice.slice(0, 200)}`);
     }
 
     return {
@@ -2750,6 +2758,27 @@ async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Pr
 // ==========================================
 // SPRINT 4: NODOS INTELIGENTES E CAPI
 // ==========================================
+
+async function canCompanyRunAutomationAi(companyId: string): Promise<{ allowed: boolean; reason?: string }> {
+  try {
+    const { companyCanWrite } = await import("@/lib/billing/access.server");
+    if (!(await companyCanWrite(companyId))) {
+      return { allowed: false, reason: "company_read_only" };
+    }
+    const { data: comp } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!comp || Number(comp.creditos_saldo ?? 0) <= 0) {
+      return { allowed: false, reason: "insufficient_credits" };
+    }
+    return { allowed: true };
+  } catch (err: any) {
+    console.warn("[automations/ai-gate] Erro verificando billing/créditos:", err?.message);
+    return { allowed: false, reason: "billing_check_failed" };
+  }
+}
 
 const AiIntentBranchSchema = z.object({
   id: z.string().min(1),
@@ -2813,6 +2842,18 @@ registerNode({
       .join("\n");
 
     try {
+      const aiGate = await canCompanyRunAutomationAi(ctx.companyId);
+      if (!aiGate.allowed) {
+        return {
+          kind: "next",
+          port: "fallback",
+          output: {
+            intentId: "fallback",
+            confidence: 0,
+            reason: `IA pausada (${aiGate.reason || "billing_or_credits"})`,
+          },
+        };
+      }
       const { lovableAiChat } = await import("@/lib/lovable-ai.server");
       const rawAiResponse = await lovableAiChat(
         [
@@ -2956,6 +2997,14 @@ registerNode({
     let extracted: Record<string, any> = {};
 
     try {
+      const aiGate = await canCompanyRunAutomationAi(ctx.companyId);
+      if (!aiGate.allowed) {
+        return {
+          kind: "next",
+          port: "next",
+          output: { extracted: {}, skipped: true, reason: aiGate.reason || "billing_or_credits" },
+        };
+      }
       const { lovableAiChat } = await import("@/lib/lovable-ai.server");
       const rawAiResponse = await lovableAiChat(
         [

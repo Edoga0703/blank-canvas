@@ -172,7 +172,8 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
 
           return cors(Response.json({ ok: true, card_id: inserted.id, created: true }));
         } catch (e: any) {
-          return cors(new Response(e?.message ?? "erro", { status: 400 }));
+          console.error("[hooks/$token]", e?.message);
+          return cors(new Response("dados inválidos", { status: 400 }));
         }
       },
     },

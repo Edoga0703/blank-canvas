@@ -580,7 +580,11 @@ async function resolveReplyTargetForOutbound(
 
 export const sendWhatsappText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; texto: string; contatoNome?: string | null; replyToMessageId?: string | null; instanceId?: string | null }) => d)
+  .inputValidator((d: { numero: string; texto: string; contatoNome?: string | null; replyToMessageId?: string | null; instanceId?: string | null }) => ({
+    ...d,
+    numero: typeof d?.numero === "string" ? d.numero.trim() : "",
+    texto: typeof d?.texto === "string" ? d.texto : "",
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -812,7 +816,12 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
       contatoNome?: string | null;
       replyToMessageId?: string | null;
       instanceId?: string | null;
-    }) => d,
+    }) => ({
+      ...d,
+      numero: typeof d?.numero === "string" ? d.numero.trim() : "",
+      name: typeof d?.name === "string" ? d.name : null,
+      address: typeof d?.address === "string" ? d.address : null,
+    }),
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -1036,7 +1045,14 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
     midiaUrl?: string | null; storageKey?: string | null;
     instanceId?: string | null;
     replyToMessageId?: string | null;
-  }) => d)
+  }) => ({
+    ...d,
+    numero: typeof d?.numero === "string" ? d.numero.trim() : "",
+    media: typeof d?.media === "string" ? d.media : "",
+    mimetype: typeof d?.mimetype === "string" ? d.mimetype : "",
+    caption: typeof d?.caption === "string" ? d.caption : undefined,
+    fileName: typeof d?.fileName === "string" ? d.fileName : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -1291,7 +1307,12 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
 
 export const sendWhatsappAudio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; contatoNome?: string | null; audio: string; midiaUrl?: string | null; storageKey?: string | null; mimetype?: string | null; instanceId?: string | null; replyToMessageId?: string | null }) => d)
+  .inputValidator((d: { numero: string; contatoNome?: string | null; audio: string; midiaUrl?: string | null; storageKey?: string | null; mimetype?: string | null; instanceId?: string | null; replyToMessageId?: string | null }) => ({
+    ...d,
+    numero: typeof d?.numero === "string" ? d.numero.trim() : "",
+    audio: typeof d?.audio === "string" ? d.audio : "",
+    mimetype: typeof d?.mimetype === "string" ? d.mimetype : null,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -1591,7 +1612,11 @@ export const testAiReply = createServerFn({ method: "POST" })
     agentId?: string | null;
     draftCfg?: Record<string, any>;
     history?: { role: "user" | "assistant"; content: string }[];
-  }) => d)
+  }) => ({
+    ...d,
+    message: typeof d?.message === "string" ? d.message : "",
+    history: Array.isArray(d?.history) ? d.history : undefined,
+  }))
   .handler(async ({ context, data }) => {
     try {
       const { supabase, userId } = context;
@@ -1777,7 +1802,11 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
     agentId?: string | null;
     draftCfg?: Record<string, any>;
     history?: { role: "user" | "assistant"; content: string }[];
-  }) => d)
+  }) => ({
+    ...d,
+    message: typeof d?.message === "string" ? d.message : "",
+    history: Array.isArray(d?.history) ? d.history : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -2039,8 +2068,8 @@ export const connectDapiOfficial = createServerFn({ method: "POST" })
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
 
     const instanceName =
-      data.connectionId?.trim() ||
-      data.sessionId?.trim() ||
+      (typeof data.connectionId === "string" ? data.connectionId : "").trim() ||
+      (typeof data.sessionId === "string" ? data.sessionId : "").trim() ||
       `dapi_meta_${companyId.replace(/-/g, "").slice(0, 8)}_${crypto.randomUUID().slice(0, 4)}`;
 
     const { data: existingGlobal } = await (sbAdminTok as any)
@@ -2051,11 +2080,11 @@ export const connectDapiOfficial = createServerFn({ method: "POST" })
     if (existingGlobal?.company_id && existingGlobal.company_id !== companyId) {
       throw new Error("Esta instância já está vinculada a outra empresa.");
     }
-    if (data.phoneNumberId?.trim()) {
+    if ((typeof data.phoneNumberId === "string" ? data.phoneNumberId : "").trim()) {
       const { data: existingPhoneOwner } = await (sbAdminTok as any)
         .from("whatsapp_instances")
         .select("id, company_id")
-        .eq("phone_number_id", data.phoneNumberId.trim())
+        .eq("phone_number_id", (typeof data.phoneNumberId === "string" ? data.phoneNumberId : "").trim())
         .maybeSingle();
       if (existingPhoneOwner?.company_id && existingPhoneOwner.company_id !== companyId) {
         throw new Error("Este número oficial já está vinculado a outra empresa.");

@@ -287,7 +287,7 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
     ui_mode?: "quick_rule" | "canvas";
     publishImmediately?: boolean;
   }) => {
-    if (!d?.name?.trim()) throw new Error("El nombre del flujo es obligatorio");
+    if (!(typeof d?.name === "string" ? d?.name : "").trim()) throw new Error("El nombre del flujo es obligatorio");
     return d;
   })
   .handler(async ({ context, data }) => {
@@ -370,7 +370,7 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
       .insert({
         company_id: companyId,
         name: data.name.trim(),
-        description: data.description?.trim() || null,
+        description: (typeof data.description === "string" ? data.description : "").trim() || null,
         status: data.publishImmediately ? "published" : "draft",
         ui_mode: uiMode,
         created_by: context.userId,
@@ -544,8 +544,8 @@ export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
       updated_by: context.userId,
       ui_mode: targetUiMode,
     };
-    if (data.name) updates.name = data.name.trim();
-    if (data.description !== undefined) updates.description = data.description?.trim() || null;
+    if ((typeof data.name === "string" ? data.name : "").trim()) updates.name = (typeof data.name === "string" ? data.name : "").trim();
+    if (data.description !== undefined) updates.description = (typeof data.description === "string" ? data.description : "").trim() || null;
 
     const { error: upErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
@@ -671,8 +671,8 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
       updated_at: publishedUpdatedAt,
       updated_by: context.userId,
     };
-    if (data.name?.trim()) {
-      updates.name = data.name.trim();
+    if ((typeof data.name === "string" ? data.name : "").trim()) {
+      updates.name = (typeof data.name === "string" ? data.name : "").trim();
     }
     const { error: pubErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
@@ -2121,7 +2121,7 @@ export const addTestNumberFn = createServerFn({ method: "POST" })
         {
           company_id: companyId,
           phone,
-          label: data.label?.trim().slice(0, 80) || null,
+          label: (typeof data.label === "string" ? data.label : "").trim().slice(0, 80) || null,
           created_by: context.userId,
         },
         { onConflict: "company_id,phone" }

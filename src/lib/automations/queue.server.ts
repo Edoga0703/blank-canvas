@@ -500,7 +500,8 @@ async function executeClaimedAutomationJob(
     console.error(`[runOneAutomationJob] Error en nodo ${node.id}:`, err?.message);
 
     const errMsg = String(err?.message || err);
-    const isOptOutSuppressed = isTerminalAutomationError(errMsg);
+    const isOptOutSuppressed = errMsg.trim().startsWith("OPT_OUT_SUPPRESSED:");
+    const isTerminalErr = isTerminalAutomationError(errMsg);
 
     await (supabaseAdmin as any).from("automation_step_runs").insert({
       company_id: job.company_id,
@@ -508,20 +509,28 @@ async function executeClaimedAutomationJob(
       node_id: node.id,
       attempt: job.attempts + 1,
       status: "failed",
-      error_code: isOptOutSuppressed ? "OPT_OUT_SUPPRESSED" : "EXECUTION_ERROR",
+      error_code: isOptOutSuppressed
+        ? "OPT_OUT_SUPPRESSED"
+        : isTerminalErr
+          ? "PERMANENT_ERROR"
+          : "EXECUTION_ERROR",
       error_summary: errMsg.slice(0, 500),
       started_at: nowIso,
       finished_at: new Date().toISOString(),
       duration_ms: durationMs,
     });
 
-    if (isOptOutSuppressed || job.attempts + 1 >= (job.max_attempts || 5)) {
+    if (isTerminalErr || job.attempts + 1 >= (job.max_attempts || 5)) {
       await (supabaseAdmin as any)
         .from("automation_executions")
         .update({
           status: isOptOutSuppressed ? "cancelled" : "failed",
           wake_at: null,
-          error_code: isOptOutSuppressed ? "OPT_OUT_SUPPRESSED" : "MAX_ATTEMPTS_EXCEEDED",
+          error_code: isOptOutSuppressed
+            ? "OPT_OUT_SUPPRESSED"
+            : isTerminalErr
+              ? "PERMANENT_ERROR"
+              : "MAX_ATTEMPTS_EXCEEDED",
           error_summary: errMsg.slice(0, 500),
           finished_at: new Date().toISOString(),
         })
@@ -654,7 +663,8 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
 }
 
 export function isTerminalAutomationError(message: string): boolean {
-  return String(message || "").trim().startsWith("OPT_OUT_SUPPRESSED:");
+  const normalized = String(message || "").trim();
+  return normalized.startsWith("OPT_OUT_SUPPRESSED:") || normalized.startsWith("PERMANENT_ERROR:");
 }
 
 export function computeRetryBackoffSeconds(attempt: number): number {

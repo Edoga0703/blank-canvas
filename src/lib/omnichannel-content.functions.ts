@@ -193,7 +193,7 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
       }
 
       if (target.platform === "youtube") {
-        if (!target.customTitle?.trim()) {
+        if (!(typeof target.customTitle === "string" ? target.customTitle : "").trim()) {
           throw new Error("YouTube exige um título obrigatório para o vídeo.");
         }
       }
@@ -201,13 +201,13 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
         if (!data.mediaUrl && !data.assetId && !target.assetId) {
           throw new Error("Instagram exige uma foto ou vídeo para publicação.");
         }
-        const captionLen = (target.customCaption?.trim() || data.baseCaption?.trim() || "").length;
+        const captionLen = ((typeof target.customCaption === "string" ? target.customCaption : "").trim() || (typeof data.baseCaption === "string" ? data.baseCaption : "").trim() || "").length;
         if (captionLen > 2200) {
           throw new Error("A legenda do Instagram não pode ultrapassar 2.200 caracteres.");
         }
       }
       if (target.platform === "telegram") {
-        if (!data.baseCaption?.trim() && !data.mediaUrl && !data.assetId && !target.customCaption?.trim()) {
+        if (!(typeof data.baseCaption === "string" ? data.baseCaption : "").trim() && !data.mediaUrl && !data.assetId && !(typeof target.customCaption === "string" ? target.customCaption : "").trim()) {
           throw new Error("Telegram exige texto ou mídia para publicação.");
         }
       }

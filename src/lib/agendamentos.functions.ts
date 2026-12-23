@@ -82,6 +82,18 @@ export const saveAgendamento = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "crm.view",
+      "Sem permissão para criar ou editar agendamentos.",
+    );
+    await assertCompanyCanWrite(companyId);
     const tipo = data.tipo || "mensagem";
 
     // Se serviço informado, herda duração
@@ -277,6 +289,18 @@ export const deleteAgendamento = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "crm.view",
+      "Sem permissão para excluir agendamentos.",
+    );
+    await assertCompanyCanWrite(companyId);
     const { data: atual } = await supabase
       .from("mensagem_agendada")
       .select("id,google_event_id,google_calendar_id")
@@ -444,22 +468,28 @@ export const saveProfissionalHorarios = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    // Validar permisos: un usuario solo puede editar su propio horario a menos que sea admin/gestor
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "crm.view",
+      "Sem permissão para editar horários de atendimento.",
+    );
     if (data.user_id !== userId) {
-      const { data: actorCu } = await supabaseAdmin
-        .from("company_user")
-        .select("role")
-        .eq("company_id", companyId)
-        .eq("user_id", userId)
-        .eq("ativo", true)
-        .maybeSingle();
-      const role = String(actorCu?.role || "").toLowerCase();
-      if (!["owner", "admin", "super_admin", "gestor"].includes(role)) {
-        throw new Error("Permiso insuficiente: solo administradores o gestores pueden modificar horarios de otros profesionales.");
-      }
+      await assertPermission(
+        supabase,
+        companyId,
+        userId,
+        "configuracoes.team",
+        "Permiso insuficiente: solo administradores pueden modificar horarios de otros profesionales.",
+      );
     }
+    await assertCompanyCanWrite(companyId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { error } = await supabaseAdmin
       .from("company_user")

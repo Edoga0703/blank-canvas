@@ -18,9 +18,19 @@ function iso(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function fmt(d: string) {
-  const [y, m, day] = d.split("-");
+function fmt(d?: string) {
+  if (!d) return "";
+  const parts = d.split("-");
+  if (parts.length !== 3) return d;
+  const [y, m, day] = parts;
   return `${day}/${m}/${y.slice(2)}`;
+}
+
+function parseIsoLocal(d?: string): Date | undefined {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return undefined;
+  const [y, m, day] = d.split("-").map(Number);
+  const dt = new Date(y, m - 1, day);
+  return Number.isNaN(dt.getTime()) ? undefined : dt;
 }
 
 export function PeriodFilterButton({
@@ -45,7 +55,7 @@ export function PeriodFilterButton({
     if (PRESET_MAP[value]) return PRESET_MAP[value];
     if (typeof value === "string" && value.startsWith("custom:")) {
       const [, f, to] = value.split(":");
-      return `${fmt(f)} – ${fmt(to)}`;
+      if (f && to) return `${fmt(f)} – ${fmt(to)}`;
     }
     return t("dashboard.period", undefined, tr("Período", "Período", "Period"));
   }, [value, t, tr]);
@@ -95,7 +105,15 @@ export function PeriodFilterButton({
             <button
               type="button"
               aria-pressed={isCustom}
-              onClick={() => setShowCalendar(true)}
+              onClick={() => {
+                if (isCustom && typeof value === "string") {
+                  const [, f, to] = value.split(":");
+                  const fromDt = parseIsoLocal(f);
+                  const toDt = parseIsoLocal(to);
+                  if (fromDt) setDraft({ from: fromDt, to: toDt ?? fromDt });
+                }
+                setShowCalendar(true);
+              }}
               className={`flex items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors hover:bg-muted ${
                 isCustom ? "text-primary font-medium" : "text-foreground"
               }`}
@@ -123,8 +141,9 @@ export function PeriodFilterButton({
                 disabled={!draft?.from}
                 onClick={() => {
                   if (!draft?.from) return;
-                  const from = iso(draft.from);
-                  const to = iso(draft.to ?? draft.from);
+                  const a = iso(draft.from);
+                  const b = iso(draft.to ?? draft.from);
+                  const [from, to] = a <= b ? [a, b] : [b, a];
                   onChange(`custom:${from}:${to}`);
                   setOpen(false);
                   setShowCalendar(false);

@@ -127,7 +127,8 @@ async function handle(request: Request) {
         }
         return Response.json({ ok: true, whatsapp_message_id: waId }, { headers: rlHeaders });
       } catch (e: any) {
-        return new Response(JSON.stringify({ error: String(e?.message ?? e) }), { status: 500, headers: jsonHeaders });
+        console.error("[api/public/v1 messages]", e?.message ?? e);
+        return new Response(JSON.stringify({ error: "Internal error" }), { status: 500, headers: jsonHeaders });
       }
     }
     return new Response(JSON.stringify({ error: "Unknown resource" }), { status: 400, headers: jsonHeaders });

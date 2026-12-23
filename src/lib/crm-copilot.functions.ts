@@ -30,6 +30,8 @@ async function requireAdminCompany(supabase: any, userId: string): Promise<strin
       throw new Error("Solo el dueño o los administradores pueden editar la arquitectura del CRM.");
     }
   }
+  const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+  await assertCompanyCanWrite(companyId as string);
   return companyId as string;
 }
 
@@ -889,15 +891,23 @@ export const askCrmCopilot = createServerFn({ method: "POST" })
       throw new Error("Mensaje inválido.");
     }
     return {
-      messages: d.messages,
-      pipelineId: d.pipelineId || null,
-      cardId: d.cardId || null,
+      messages: d.messages.slice(-30),
+      pipelineId: typeof d.pipelineId === "string" ? d.pipelineId : null,
+      cardId: typeof d.cardId === "string" ? d.cardId : null,
     };
   })
   .handler(async ({ context, data }): Promise<CrmCopilotTurnResult> => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      throw new Error("Saldo de créditos de IA insuficiente para usar el CRM Copilot.");
+    }
     const {
       getCrmCopilotContext,
       buildCrmCopilotSystemPrompt,
@@ -994,10 +1004,13 @@ export const executeAllCrmCopilotActions = createServerFn({ method: "POST" })
     if (!Array.isArray(d?.actions) || d.actions.length === 0) {
       throw new Error("No hay acciones para ejecutar.");
     }
+    if (d.actions.length > 30) {
+      throw new Error("Límite máximo de 30 acciones por lote excedido.");
+    }
     return {
       actions: d.actions,
-      pipelineId: d.pipelineId || null,
-      cardId: d.cardId || null,
+      pipelineId: typeof d.pipelineId === "string" ? d.pipelineId : null,
+      cardId: typeof d.cardId === "string" ? d.cardId : null,
     };
   })
   .handler(async ({ context, data }) => {

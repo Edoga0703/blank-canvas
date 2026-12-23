@@ -7,7 +7,7 @@ export const transcribeAudio = createServerFn({ method: "POST" })
     if (!input?.base64 || typeof input.base64 !== "string") {
       throw new Error("Áudio ausente.");
     }
-    return { base64: input.base64, mime: input.mime || "audio/webm" };
+    return { base64: input.base64, mime: typeof input.mime === "string" && input.mime ? input.mime : "audio/webm" };
   })
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

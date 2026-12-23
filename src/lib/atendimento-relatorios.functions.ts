@@ -9,11 +9,23 @@ export type AtendimentoSugestao = {
   situacao: AtendimentoSituacao;
 };
 
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function assertIsoDay(val: unknown, label: string): string {
+  const s = typeof val === "string" ? val.trim() : "";
+  if (!ISO_DAY_RE.test(s)) throw new Error(`Data inválida (${label}).`);
+  return s;
+}
+
+function isManagementRole(role: string): boolean {
+  return role === "owner" || role === "admin" || role === "super_admin";
+}
+
 async function operationalContext(supabase: any, userId: string) {
   const companyId = await resolveCompanyIdCached(supabase, userId);
   const [{ data: company }, { data: membership }, { data: superRole }] = await Promise.all([
     supabase.from("company").select("atendimento_operacional, status_cobranca").eq("id", companyId).maybeSingle(),
-    supabase.from("company_user").select("role").eq("company_id", companyId).eq("user_id", userId).maybeSingle(),
+    supabase.from("company_user").select("role").eq("company_id", companyId).eq("user_id", userId).eq("ativo", true).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "super_admin").maybeSingle(),
   ]);
   const allowed =
@@ -23,7 +35,8 @@ async function operationalContext(supabase: any, userId: string) {
   if (!allowed) {
     throw new Error("REPORT_MODULE_DISABLED");
   }
-  return { companyId, role: String(membership?.role ?? "atendente") };
+  const role = superRole?.role ? "super_admin" : String(membership?.role ?? "atendente");
+  return { companyId, role };
 }
 
 export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
@@ -88,7 +101,22 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
   .inputValidator((d: {
     numero: string; contatoNome?: string | null; solicitacao: string; resolucao: string;
     situacao: AtendimentoSituacao; pendenteCom?: string | null; aiSugerido?: boolean;
-  }) => d)
+  }) => {
+    const numero = typeof d?.numero === "string" ? d.numero.trim() : "";
+    if (!numero) throw new Error("Número de conversa obrigatório.");
+    const solicitacao = typeof d?.solicitacao === "string" ? d.solicitacao.trim() : "";
+    const resolucao = typeof d?.resolucao === "string" ? d.resolucao.trim() : "";
+    const situacao: AtendimentoSituacao = d?.situacao === "resolvido" ? "resolvido" : "pendente";
+    return {
+      numero,
+      contatoNome: typeof d?.contatoNome === "string" ? d.contatoNome.trim() || null : null,
+      solicitacao,
+      resolucao,
+      situacao,
+      pendenteCom: typeof d?.pendenteCom === "string" ? d.pendenteCom.trim() || null : null,
+      aiSugerido: d?.aiSugerido === true,
+    };
+  })
   .handler(async ({ context, data }) => {
     const { companyId } = await operationalContext(context.supabase, context.userId);
     const { data: card } = await context.supabase.from("crm_cards")
@@ -99,8 +127,8 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
       card_id: card?.id ?? null,
       numero: data.numero,
       contato_nome: data.contatoNome ?? null,
-      solicitacao: data.solicitacao.trim(),
-      resolucao: data.resolucao.trim(),
+      solicitacao: data.solicitacao,
+      resolucao: data.resolucao,
       situacao: data.situacao,
       resolvido_por: data.situacao === "resolvido" ? context.userId : null,
       pendente_com: data.situacao === "pendente" ? (data.pendenteCom ?? card?.owner_id ?? context.userId) : null,
@@ -119,11 +147,13 @@ export const listarRelatoriosAtendimento = createServerFn({ method: "POST" })
   .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => d)
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (role !== "owner" && role !== "admin") throw new Error("Acesso restrito à gestão.");
+    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const de = assertIsoDay(data?.de, "de");
+    const ate = assertIsoDay(data?.ate, "ate");
     let q = context.supabase.from("atendimento_relatorio").select("*")
       .eq("company_id", companyId)
-      .gte("finalizado_em", `${data.de}T00:00:00.000Z`)
-      .lte("finalizado_em", `${data.ate}T23:59:59.999Z`)
+      .gte("finalizado_em", `${de}T00:00:00.000Z`)
+      .lte("finalizado_em", `${ate}T23:59:59.999Z`)
       .order("finalizado_em", { ascending: false });
     if (data.atendenteId) q = q.eq("atendente_id", data.atendenteId);
     if (data.situacao) q = q.eq("situacao", data.situacao);
@@ -168,9 +198,11 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
   .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => d)
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (role !== "owner" && role !== "admin") throw new Error("Acesso restrito à gestão.");
-    const inicio = `${data.de}T00:00:00.000Z`;
-    const fim = `${data.ate}T23:59:59.999Z`;
+    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const de = assertIsoDay(data?.de, "de");
+    const ate = assertIsoDay(data?.ate, "ate");
+    const inicio = `${de}T00:00:00.000Z`;
+    const fim = `${ate}T23:59:59.999Z`;
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [cards, { data: relatorios }, { data: analises }, { data: members }, { data: departments }] = await Promise.all([
@@ -204,7 +236,10 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
     for (const r of relatorios ?? []) if (!relPorNumero.has(r.numero)) relPorNumero.set(r.numero, r);
     const aiPorNumero = new Map<string, any>((analises ?? []).map((a: any) => [a.numero, a]));
 
-    let rows: PanoramaRow[] = (cards ?? []).map((c: any) => {
+    const filteredCards = data.atendenteId
+      ? ((cards ?? []) as any[]).filter((c: any) => c.owner_id === data.atendenteId)
+      : ((cards ?? []) as any[]);
+    let rows: PanoramaRow[] = filteredCards.map((c: any) => {
       const rel = relPorNumero.get(c.numero);
       const ia = aiPorNumero.get(c.numero);
       const situacao: PanoramaRow["situacao"] = rel
@@ -227,11 +262,6 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
         finalizado_em: rel?.finalizado_em ?? null,
       };
     });
-
-    if (data.atendenteId) {
-      const alvo = names.get(data.atendenteId);
-      rows = rows.filter((r) => r.atendente_nome === alvo);
-    }
     if (data.situacao) rows = rows.filter((r) => r.situacao === data.situacao);
 
     return {
@@ -252,11 +282,11 @@ export const analisarAtendimentosAtivos = createServerFn({ method: "POST" })
   .inputValidator((d: { de?: string; ate?: string; offset?: number; limite?: number; somentePendentes?: boolean }) => d ?? {})
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (role !== "owner" && role !== "admin") throw new Error("Acesso restrito à gestão.");
+    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
     const limite = Number.isFinite(Number(data?.limite ?? 10)) ? Math.min(Math.max(Math.floor(Number(data?.limite ?? 10)), 1), 20) : 10;
     const offset = Number.isFinite(Number(data?.offset ?? 0)) ? Math.max(Math.floor(Number(data?.offset ?? 0)), 0) : 0;
-    const inicio = data.de ? `${data.de}T00:00:00.000Z` : null;
-    const fim = data.ate ? `${data.ate}T23:59:59.999Z` : null;
+    const inicio = data.de ? `${assertIsoDay(data.de, "de")}T00:00:00.000Z` : null;
+    const fim = data.ate ? `${assertIsoDay(data.ate, "ate")}T23:59:59.999Z` : null;
 
     let cardsQuery = context.supabase.from("crm_cards")
       .select("numero,nome,ultima_em", { count: "exact" }).eq("company_id", companyId)
@@ -281,7 +311,7 @@ export const listarContatosEnvioRelatorio = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (role !== "owner" && role !== "admin") throw new Error("Acesso restrito à gestão.");
+    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const data = await fetchPagedRows<any>(
       () =>

@@ -14,17 +14,15 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
     imediato: !!d.imediato,
   }))
   .handler(async ({ context, data }) => {
-    // Valida acesso do usuário à empresa (owner/admin)
-    const { data: membership, error: mErr } = await context.supabase
-      .from("company_user")
-      .select("role, ativo")
-      .eq("company_id", data.companyId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (mErr) throw new Error(mErr.message);
-    if (!membership?.ativo || !["owner", "admin"].includes(String(membership.role))) {
-      throw new Error("Apenas o dono ou admin da empresa pode cancelar a assinatura.");
-    }
+    // Valida acesso do usuário à empresa com permissão canônica não delegável de billing
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(
+      context.supabase,
+      data.companyId,
+      context.userId,
+      "configuracoes.billing",
+      "Apenas o dono ou admin da empresa pode cancelar a assinatura.",
+    );
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -86,15 +84,14 @@ export const reactivateMySubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string }) => ({ companyId: String(d.companyId) }))
   .handler(async ({ context, data }) => {
-    const { data: membership } = await context.supabase
-      .from("company_user")
-      .select("role, ativo")
-      .eq("company_id", data.companyId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (!membership?.ativo || !["owner", "admin"].includes(String(membership.role))) {
-      throw new Error("Sem permissão.");
-    }
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(
+      context.supabase,
+      data.companyId,
+      context.userId,
+      "configuracoes.billing",
+      "Sem permissão.",
+    );
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin
       .from("subscription")

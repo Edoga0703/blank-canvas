@@ -469,7 +469,7 @@ const InboxSearchInput = memo(function InboxSearchInput({
 });
 
 function ConversasPage() {
-  const { t, language, formatDate, formatTime } = useLanguage();
+  const { t, tr, language, formatDate, formatTime } = useLanguage();
   const getFilterLabel = (f: Filter) => {
     switch (f) {
       case "todas": return t("chat.filter_all", undefined, "Todas las Conversaciones");
@@ -689,6 +689,8 @@ function ConversasPage() {
   useEffect(() => { if (numeroParam) setActive(numeroParam); }, [numeroParam]);
   const activeRef = useRef<string | null>(active);
   useEffect(() => { activeRef.current = active; }, [active]);
+  const companyIdRef = useRef<string>(companyId);
+  useEffect(() => { companyIdRef.current = companyId; }, [companyId]);
   const checkedProfilePicsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -1061,6 +1063,7 @@ function ConversasPage() {
 
   useEffect(() => {
     if (!companyId) return;
+    let activeSub = true;
     void load(companyId);
     const ch = supabase
       .channel(`tenant:${companyId}:inbox`)
@@ -1090,14 +1093,19 @@ function ConversasPage() {
             // dedupe (evita duplicar o otimista quando o realtime chegar)
             if (p.some((x) => x.id === m.id)) return p;
             
-            // Remove otimistas correspondentes (texto ou mídia)
+            // Remove otimistas correspondentes (texto ou mídia) e libera blob: URLs
             const filtered = p.filter((x) => {
               if (!x.id.startsWith("tmp-")) return true;
               if (x.numero !== m.numero || x.direcao !== m.direcao) return true;
-              if (x.texto && m.texto && x.texto === m.texto) return false;
-              if (x.midia_tipo && m.midia_tipo && x.midia_tipo === m.midia_tipo) return false;
-              if (!x.texto && !m.texto) return false;
-              return false;
+              const drop =
+                (x.texto && m.texto && x.texto === m.texto) ||
+                (x.midia_tipo && m.midia_tipo && x.midia_tipo === m.midia_tipo) ||
+                (!x.texto && !m.texto) ||
+                true;
+              if (drop && x.midia_url?.startsWith("blob:")) {
+                try { URL.revokeObjectURL(x.midia_url); } catch {}
+              }
+              return !drop;
             });
             
             // Adiciona a nova mensagem e re-ordena por created_at descendente para garantir o topo
@@ -1183,15 +1191,19 @@ function ConversasPage() {
 
     // Polling de fallback (caso realtime falhe / esteja atrasado) - intervalo otimizado para evitar saturação de CPU/rede
     const poll = setInterval(() => {
+      if (!activeSub) return;
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       void refreshRecent(companyId);
     }, 25000);
 
-    return () => { supabase.removeChannel(ch); clearInterval(poll); };
+    return () => { activeSub = false; supabase.removeChannel(ch); clearInterval(poll); };
   }, [companyId]);
 
   const checkedMissingCardsRef = useRef<Set<string>>(new Set());
-  useEffect(() => { checkedMissingCardsRef.current.clear(); }, [companyId]);
+  useEffect(() => {
+    checkedMissingCardsRef.current.clear();
+    loadedThreads.current.clear();
+  }, [companyId]);
 
   // Busca sob demanda do card CRM caso o chat ativo ainda não esteja no cache em memória
   useEffect(() => {
@@ -1328,10 +1340,12 @@ function ConversasPage() {
 
   const loadThreadForContact = useCallback(async (numero: string, force = false) => {
     if (!numero) return;
+    const cid = companyIdRef.current;
     if (!force && loadedThreads.current.has(numero)) return;
     loadedThreads.current.add(numero);
     try {
       const resp = await fetchMessagesForContactFn({ data: { numero, limit: 50 } });
+      if (companyIdRef.current !== cid) return;
       if (resp?.messages && resp.messages.length > 0) {
         setMsgs((prev) => {
           const byId = new Map<string, Msg>();
@@ -1342,6 +1356,7 @@ function ConversasPage() {
       }
       setHasMoreOlder((prev) => ({ ...prev, [numero]: !!resp?.hasMore }));
     } catch (err) {
+      loadedThreads.current.delete(numero);
       console.warn("[loadThreadForContact] Error:", err);
     }
   }, [fetchMessagesForContactFn]);
@@ -1362,14 +1377,17 @@ function ConversasPage() {
     const oldest = contactMsgs[0];
     if (!oldest?.created_at) return;
 
+    const targetNumero = active;
+    const cid = companyIdRef.current;
     setLoadingOlder(true);
     const container = threadRef.current;
     const prevScrollHeight = container?.scrollHeight ?? 0;
 
     try {
       const resp = await fetchMessagesForContactFn({
-        data: { numero: active, limit: 50, before: oldest.created_at },
+        data: { numero: targetNumero, limit: 50, before: oldest.created_at },
       });
+      if (companyIdRef.current !== cid) return;
       if (resp?.messages && resp.messages.length > 0) {
         setMsgs((prev) => {
           const byId = new Map<string, Msg>();
@@ -1377,16 +1395,16 @@ function ConversasPage() {
           for (const m of resp.messages as Msg[]) byId.set(m.id, m);
           return Array.from(byId.values()).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
         });
-        setHasMoreOlder((prev) => ({ ...prev, [active]: !!resp.hasMore }));
+        setHasMoreOlder((prev) => ({ ...prev, [targetNumero]: !!resp.hasMore }));
 
         requestAnimationFrame(() => {
-          if (container) {
+          if (container && activeRef.current === targetNumero && companyIdRef.current === cid) {
             const newScrollHeight = container.scrollHeight;
             container.scrollTop = newScrollHeight - prevScrollHeight;
           }
         });
       } else {
-        setHasMoreOlder((prev) => ({ ...prev, [active]: false }));
+        setHasMoreOlder((prev) => ({ ...prev, [targetNumero]: false }));
       }
     } catch (err) {
       console.warn("[loadOlderMessages] Error:", err);
@@ -1531,6 +1549,7 @@ function ConversasPage() {
       fetchAllMensagens(cid, 300).catch(() => [] as any[]),
       metaPromise,
     ]);
+    if (companyIdRef.current !== cid) return;
 
     setCards((prev) => {
       const map: Record<string, LeadCard> = { ...prev };
@@ -1568,8 +1587,10 @@ function ConversasPage() {
       return { user_id: uid, nome: cleanName, email: fallbackEmail };
     }));
 
+    if (companyIdRef.current !== cid) return;
     // Histórico recente entra em segundo plano, sem varrer 10.000 cards em memória.
     const m = await fetchAllMensagens(cid);
+    if (companyIdRef.current !== cid) return;
     if (m?.length) {
       setMsgs((prev) => {
         const byId = new Map<string, Msg>();
@@ -1605,6 +1626,7 @@ function ConversasPage() {
         .limit(100),
       supabase.from("crm_cards").select(CARD_COLS).eq("company_id", cid).order("ultima_em", { ascending: false, nullsFirst: false }).limit(400),
     ]);
+    if (companyIdRef.current !== cid) return;
 
     if (cds && cds.length > 0) {
       // MERGE inteligente: só altera o estado se houver alguma modificação real nos dados
@@ -1665,6 +1687,9 @@ function ConversasPage() {
               (v.midia_tipo && m.midia_tipo && v.midia_tipo === m.midia_tipo) ||
               (!v.texto && !m.texto)
             ) {
+              if (v.midia_url?.startsWith("blob:")) {
+                try { URL.revokeObjectURL(v.midia_url); } catch {}
+              }
               byId.delete(k);
             }
           }
@@ -3013,15 +3038,21 @@ function ConversasPage() {
     const txt = (text ?? composer).trim();
     if (!txt || !active || !companyId) return;
     if (!activeIsGrupo && isLineDisconnected && !activeSendInstance) {
-      toast.error("A linha deste contato está desconectada. Reconecte em Conexões ou selecione outra linha de WhatsApp.");
+      toast.error(tr(
+        "La línea de este contacto está desconectada. Reconéctala en Conexiones o selecciona otra línea de WhatsApp.",
+        "A linha deste contato está desconectada. Reconecte em Conexões ou selecione outra linha de WhatsApp.",
+        "This contact's line is disconnected. Reconnect it in Connections or select another WhatsApp line.",
+      ));
       return;
     }
+    const targetNumero = active;
+    const cid = companyId;
     const currentReply = effectiveReplyTo;
     setSending(true);
     const targetInstId = activeSendInstance?.id ?? null;
     const tmpId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const optimistic: Msg = {
-      id: tmpId, numero: active, contato_nome: activeConv?.nome ?? null,
+      id: tmpId, numero: targetNumero, contato_nome: activeConv?.nome ?? null,
       direcao: "saida", autor: "humano", texto: txt,
       created_at: new Date().toISOString(), user_id: userId,
       remetente_nome: currentUserName,
@@ -3032,26 +3063,35 @@ function ConversasPage() {
     setComposer("");
     setReplyTo(null);
     try {
-      if (isGrupo(active)) {
+      if (isGrupo(targetNumero)) {
         await enviarGrupoFn({
           data: {
-            jid: active,
+            jid: targetNumero,
             texto: txt,
             replyToMessageId: currentReply?.id ?? null,
             instanceId: targetInstId,
           },
         });
-        if (companyId) void refreshRecent(companyId);
+        if (cid) void refreshRecent(cid);
       } else {
-        const result = await sendFn({ data: { numero: active, texto: txt, contatoNome: activeConv?.nome ?? null, replyToMessageId: currentReply?.id ?? null, instanceId: targetInstId } });
-        if (companyId) void refreshRecent(companyId);
-        if (!result.ok) toast.error(result.error ?? "A mensagem não foi enviada.");
+        const result = await sendFn({ data: { numero: targetNumero, texto: txt, contatoNome: activeConv?.nome ?? null, replyToMessageId: currentReply?.id ?? null, instanceId: targetInstId } });
+        if (!result.ok) {
+          setMsgs((p) => p.filter((m) => m.id !== tmpId));
+          if (activeRef.current === targetNumero) {
+            setComposer((cur) => (cur ? cur : txt));
+            setReplyTo(currentReply);
+          }
+          toast.error(result.error ?? tr("No se pudo enviar el mensaje.", "A mensagem não foi enviada.", "Message could not be sent."));
+        }
+        if (cid) void refreshRecent(cid);
       }
     } catch (e: any) {
       setMsgs((p) => p.filter((m) => m.id !== tmpId));
-      setComposer(txt);
-      setReplyTo(currentReply);
-      toast.error(e?.message ?? "Falha ao enviar");
+      if (activeRef.current === targetNumero) {
+        setComposer((cur) => (cur ? cur : txt));
+        setReplyTo(currentReply);
+      }
+      toast.error(e?.message ?? tr("Error al enviar el mensaje.", "Falha ao enviar", "Failed to send message."));
     } finally {
       setSending(false);
     }
@@ -3060,15 +3100,21 @@ function ConversasPage() {
   async function retryFailedMessage(failedMsg: Msg) {
     if (!active || !companyId || !failedMsg.texto) return;
     if (!activeIsGrupo && isLineDisconnected && !activeSendInstance) {
-      toast.error("A linha está desconectada. Reconecte ou selecione outra linha para reenviar.");
+      toast.error(tr(
+        "La línea está desconectada. Reconéctala o selecciona otra línea para reenviar.",
+        "A linha está desconectada. Reconecte ou selecione outra linha para reenviar.",
+        "The line is disconnected. Reconnect it or select another line to retry.",
+      ));
       return;
     }
+    const targetNumero = active;
+    const cid = companyId;
     try {
       const parsedLoc = parseLocationText(failedMsg.texto);
       if (parsedLoc) {
         await sendLocationFn({
           data: {
-            numero: active,
+            numero: targetNumero,
             latitude: parsedLoc.lat,
             longitude: parsedLoc.lng,
             name: parsedLoc.label ?? null,
@@ -3080,7 +3126,7 @@ function ConversasPage() {
       } else {
         const result = await sendFn({
           data: {
-            numero: active,
+            numero: targetNumero,
             texto: failedMsg.texto,
             contatoNome: activeConv?.nome ?? null,
             replyToMessageId: failedMsg.reply_to_id ?? null,
@@ -3088,7 +3134,7 @@ function ConversasPage() {
           },
         });
         if (!result.ok) {
-          toast.error(result.error ?? "A mensagem não foi enviada.");
+          toast.error(result.error ?? tr("No se pudo enviar el mensaje.", "A mensagem não foi enviada.", "Message could not be sent."));
           return;
         }
       }
@@ -3096,10 +3142,10 @@ function ConversasPage() {
         await supabase.from("mensagens").delete().eq("id", failedMsg.id);
       } catch {}
       setMsgs((p) => p.filter((item) => item.id !== failedMsg.id));
-      void refreshRecent(companyId);
-      toast.success("Mensagem reenviada.");
+      void refreshRecent(cid);
+      toast.success(tr("Mensaje reenviado.", "Mensagem reenviada.", "Message resent."));
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao reenviar");
+      toast.error(e?.message ?? tr("Error al reenviar el mensaje.", "Falha ao reenviar", "Failed to resend message."));
     }
   }
 
@@ -3107,7 +3153,7 @@ function ConversasPage() {
     if (!companyId) return;
     const target = threadOriginInstance ?? instances.find((i) => instanceMatchesChannel(i, activeChannel)) ?? null;
     if (!target) {
-      toast.error("Nenhuma linha encontrada para notificar.");
+      toast.error(tr("No se encontró ninguna línea para notificar.", "Nenhuma linha encontrada para notificar.", "No line found to notify."));
       return;
     }
     try {
@@ -3118,12 +3164,24 @@ function ConversasPage() {
         },
       });
       if (res?.alreadyNotified) {
-        toast.info("O administrador já foi avisado recentemente sobre esta linha.");
+        toast.info(tr(
+          "Ya se avisó al administrador recientemente sobre esta línea.",
+          "O administrador já foi avisado recentemente sobre esta linha.",
+          "The administrator was already notified recently about this line.",
+        ));
       } else {
-        toast.success("Administrador avisado sobre a linha desconectada.");
+        toast.success(tr(
+          "Administrador avisado sobre la línea desconectada.",
+          "Administrador avisado sobre a linha desconectada.",
+          "Administrator notified about the disconnected line.",
+        ));
       }
     } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível avisar o administrador.");
+      toast.error(e?.message ?? tr(
+        "No se pudo avisar al administrador.",
+        "Não foi possível avisar o administrador.",
+        "Could not notify the administrator.",
+      ));
     }
   }
 
@@ -3143,23 +3201,34 @@ function ConversasPage() {
   }
 
   function removeLocalMsg(id: string) {
-    setMsgs((p) => p.filter((m) => m.id !== id));
+    setMsgs((p) => {
+      const target = p.find((m) => m.id === id);
+      if (target?.midia_url?.startsWith("blob:")) {
+        try { URL.revokeObjectURL(target.midia_url); } catch {}
+      }
+      return p.filter((m) => m.id !== id);
+    });
   }
 
   async function syncHistory() {
     if (!active) return;
+    const cid = companyId;
     setSyncing(true);
     try {
       const res = await syncHistoryFn({ data: { numero: active } });
       if (res.ok) {
-        toast.success(`${res.synced} mensagens recuperadas com sucesso.`);
-        if (companyId) {
-          await load(companyId);
-          await refreshRecent(companyId);
+        toast.success(tr(
+          `${res.synced} mensajes recuperados con éxito.`,
+          `${res.synced} mensagens recuperadas com sucesso.`,
+          `${res.synced} messages recovered successfully.`,
+        ));
+        if (cid && companyIdRef.current === cid) {
+          await load(cid);
+          await refreshRecent(cid);
         }
       }
     } catch (e: any) {
-      toast.error(e.message || "Erro ao sincronizar histórico");
+      toast.error(e?.message || tr("Error al sincronizar el historial.", "Erro ao sincronizar histórico", "Failed to sync history."));
     } finally {
       setSyncing(false);
     }
@@ -4514,23 +4583,28 @@ function ConversasPage() {
 
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-[15px] truncate">
-                      {activeGroup?.nome || activeConv?.nome || (activeIsGrupo ? "Grupo do WhatsApp" : active)}
+                      {activeGroup?.nome || activeConv?.nome || (activeIsGrupo ? tr("Grupo de WhatsApp", "Grupo do WhatsApp", "WhatsApp Group") : active)}
                     </div>
                     <div className="text-[11.5px] text-muted-foreground truncate">
-                      {activeIsGrupo ? (activeGroup?.participantes != null ? `${activeGroup.participantes} participantes` : "Grupo do WhatsApp") : iaRespondeAqui ? "⚡ Atendimento automatizado" : 
-                        activeCard?.owner_id === userId
-                          ? t("chat.ticketYours", language === "pt" ? "Em atendimento com você" : language === "en" ? "Assigned to you" : "En atención contigo")
-                          : activeCard?.owner_id
-                            ? `${t("chat.chatBelongsTo", "Este chat es de")} ${members.find((m) => m.user_id === activeCard.owner_id)?.nome ?? t("chat.anotherAgent", "otro atendente")}`
-                            : t("chat.noTicketOpen", language === "pt" ? "Sem responsável" : language === "en" ? "Unassigned" : "Sin responsable asignado")}
+                      {activeIsGrupo
+                        ? (activeGroup?.participantes != null
+                            ? `${activeGroup.participantes} ${tr("participantes", "participantes", "participants")}`
+                            : tr("Grupo de WhatsApp", "Grupo do WhatsApp", "WhatsApp Group"))
+                        : iaRespondeAqui
+                          ? tr("⚡ Atención automatizada", "⚡ Atendimento automatizado", "⚡ Automated support")
+                          : activeCard?.owner_id === userId
+                            ? t("chat.ticketYours", tr("En atención contigo", "Em atendimento com você", "Assigned to you"))
+                            : activeCard?.owner_id
+                              ? `${t("chat.chatBelongsTo", tr("Este chat es de", "Este chat é de", "This chat belongs to"))} ${members.find((m) => m.user_id === activeCard.owner_id)?.nome ?? t("chat.anotherAgent", tr("otro agente", "outro atendente", "another agent"))}`
+                              : t("chat.noTicketOpen", tr("Sin responsable asignado", "Sem responsável", "Unassigned"))}
                     </div>
                   </div>
                   {/* Painel toggle — visível ao lado do nome no mobile/tablet */}
                   <button
                     type="button"
                     onClick={() => setShowDetails((v) => !v)}
-                    title={showDetails ? "Ocultar painel" : "Mostrar painel"}
-                    aria-label={showDetails ? "Ocultar painel" : "Mostrar painel"}
+                    title={showDetails ? tr("Ocultar panel", "Ocultar painel", "Hide panel") : tr("Mostrar panel", "Mostrar painel", "Show panel")}
+                    aria-label={showDetails ? tr("Ocultar panel", "Ocultar painel", "Hide panel") : tr("Mostrar panel", "Mostrar painel", "Show panel")}
                     className="lg:hidden shrink-0 grid size-9 place-items-center rounded-full text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)]"
                   >
                     {showDetails ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
@@ -4624,16 +4698,19 @@ function ConversasPage() {
                             disabled={resumoLoading}
                             onClick={async () => {
                               if (!active) return;
+                              const targetNumero = active;
                               setResumoOpen(true);
                               setResumoLoading(true);
                               setResumoTexto("");
                               try {
-                                const r: any = await resumirFn({ data: { numero: active, language } });
+                                const r: any = await resumirFn({ data: { numero: targetNumero, language } });
+                                if (activeRef.current !== targetNumero) return;
                                 if (r?.ok) setResumoTexto(r.resumo);
-                                else toast.warning(r?.erro ?? "Não foi possível resumir.");
+                                else toast.warning(r?.erro ?? tr("No se pudo generar el resumen.", "Não foi possível resumir.", "Could not summarize."));
                                 if (r?.ok === false) setResumoOpen(false);
                               } catch (e: any) {
-                                toast.error(e?.message ?? "Erro ao resumir");
+                                if (activeRef.current !== targetNumero) return;
+                                toast.error(e?.message ?? tr("Error al resumir", "Erro ao resumir", "Error summarizing"));
                                 setResumoOpen(false);
                               } finally {
                                 setResumoLoading(false);
@@ -4642,7 +4719,7 @@ function ConversasPage() {
                             className="flex items-center gap-2 cursor-pointer py-2"
                           >
                             <Sparkles className="size-4 text-blue-500" />
-                            <span>{resumoLoading ? "Gerando resumo..." : "Resumir com IA"}</span>
+                            <span>{resumoLoading ? tr("Generando resumen...", "Gerando resumo...", "Generating summary...") : tr("Resumir con IA", "Resumir com IA", "Summarize with AI")}</span>
                           </DropdownMenuItem>
                         )}
                         {sentimentoAtivo && (
@@ -4650,18 +4727,21 @@ function ConversasPage() {
                             disabled={sentLoading}
                             onClick={async () => {
                               if (!active) return;
+                              const targetNumero = active;
                               setSentOpen(true);
                               setSentLoading(true);
                               setSentRes(null);
                               try {
-                                const r: any = await sentimentoFn({ data: { numero: active, language } });
+                                const r: any = await sentimentoFn({ data: { numero: targetNumero, language } });
+                                if (activeRef.current !== targetNumero) return;
                                 if (r?.ok) setSentRes(r);
                                 else {
-                                  toast.warning(r?.erro ?? "Não foi possível analisar.");
+                                  toast.warning(r?.erro ?? tr("No se pudo analizar el sentimiento.", "Não foi possível analisar.", "Could not analyze."));
                                   setSentOpen(false);
                                 }
                               } catch (e: any) {
-                                toast.error(e?.message ?? "Erro ao analisar");
+                                if (activeRef.current !== targetNumero) return;
+                                toast.error(e?.message ?? tr("Error al analizar", "Erro ao analisar", "Error analyzing"));
                                 setSentOpen(false);
                               } finally {
                                 setSentLoading(false);
@@ -4670,7 +4750,7 @@ function ConversasPage() {
                             className="flex items-center gap-2 cursor-pointer py-2"
                           >
                             <Gauge className="size-4 text-violet-500" />
-                            <span>{sentLoading ? "Analisando..." : "Analisar sentimento"}</span>
+                            <span>{sentLoading ? tr("Analizando...", "Analisando...", "Analyzing...") : tr("Analizar sentimiento", "Analisar sentimento", "Analyze sentiment")}</span>
                           </DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
@@ -5052,7 +5132,7 @@ function ConversasPage() {
                 onPointerUp={onSheetPointerUp}
                 onPointerCancel={onSheetPointerUp}
                 className="flex-1 py-2 text-base font-bold text-foreground touch-none lg:touch-auto"
-              >{activeIsGrupo ? (language === "pt" ? "Detalhes do grupo" : language === "en" ? "Group details" : "Detalles del grupo") : t("chat.lead_details", undefined, "Detalles del Lead")}</h3>
+              >{activeIsGrupo ? tr("Detalles del grupo", "Detalhes do grupo", "Group details") : t("chat.lead_details", undefined, tr("Detalles del lead", "Detalhes do lead", "Lead details"))}</h3>
               <button
                 type="button"
                 onClick={() => setShowDetails(false)}
@@ -5413,7 +5493,7 @@ const Bubble = memo(function Bubble({
   canDeleteMessage?: boolean;
 }) {
   const instanceMeta = getInstanceVisualMeta(m.instance_id, m.provider, instances);
-  const { t, language } = useLanguage();
+  const { t, tr, language } = useLanguage();
   const isOut = m.direcao === "saida";
   const ia = m.autor === "ia";
   const automacao = m.autor === "automacao";
@@ -5458,7 +5538,7 @@ const Bubble = memo(function Bubble({
     setBusy(true);
     let nota: string | null = null;
     if (rating === "down") {
-      const r = window.prompt("O que estava errado? (opcional)");
+      const r = window.prompt(tr("¿Qué estuvo mal? (opcional)", "O que estava errado? (opcional)", "What was wrong? (optional)"));
       nota = r?.trim() || null;
     }
     const { error } = await supabase.from("agent_feedback").insert({
@@ -5466,16 +5546,24 @@ const Bubble = memo(function Bubble({
       mensagem_texto: m.texto || "", mensagem_id: m.id, numero: m.numero,
     });
     setBusy(false);
-    if (error) { toast.error("Não foi possível salvar o feedback"); return; }
+    if (error) { toast.error(tr("No se pudo guardar el feedback", "Não foi possível salvar o feedback", "Could not save feedback")); return; }
     setFeedback(rating);
-    toast.success(rating === "up" ? "Obrigado! A IA vai manter esse padrão." : "Anotado. A IA vai evitar esse tipo de resposta.");
+    toast.success(
+      rating === "up"
+        ? tr("¡Gracias! La IA mantendrá este estándar.", "Obrigado! A IA vai manter esse padrão.", "Thanks! The AI will keep this pattern.")
+        : tr("Anotado. La IA evitará este tipo de respuesta.", "Anotado. A IA vai evitar esse tipo de resposta.", "Noted. The AI will avoid this type of response."),
+    );
   }
 
   async function react(emoji: string) {
     setShowReactions(false);
     setShowAllReactions(false);
     const next = m.reacao === emoji ? null : emoji;
-    try { await reactFn({ data: { messageId: m.id, emoji: next } }); } catch (e: any) { toast.error(e?.message ?? "Falha"); }
+    try {
+      await reactFn({ data: { messageId: m.id, emoji: next } });
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al reaccionar", "Falha ao reagir", "Failed to react"));
+    }
   }
 
   async function saveEdit() {
@@ -6113,7 +6201,7 @@ function Composer({
   const [notifyingAdmin, setNotifyingAdmin] = useState(false);
   const activeMeta = activeSendInstance ? getInstanceVisualMeta(activeSendInstance.id, activeSendInstance.provider, instances || []) : null;
   const lineBlocked = Boolean(isLineDisconnected && !activeSendInstance);
-  const { t: tr, formatCurrency: fmtCurr, localeCode } = useLanguage();
+  const { t: tr, tr: trLang, formatCurrency: fmtCurr, localeCode } = useLanguage();
   const [composerMode, setComposerMode] = useState<"reply" | "note">("reply");
   const [mentionedIds, setMentionedIds] = useState<string[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -6207,7 +6295,7 @@ function Composer({
         setProdutos((list as Produto[]).filter((p) => p.ativo));
         setProdutosLoaded(true);
       } catch (e: any) {
-        toast.error(e?.message ?? "Falha ao carregar catálogo");
+        toast.error(e?.message ?? trLang("Error al cargar el catálogo", "Falha ao carregar catálogo", "Failed to load catalog"));
       }
     }
   }
@@ -6290,22 +6378,23 @@ function Composer({
 
   async function toggleFavorito(qr: QuickReply) {
     if (!qr.favorito && favoritos.length >= 5) {
-      toast.error("Você pode favoritar no máximo 5 mensagens rápidas");
+      toast.error(trLang("Puedes marcar hasta 5 respuestas rápidas como favoritas", "Você pode favoritar no máximo 5 mensagens rápidas", "You can favorite up to 5 quick replies"));
       return;
     }
     try {
       await toggleFavFn({ data: { id: qr.id, favorito: !qr.favorito } });
       onQuickRepliesChanged?.();
-    } catch (e: any) { toast.error(e?.message ?? "Falha ao favoritar"); }
+    } catch (e: any) { toast.error(e?.message ?? trLang("Error al marcar como favorito", "Falha ao favoritar", "Failed to favorite")); }
   }
 
   async function removeQuickReply(qr: QuickReply) {
-    if (!confirm(`Excluir a mensagem rápida "${qr.titulo || qr.atalho}"?`)) return;
+    const label = qr.titulo || qr.atalho;
+    if (!confirm(trLang(`¿Eliminar la respuesta rápida "${label}"?`, `Excluir a mensagem rápida "${label}"?`, `Delete quick reply "${label}"?`))) return;
     try {
       await deleteQrFn({ data: { id: qr.id } });
-      toast.success("Mensagem rápida excluída");
+      toast.success(trLang("Respuesta rápida eliminada", "Mensagem rápida excluída", "Quick reply deleted"));
       onQuickRepliesChanged?.();
-    } catch (e: any) { toast.error(e?.message ?? "Falha ao excluir"); }
+    } catch (e: any) { toast.error(e?.message ?? trLang("Error al eliminar", "Falha ao excluir", "Failed to delete")); }
   }
 
   function insertQuickReply(qr: QuickReply) {
@@ -6318,7 +6407,7 @@ function Composer({
     }
     // Mídia não é inserida no campo: exige confirmação explícita antes de enviar
     const nome = qr.titulo || qr.media_nome || qr.atalho;
-    if (!confirm(`Enviar o arquivo "${nome}" agora para este contato?`)) return;
+    if (!confirm(trLang(`¿Enviar el archivo "${nome}" ahora a este contacto?`, `Enviar o arquivo "${nome}" agora para este contato?`, `Send file "${nome}" to this contact now?`))) return;
     setShowQuickPanel(false);
     void pickQuickReply(qr);
   }
@@ -6336,7 +6425,7 @@ function Composer({
 
   async function pickQuickReply(qr: QuickReply) {
     if (lineBlocked) {
-      toast.error("A linha está desconectada. Reconecte ou selecione outra linha WhatsApp.");
+      toast.error(trLang("La línea está desconectada. Reconéctala o elige otra línea de WhatsApp.", "A linha está desconectada. Reconecte ou selecione outra linha WhatsApp.", "The line is disconnected. Reconnect or select another WhatsApp line."));
       return;
     }
     if (qr.tipo === "texto") {
@@ -6345,7 +6434,7 @@ function Composer({
       inputRef.current?.focus();
       return;
     }
-    if (!qr.media_url) { toast.error("Mídia sem URL"); return; }
+    if (!qr.media_url) { toast.error(trLang("Archivo multimedia sin URL", "Mídia sem URL", "Media missing URL")); return; }
     setBusy(true);
     setShowTpl(false);
     setText("");
@@ -6374,7 +6463,7 @@ function Composer({
         } });
       }
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao enviar resposta rápida");
+      toast.error(e?.message ?? trLang("Error al enviar la respuesta rápida", "Falha ao enviar resposta rápida", "Failed to send quick reply"));
     } finally {
       setBusy(false);
     }
@@ -6455,7 +6544,7 @@ function Composer({
           }
         } catch (e: any) {
           if (tmpId) onLocalMediaFail?.(tmpId);
-          toast.error(e?.message ?? "Falha ao enviar produto");
+          toast.error(e?.message ?? trLang("Error al enviar el producto", "Falha ao enviar produto", "Failed to send product"));
         } finally {
           setBusy(false);
         }
@@ -6591,9 +6680,11 @@ function Composer({
       });
       if (caption === undefined) setText("");
       if (tmpId) setTimeout(() => onLocalMediaFail?.(tmpId), 500);
+      else URL.revokeObjectURL(localUrl);
     } catch (e: any) {
       if (tmpId) onLocalMediaFail?.(tmpId);
-      toast.error(e?.message ?? "Falha ao enviar mídia");
+      else URL.revokeObjectURL(localUrl);
+      toast.error(e?.message ?? trLang("Error al enviar el archivo", "Falha ao enviar mídia", "Failed to send media"));
     } finally {
       setBusy(false);
     }
@@ -6602,6 +6693,7 @@ function Composer({
 
   /** Mede o volume do microfone em tempo real para desenhar o gráfico da gravação. */
   function startLevelMeter(stream: MediaStream) {
+    stopLevelMeter();
     try {
       const AC: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
       const ctxAudio = new AC();
@@ -6639,7 +6731,26 @@ function Composer({
     setRecLevels([]);
   }
 
+  useEffect(() => {
+    return () => {
+      try {
+        if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
+          mediaRecRef.current.stop();
+        }
+      } catch {}
+      mediaRecRef.current = null;
+      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+      try { void audioCtxRef.current?.close(); } catch {}
+      audioCtxRef.current = null;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; }
+      document.body.classList.remove("rec-noselect");
+    };
+  }, []);
+
   async function startRecording() {
+    stopStream();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -6656,7 +6767,8 @@ function Composer({
       startLevelMeter(stream);
       recTimerRef.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
     } catch (e: any) {
-      toast.error("Não foi possível acessar o microfone: " + (e?.message ?? ""));
+      stopStream();
+      toast.error(trLang("No se pudo acceder al micrófono: ", "Não foi possível acessar o microfone: ", "Could not access microphone: ") + (e?.message ?? ""));
     }
   }
 
@@ -6674,6 +6786,10 @@ function Composer({
   async function stopAndSendAudio() {
     const mr = mediaRecRef.current;
     if (!mr) return;
+    mediaRecRef.current = null;
+    const targetNumero = active;
+    const targetName = activeName;
+    const targetInstanceId = activeSendInstance?.id ?? undefined;
     const blob: Blob = await new Promise((resolve) => {
       mr.onstop = () => resolve(new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" }));
       mr.stop();
@@ -6705,13 +6821,15 @@ function Composer({
     void (async () => {
       try {
         const uploaded = await uploadToStorage(sendBlob, ext, `audio.${ext}`, type.split(";")[0]);
-        await sendAudioFn({ data: { numero: active, contatoNome: activeName, audio: uploaded.url, midiaUrl: null, storageKey: uploaded.storageKey, mimetype: type.split(";")[0], instanceId: activeSendInstance?.id ?? undefined } });
+        await sendAudioFn({ data: { numero: targetNumero, contatoNome: targetName, audio: uploaded.url, midiaUrl: null, storageKey: uploaded.storageKey, mimetype: type.split(";")[0], instanceId: targetInstanceId } });
         // O áudio real já foi gravado no servidor: remove a prévia local
         // para não ficar duplicado (a cópia local não tem duração).
         if (tmpId) setTimeout(() => onLocalMediaFail?.(tmpId), 400);
+        else URL.revokeObjectURL(localUrl);
       } catch (e: any) {
         if (tmpId) onLocalMediaFail?.(tmpId);
-        toast.error(e?.message ?? "Falha ao enviar áudio");
+        else URL.revokeObjectURL(localUrl);
+        toast.error(e?.message ?? trLang("Error al enviar el audio", "Falha ao enviar áudio", "Failed to send audio"));
       }
     })();
 
@@ -6719,6 +6837,7 @@ function Composer({
 
   function cancelRecording() {
     try { mediaRecRef.current?.stop(); } catch {}
+    mediaRecRef.current = null;
     stopStream();
     chunksRef.current = [];
     lockedRef.current = false;
@@ -6771,7 +6890,7 @@ function Composer({
         // Toque curto: trava a gravação (aperta e solta, continua gravando)
         lockedRef.current = true;
         setRecLocked(true);
-        toast.info("Gravando… toque em enviar quando terminar");
+        toast.info(trLang("Grabando… toca enviar cuando termines", "Gravando… toque em enviar quando terminar", "Recording… tap send when finished"));
       } else {
         void stopAndSendAudio();
       }
@@ -7938,6 +8057,7 @@ function NewConversationDialog({
   onOpenChange: (v: boolean) => void;
   onStart: (numero: string, nome: string | null) => void;
 }) {
+  const { tr } = useLanguage();
   const [numero, setNumero] = useState("");
   const [nome, setNome] = useState("");
 
@@ -7947,7 +8067,10 @@ function NewConversationDialog({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const n = normalize(numero);
-    if (n.length < 8) { toast.error("Informe um número válido com código internacional ou DDD."); return; }
+    if (n.length < 8) {
+      toast.error(tr("Ingresa un número válido con código de país o área.", "Informe um número válido com código internacional ou DDD.", "Enter a valid number with country or area code."));
+      return;
+    }
     const withCc = normalizePhone(n);
     onStart(withCc, nome.trim() || null);
     setNumero(""); setNome("");
@@ -7957,35 +8080,35 @@ function NewConversationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Nova conversa</DialogTitle>
+          <DialogTitle>{tr("Nueva conversación", "Nova conversa", "New conversation")}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-3 pt-1">
           <div>
-            <label className="text-[12px] font-semibold text-muted-foreground">Número (com DDD)</label>
+            <label className="text-[12px] font-semibold text-muted-foreground">{tr("Número (con código de país)", "Número (com DDD)", "Number (with area/country code)")}</label>
             <Input
               autoFocus
               value={numero}
               onChange={(e) => setNumero(e.target.value)}
-              placeholder="Ex: 11 91234-5678"
+              placeholder={tr("Ej.: +58 412 123-4567", "Ex: 11 91234-5678", "e.g. +1 555 123-4567")}
               className="mt-1"
             />
             <p className="text-[11px] text-muted-foreground mt-1">
-              Sem o +55 é adicionado automaticamente.
+              {tr("Si omites el código de país, se aplica el prefijo predeterminado.", "Sem o +55 é adicionado automaticamente.", "If omitted, the default country code is added automatically.")}
             </p>
           </div>
           <div>
-            <label className="text-[12px] font-semibold text-muted-foreground">Nome (opcional)</label>
+            <label className="text-[12px] font-semibold text-muted-foreground">{tr("Nombre (opcional)", "Nome (opcional)", "Name (optional)")}</label>
             <Input
               value={nome}
               onChange={(e) => setNome(e.target.value)}
-              placeholder="Como identificar este contato"
+              placeholder={tr("Cómo identificar a este contacto", "Como identificar este contato", "How to identify this contact")}
               className="mt-1"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
             <Button type="submit">
-              <MessageSquareText className="size-4 mr-1.5" /> Abrir conversa
+              <MessageSquareText className="size-4 mr-1.5" /> {tr("Abrir conversación", "Abrir conversa", "Open conversation")}
             </Button>
           </div>
         </form>
@@ -8002,12 +8125,14 @@ function ContactPickerDialog({
   companyId?: string;
   onPick: (numero: string, nome: string | null) => void;
 }) {
+  const { tr } = useLanguage();
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<{ numero: string; nome: string | null }[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!open || !companyId) return;
+    if (!open) { setQ(""); return; }
+    if (!companyId) return;
     let cancel = false;
     setLoading(true);
     const t = setTimeout(async () => {
@@ -8025,7 +8150,7 @@ function ContactPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Iniciar conversa com contato salvo</DialogTitle>
+          <DialogTitle>{tr("Iniciar conversación con contacto guardado", "Iniciar conversa com contato salvo", "Start conversation with saved contact")}</DialogTitle>
         </DialogHeader>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
@@ -8033,14 +8158,15 @@ function ContactPickerDialog({
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar por nome ou número..."
+            placeholder={tr("Buscar por nombre o número...", "Buscar por nome ou número...", "Search by name or number...")}
+            aria-label={tr("Buscar contacto por nombre o número", "Buscar contato por nome ou número", "Search contact by name or number")}
             className="pl-9 h-10 rounded-xl bg-muted/60 border-transparent text-[13px]"
           />
         </div>
         <div className="max-h-[320px] overflow-auto -mx-2 px-2">
-          {loading && <p className="py-6 text-center text-sm text-muted-foreground">Carregando…</p>}
+          {loading && <p className="py-6 text-center text-sm text-muted-foreground">{tr("Cargando…", "Carregando…", "Loading…")}</p>}
           {!loading && rows.length === 0 && (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nenhum contato encontrado.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">{tr("No se encontró ningún contacto.", "Nenhum contato encontrado.", "No contacts found.")}</p>
           )}
           {!loading && rows.map((c) => (
             <button

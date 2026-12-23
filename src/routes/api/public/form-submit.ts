@@ -110,7 +110,11 @@ export const Route = createFileRoute("/api/public/form-submit")({
               camposExtras,
             });
           } catch (e: any) {
-            return cors(new Response(e?.message ?? "erro", { status: 400 }));
+            // No filtrar error crudo (DB/proveedor) a una ruta pública sin auth;
+            // solo mensajes conocidos y seguros de intakeLead.
+            console.error("[form-submit.intake]", e?.message);
+            const safe = e?.message === "numero inválido" || e?.message === "empresa sem usuário ativo";
+            return cors(new Response(safe ? e.message : "erro ao registrar lead", { status: 400 }));
           }
 
           await (supabaseAdmin as any).from("lead_form_submission").insert({
@@ -214,7 +218,8 @@ export const Route = createFileRoute("/api/public/form-submit")({
             }),
           );
         } catch (e: any) {
-          return cors(new Response(e?.message ?? "erro", { status: 400 }));
+          console.error("[form-submit]", e?.message);
+          return cors(new Response("dados inválidos", { status: 400 }));
         }
       },
     },

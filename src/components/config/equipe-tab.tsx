@@ -174,9 +174,7 @@ function UsuariosPanel({
   createSignal: number;
   showInlineCreate: boolean;
 }) {
-  const { t, language } = useLanguage();
-  const isEs = language === "es";
-  const isEn = language === "en";
+  const { t, tr } = useLanguage();
   const list = useServerFn(listTeam);
   const invite = useServerFn(inviteMember);
   const update = useServerFn(updateMember);
@@ -803,15 +801,15 @@ function UsuariosPanel({
           <DialogHeader>
             <DialogTitle>
               {editing
-                ? isEs ? "Editar usuario" : isEn ? "Edit user" : "Editar usuário"
-                : isEs ? "Nuevo Usuario" : isEn ? "New User" : "Novo Usuário"}
+                ? tr("Editar usuario", "Editar usuário", "Edit user")
+                : tr("Nuevo usuario", "Novo usuário", "New user")}
             </DialogTitle>
             <DialogDescription>
-              {isEs
-                ? "Vincula al usuario a una o más conexiones y departamentos."
-                : isEn
-                  ? "Link the user to one or more connections and departments."
-                  : "Vincule o usuário a uma ou mais conexões e departamentos."}
+              {tr(
+                "Vincula al usuario a una o más conexiones y departamentos.",
+                "Vincule o usuário a uma ou mais conexões e departamentos.",
+                "Link the user to one or more connections and departments.",
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -824,32 +822,32 @@ function UsuariosPanel({
               <input ref={fileRef} type="file" accept="image/*" className="hidden"
                 onChange={(e) => onPickPhoto(e.target.files?.[0] ?? null)} />
               <Button type="button" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-                <Upload className="size-3.5 mr-1.5" /> {isEs ? "Foto (opcional)" : isEn ? "Photo (optional)" : "Foto (opcional)"}
+                <Upload className="size-3.5 mr-1.5" /> {tr("Foto (opcional)", "Foto (opcional)", "Photo (optional)")}
               </Button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <Label>{isEs ? "Nombre" : isEn ? "Name" : "Nome"}</Label>
+                <Label>{tr("Nombre", "Nome", "Name")}</Label>
                 <Input required value={nome} onChange={(e) => setNome(e.target.value)} />
               </div>
               <div className="sm:col-span-2">
-                <Label>{isEs ? "Correo electrónico" : "Email"}</Label>
+                <Label>{tr("Correo electrónico", "E-mail", "Email")}</Label>
                 <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!editing} />
               </div>
               <div className="sm:col-span-2">
                 <Label>
                   {editing
-                    ? isEs ? "Nueva contraseña (opcional)" : isEn ? "New password (optional)" : "Nova senha (opcional)"
-                    : isEs ? "Contraseña" : isEn ? "Password" : "Senha"}
+                    ? tr("Nueva contraseña (opcional)", "Nova senha (opcional)", "New password (optional)")
+                    : tr("Contraseña", "Senha", "Password")}
                 </Label>
                 <div className="relative">
                   <Input type={showPwd ? "text" : "password"} required={!editing} minLength={editing ? undefined : 8}
                     value={password} onChange={(e) => setPassword(e.target.value)}
                     placeholder={
                       editing
-                        ? isEs ? "Dejar en blanco para mantener" : isEn ? "Leave blank to keep current" : "Deixe em branco para manter"
-                        : isEs ? "Mínimo 8 caracteres" : isEn ? "Minimum 8 characters" : "Mínimo 8 caracteres"
+                        ? tr("Déjalo en blanco para mantenerla", "Deixe em branco para manter", "Leave blank to keep current")
+                        : tr("Mínimo 8 caracteres", "Mínimo 8 caracteres", "Minimum 8 characters")
                     } className="pr-9" />
                   <button type="button" onClick={() => setShowPwd((v) => !v)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground">
@@ -859,7 +857,7 @@ function UsuariosPanel({
               </div>
 
               <div>
-                <Label>{isEs ? "Perfil Rápido (Preset)" : isEn ? "Quick Profile (Preset)" : "Perfil Rápido (Preset)"}</Label>
+                <Label>{tr("Perfil rápido (preset)", "Perfil Rápido (Preset)", "Quick Profile (Preset)")}</Label>
                 <Select
                   value={role}
                   disabled={editing?.role === "owner"}
@@ -867,39 +865,45 @@ function UsuariosPanel({
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="atendente">{isEs ? "Agente / Vendedor" : isEn ? "Agent / Sales" : "Atendente / Vendedor"}</SelectItem>
-                    <SelectItem value="supervisor">{isEs ? "Supervisor Comercial" : isEn ? "Sales Supervisor" : "Supervisor Comercial"}</SelectItem>
+                    <SelectItem value="atendente">{tr("Agente / Vendedor", "Atendente / Vendedor", "Agent / Sales")}</SelectItem>
+                    <SelectItem value="supervisor">{tr("Supervisor comercial", "Supervisor Comercial", "Sales Supervisor")}</SelectItem>
                     <SelectItem value="marketing">Marketing &amp; Social</SelectItem>
-                    <SelectItem value="admin" disabled={!isOwner}>{isEs ? "Administrador de la Empresa" : isEn ? "Company Admin" : "Administrador da Empresa"}</SelectItem>
+                    <SelectItem value="admin" disabled={!isOwner}>{tr("Administrador de la empresa", "Administrador da Empresa", "Company Admin")}</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-[11px] text-muted-foreground mt-1">
-                  {isEs
-                    ? role === "atendente"
-                      ? "Atiende sus propios chats, transfiere y sigue sus leads en el CRM."
-                      : role === "supervisor"
-                        ? "Ve todos los chats/leads del equipo, edita embudos, sigue reportes y conexiones."
-                        : role === "marketing"
-                          ? "Gestiona campañas masivas, publicaciones, catálogo, automatizaciones y reportes."
-                          : "Acceso total a todos los módulos, equipo, facturación y configuraciones."
-                    : isEn
-                      ? role === "atendente"
-                        ? "Handles assigned chats, transfers conversations and tracks leads in CRM."
-                        : role === "supervisor"
-                          ? "Sees all team chats/leads, edits funnels, tracks reports and connections."
-                          : role === "marketing"
-                            ? "Manages campaigns, social posts, catalog, automations and reports."
-                            : "Full access to all modules, team, billing and settings."
-                      : PERMISSION_PRESETS[role]?.description}
+                  {role === "atendente"
+                    ? tr(
+                        "Atiende sus propios chats, transfiere y sigue sus leads en el CRM.",
+                        PERMISSION_PRESETS.atendente?.description || "Atende seus próprios chats, transfere e acompanha seus leads no CRM.",
+                        "Handles assigned chats, transfers conversations and tracks leads in CRM.",
+                      )
+                    : role === "supervisor"
+                      ? tr(
+                          "Ve todos los chats/leads del equipo, edita embudos, sigue reportes y conexiones.",
+                          PERMISSION_PRESETS.supervisor?.description || "Vê todos os chats/leads da equipe, edita funis, acompanha relatórios e conexões.",
+                          "Sees all team chats/leads, edits funnels, tracks reports and connections.",
+                        )
+                      : role === "marketing"
+                        ? tr(
+                            "Gestiona campañas masivas, publicaciones, catálogo, automatizaciones y reportes.",
+                            PERMISSION_PRESETS.marketing?.description || "Gerencia campanhas, publicações, catálogo, automações e relatórios.",
+                            "Manages campaigns, social posts, catalog, automations and reports.",
+                          )
+                        : tr(
+                            "Acceso total a todos los módulos, equipo, facturación y configuraciones.",
+                            PERMISSION_PRESETS[role]?.description || "Acesso total a todos os módulos, equipe, faturamento e configurações.",
+                            "Full access to all modules, team, billing and settings.",
+                          )}
                 </p>
               </div>
 
               <div>
-                <Label>{isEs ? "Rol personalizado" : isEn ? "Custom role" : "Função personalizada"}</Label>
+                <Label>{tr("Rol personalizado", "Função personalizada", "Custom role")}</Label>
                 <Select value={customRoleId} onValueChange={setCustomRoleId}>
-                  <SelectTrigger><SelectValue placeholder={isEs ? "Ninguno" : isEn ? "None" : "Nenhuma"} /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder={tr("Ninguno", "Nenhuma", "None")} /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">{isEs ? "Ninguno" : isEn ? "None" : "Nenhuma"}</SelectItem>
+                    <SelectItem value="__none__">{tr("Ninguno", "Nenhuma", "None")}</SelectItem>
                     {roles.filter((r) => r.ativo).map((r) => (
                       <SelectItem key={r.id} value={r.id}>{r.nome}</SelectItem>
                     ))}
@@ -910,7 +914,7 @@ function UsuariosPanel({
               <div>
                 <Label className="flex items-center gap-1.5">
                   <MessageSquare className="size-3.5" />{" "}
-                  {isEs ? "Máx. atenciones simultáneas" : isEn ? "Max concurrent chats" : "Máx. atendimentos simultâneos"}
+                  {tr("Máx. atenciones simultáneas", "Máx. atendimentos simultâneos", "Max concurrent chats")}
                 </Label>
                 <Input type="number" min={1} max={999} value={maxChats}
                   onChange={(e) => setMaxChats(Math.max(1, Number(e.target.value) || 1))} />
@@ -919,10 +923,10 @@ function UsuariosPanel({
 
             {/* Departamentos */}
             <div>
-              <Label>{isEn ? "Departments" : "Departamentos"}</Label>
+              <Label>{tr("Departamentos", "Departamentos", "Departments")}</Label>
               {deps.length === 0 ? (
                 <p className="text-xs text-muted-foreground mt-1">
-                  {isEs ? "Ningún departamento registrado." : isEn ? "No departments registered." : "Nenhum departamento cadastrado."}
+                  {tr("Ningún departamento registrado.", "Nenhum departamento cadastrado.", "No departments registered.")}
                 </p>
               ) : (
                 <div className="mt-2 flex flex-wrap gap-1.5 p-3 border rounded-md">
@@ -947,10 +951,10 @@ function UsuariosPanel({
 
             {/* Conexões */}
             <div>
-              <Label>{isEs ? "Conexiones vinculadas" : isEn ? "Linked connections" : "Conexões vinculadas"}</Label>
+              <Label>{tr("Conexiones vinculadas", "Conexões vinculadas", "Linked connections")}</Label>
               {instances.length === 0 ? (
                 <p className="text-xs text-muted-foreground mt-1">
-                  {isEs ? "Ninguna conexión disponible." : isEn ? "No connections available." : "Nenhuma conexão disponível."}
+                  {tr("Ninguna conexión disponible.", "Nenhuma conexão disponível.", "No connections available.")}
                 </p>
               ) : (
                 <div className="mt-2 flex flex-wrap gap-1.5 p-3 border rounded-md">
@@ -971,17 +975,17 @@ function UsuariosPanel({
 
             {/* Funis */}
             <div>
-              <Label>{isEs ? "Embudos con acceso" : isEn ? "Accessible funnels" : "Funis com acesso"}</Label>
+              <Label>{tr("Embudos con acceso", "Funis com acesso", "Accessible funnels")}</Label>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                {isEs
-                  ? "Si no se marca ninguno, el usuario ve todos los embudos. Los dueños y administradores siempre ven todos."
-                  : isEn
-                    ? "If none is selected, the user sees all funnels. Owners and administrators always see all."
-                    : "Se nenhum for marcado, o usuário vê todos os funis. Donos e administradores sempre veem todos."}
+                {tr(
+                  "Si no marcas ninguno, el usuario ve todos los embudos. Los dueños y administradores siempre ven todos.",
+                  "Se nenhum for marcado, o usuário vê todos os funis. Donos e administradores sempre veem todos.",
+                  "If none is selected, the user sees all funnels. Owners and administrators always see all.",
+                )}
               </p>
               {pipes.length === 0 ? (
                 <p className="text-xs text-muted-foreground mt-1">
-                  {isEs ? "Ningún embudo registrado." : isEn ? "No funnels registered." : "Nenhum funil cadastrado."}
+                  {tr("Ningún embudo registrado.", "Nenhum funil cadastrado.", "No funnels registered.")}
                 </p>
               ) : (
                 <div className="mt-2 flex flex-wrap gap-1.5 p-3 border rounded-md">
@@ -1008,7 +1012,7 @@ function UsuariosPanel({
               >
                 <span className="flex items-center gap-2">
                   <KeyRound className="size-3.5 text-primary" />
-                  {isEs ? "Permisos individuales de este usuario" : isEn ? "Individual user permissions" : "Permissões individuais deste usuário"}
+                  {tr("Permisos individuales de este usuario", "Permissões individuais deste usuário", "Individual user permissions")}
                 </span>
                 {permsExpanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
               </button>
@@ -1018,12 +1022,10 @@ function UsuariosPanel({
                   <div className="rounded-md bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
                     <Lock className="size-3.5 mt-0.5 shrink-0" />
                     <span>
-                      {isEs ? (
-                        <><b>Plan / Facturación</b>, <b>Gestión de Equipo</b> y <b>Restablecer Sistema</b> están siempre restringidos a Propietario y Administradores.</>
-                      ) : isEn ? (
-                        <><b>Plan / Billing</b>, <b>Team Management</b> and <b>Reset System</b> are always restricted to Owners and Administrators.</>
-                      ) : (
-                        <><b>Plano / Faturamento</b>, <b>Gestão de Equipe</b> e <b>Resetar Sistema</b> ficam sempre restritos ao Proprietário e Administradores.</>
+                      {tr(
+                        "Plan / Facturación, Gestión de Equipo y Restablecer Sistema están siempre restringidos al Propietario y Administradores.",
+                        "Plano / Faturamento, Gestão de Equipe e Resetar Sistema ficam sempre restritos ao Proprietário e Administradores.",
+                        "Plan / Billing, Team Management and Reset System are always restricted to Owners and Administrators.",
                       )}
                     </span>
                   </div>
@@ -1080,13 +1082,13 @@ function UsuariosPanel({
 
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setDlgOpen(false)}>
-                {isEn ? "Cancel" : "Cancelar"}
+                {tr("Cancelar", "Cancelar", "Cancel")}
               </Button>
               <Button type="submit" disabled={busy}>
                 {busy ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : null}
                 {editing
-                  ? isEs ? "Guardar" : isEn ? "Save" : "Salvar"
-                  : isEs ? "Registrar" : isEn ? "Create" : "Cadastrar"}
+                  ? tr("Guardar", "Salvar", "Save")
+                  : tr("Registrar", "Cadastrar", "Create")}
               </Button>
             </DialogFooter>
           </form>

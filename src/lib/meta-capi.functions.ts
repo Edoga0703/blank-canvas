@@ -188,17 +188,25 @@ export const testMetaCapiConnectionFn = createServerFn({ method: "POST" })
 export const sendManualLeadConversionFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { cardId: string; eventName: MetaMessagingEventName; value?: number }) => {
-    if (!d?.cardId || !d?.eventName) throw new Error("cardId y eventName son requeridos");
-    if (!ALLOWED_META_MESSAGING_EVENTS.has(d.eventName)) {
-      throw new Error(`Evento Meta CAPI inválido: ${d.eventName}`);
+    const cardId = typeof d?.cardId === "string" ? d.cardId.trim() : "";
+    const eventName = typeof d?.eventName === "string" ? (d.eventName.trim() as MetaMessagingEventName) : ("" as MetaMessagingEventName);
+    if (!cardId || !eventName) throw new Error("cardId y eventName son requeridos");
+    if (!ALLOWED_META_MESSAGING_EVENTS.has(eventName)) {
+      throw new Error(`Evento Meta CAPI inválido: ${eventName}`);
     }
     if (d.value !== undefined && (!Number.isFinite(Number(d.value)) || Number(d.value) < 0)) {
       throw new Error("El valor de la conversión debe ser un número mayor o igual a 0.");
     }
-    return d;
+    return {
+      cardId,
+      eventName,
+      value: d.value !== undefined ? Number(d.value) : undefined,
+    };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.view", "Sem permissão para enviar conversões Meta CAPI.");
     const { sendMetaConversionForLead, META_BUSINESS_MESSAGING_EVENTS } = await import("./meta-capi.server");
     if (!META_BUSINESS_MESSAGING_EVENTS.includes(data.eventName)) {
       throw new Error(`Evento Meta CAPI inválido: ${data.eventName}`);
@@ -218,15 +226,18 @@ export const listMetaCapiLogsFn = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const rawLimit = Number(data?.limit);
+    const safeLimit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(Math.floor(rawLimit), 100)) : 30;
     let query = (supabaseAdmin as any)
       .from("meta_capi_event_log")
       .select("id, card_id, event_name, action_source, messaging_channel, dataset_id, ctwa_clid, value, currency, status, fbtrace_id, error_message, created_at")
       .eq("company_id", companyId)
       .order("created_at", { ascending: false })
-      .limit(Math.min(Number(data?.limit) || 30, 100));
+      .limit(safeLimit);
 
-    if (data?.cardId) {
-      query = query.eq("card_id", data.cardId);
+    const safeCardId = typeof data?.cardId === "string" ? data.cardId.trim() : "";
+    if (safeCardId) {
+      query = query.eq("card_id", safeCardId);
     }
 
     const { data: logs, error: logsErr } = await query;
