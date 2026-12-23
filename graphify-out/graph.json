@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T03:10:53.554149+00:00",
+  "generated_at": "2026-12-23T03:14:39.844397+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2535,7 +2535,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 42404
+      "bytes": 42430
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -2559,11 +2559,11 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 87862
+      "bytes": 87888
     },
     {
       "path": "src/routes/app/comercial.tsx",
-      "bytes": 54150
+      "bytes": 54153
     },
     {
       "path": "src/routes/app/templates.tsx",
@@ -2975,7 +2975,7 @@
     },
     {
       "path": "src/components/content/meta-social-intelligence.tsx",
-      "bytes": 12788
+      "bytes": 12814
     },
     {
       "path": "src/components/content/meta-content-center.tsx",
@@ -14733,6 +14733,10 @@
     },
     {
       "source": "src/routes/app/contatos.tsx",
+      "target": "@/lib/local-date"
+    },
+    {
+      "source": "src/routes/app/contatos.tsx",
       "target": "@/components/ui/input"
     },
     {
@@ -15321,6 +15325,10 @@
     },
     {
       "source": "src/routes/app/configuracoes.tsx",
+      "target": "@/lib/local-date"
+    },
+    {
+      "source": "src/routes/app/configuracoes.tsx",
       "target": "@/components/ui/card"
     },
     {
@@ -15490,6 +15498,10 @@
     {
       "source": "src/routes/app/comercial.tsx",
       "target": "@/config/brand"
+    },
+    {
+      "source": "src/routes/app/comercial.tsx",
+      "target": "@/lib/local-date"
     },
     {
       "source": "src/routes/app/comercial.tsx",
@@ -19034,6 +19046,10 @@
     {
       "source": "src/components/content/meta-social-intelligence.tsx",
       "target": "@/components/ui/table"
+    },
+    {
+      "source": "src/components/content/meta-social-intelligence.tsx",
+      "target": "@/lib/local-date"
     },
     {
       "source": "src/components/content/meta-content-center.tsx",
