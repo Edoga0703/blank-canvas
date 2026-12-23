@@ -21,8 +21,27 @@ export const registerSale = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const ownerId = data.owner_id || context.userId;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let ownerId = context.userId;
+    if (data.owner_id && data.owner_id !== context.userId) {
+      const { getUserEffectivePermissions } = await import("./permissions.server");
+      const perms = await getUserEffectivePermissions(context.supabase, companyId, context.userId);
+      const isPrivileged = perms.isSuperAdmin || perms.role === "owner" || perms.role === "admin";
+      if (!isPrivileged) {
+        throw new Error("Apenas administradores podem atribuir vendas a outro usuário.");
+      }
+      const { data: targetMember } = await (supabaseAdmin as any)
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", companyId)
+        .eq("user_id", data.owner_id)
+        .eq("ativo", true)
+        .maybeSingle();
+      if (!targetMember) {
+        throw new Error("Vendedor informado não pertence a esta empresa.");
+      }
+      ownerId = data.owner_id;
+    }
 
     // 1. Ensure contact exists as a CRM card
     const cleanNum = data.contato_numero.replace(/\D/g, "");
@@ -235,7 +254,40 @@ export const updateSale = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { getUserEffectivePermissions } = await import("./permissions.server");
+    const perms = await getUserEffectivePermissions(context.supabase, companyId, context.userId);
+    const isPrivileged = perms.isSuperAdmin || perms.role === "owner" || perms.role === "admin";
+
+    const { data: existingSale } = await context.supabase
+      .from("crm_venda")
+      .select("id, owner_id, created_by")
+      .eq("id", data.id)
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (!existingSale) throw new Error("Venda não encontrada.");
+
+    const isMine = existingSale.owner_id === context.userId || existingSale.created_by === context.userId;
+    if (!isPrivileged && !isMine) {
+      throw new Error("Sem permissão para editar vendas de outro usuário.");
+    }
+
     const { id, ...patch } = data;
+    if (patch.owner_id !== undefined && patch.owner_id !== null && patch.owner_id !== existingSale.owner_id) {
+      if (!isPrivileged) {
+        throw new Error("Apenas administradores podem reatribuir o vendedor da venda.");
+      }
+      const { data: targetMember } = await (context.supabase as any)
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", companyId)
+        .eq("user_id", patch.owner_id)
+        .eq("ativo", true)
+        .maybeSingle();
+      if (!targetMember) {
+        throw new Error("Vendedor informado não pertence a esta empresa.");
+      }
+    }
+
     const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as any;
     const { error } = await context.supabase
       .from("crm_venda")
@@ -251,6 +303,24 @@ export const deleteSale = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { getUserEffectivePermissions } = await import("./permissions.server");
+    const perms = await getUserEffectivePermissions(context.supabase, companyId, context.userId);
+    const isPrivileged = perms.isSuperAdmin || perms.role === "owner" || perms.role === "admin";
+
+    if (!isPrivileged) {
+      const { data: existingSale } = await context.supabase
+        .from("crm_venda")
+        .select("id, owner_id, created_by")
+        .eq("id", data.id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (!existingSale) throw new Error("Venda não encontrada.");
+      const isMine = existingSale.owner_id === context.userId || existingSale.created_by === context.userId;
+      if (!isMine) {
+        throw new Error("Sem permissão para excluir vendas de outro usuário.");
+      }
+    }
+
     const { error } = await context.supabase
       .from("crm_venda")
       .delete()

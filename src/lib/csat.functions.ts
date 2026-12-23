@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
 import { getRequest } from "@tanstack/react-start/server";
+import { z } from "zod";
 
 async function resolveCompanyId(supabase: any, userId: string): Promise<string> {
   return resolveCompanyIdCached(supabase, userId);
@@ -35,6 +36,8 @@ export const moveLeadToCsatDestino = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const numero = String(data.numero).replace(/\D/g, "");
     if (!numero) return { ok: false as const };
     const { data: comp } = await supabase.from("company").select("csat_move_para_posvenda,csat_destino_pipeline_id,csat_destino_stage_id").eq("id", companyId).maybeSingle();
@@ -62,6 +65,8 @@ export const sendCsat = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const numero = String(data.numero).replace(/\D/g, "");
     if (!numero) throw new Error("Número inválido.");
 
@@ -150,18 +155,44 @@ export const sendCsat = createServerFn({ method: "POST" })
   });
 
 
+const submitCsatSchema = z.object({
+  token: z.string().trim().min(8, "Token inválido.").max(128, "Token inválido."),
+  score: z.number().finite("Nota inválida.").int("Nota inválida.").min(1, "Nota inválida.").max(5, "Nota inválida."),
+  comentario: z.string().trim().max(2000, "Comentário muito longo.").optional().nullable(),
+});
+
 export const submitCsat = createServerFn({ method: "POST" })
-  .inputValidator((d: { token: string; score: number; comentario?: string }) => d)
+  .inputValidator((d: unknown) => submitCsatSchema.parse(d))
   .handler(async ({ data }) => {
-    if (!data.token || data.score < 1 || data.score > 5) throw new Error("Dados inválidos.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: row } = await (supabaseAdmin as any).from("csat_response").select("id, respondido_em").eq("token", data.token).maybeSingle();
+    const { data: row } = await (supabaseAdmin as any)
+      .from("csat_response")
+      .select("id, respondido_em, estado, expira_em")
+      .eq("token", data.token)
+      .maybeSingle();
     if (!row) throw new Error("Pesquisa não encontrada.");
     if (row.respondido_em) throw new Error("Pesquisa já respondida.");
-    const { error } = await (supabaseAdmin as any).from("csat_response").update({
-      score: data.score, comentario: data.comentario ?? null, respondido_em: new Date().toISOString(),
-    }).eq("id", row.id);
+    if (row.estado === "abandonado") throw new Error("Pesquisa expirada ou encerrada.");
+    if (row.expira_em) {
+      const expMs = new Date(row.expira_em).getTime();
+      if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+        throw new Error("Pesquisa expirada.");
+      }
+    }
+    const { data: updated, error } = await (supabaseAdmin as any)
+      .from("csat_response")
+      .update({
+        score: data.score,
+        comentario: data.comentario ? data.comentario.slice(0, 2000) : null,
+        respondido_em: new Date().toISOString(),
+        ...(row.estado ? { estado: "respondido" } : {}),
+      })
+      .eq("id", row.id)
+      .is("respondido_em", null)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!updated) throw new Error("Pesquisa já respondida.");
     return { ok: true };
   });
 
