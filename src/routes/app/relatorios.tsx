@@ -34,8 +34,10 @@ export const Route = createFileRoute("/app/relatorios")({
   component: RelatoriosPage,
 });
 
+import { localIsoDate } from "@/lib/local-date";
+
 type Row = Record<string, any>;
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+const isoDay = (d: Date) => localIsoDate(d);
 
 const COR: Record<string, string> = {
   resolvido: "bg-prospect-success text-prospect-success-foreground",

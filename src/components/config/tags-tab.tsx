@@ -90,7 +90,9 @@ export function TagsTab() {
           <div>
             <div className="text-xl sm:text-2xl font-bold leading-none">{totalContatos}</div>
             <div className="text-xs text-muted-foreground mt-1">
-              {tr("Contactos etiquetados", "Contatos taggeados", "Tagged contacts")}
+              {totalContatos === 1
+                ? tr("Contacto etiquetado", "Contato taggeado", "Tagged contact")
+                : tr("Contactos etiquetados", "Contatos taggeados", "Tagged contacts")}
             </div>
           </div>
         </Card>

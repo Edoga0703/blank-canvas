@@ -23,6 +23,7 @@ import {
   syncMetaContentHistory,
 } from "@/lib/meta-history.functions";
 import { replyMetaComment } from "@/lib/meta-content.functions";
+import { localIsoDate } from "@/lib/local-date";
 import {
   replySocialComment,
   syncPostComments,
@@ -134,11 +135,11 @@ export function MetaContentHistory() {
       const analysisEnd = until ? new Date(`${until}T23:59:59`) : new Date();
       const analysisStart = since ? new Date(`${since}T00:00:00`) : new Date(analysisEnd.getTime() - 30 * 86400_000);
       const span = Math.max(analysisEnd.getTime() - analysisStart.getTime(), 86400_000);
-      const previousStart = new Date(analysisStart.getTime() - span).toISOString().slice(0, 10);
+      const previousStart = localIsoDate(new Date(analysisStart.getTime() - span));
       const [a, p, analysis, g] = await Promise.all([
         listAccounts(),
         listPosts({ data: { network: network === "all" ? undefined : network, accountId: accountId === "all" ? undefined : accountId, format: format === "all" ? undefined : format, since: since || undefined, until: until || undefined, limit: 100, offset: 0 } }),
-        listPosts({ data: { network: network === "all" ? undefined : network, accountId: accountId === "all" ? undefined : accountId, format: format === "all" ? undefined : format, since: previousStart, until: until || analysisEnd.toISOString().slice(0, 10), limit: 100, offset: 0 } }),
+        listPosts({ data: { network: network === "all" ? undefined : network, accountId: accountId === "all" ? undefined : accountId, format: format === "all" ? undefined : format, since: previousStart, until: until || localIsoDate(analysisEnd), limit: 100, offset: 0 } }),
         growth({ data: { accountId: accountId === "all" ? undefined : accountId } }),
       ]);
       let accs = a.accounts as Account[];
