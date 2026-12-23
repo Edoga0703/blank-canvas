@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T01:45:59.432146+00:00",
+  "generated_at": "2026-12-23T03:10:53.554149+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2010,6 +2010,10 @@
       "bytes": 24905
     },
     {
+      "path": "src/lib/local-date.ts",
+      "bytes": 292
+    },
+    {
       "path": "src/lib/omnichannel-publish.server.ts",
       "bytes": 7135
     },
@@ -2131,7 +2135,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 274181
+      "bytes": 274236
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2535,7 +2539,7 @@
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 26180
+      "bytes": 26217
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
@@ -2983,7 +2987,7 @@
     },
     {
       "path": "src/components/content/meta-content-history.tsx",
-      "bytes": 50293
+      "bytes": 50316
     },
     {
       "path": "src/components/content/omnichannel-analytics.tsx",
@@ -3195,7 +3199,7 @@
     },
     {
       "path": "src/components/config/tags-tab.tsx",
-      "bytes": 10529
+      "bytes": 10649
     },
     {
       "path": "src/components/config/company-logo-dialog.tsx",
@@ -14889,6 +14893,10 @@
     },
     {
       "source": "src/routes/app/relatorios.tsx",
+      "target": "@/lib/local-date"
+    },
+    {
+      "source": "src/routes/app/relatorios.tsx",
       "target": "xlsx"
     },
     {
@@ -19198,6 +19206,10 @@
     {
       "source": "src/components/content/meta-content-history.tsx",
       "target": "@/lib/meta-content.functions"
+    },
+    {
+      "source": "src/components/content/meta-content-history.tsx",
+      "target": "@/lib/local-date"
     },
     {
       "source": "src/components/content/meta-content-history.tsx",
