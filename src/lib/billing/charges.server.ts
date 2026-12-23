@@ -114,113 +114,150 @@ async function customerFor(companyId: string) {
 }
 
 
-/** Marca a cobrança como paga e libera plano/adicionais/plugins dela. */
+/** Marca a cobrança como paga (claim atômico CAS) e libera plano/adicionais/plugins dela. */
 export async function settleCharge(chargeId: string, opts?: { manual?: boolean }) {
   const supabase = await admin();
   const { data: charge } = await supabase.from("billing_charge").select("*").eq("id", chargeId).maybeSingle();
   if (!charge) throw new Error("Cobrança não encontrada");
   if (charge.status === "paid") return { ok: true, already: true };
 
-  const { data: items } = await supabase
-    .from("billing_charge_item").select("*").eq("charge_id", chargeId);
-
   const agora = new Date();
-  const isAnnual = String(charge.ciclo_ref || "").startsWith("annual:");
-  const periodDays = isAnnual ? 365 : 30;
-  const periodEnd = new Date(agora.getTime() + periodDays * 86400000).toISOString();
+  const prevStatus = String(charge.status || "pending");
+  const { data: claimed, error: claimErr } = await supabase
+    .from("billing_charge")
+    .update({
+      status: "paid",
+      paid_at: agora.toISOString(),
+      erro: opts?.manual ? "baixa manual" : null,
+    })
+    .eq("id", chargeId)
+    .neq("status", "paid")
+    .select("id")
+    .maybeSingle();
 
-  for (const item of items ?? []) {
-    if (item.tipo === "plan" || item.tipo === "plano") {
-      await (supabase as any).from("subscription").upsert({
-        company_id: charge.company_id,
-        plan_id: item.ref_id,
-        provider: charge.provider || "manual",
-        moeda: charge.provider === "manual_usd" ? "USD" : "BRL",
-        ciclo: isAnnual ? "anual" : "mensal",
-        status: "active",
-        current_period_start: agora.toISOString(),
-        current_period_end: periodEnd,
-        proxima_cobranca: periodEnd,
-        metodo_pagamento: charge.metodo,
-        updated_at: agora.toISOString(),
-      }, { onConflict: "company_id" });
-      await supabase.from("company").update({ status_cobranca: "ativo" }).eq("id", charge.company_id);
-      let creditsTopped = false;
-      if (item.ref_slug) {
-        const { data: novoSaldo, error: creditError } = await supabase.rpc("topup_plan_credits", {
-          _company_id: charge.company_id,
-          _plan_slug: item.ref_slug,
-        });
-        if (!creditError && novoSaldo != null) {
-          creditsTopped = true;
-        } else {
-          console.warn("[billing] créditos não renovados via RPC, aplicando fallback do plano", {
-            companyId: charge.company_id,
-            slug: item.ref_slug,
-            motivo: creditError?.message ?? "plano sem créditos configurados",
+  if (claimErr) throw new Error(`Falha ao reclamar cobrança ${chargeId}: ${claimErr.message}`);
+  if (!claimed) return { ok: true, already: true };
+
+  try {
+    const { data: items, error: itemsErr } = await supabase
+      .from("billing_charge_item").select("*").eq("charge_id", chargeId);
+    if (itemsErr) throw new Error(`Falha ao carregar itens da cobrança: ${itemsErr.message}`);
+
+    const isAnnual = String(charge.ciclo_ref || "").startsWith("annual:");
+    const periodDays = isAnnual ? 365 : 30;
+    const periodEnd = new Date(agora.getTime() + periodDays * 86400000).toISOString();
+
+    for (const item of items ?? []) {
+      if (item.tipo === "plan" || item.tipo === "plano") {
+        const { error: subErr } = await (supabase as any).from("subscription").upsert({
+          company_id: charge.company_id,
+          plan_id: item.ref_id,
+          provider: charge.provider || "manual",
+          moeda: charge.provider === "manual_usd" ? "USD" : "BRL",
+          ciclo: isAnnual ? "anual" : "mensal",
+          status: "active",
+          current_period_start: agora.toISOString(),
+          current_period_end: periodEnd,
+          proxima_cobranca: periodEnd,
+          metodo_pagamento: charge.metodo,
+          updated_at: agora.toISOString(),
+        }, { onConflict: "company_id" });
+        if (subErr) throw new Error(`Falha ao ativar assinatura: ${subErr.message}`);
+        await supabase.from("company").update({ status_cobranca: "ativo" }).eq("id", charge.company_id);
+        let creditsTopped = false;
+        if (item.ref_slug) {
+          const { data: novoSaldo, error: creditError } = await supabase.rpc("topup_plan_credits", {
+            _company_id: charge.company_id,
+            _plan_slug: item.ref_slug,
           });
-        }
-      }
-      if (!creditsTopped && item.ref_id) {
-        try {
-          const { data: pl } = await (supabase as any)
-            .from("plan")
-            .select("creditos_mensais")
-            .eq("id", item.ref_id)
-            .maybeSingle();
-          const creditosMensais = Number(pl?.creditos_mensais ?? 0);
-          if (creditosMensais > 0) {
-            const { data: comp } = await (supabase as any)
-              .from("company")
-              .select("creditos_saldo")
-              .eq("id", charge.company_id)
-              .maybeSingle();
-            if (Number(comp?.creditos_saldo ?? 0) < creditosMensais) {
-              await (supabase as any)
-                .from("company")
-                .update({ creditos_saldo: creditosMensais })
-                .eq("id", charge.company_id);
-            }
+          if (!creditError && novoSaldo != null) {
+            creditsTopped = true;
+          } else {
+            console.warn("[billing] créditos não renovados via RPC, aplicando fallback do plano", {
+              companyId: charge.company_id,
+              slug: item.ref_slug,
+              motivo: creditError?.message ?? "plano sem créditos configurados",
+            });
           }
-        } catch {}
+        }
+        if (!creditsTopped && item.ref_id) {
+          try {
+            const { data: pl } = await (supabase as any)
+              .from("plan")
+              .select("creditos_mensais")
+              .eq("id", item.ref_id)
+              .maybeSingle();
+            const creditosMensais = Number(pl?.creditos_mensais ?? 0);
+            if (creditosMensais > 0) {
+              const { data: comp } = await (supabase as any)
+                .from("company")
+                .select("creditos_saldo")
+                .eq("id", charge.company_id)
+                .maybeSingle();
+              if (Number(comp?.creditos_saldo ?? 0) < creditosMensais) {
+                await (supabase as any)
+                  .from("company")
+                  .update({ creditos_saldo: creditosMensais })
+                  .eq("id", charge.company_id);
+              }
+            }
+          } catch (fallbackErr: any) {
+            console.warn("[billing] falha no fallback de créditos do plano", {
+              chargeId,
+              companyId: charge.company_id,
+              planId: item.ref_id,
+              error: fallbackErr?.message ?? String(fallbackErr),
+            });
+          }
+        }
+      } else if (item.tipo === "addon" && item.ref_id) {
+        const { data: existing } = await supabase
+          .from("company_addon").select("id")
+          .eq("company_id", charge.company_id).eq("addon_product_id", item.ref_id).maybeSingle();
+        const payload: any = {
+          company_id: charge.company_id,
+          addon_product_id: item.ref_id,
+          quantidade: item.quantidade,
+          provider: charge.provider || "manual",
+          status: "active",
+          current_period_end: periodEnd,
+          canceled_at: null,
+          updated_at: agora.toISOString(),
+        };
+        if (existing?.id) await supabase.from("company_addon").update(payload).eq("id", existing.id);
+        else await supabase.from("company_addon").insert(payload);
+      } else if (item.tipo === "plugin" && item.ref_id) {
+        const { data: existing } = await supabase
+          .from("company_plugin").select("id")
+          .eq("company_id", charge.company_id).eq("plugin_id", item.ref_id).maybeSingle();
+        const payload: any = {
+          company_id: charge.company_id,
+          plugin_id: item.ref_id,
+          assinatura_status: "ativa",
+          current_period_end: periodEnd,
+          updated_at: agora.toISOString(),
+        };
+        if (existing?.id) await supabase.from("company_plugin").update(payload).eq("id", existing.id);
+        else await supabase.from("company_plugin").insert(payload);
       }
-    } else if (item.tipo === "addon" && item.ref_id) {
-      const { data: existing } = await supabase
-        .from("company_addon").select("id")
-        .eq("company_id", charge.company_id).eq("addon_product_id", item.ref_id).maybeSingle();
-      const payload: any = {
-        company_id: charge.company_id,
-        addon_product_id: item.ref_id,
-        quantidade: item.quantidade,
-        provider: charge.provider || "manual",
-        status: "active",
-        current_period_end: periodEnd,
-        canceled_at: null,
-        updated_at: agora.toISOString(),
-      };
-      if (existing?.id) await supabase.from("company_addon").update(payload).eq("id", existing.id);
-      else await supabase.from("company_addon").insert(payload);
-    } else if (item.tipo === "plugin" && item.ref_id) {
-      const { data: existing } = await supabase
-        .from("company_plugin").select("id")
-        .eq("company_id", charge.company_id).eq("plugin_id", item.ref_id).maybeSingle();
-      const payload: any = {
-        company_id: charge.company_id,
-        plugin_id: item.ref_id,
-        assinatura_status: "ativa",
-        current_period_end: periodEnd,
-        updated_at: agora.toISOString(),
-      };
-      if (existing?.id) await supabase.from("company_plugin").update(payload).eq("id", existing.id);
-      else await supabase.from("company_plugin").insert(payload);
     }
+  } catch (err: any) {
+    console.error("[billing] erro ao acreditar cobrança após claim CAS, revertendo status:", {
+      chargeId,
+      prevStatus,
+      error: err?.message ?? String(err),
+    });
+    await supabase
+      .from("billing_charge")
+      .update({
+        status: prevStatus,
+        paid_at: null,
+        erro: `Falha ao acreditar: ${String(err?.message ?? err).slice(0, 300)}`,
+      })
+      .eq("id", chargeId)
+      .eq("status", "paid");
+    throw err;
   }
-
-  await supabase.from("billing_charge").update({
-    status: "paid",
-    paid_at: agora.toISOString(),
-    erro: opts?.manual ? "baixa manual" : null,
-  }).eq("id", chargeId);
 
   return { ok: true };
 }
