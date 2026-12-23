@@ -88,6 +88,7 @@ const migrationPairs = [
   "20261223040000_be011_db001_003_indices_y_rpcs.sql",
   "20261223050000_ola3_p7_revoke_internal_rpcs.sql",
   "20261223060000_db007_cleanup_telemetry_batch.sql",
+  "20261223070000_db007_cleanup_telemetry_7d_skip_locked.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
