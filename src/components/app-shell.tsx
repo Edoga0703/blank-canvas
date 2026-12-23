@@ -1,7 +1,5 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useServerFn } from "@tanstack/react-start";
-import { isUserPartner } from "@/lib/partners.functions";
 
 import {
   LayoutDashboard, Bot, KanbanSquare, LogOut, Smartphone, Shield,
@@ -67,7 +65,6 @@ const PATH_TO_NAV_KEY: Record<string, string> = {
   "/app/plugins": "nav.plugins",
   "/app/configuracoes": "nav.settings",
   "/app/relatorios": "nav.reports",
-  "/app/parceiro": "nav.partner_portal",
 };
 
 
@@ -121,7 +118,6 @@ const sections: { label: string; items: (NavItem & { flag?: string })[] }[] = [
       { to: "/app/plugins", label: "Plugins", icon: Puzzle, flag: "module.plugins", permission: "integracoes.manage" },
       { to: "/app/configuracoes", label: "Configurações", icon: Settings, flag: "module.configuracoes" },
       { to: "/app/relatorios", label: "Relatórios", icon: BarChart3, permission: "relatorios.view" },
-      { to: "/app/parceiro", label: "Portal do Parceiro", icon: Users, capacidade: "parceiro" },
     ],
   },
 ];
@@ -189,14 +185,6 @@ export function AppShell({
   
   const routerBusy = useRouterState({ select: (s) => s.status === 'pending' || s.isLoading });
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
-  const checkPartner = useServerFn(isUserPartner);
-  const [isPartner, setIsPartner] = useState(false);
-
-  useEffect(() => {
-    if (!userId) return;
-    checkPartner().then(setIsPartner).catch(() => setIsPartner(false));
-  }, [userId, checkPartner]);
-
 
   const pendingPath = optimisticPath && optimisticPath !== loc.pathname ? optimisticPath : null;
   const activePath = pendingPath ?? loc.pathname;
@@ -469,7 +457,6 @@ export function AppShell({
             isSuperAdmin={isSuperAdmin}
             isAdmin={isAdmin}
             permissions={effectivePerms}
-            isPartner={isPartner}
             primary={primary}
             companyName={companyName}
             companyLogo={companyLogo}
@@ -573,7 +560,7 @@ export function AppShell({
 }
 
 function Sidebar({
-  activePath, company, isSuperAdmin, isAdmin, permissions, isPartner, primary, companyName, companyLogo, signOut, collapsed, onToggleCollapsed, unreadConversations, onNavigateStart, userName, userEmail, userAvatar, userId,
+  activePath, company, isSuperAdmin, isAdmin, permissions, primary, companyName, companyLogo, signOut, collapsed, onToggleCollapsed, unreadConversations, onNavigateStart, userName, userEmail, userAvatar, userId,
 }: any) {
   const loc = useLocation();
   const { t, language, setLanguage, languages } = useLanguage();
@@ -609,7 +596,6 @@ function Sidebar({
   const { capacidades: capsSidebar, carregando: capsSidebarCarregando } = useCapacidades();
   const isCapacidadeVisible = (slug?: string) => {
     if (!slug) return true;
-    if (slug === "parceiro") return isPartner;
     return capsSidebarCarregando || capsSidebar.includes(slug);
   };
 

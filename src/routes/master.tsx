@@ -72,7 +72,6 @@ const navSections: NavSection[] = [
     items: [
       { to: "/master/financeiro", label: "Financeiro", icon: CreditCard, group: "financeiro" },
       { to: "/master/planos", label: "Catálogo", icon: Package },
-      { to: "/master/parceiros", label: "Parceiros", icon: Users },
     ],
   },
   {

@@ -56,7 +56,6 @@ import { Route as AppDashboardRouteImport } from './routes/app/dashboard'
 import { Route as AppIntegracoesRouteImport } from './routes/app/integracoes'
 import { Route as AppMeuPlanoRouteImport } from './routes/app/meu-plano'
 import { Route as AppOnboardingRouteImport } from './routes/app/onboarding'
-import { Route as AppParceiroRouteImport } from './routes/app/parceiro'
 import { Route as AppPluginsRouteImport } from './routes/app/plugins'
 import { Route as AppPublicacoesRouteImport } from './routes/app/publicacoes'
 import { Route as AppRelatoriosRouteImport } from './routes/app/relatorios'
@@ -86,7 +85,6 @@ import { Route as MasterFinanceiroRouteImport } from './routes/master/financeiro
 import { Route as MasterNotificacoesRouteImport } from './routes/master/notificacoes'
 import { Route as MasterNovaEmpresaRouteImport } from './routes/master/nova-empresa'
 import { Route as MasterPainelRouteImport } from './routes/master/painel'
-import { Route as MasterParceirosRouteImport } from './routes/master/parceiros'
 import { Route as MasterPerfilRouteImport } from './routes/master/perfil'
 import { Route as MasterPlanosRouteImport } from './routes/master/planos'
 import { Route as MasterPluginsRouteImport } from './routes/master/plugins'
@@ -389,11 +387,6 @@ const AppOnboardingRoute = AppOnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => AppRoute,
 } as any)
-const AppParceiroRoute = AppParceiroRouteImport.update({
-  id: '/parceiro',
-  path: '/parceiro',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppPluginsRoute = AppPluginsRouteImport.update({
   id: '/plugins',
   path: '/plugins',
@@ -541,11 +534,6 @@ const MasterNovaEmpresaRoute = MasterNovaEmpresaRouteImport.update({
 const MasterPainelRoute = MasterPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
-  getParentRoute: () => MasterRoute,
-} as any)
-const MasterParceirosRoute = MasterParceirosRouteImport.update({
-  id: '/parceiros',
-  path: '/parceiros',
   getParentRoute: () => MasterRoute,
 } as any)
 const MasterPerfilRoute = MasterPerfilRouteImport.update({
@@ -932,7 +920,6 @@ export interface FileRoutesByFullPath {
   '/app/integracoes': typeof AppIntegracoesRoute
   '/app/meu-plano': typeof AppMeuPlanoRoute
   '/app/onboarding': typeof AppOnboardingRoute
-  '/app/parceiro': typeof AppParceiroRoute
   '/app/plugins': typeof AppPluginsRoute
   '/app/publicacoes': typeof AppPublicacoesRoute
   '/app/relatorios': typeof AppRelatoriosRoute
@@ -961,7 +948,6 @@ export interface FileRoutesByFullPath {
   '/master/notificacoes': typeof MasterNotificacoesRoute
   '/master/nova-empresa': typeof MasterNovaEmpresaRoute
   '/master/painel': typeof MasterPainelRoute
-  '/master/parceiros': typeof MasterParceirosRoute
   '/master/perfil': typeof MasterPerfilRoute
   '/master/planos': typeof MasterPlanosRoute
   '/master/plugins': typeof MasterPluginsRoute
@@ -1071,7 +1057,6 @@ export interface FileRoutesByTo {
   '/app/integracoes': typeof AppIntegracoesRoute
   '/app/meu-plano': typeof AppMeuPlanoRoute
   '/app/onboarding': typeof AppOnboardingRoute
-  '/app/parceiro': typeof AppParceiroRoute
   '/app/plugins': typeof AppPluginsRoute
   '/app/publicacoes': typeof AppPublicacoesRoute
   '/app/relatorios': typeof AppRelatoriosRoute
@@ -1099,7 +1084,6 @@ export interface FileRoutesByTo {
   '/master/notificacoes': typeof MasterNotificacoesRoute
   '/master/nova-empresa': typeof MasterNovaEmpresaRoute
   '/master/painel': typeof MasterPainelRoute
-  '/master/parceiros': typeof MasterParceirosRoute
   '/master/perfil': typeof MasterPerfilRoute
   '/master/planos': typeof MasterPlanosRoute
   '/master/plugins': typeof MasterPluginsRoute
@@ -1212,7 +1196,6 @@ export interface FileRoutesById {
   '/app/integracoes': typeof AppIntegracoesRoute
   '/app/meu-plano': typeof AppMeuPlanoRoute
   '/app/onboarding': typeof AppOnboardingRoute
-  '/app/parceiro': typeof AppParceiroRoute
   '/app/plugins': typeof AppPluginsRoute
   '/app/publicacoes': typeof AppPublicacoesRoute
   '/app/relatorios': typeof AppRelatoriosRoute
@@ -1241,7 +1224,6 @@ export interface FileRoutesById {
   '/master/notificacoes': typeof MasterNotificacoesRoute
   '/master/nova-empresa': typeof MasterNovaEmpresaRoute
   '/master/painel': typeof MasterPainelRoute
-  '/master/parceiros': typeof MasterParceirosRoute
   '/master/perfil': typeof MasterPerfilRoute
   '/master/planos': typeof MasterPlanosRoute
   '/master/plugins': typeof MasterPluginsRoute
@@ -1355,7 +1337,6 @@ export interface FileRouteTypes {
     | '/app/integracoes'
     | '/app/meu-plano'
     | '/app/onboarding'
-    | '/app/parceiro'
     | '/app/plugins'
     | '/app/publicacoes'
     | '/app/relatorios'
@@ -1384,7 +1365,6 @@ export interface FileRouteTypes {
     | '/master/notificacoes'
     | '/master/nova-empresa'
     | '/master/painel'
-    | '/master/parceiros'
     | '/master/perfil'
     | '/master/planos'
     | '/master/plugins'
@@ -1494,7 +1474,6 @@ export interface FileRouteTypes {
     | '/app/integracoes'
     | '/app/meu-plano'
     | '/app/onboarding'
-    | '/app/parceiro'
     | '/app/plugins'
     | '/app/publicacoes'
     | '/app/relatorios'
@@ -1522,7 +1501,6 @@ export interface FileRouteTypes {
     | '/master/notificacoes'
     | '/master/nova-empresa'
     | '/master/painel'
-    | '/master/parceiros'
     | '/master/perfil'
     | '/master/planos'
     | '/master/plugins'
@@ -1634,7 +1612,6 @@ export interface FileRouteTypes {
     | '/app/integracoes'
     | '/app/meu-plano'
     | '/app/onboarding'
-    | '/app/parceiro'
     | '/app/plugins'
     | '/app/publicacoes'
     | '/app/relatorios'
@@ -1663,7 +1640,6 @@ export interface FileRouteTypes {
     | '/master/notificacoes'
     | '/master/nova-empresa'
     | '/master/painel'
-    | '/master/parceiros'
     | '/master/perfil'
     | '/master/planos'
     | '/master/plugins'
@@ -2146,13 +2122,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOnboardingRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/parceiro': {
-      id: '/app/parceiro'
-      path: '/parceiro'
-      fullPath: '/app/parceiro'
-      preLoaderRoute: typeof AppParceiroRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/plugins': {
       id: '/app/plugins'
       path: '/plugins'
@@ -2354,13 +2323,6 @@ declare module '@tanstack/react-router' {
       path: '/painel'
       fullPath: '/master/painel'
       preLoaderRoute: typeof MasterPainelRouteImport
-      parentRoute: typeof MasterRoute
-    }
-    '/master/parceiros': {
-      id: '/master/parceiros'
-      path: '/parceiros'
-      fullPath: '/master/parceiros'
-      preLoaderRoute: typeof MasterParceirosRouteImport
       parentRoute: typeof MasterRoute
     }
     '/master/perfil': {
@@ -2840,7 +2802,6 @@ interface AppRouteChildren {
   AppIntegracoesRoute: typeof AppIntegracoesRoute
   AppMeuPlanoRoute: typeof AppMeuPlanoRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
-  AppParceiroRoute: typeof AppParceiroRoute
   AppPluginsRoute: typeof AppPluginsRoute
   AppPublicacoesRoute: typeof AppPublicacoesRoute
   AppRelatoriosRoute: typeof AppRelatoriosRoute
@@ -2869,7 +2830,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppIntegracoesRoute: AppIntegracoesRoute,
   AppMeuPlanoRoute: AppMeuPlanoRoute,
   AppOnboardingRoute: AppOnboardingRoute,
-  AppParceiroRoute: AppParceiroRoute,
   AppPluginsRoute: AppPluginsRoute,
   AppPublicacoesRoute: AppPublicacoesRoute,
   AppRelatoriosRoute: AppRelatoriosRoute,
@@ -2897,7 +2857,6 @@ interface MasterRouteChildren {
   MasterNotificacoesRoute: typeof MasterNotificacoesRoute
   MasterNovaEmpresaRoute: typeof MasterNovaEmpresaRoute
   MasterPainelRoute: typeof MasterPainelRoute
-  MasterParceirosRoute: typeof MasterParceirosRoute
   MasterPerfilRoute: typeof MasterPerfilRoute
   MasterPlanosRoute: typeof MasterPlanosRoute
   MasterPluginsRoute: typeof MasterPluginsRoute
@@ -2924,7 +2883,6 @@ const MasterRouteChildren: MasterRouteChildren = {
   MasterNotificacoesRoute: MasterNotificacoesRoute,
   MasterNovaEmpresaRoute: MasterNovaEmpresaRoute,
   MasterPainelRoute: MasterPainelRoute,
-  MasterParceirosRoute: MasterParceirosRoute,
   MasterPerfilRoute: MasterPerfilRoute,
   MasterPlanosRoute: MasterPlanosRoute,
   MasterPluginsRoute: MasterPluginsRoute,

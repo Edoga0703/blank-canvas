@@ -16,10 +16,6 @@ export const masterGroups: { id: string; tabs: MasterTab[] }[] = [
     tabs: [{ to: "/master/financeiro", label: "Financeiro" }],
   },
   {
-    id: "parceiros",
-    tabs: [{ to: "/master/parceiros", label: "Parceiros" }],
-  },
-  {
     id: "crm-admin",
     tabs: [{ to: "/master/crm-admin", label: "CRM Admin" }],
   },

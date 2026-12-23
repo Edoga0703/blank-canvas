@@ -88,31 +88,5 @@ export const createCheckoutCompany = createServerFn({ method: "POST" })
       }
     } catch {}
 
-    // Vincula código de indicação (parceiro), se veio no cadastro
-    if (data.referral_code) {
-      try {
-        const { data: partner } = await supabaseAdmin
-          .from("parceiro")
-          .select("id")
-          .eq("codigo_indicacao", data.referral_code)
-          .eq("status", "ativo")
-          .maybeSingle();
-        if (partner) {
-          const { data: existing } = await supabaseAdmin
-            .from("parceiro_indicacao")
-            .select("id")
-            .eq("company_id", companyId)
-            .maybeSingle();
-          if (!existing) {
-            await supabaseAdmin.from("parceiro_indicacao").insert({
-              parceiro_id: partner.id,
-              company_id: companyId,
-              status: "ativo",
-            });
-          }
-        }
-      } catch {}
-    }
-
     return { companyId: companyId as string };
   });

@@ -598,7 +598,6 @@ try {
   "src/lib/lead-photos.functions.ts:resignLeadPhotoUrls",
   "src/lib/meta.functions.ts:backfillMetaProfiles",
   "src/lib/omnichannel-content.functions.ts:recordContentAttributionEvent",
-  "src/lib/partners.functions.ts:trackReferralClick",
   "src/lib/plan-checkout.functions.ts:reconcileAnnualAndUsdChargeMasterFn",
   "src/lib/sectors.functions.ts:transferToSector",
   "src/lib/sectors.functions.ts:responderTransferencia",

@@ -60,8 +60,6 @@ export const Route = createFileRoute("/entrar")({
   component: EntrarPage,
 });
 
-import { trackReferralClick } from "@/lib/partners.functions";
-
 const emailSchema = z.string().email();
 
 function EntrarPage() {
@@ -74,22 +72,6 @@ function EntrarPage() {
     void navigate({ to: "/entrar", search: { ...search, modo }, replace: true });
   };
 
-  // Registra a abertura do link de indicação (uma vez por sessão/código).
-  useEffect(() => {
-    const code = search.ref;
-    if (!code) return;
-    const key = `ref_click_${code}`;
-    try {
-      if (sessionStorage.getItem(key)) return;
-      sessionStorage.setItem(key, "1");
-    } catch {
-      /* sessionStorage indisponível */
-    }
-    void trackReferralClick({
-      data: { codigo: code, referer: document.referrer || undefined },
-    }).catch(() => {});
-  }, [search.ref]);
-
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [email, setEmail] = useState("");
@@ -101,7 +83,7 @@ function EntrarPage() {
   const [signupSentTo, setSignupSentTo] = useState<string | null>(null);
   const [remember, setRemember] = useState(() => getRememberChoice());
 
-  async function routeAfterAuth(referralCode?: string | null) {
+  async function routeAfterAuth(_referralCode?: string | null) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -116,44 +98,6 @@ function EntrarPage() {
     if (roles?.some((r) => r.role === "super_admin")) {
       navigate({ to: "/master/painel", replace: true });
       return;
-    }
-
-    // Identifica se o usuário já tem uma empresa vinculada
-    const { data: cu } = await supabase
-      .from("company_user")
-      .select("company_id")
-      .eq("user_id", user.id)
-      .eq("ativo", true)
-      .maybeSingle();
-
-    // Process referral if exists AND user already has a company
-    if (referralCode && cu?.company_id) {
-      try {
-        const { data: partner } = await supabase
-          .from("parceiro")
-          .select("id")
-          .eq("codigo_indicacao", referralCode)
-          .eq("status", "ativo")
-          .maybeSingle();
-
-        if (partner) {
-          const { data: existing } = await supabase
-            .from("parceiro_indicacao")
-            .select("id")
-            .eq("company_id", cu.company_id)
-            .maybeSingle();
-
-          if (!existing) {
-            await supabase.from("parceiro_indicacao").insert({
-              parceiro_id: partner.id,
-              company_id: cu.company_id,
-              status: "ativo",
-            });
-          }
-        }
-      } catch (e) {
-        console.error("Referral linking failed:", e);
-      }
     }
 
     // Opción A: usuario nuevo entra directo a /app/dashboard -> app.tsx provisiona la empresa en trial y abre onboarding.
