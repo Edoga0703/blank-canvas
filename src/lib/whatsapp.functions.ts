@@ -64,7 +64,7 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
   .inputValidator((d?: { instanceName?: string | null; createNew?: boolean; displayName?: string | null; provider?: string | null; phone?: string | null }) => {
     const phone = normalizePhone(d?.phone || "");
     return {
-      instanceName: d?.instanceName?.trim() || null,
+      instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null,
       createNew: !!d?.createNew,
       displayName: (d?.displayName || "").toString().trim().slice(0, 60) || null,
       phone: phone.length >= 9 ? phone : null,
@@ -225,7 +225,7 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
 
 export const checkWhatsappStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: d?.instanceName?.trim() || null }))
+  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     let companyId: string;
@@ -317,7 +317,7 @@ export const listWhatsappInstances = createServerFn({ method: "POST" })
 export const setWhatsappPaused = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string | null; paused: boolean }) => ({
-    instanceName: d?.instanceName?.trim() || null,
+    instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null,
     paused: !!d.paused,
   }))
   .handler(async ({ context, data }) => {
@@ -346,7 +346,7 @@ export const setWhatsappPaused = createServerFn({ method: "POST" })
 
 export const reconfigureWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: d?.instanceName?.trim() || null }))
+  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -392,7 +392,7 @@ export const reconfigureWebhook = createServerFn({ method: "POST" })
 
 export const disconnectWhatsapp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: d?.instanceName?.trim() || null }))
+  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -449,7 +449,7 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
 
 export const deleteWhatsapp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: d?.instanceName?.trim() || null }))
+  .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -2004,7 +2004,7 @@ export const syncWhatsappHistory = createServerFn({ method: "POST" })
 export const syncDapiCoexistenceHistory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d?: { instanceName?: string | null }) => ({
-    instanceName: d?.instanceName?.trim() || null,
+    instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;

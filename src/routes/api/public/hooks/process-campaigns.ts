@@ -260,37 +260,44 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             if (inst.provider === "dapi_official" || inst.provider === "oficial_meta") {
               const rawMsg = String(c.mensagem || "");
               const trimmedLower = rawMsg.trim().toLowerCase();
+              const applyInstFilter = (q: any) => (inst.id ? q.eq("instance_id", inst.id) : q);
               if (trimmedLower) {
-                const { data: byName, error: nameErr } = await supabaseAdmin
-                  .from("message_hsm_template")
-                  .select("nome, idioma, corpo")
-                  .eq("company_id", c.company_id)
-                  .eq("status", "aprovado")
-                  .eq("nome", trimmedLower)
+                const { data: byName, error: nameErr } = await applyInstFilter(
+                  supabaseAdmin
+                    .from("message_hsm_template")
+                    .select("nome, idioma, corpo")
+                    .eq("company_id", c.company_id)
+                    .eq("status", "aprovado")
+                    .eq("nome", trimmedLower),
+                )
                   .limit(1)
                   .maybeSingle();
                 if (nameErr) console.warn("[process-campaigns] hsm lookup by nome error:", nameErr.message);
                 hsmTpl = (byName as any) ?? null;
               }
               if (!hsmTpl && rawMsg) {
-                const { data: byBody, error: bodyErr } = await supabaseAdmin
-                  .from("message_hsm_template")
-                  .select("nome, idioma, corpo")
-                  .eq("company_id", c.company_id)
-                  .eq("status", "aprovado")
-                  .eq("corpo", rawMsg)
+                const { data: byBody, error: bodyErr } = await applyInstFilter(
+                  supabaseAdmin
+                    .from("message_hsm_template")
+                    .select("nome, idioma, corpo")
+                    .eq("company_id", c.company_id)
+                    .eq("status", "aprovado")
+                    .eq("corpo", rawMsg),
+                )
                   .limit(1)
                   .maybeSingle();
                 if (bodyErr) console.warn("[process-campaigns] hsm lookup by corpo error:", bodyErr.message);
                 hsmTpl = (byBody as any) ?? null;
 
                 if (!hsmTpl && rawMsg.trim() && rawMsg.trim() !== rawMsg) {
-                  const { data: byBodyTrim } = await supabaseAdmin
-                    .from("message_hsm_template")
-                    .select("nome, idioma, corpo")
-                    .eq("company_id", c.company_id)
-                    .eq("status", "aprovado")
-                    .eq("corpo", rawMsg.trim())
+                  const { data: byBodyTrim } = await applyInstFilter(
+                    supabaseAdmin
+                      .from("message_hsm_template")
+                      .select("nome, idioma, corpo")
+                      .eq("company_id", c.company_id)
+                      .eq("status", "aprovado")
+                      .eq("corpo", rawMsg.trim()),
+                  )
                     .limit(1)
                     .maybeSingle();
                   hsmTpl = (byBodyTrim as any) ?? null;

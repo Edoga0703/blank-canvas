@@ -6,8 +6,8 @@ export const prepareR2Upload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     (input: { fileName?: string | null; mimeType?: string | null; sizeBytes: number; storageAccountId?: string | null }) => ({
-      fileName: input?.fileName?.trim().slice(0, 160) || "archivo",
-      mimeType: input?.mimeType?.trim().slice(0, 120) || "application/octet-stream",
+      fileName: (typeof input?.fileName === "string" ? input?.fileName : "").trim().slice(0, 160) || "archivo",
+      mimeType: (typeof input?.mimeType === "string" ? input?.mimeType : "").trim().slice(0, 120) || "application/octet-stream",
       sizeBytes: Number(input?.sizeBytes || 0),
       storageAccountId: input?.storageAccountId || null,
     }),
@@ -24,8 +24,8 @@ export const prepareCatalogR2Upload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     (input: { fileName?: string | null; mimeType?: string | null; sizeBytes: number; storageAccountId?: string | null }) => ({
-      fileName: input?.fileName?.trim().slice(0, 160) || "producto.jpg",
-      mimeType: input?.mimeType?.trim().slice(0, 120) || "image/jpeg",
+      fileName: (typeof input?.fileName === "string" ? input?.fileName : "").trim().slice(0, 160) || "producto.jpg",
+      mimeType: (typeof input?.mimeType === "string" ? input?.mimeType : "").trim().slice(0, 120) || "image/jpeg",
       sizeBytes: Number(input?.sizeBytes || 0),
       storageAccountId: input?.storageAccountId || null,
     }),
@@ -57,11 +57,11 @@ export const uploadR2Direct = createServerFn({ method: "POST" })
       storageAccountId?: string | null;
       prefix?: string | null;
     }) => ({
-      fileName: input?.fileName?.trim().slice(0, 160) || "archivo",
-      mimeType: input?.mimeType?.trim().slice(0, 120) || "application/octet-stream",
+      fileName: (typeof input?.fileName === "string" ? input?.fileName : "").trim().slice(0, 160) || "archivo",
+      mimeType: (typeof input?.mimeType === "string" ? input?.mimeType : "").trim().slice(0, 120) || "application/octet-stream",
       base64: String(input?.base64 || ""),
       storageAccountId: input?.storageAccountId || null,
-      prefix: input?.prefix?.trim().slice(0, 40) || null,
+      prefix: (typeof input?.prefix === "string" ? input?.prefix : "").trim().slice(0, 40) || null,
     }),
   )
   .handler(async ({ context, data }) => {

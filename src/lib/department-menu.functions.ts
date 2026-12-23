@@ -22,6 +22,8 @@ export const saveDepartmentMenu = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "agente.manage", "Sem permissão para configurar o menu de setores.");
     const numbers = data.opcoes.map((option) => option.numero);
     if (new Set(numbers).size !== numbers.length) throw new Error("Cada opção precisa ter um número diferente.");
     if (data.ativo && (!data.texto || data.opcoes.length < 2)) {
@@ -39,15 +41,18 @@ export const saveDepartmentMenu = createServerFn({ method: "POST" })
       if ((departments ?? []).length !== departmentIds.length) throw new Error("Uma das opções usa um setor inválido.");
     }
 
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("agent_config")
       .update({
         menu_setores_ativo: data.ativo,
         menu_setores_texto: data.texto,
         menu_setores_opcoes: data.opcoes,
-      })
+      } as any)
       .eq("id", data.agent_config_id)
-      .eq("company_id", companyId);
+      .eq("company_id", companyId)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!updated) throw new Error("Configuração do agente não encontrada.");
     return { ok: true };
   });

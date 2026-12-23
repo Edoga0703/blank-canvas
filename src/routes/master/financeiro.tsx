@@ -343,7 +343,8 @@ function ClientesPagantes() {
       dataBr(r.proximo_vencimento), SITUACAO[r.situacao]?.label ?? r.situacao,
       ((r.total_pago_cents ?? 0) / 100).toFixed(2).replace(".", ","), dataBr(r.ultimo_pagamento),
     ]);
-    const csv = [header, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const csvCell = (c: unknown) => { const raw = String(c ?? "").replace(/[\r\n]+/g, " ").trim(); const safe = /^[=+@\t\r]/.test(raw) || (/^-/.test(raw) && !/^-[\d.,]/.test(raw)) ? `'${raw}` : raw; return `"${safe.replace(/"/g, '""')}"`; };
+    const csv = [header, ...lines].map((l) => l.map(csvCell).join(";")).join("\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url; a.download = `clientes-pagantes-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
@@ -496,7 +497,8 @@ function Faturas() {
       ((r.amount_cents ?? 0) / 100).toFixed(2).replace(".", ","),
       r.external_id ?? "",
     ]);
-    const csv = [header, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const csvCell = (c: unknown) => { const raw = String(c ?? "").replace(/[\r\n]+/g, " ").trim(); const safe = /^[=+@\t\r]/.test(raw) || (/^-/.test(raw) && !/^-[\d.,]/.test(raw)) ? `'${raw}` : raw; return `"${safe.replace(/"/g, '""')}"`; };
+    const csv = [header, ...lines].map((l) => l.map(csvCell).join(";")).join("\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url; a.download = `faturas-${new Date().toISOString().slice(0, 10)}.csv`; a.click();

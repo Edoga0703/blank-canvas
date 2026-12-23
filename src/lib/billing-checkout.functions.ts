@@ -184,7 +184,7 @@ export const listChargesMaster = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { status?: string | null; busca?: string | null }) => ({
     status: d.status ?? null,
-    busca: (d.busca ?? "").trim() || null,
+    busca: (typeof d.busca === "string" ? d.busca : "").trim() || null,
   }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);

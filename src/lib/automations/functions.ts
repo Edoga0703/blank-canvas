@@ -2379,14 +2379,19 @@ export const getWorkflowAnalyticsFn = createServerFn({ method: "GET" })
       import("./analytics.server"),
     ]);
 
-    // 1. Leer rollup diario histórico
-    const { data: dailyRows } = await (supabaseAdmin as any)
-      .from("automation_node_daily_stats")
-      .select("node_id, selected_port, entered_count, succeeded_count, failed_count, waiting_count")
-      .eq("company_id", companyId)
-      .eq("workflow_id", data.workflowId)
-      .gte("day", cutoffDay)
-      .limit(5000);
+    // 1. Leer rollup diario histórico (paginado para evitar corte PGRST_DB_MAX_ROWS=1000)
+    const dailyRows = await fetchPagedRows<any>(
+      () =>
+        (supabaseAdmin as any)
+          .from("automation_node_daily_stats")
+          .select("node_id, selected_port, entered_count, succeeded_count, failed_count, waiting_count")
+          .eq("company_id", companyId)
+          .eq("workflow_id", data.workflowId)
+          .gte("day", cutoffDay)
+          .order("day", { ascending: false })
+          .order("id", { ascending: true }),
+      { maxRows: 5000, pageSize: 1000 },
+    ).catch(() => [] as any[]);
 
     // 2. Leer ejecuciones no-test del periodo para resumen global y conversiones
     const execs = await fetchPagedRows<any>(
@@ -2404,15 +2409,19 @@ export const getWorkflowAnalyticsFn = createServerFn({ method: "GET" })
 
     let heatmapRows = Array.isArray(dailyRows) ? dailyRows : [];
 
-    // Fallback automático si aún no corrió el rollup diario
+    // Fallback automático si aún no corrió el rollup diario (paginado PGRST_DB_MAX_ROWS=1000)
     if (heatmapRows.length === 0 && execs.length > 0) {
       const execIds = execs.map((e: any) => e.id).slice(0, 500);
-      const { data: stepRows } = await (supabaseAdmin as any)
-        .from("automation_step_runs")
-        .select("node_id, selected_port, status")
-        .eq("company_id", companyId)
-        .in("execution_id", execIds)
-        .limit(5000);
+      const stepRows = await fetchPagedRows<any>(
+        () =>
+          (supabaseAdmin as any)
+            .from("automation_step_runs")
+            .select("node_id, selected_port, status")
+            .eq("company_id", companyId)
+            .in("execution_id", execIds)
+            .order("id", { ascending: true }),
+        { maxRows: 5000, pageSize: 1000 },
+      ).catch(() => [] as any[]);
 
       heatmapRows = (stepRows || []).map((s: any) => ({
         node_id: s.node_id,

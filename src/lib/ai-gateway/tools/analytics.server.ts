@@ -52,6 +52,7 @@ export const analyticsTools: ToolDefinition[] = [
           .select("valor_cents, canal")
           .eq("company_id", ctx.companyId)
           .gte("vendido_em", sinceIso)
+          .order("vendido_em", { ascending: false })
           .limit(500),
         (supabaseAdmin as any)
           .from("whatsapp_instances")

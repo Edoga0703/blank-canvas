@@ -347,13 +347,14 @@ function CampanhasPage() {
     try {
       const r: any = await getOne({ data: { id } });
       const header = "numero,nome,status,enviado_em,erro\n";
+      const csvCell = (c: unknown) => { const raw = String(c ?? "").replace(/[\r\n]+/g, " ").trim(); const safe = /^[=+@\t\r]/.test(raw) || (/^-/.test(raw) && !/^-[\d.,]/.test(raw)) ? `'${raw}` : raw; return `"${safe.replace(/"/g, '""')}"`; };
       const body = (r.targets ?? [])
         .map((t: any) => [
-          t.contato_numero,
-          JSON.stringify(t.contato_nome ?? ""),
-          t.status,
-          t.enviado_em ?? "",
-          JSON.stringify(t.erro ?? ""),
+          csvCell(t.contato_numero ?? ""),
+          csvCell(t.contato_nome ?? ""),
+          csvCell(t.status ?? ""),
+          csvCell(t.enviado_em ?? ""),
+          csvCell(t.erro ?? ""),
         ].join(","))
         .join("\n");
       const blob = new Blob([header + body], { type: "text/csv;charset=utf-8" });

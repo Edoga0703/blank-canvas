@@ -1206,7 +1206,8 @@ function InvoicesCard() {
       r.metodo ?? "",
       r.external_id ?? "",
     ]);
-    const csv = [head, ...linhas].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const csvCell = (c: unknown) => { const raw = String(c ?? "").replace(/[\r\n]+/g, " ").trim(); const safe = /^[=+@\t\r]/.test(raw) || (/^-/.test(raw) && !/^-[\d.,]/.test(raw)) ? `'${raw}` : raw; return `"${safe.replace(/"/g, '""')}"`; };
+    const csv = [head, ...linhas].map((l) => l.map(csvCell).join(";")).join("\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;

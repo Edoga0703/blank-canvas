@@ -306,12 +306,12 @@ export const saveR2StorageAccount = createServerFn({ method: "POST" })
       maxCapacityGb?: number;
     }) => ({
       id: input?.id || null,
-      label: input?.label?.trim() || "Nova Conta R2",
-      accountId: input?.accountId?.trim() || "",
-      accessKeyId: input?.accessKeyId?.trim() || "",
-      secretAccessKey: input?.secretAccessKey?.trim() || "",
-      bucketName: input?.bucketName?.trim() || "",
-      publicDomain: input?.publicDomain?.trim() || null,
+      label: (typeof input?.label === "string" ? input?.label : "").trim() || "Nova Conta R2",
+      accountId: (typeof input?.accountId === "string" ? input?.accountId : "").trim() || "",
+      accessKeyId: (typeof input?.accessKeyId === "string" ? input?.accessKeyId : "").trim() || "",
+      secretAccessKey: (typeof input?.secretAccessKey === "string" ? input?.secretAccessKey : "").trim() || "",
+      bucketName: (typeof input?.bucketName === "string" ? input?.bucketName : "").trim() || "",
+      publicDomain: (typeof input?.publicDomain === "string" ? input?.publicDomain : "").trim() || null,
       priority: Number(input?.priority || 1),
       maxCapacityGb: Number(input?.maxCapacityGb || 8),
     }),
@@ -395,9 +395,9 @@ export const saveGoogleDriveAccount = createServerFn({ method: "POST" })
       maxCapacityTb?: number;
     }) => ({
       id: input?.id || null,
-      label: input?.label?.trim() || "Bóveda Global Google Drive",
-      credentialsJson: input?.credentialsJson?.trim() || "",
-      rootFolderId: input?.rootFolderId?.trim() || null,
+      label: (typeof input?.label === "string" ? input?.label : "").trim() || "Bóveda Global Google Drive",
+      credentialsJson: (typeof input?.credentialsJson === "string" ? input?.credentialsJson : "").trim() || "",
+      rootFolderId: (typeof input?.rootFolderId === "string" ? input?.rootFolderId : "").trim() || null,
       maxCapacityTb: Number(input?.maxCapacityTb || 5),
     }),
   )

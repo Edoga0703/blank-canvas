@@ -165,7 +165,7 @@ async function resolveBriefLanguage(
 export const analyzeBusinessBrief = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { descricao: string; respostas?: Record<string, string>; language?: string; agentId?: string | null }) => {
-    const desc = (d?.descricao || "").trim();
+    const desc = (typeof d?.descricao === "string" ? d.descricao : "").trim();
     if (desc.length < 10) throw new Error("Cuéntanos un poco más sobre el negocio / Conte um pouco mais sobre o negócio.");
     return {
       descricao: desc.slice(0, 8000),
@@ -309,7 +309,7 @@ Responda APENAS JSON válido neste formato:
 export const generateAgentConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { descricao: string; respostas?: Record<string, string>; nome?: string; language?: string; agentId?: string | null }) => {
-    if (!d?.descricao || d.descricao.trim().length < 20) {
+    if (typeof d?.descricao !== "string" || d.descricao.trim().length < 20) {
       throw new Error("Describe tu negocio con al menos algunas frases (mín. 20 caracteres).");
     }
     return {
@@ -937,7 +937,7 @@ export const updateAgentChannels = createServerFn({ method: "POST" })
 export const createAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { nome: string; tipo: string; descricao?: string; language?: string }) => {
-    if (!d?.nome?.trim()) throw new Error("El nombre del agente es obligatorio.");
+    if (typeof d?.nome !== "string" || !d.nome.trim()) throw new Error("El nombre del agente es obligatorio.");
     return {
       nome: d.nome.trim(),
       tipo: d.tipo,
@@ -1058,7 +1058,7 @@ export const listAgentSuggestions = createServerFn({ method: "POST" })
 export const applyAgentSuggestion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { suggestionId: string; agentId?: string | null; ruleText: string; tipo?: string }) => {
-    if (!d?.suggestionId || !d?.ruleText?.trim()) throw new Error("Parâmetros inválidos.");
+    if (!d?.suggestionId || typeof d?.ruleText !== "string" || !d.ruleText.trim()) throw new Error("Parâmetros inválidos.");
     return {
       suggestionId: d.suggestionId,
       agentId: d.agentId || null,
@@ -1318,7 +1318,7 @@ export const simulateSuggestionFix = createServerFn({ method: "POST" })
     if (!d?.suggestionId) throw new Error("ID da sugestão é obrigatório.");
     return {
       suggestionId: d.suggestionId,
-      candidateRule: d.candidateRule?.trim() || undefined,
+      candidateRule: typeof d.candidateRule === "string" ? d.candidateRule.trim() || undefined : undefined,
       agentId: d.agentId || null,
       tipo: d.tipo || "qualificacao",
     };

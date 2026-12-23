@@ -178,7 +178,7 @@ export const submitFeedback = createServerFn({ method: "POST" })
         })
       : [];
     return {
-      category: (d.category || "geral").slice(0, 40),
+      category: (typeof d.category === "string" && d.category ? d.category : "geral").slice(0, 40),
       title, message, link, attachments,
     };
   })

@@ -28,27 +28,29 @@ const PRESET_DEFS = [
 ];
 
 export function PeriodFilter({ value, onChange }: { value: PeriodValue; onChange: (v: PeriodValue) => void }) {
-  const { language } = useLanguage();
+  const { tr } = useLanguage();
   const [open, setOpen] = useState(false);
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
+  const invalidRange = Boolean(de && ate && de > ate);
 
   const presets = PRESET_DEFS.map((p) => ({
     key: p.key,
-    label: language === "es" ? p.es : language === "en" ? p.en : p.pt,
+    label: tr(p.es, p.pt, p.en),
     make: p.make,
   }));
 
   const currentLabel = presets.find((p) => p.key === value.preset)?.label || value.label;
 
   function apply(preset: string) {
-    const p = presets.find((x) => x.key === preset)!;
+    const p = presets.find((x) => x.key === preset);
+    if (!p) return;
     onChange({ range: p.make(), label: p.label, preset });
     setOpen(false);
   }
 
   function applyCustom() {
-    if (!de || !ate) return;
+    if (!de || !ate || de > ate) return;
     const range = customRange(de, ate);
     onChange({ range, label: labelOf(range), preset: "custom" });
     setOpen(false);
@@ -66,6 +68,8 @@ export function PeriodFilter({ value, onChange }: { value: PeriodValue; onChange
         {presets.map((p) => (
           <button
             key={p.key}
+            type="button"
+            aria-pressed={value.preset === p.key}
             onClick={() => apply(p.key)}
             className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium hover:bg-muted transition"
           >
@@ -74,21 +78,26 @@ export function PeriodFilter({ value, onChange }: { value: PeriodValue; onChange
           </button>
         ))}
         <div className="border-t border-[color:var(--hairline)] pt-3 mt-2 space-y-2 px-1">
-          <Label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-            {language === "es" ? "Período específico" : language === "en" ? "Specific period" : "Período específico"}
-          </Label>
+          <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+            {tr("Período específico", "Período específico", "Specific period")}
+          </p>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1 min-w-0">
-              <span className="text-[10px] text-muted-foreground">{language === "es" ? "Desde" : language === "en" ? "From" : "De"}</span>
-              <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="h-9 w-full text-xs px-2" />
+              <Label htmlFor="period-filter-from" className="text-[10px] text-muted-foreground font-normal">{tr("Desde", "De", "From")}</Label>
+              <Input id="period-filter-from" type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} className="h-9 w-full text-xs px-2" />
             </div>
             <div className="space-y-1 min-w-0">
-              <span className="text-[10px] text-muted-foreground">{language === "es" ? "Hasta" : language === "en" ? "To" : "Até"}</span>
-              <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="h-9 w-full text-xs px-2" />
+              <Label htmlFor="period-filter-to" className="text-[10px] text-muted-foreground font-normal">{tr("Hasta", "Até", "To")}</Label>
+              <Input id="period-filter-to" type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} className="h-9 w-full text-xs px-2" />
             </div>
           </div>
-          <Button size="sm" className="w-full h-9 rounded-lg font-bold text-xs" onClick={applyCustom} disabled={!de || !ate}>
-            {language === "en" ? "Apply" : "Aplicar"}
+          {invalidRange && (
+            <p role="alert" className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+              {tr("La fecha inicial no puede ser mayor que la final.", "A data inicial não pode ser maior que a final.", "Start date cannot be after end date.")}
+            </p>
+          )}
+          <Button size="sm" className="w-full h-9 rounded-lg font-bold text-xs" onClick={applyCustom} disabled={!de || !ate || invalidRange}>
+            {tr("Aplicar", "Aplicar", "Apply")}
           </Button>
         </div>
       </PopoverContent>

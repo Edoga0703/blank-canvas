@@ -85,9 +85,9 @@ export const autoDiscoverMetaDatasetFn = createServerFn({ method: "POST" })
     const cfg = await getMetaCapiConfig(companyId);
 
     const incomingToken =
-      data?.accessToken && !data.accessToken.includes("••••") ? data.accessToken.trim() : "";
+      typeof data?.accessToken === "string" && data.accessToken && !data.accessToken.includes("••••") ? data.accessToken.trim() : "";
     const token = incomingToken || cfg.access_token;
-    const nodeId = (data?.nodeId || cfg.waba_id || cfg.page_id || "").trim();
+    const nodeId = (typeof data?.nodeId === "string" && data.nodeId ? data.nodeId : cfg.waba_id || cfg.page_id || "").trim();
 
     if (!token) {
       return { datasetId: null, error: "Ingresa o guarda primero el Access Token de Meta." };
@@ -126,12 +126,12 @@ export const testMetaCapiConnectionFn = createServerFn({ method: "POST" })
     const cfg = await getMetaCapiConfig(companyId);
 
     const incomingToken =
-      data?.accessToken && !data.accessToken.includes("••••") ? data.accessToken.trim() : "";
+      typeof data?.accessToken === "string" && data.accessToken && !data.accessToken.includes("••••") ? data.accessToken.trim() : "";
     const token = incomingToken || cfg.access_token;
-    let datasetId = (data?.datasetId || cfg.dataset_id || "").trim();
-    const wabaId = (data?.wabaId || cfg.waba_id || "").trim();
+    let datasetId = (typeof data?.datasetId === "string" && data.datasetId ? data.datasetId : cfg.dataset_id || "").trim();
+    const wabaId = (typeof data?.wabaId === "string" && data.wabaId ? data.wabaId : cfg.waba_id || "").trim();
     const testEventCode =
-      data?.testEventCode !== undefined ? data.testEventCode.trim() : (cfg.test_event_code || "").trim();
+      typeof data?.testEventCode === "string" ? data.testEventCode.trim() : (cfg.test_event_code || "").trim();
 
     if (!token) {
       return { ok: false, error: "Falta el Access Token de Meta." };

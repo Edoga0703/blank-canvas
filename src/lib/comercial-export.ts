@@ -19,7 +19,12 @@ const LINE: [number, number, number] = [225, 229, 239];
 const SOFT: [number, number, number] = [246, 247, 251];
 
 export function exportCSV(filename: string, headers: string[], rows: Cell[][]) {
-  const esc = (v: Cell) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = (v: Cell) => {
+    if (typeof v === "number") return `"${v}"`;
+    const raw = String(v ?? "").replace(/[\r\n]+/g, " ").trim();
+    const safe = /^[=+@\t\r]/.test(raw) || (/^-/.test(raw) && !/^-[\d.,]/.test(raw)) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const csv = [headers.map(esc).join(";"), ...rows.map((r) => r.map(esc).join(";"))].join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);

@@ -1,26 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { resolveCompanyIdCached } from "./company-cache";
 
 // Lista atendentes disponíveis para receber transferência, junto da conexão vinculada.
 export const listHandoffCandidates = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    const { data: cu } = await supabase
-      .from("company_user")
-      .select("company_id")
-      .eq("user_id", userId)
-      .eq("ativo", true)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-    let companyId = cu?.company_id as string | undefined;
-    if (!companyId) {
-      const { data: isSuper } = await supabase.rpc("is_super_admin");
-      if (isSuper) {
-        const { data: anyC } = await supabase.from("company").select("id").order("created_at", { ascending: true }).limit(1).maybeSingle();
-        companyId = anyC?.id as string | undefined;
-      }
+    let companyId: string | null = null;
+    try {
+      companyId = await resolveCompanyIdCached(supabase, userId);
+    } catch {
+      return { candidates: [] as any[] };
     }
     if (!companyId) return { candidates: [] as any[] };
 
@@ -35,14 +26,23 @@ export const listHandoffCandidates = createServerFn({ method: "POST" })
 
     const [{ data: profs }, { data: insts }] = await Promise.all([
       supabaseAdmin.from("profiles").select("user_id, nome, email").in("user_id", ids),
-      supabaseAdmin.from("whatsapp_instances").select("user_id, numero, instance_name, status").eq("company_id", companyId).in("user_id", ids),
+      supabaseAdmin
+        .from("whatsapp_instances")
+        .select("user_id, numero, instance_name, status")
+        .eq("company_id", companyId)
+        .in("user_id", ids)
+        .order("created_at", { ascending: false }),
     ]);
 
     const profMap = new Map<string, any>();
-    (profs ?? []).forEach((p: any) => profMap.set(p.user_id, p));
+    ((profs ?? []) as any[]).forEach((p: any) => profMap.set(p.user_id, p));
     const instMap = new Map<string, any>();
-    (insts ?? []).forEach((i: any) => instMap.set(i.user_id, i));
-
+    ((insts ?? []) as any[]).forEach((i: any) => {
+      const prev = instMap.get(i.user_id);
+      if (!prev || (prev.status !== "connected" && i.status === "connected")) {
+        instMap.set(i.user_id, i);
+      }
+    });
     const candidates = (members ?? []).map((m: any) => {
       const p = profMap.get(m.user_id);
       const i = instMap.get(m.user_id);

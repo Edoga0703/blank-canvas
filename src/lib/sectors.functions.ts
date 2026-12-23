@@ -92,7 +92,7 @@ export const getSectorRouting = createServerFn({ method: "GET" })
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
 
-    const [{ data: deps }, { data: pipes }, { data: stages }, { data: members }, { data: team }, { data: company }] =
+    const [{ data: deps }, { data: pipes }, { data: stages }, { data: team }, { data: company }] =
       await Promise.all([
         supabase
           .from("department")
@@ -107,18 +107,23 @@ export const getSectorRouting = createServerFn({ method: "GET" })
           .eq("ativo", true)
           .order("ordem"),
         supabase.from("crm_stage").select("id,nome,pipeline_id,ordem").eq("company_id", companyId).order("ordem"),
-        supabase.from("department_member").select("department_id,user_id"),
         supabase.from("company_user").select("user_id").eq("company_id", companyId).eq("ativo", true),
         supabase.from("company").select("distribuicao_manual").eq("id", companyId).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
       ]);
 
-    const teamIds = ((team ?? []) as any[]).map((t) => t.user_id as string);
+    const deptIds = ((deps ?? []) as any[]).map((d: any) => d.id as string);
+    const teamIds = ((team ?? []) as any[]).map((t: any) => t.user_id as string);
     // Atendentes não enxergam o perfil dos colegas via RLS; usamos o client admin
     // apenas para resolver os nomes da própria equipe.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: profiles } = teamIds.length
-      ? await supabaseAdmin.from("profiles").select("user_id,nome,email").in("user_id", teamIds)
-      : { data: [] };
+    const [{ data: profiles }, { data: members }] = await Promise.all([
+      teamIds.length
+        ? supabaseAdmin.from("profiles").select("user_id,nome,email").in("user_id", teamIds)
+        : Promise.resolve({ data: [] as any[] }),
+      deptIds.length
+        ? supabase.from("department_member").select("department_id,user_id").in("department_id", deptIds)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
     const profileById = new Map(
       ((profiles ?? []) as any[]).map((p) => [p.user_id as string, (p.nome || p.email || "Usuário") as string]),
     );
@@ -250,19 +255,20 @@ export const encaminharCard = createServerFn({ method: "POST" })
       patch.transfer_status = null;
       patch.transfer_em = null;
     }
-    if (finalOwnerId) {
+    const targetMemberId = convite ? (data.owner_id ?? null) : finalOwnerId;
+    if (targetMemberId) {
       const { data: member } = await supabaseAdmin
         .from("company_user")
         .select("user_id")
         .eq("company_id", companyId)
-        .eq("user_id", finalOwnerId)
+        .eq("user_id", targetMemberId)
         .eq("ativo", true)
         .maybeSingle();
       if (!member) throw new Error("Responsável inválido.");
       const { data: profile } = await supabaseAdmin
         .from("profiles")
         .select("nome,email")
-        .eq("user_id", finalOwnerId)
+        .eq("user_id", targetMemberId)
         .maybeSingle();
       donoNome = ((profile as any)?.nome || (profile as any)?.email || null) as string | null;
     }

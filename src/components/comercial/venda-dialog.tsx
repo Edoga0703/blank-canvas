@@ -40,9 +40,27 @@ const PAGAMENTOS: Array<{ value: string; labelKey: string; labelFallback: string
 ];
 
 function toDateInput(iso?: string | null) {
-  const d = iso ? new Date(iso) : new Date();
+  const raw = iso ? new Date(iso) : new Date();
+  const d = Number.isNaN(raw.getTime()) ? new Date() : raw;
   const off = d.getTimezoneOffset();
   return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+}
+
+function parseCurrencyToCents(raw: string): number {
+  const cleaned = String(raw).trim().replace(/[^\d.,]/g, "");
+  if (!cleaned) return 0;
+  const lastDot = cleaned.lastIndexOf(".");
+  const lastComma = cleaned.lastIndexOf(",");
+  let normalized = cleaned;
+  if (lastDot > -1 && lastComma > -1) {
+    normalized = lastComma > lastDot
+      ? cleaned.replace(/\./g, "").replace(",", ".")
+      : cleaned.replace(/,/g, "");
+  } else if (lastComma > -1) {
+    normalized = cleaned.replace(",", ".");
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
 }
 
 export function VendaDialog({
@@ -61,7 +79,7 @@ export function VendaDialog({
   const create = useServerFn(registerSale);
   const update = useServerFn(updateSale);
   const listItems = useServerFn(listProdutos);
-  const { t, currencySymbol, formatCurrency } = useLanguage();
+  const { t, tr, currencySymbol, formatCurrency } = useLanguage();
 
   const isEdit = !!venda?.id;
   const [produtos, setProdutos] = useState<Produto[]>([]);
@@ -79,16 +97,20 @@ export function VendaDialog({
 
   useEffect(() => {
     if (!open) return;
-    listItems().then((r) => setProdutos(r as Produto[])).catch(() => setProdutos([]));
+    let cancelled = false;
+    listItems()
+      .then((r) => { if (!cancelled) setProdutos(r as Produto[]); })
+      .catch(() => { if (!cancelled) setProdutos([]); });
     setNome(venda?.contato_nome ?? "");
     setNumero(venda?.contato_numero ?? "");
     setItemId(venda?.item_id ?? "");
-    setValor(venda?.valor_cents != null ? String((venda.valor_cents / 100).toFixed(2)).replace(".", ",") : "");
+    setValor(venda?.valor_cents != null && Number.isFinite(venda.valor_cents) ? (venda.valor_cents / 100).toFixed(2) : "");
     setData(toDateInput(venda?.vendido_em));
     setOwnerId(venda?.owner_id ?? "");
     setPagamento(venda?.metodo_pagamento ?? "Pix");
     setDescricao(venda?.descricao ?? "");
     setCanal(venda?.canal || "manual");
+    return () => { cancelled = true; };
   }, [open, venda?.id]);
 
   const selectedItem = useMemo(() => produtos.find((p) => p.id === itemId), [produtos, itemId]);
@@ -96,16 +118,22 @@ export function VendaDialog({
   function pickItem(id: string) {
     setItemId(id);
     const p = produtos.find((x) => x.id === id);
-    if (p && (!valor || Number(valor.replace(/\./g, "").replace(",", ".")) === 0)) {
-      setValor(String(Number(p.preco || 0).toFixed(2)).replace(".", ","));
+    if (p && (!valor || parseCurrencyToCents(valor) === 0)) {
+      setValor(Number(p.preco || 0).toFixed(2));
     }
   }
 
   async function submit() {
-    const cents = Math.round(Number(String(valor).replace(/\./g, "").replace(",", ".")) * 100);
-    if (!nome.trim()) return toast.error(t("sales.err_client_name", undefined, "Informe o nome do cliente"));
-    if (!cents || cents <= 0) return toast.error(t("sales.err_valid_value", undefined, "Informe um valor válido"));
-    if (!isEdit && numero.replace(/\D/g, "").length < 8) return toast.error(t("sales.err_client_whatsapp", undefined, "Informe o WhatsApp do cliente"));
+    if (saving) return;
+    const cents = parseCurrencyToCents(valor);
+    if (!nome.trim()) return toast.error(t("sales.err_client_name", undefined, tr("Ingresa el nombre del cliente", "Informe o nome do cliente", "Enter the customer name")));
+    if (!cents || cents <= 0) return toast.error(t("sales.err_valid_value", undefined, tr("Ingresa un valor válido", "Informe um valor válido", "Enter a valid amount")));
+    if (!isEdit && numero.replace(/\D/g, "").length < 8) return toast.error(t("sales.err_client_whatsapp", undefined, tr("Ingresa el WhatsApp del cliente", "Informe o WhatsApp do cliente", "Enter the customer's WhatsApp")));
+    const parsedDate = data ? new Date(`${data}T12:00:00`) : new Date(NaN);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return toast.error(tr("Selecciona una fecha de venta válida", "Selecione uma data de venda válida", "Select a valid sale date"));
+    }
+    const vendidoEmIso = parsedDate.toISOString();
 
     setSaving(true);
     try {
@@ -116,10 +144,10 @@ export function VendaDialog({
       if (isEdit) {
         await update({ data: {
           id: venda!.id!,
-          contato_nome: nome,
+          contato_nome: nome.trim(),
           descricao: descricao || null,
           valor_cents: cents,
-          vendido_em: new Date(`${data}T12:00:00`).toISOString(),
+          vendido_em: vendidoEmIso,
           owner_id: ownerId || null,
           metodo_pagamento: pagamento,
           canal: canal || "manual",
@@ -127,25 +155,25 @@ export function VendaDialog({
           item_nome: itemFields.item_nome ?? null,
           item_tipo: itemFields.item_tipo ?? null,
         } });
-        toast.success(t("sales.sale_updated", undefined, "Venda atualizada"));
+        toast.success(t("sales.sale_updated", undefined, tr("Venta actualizada", "Venda atualizada", "Sale updated")));
       } else {
         await create({ data: {
-          contato_nome: nome,
+          contato_nome: nome.trim(),
           contato_numero: numero,
           descricao: descricao || undefined,
           valor_cents: cents,
-          vendido_em: new Date(`${data}T12:00:00`).toISOString(),
+          vendido_em: vendidoEmIso,
           owner_id: ownerId || undefined,
           canal: canal || "manual",
           metodo_pagamento: pagamento,
           ...itemFields,
         } });
-        toast.success(t("sales.sale_registered", undefined, "Venda registrada"));
+        toast.success(t("sales.sale_registered", undefined, tr("Venta registrada", "Venda registrada", "Sale registered")));
       }
       onOpenChange(false);
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? t("sales.err_save_sale", undefined, "Erro ao salvar venda"));
+      toast.error(e?.message ?? t("sales.err_save_sale", undefined, tr("Error al guardar la venta", "Erro ao salvar venda", "Failed to save sale")));
     } finally {
       setSaving(false);
     }
@@ -155,27 +183,27 @@ export function VendaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isEdit ? t("sales.edit_sale", undefined, "Editar venda") : t("sales.register_sale", undefined, "Registrar venda")}</DialogTitle>
+          <DialogTitle>{isEdit ? t("sales.edit_sale", undefined, tr("Editar venta", "Editar venda", "Edit sale")) : t("sales.register_sale", undefined, tr("Registrar venta", "Registrar venda", "Register sale"))}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>{t("sales.client", undefined, "Cliente")} *</Label>
-              <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("sales.client_name_placeholder", undefined, "Nome do cliente")} />
+              <Label htmlFor="venda-dialog-nome">{t("sales.client", undefined, tr("Cliente", "Cliente", "Customer"))} *</Label>
+              <Input id="venda-dialog-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("sales.client_name_placeholder", undefined, tr("Nombre del cliente", "Nome do cliente", "Customer name"))} />
             </div>
             <div>
-              <Label>WhatsApp {isEdit ? "" : "*"}</Label>
-              <Input value={numero} onChange={(e) => setNumero(e.target.value)} disabled={isEdit} placeholder="5511999999999" inputMode="numeric" />
+              <Label htmlFor="venda-dialog-numero">WhatsApp {isEdit ? "" : "*"}</Label>
+              <Input id="venda-dialog-numero" value={numero} onChange={(e) => setNumero(e.target.value)} disabled={isEdit} placeholder="5511999999999" inputMode="numeric" />
             </div>
           </div>
 
           <div>
-            <Label>{t("sales.catalog_item", undefined, "Item do catálogo")}</Label>
+            <Label htmlFor="venda-dialog-item">{t("sales.catalog_item", undefined, tr("Artículo del catálogo", "Item do catálogo", "Catalog item"))}</Label>
             <Select value={itemId || "none"} onValueChange={(v) => pickItem(v === "none" ? "" : v)}>
-              <SelectTrigger><SelectValue placeholder={t("sales.select_item", undefined, "Selecione um produto ou serviço")} /></SelectTrigger>
+              <SelectTrigger id="venda-dialog-item"><SelectValue placeholder={t("sales.select_item", undefined, tr("Selecciona un producto o servicio", "Selecione um produto ou serviço", "Select a product or service"))} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">{t("sales.no_linked_item", undefined, "Sem item vinculado")}</SelectItem>
+                <SelectItem value="none">{t("sales.no_linked_item", undefined, tr("Sin artículo vinculado", "Sem item vinculado", "No linked item"))}</SelectItem>
                 {produtos.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.nome} — {formatCurrency(Number(p.preco || 0))}
@@ -187,30 +215,30 @@ export function VendaDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>{t("sales.value", undefined, "Valor")} ({currencySymbol}) *</Label>
-              <Input value={valor} onChange={(e) => setValor(e.target.value)} placeholder="1500.00" inputMode="decimal" />
+              <Label htmlFor="venda-dialog-valor">{t("sales.value", undefined, tr("Valor", "Valor", "Amount"))} ({currencySymbol}) *</Label>
+              <Input id="venda-dialog-valor" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="1500.00" inputMode="decimal" />
             </div>
             <div>
-              <Label>{t("sales.sale_date", undefined, "Data da venda")}</Label>
-              <Input type="date" value={data} onChange={(e) => setData(e.target.value)} />
+              <Label htmlFor="venda-dialog-data">{t("sales.sale_date", undefined, tr("Fecha de la venta", "Data da venda", "Sale date"))}</Label>
+              <Input id="venda-dialog-data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>{t("sales.seller", undefined, "Vendedor")}</Label>
+              <Label htmlFor="venda-dialog-owner">{t("sales.seller", undefined, tr("Vendedor", "Vendedor", "Seller"))}</Label>
               <Select value={ownerId || "none"} onValueChange={(v) => setOwnerId(v === "none" ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder={t("common.select", undefined, "Selecione")} /></SelectTrigger>
+                <SelectTrigger id="venda-dialog-owner"><SelectValue placeholder={t("common.select", undefined, tr("Selecciona", "Selecione", "Select"))} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">{t("sales.not_assigned", undefined, "Não atribuído")}</SelectItem>
+                  <SelectItem value="none">{t("sales.not_assigned", undefined, tr("Sin asignar", "Não atribuído", "Unassigned"))}</SelectItem>
                   {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.nome}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label>{t("sales.payment", undefined, "Pagamento")}</Label>
+              <Label htmlFor="venda-dialog-pagamento">{t("sales.payment", undefined, tr("Pago", "Pagamento", "Payment"))}</Label>
               <Select value={pagamento} onValueChange={setPagamento}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="venda-dialog-pagamento"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {PAGAMENTOS.map((p) => <SelectItem key={p.value} value={p.value}>{t(p.labelKey, undefined, p.labelFallback)}</SelectItem>)}
                 </SelectContent>
@@ -219,11 +247,11 @@ export function VendaDialog({
           </div>
 
           <div>
-            <Label>{t("sales.channel", undefined, "Canal (origem da venda)")}</Label>
+            <Label htmlFor="venda-dialog-canal">{t("sales.channel", undefined, tr("Canal (origen de la venta)", "Canal (origem da venda)", "Channel (sale origin)"))}</Label>
             <Select value={canal} onValueChange={setCanal}>
-              <SelectTrigger><SelectValue placeholder={t("sales.select_origin", undefined, "Selecione a origem")} /></SelectTrigger>
+              <SelectTrigger id="venda-dialog-canal"><SelectValue placeholder={t("sales.select_origin", undefined, tr("Selecciona el origen", "Selecione a origem", "Select origin"))} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="manual">{t("sales.manual_registration", undefined, "Cadastro manual")}</SelectItem>
+                <SelectItem value="manual">{t("sales.manual_registration", undefined, tr("Registro manual", "Cadastro manual", "Manual entry"))}</SelectItem>
                 {CANAIS_MANUAIS.map((c) => (
                   <SelectItem key={c} value={c}>{CANAL_LABEL[c]}</SelectItem>
                 ))}
@@ -232,16 +260,16 @@ export function VendaDialog({
           </div>
 
           <div>
-            <Label>{t("sales.notes", undefined, "Observações")}</Label>
-            <Textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={t("sales.notes_placeholder", undefined, "Detalhes da negociação...")} />
+            <Label htmlFor="venda-dialog-descricao">{t("sales.notes", undefined, tr("Observaciones", "Observações", "Notes"))}</Label>
+            <Textarea id="venda-dialog-descricao" rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={t("sales.notes_placeholder", undefined, tr("Detalles de la negociación...", "Detalhes da negociação...", "Deal details..."))} />
           </div>
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel", undefined, "Cancelar")}</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t("common.cancel", undefined, tr("Cancelar", "Cancelar", "Cancel"))}</Button>
           <Button onClick={submit} disabled={saving}>
             {saving && <Loader2 className="size-4 animate-spin mr-2" />}
-            {isEdit ? t("common.save_changes", undefined, "Salvar alterações") : t("sales.register_sale", undefined, "Registrar venda")}
+            {isEdit ? t("common.save_changes", undefined, tr("Guardar cambios", "Salvar alterações", "Save changes")) : t("sales.register_sale", undefined, tr("Registrar venta", "Registrar venda", "Register sale"))}
           </Button>
         </DialogFooter>
       </DialogContent>

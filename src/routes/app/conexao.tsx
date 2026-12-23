@@ -64,8 +64,9 @@ type Instance = {
 
 const PROVIDER_LABEL: Record<string, string> = {
   dapi: "WhatsApp Não Oficial (QR / Celular)",
-  dapi_official: "WhatsApp API Oficial Meta (Cloud API)",
-  official: "WhatsApp API Oficial Meta (Cloud API)",
+  dapi_official: "WhatsApp API Oficial (vía D-API)",
+  official: "WhatsApp API Oficial (vía D-API)",
+  oficial_meta: "WhatsApp Oficial (Meta Coexistencia)",
   meta_instagram: "Instagram Direct",
   meta_messenger: "Facebook Messenger",
   telegram: "Telegram",
@@ -566,7 +567,7 @@ function ConexoesPage() {
                               ) : null}
                             </button>
                             <div className="flex items-center gap-0.5 shrink-0">
-                              {isOfficial ? (
+                              {isOfficial && inst.provider !== "oficial_meta" ? (
                                 <>
                                   <IconAction tip={t("connection.sync_coex_history", undefined, "Sincronizar Histórico Coexistência (6 meses)")} onClick={() => doSyncCoexHistory(inst)} disabled={isBusy || inst.status !== "connected"}>
                                     <History className="size-4 text-blue-600" />

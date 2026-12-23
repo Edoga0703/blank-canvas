@@ -425,3 +425,27 @@ export async function metaWaListTemplates(wabaId: string, token: string, limit =
   );
   return Array.isArray(res?.data) ? res.data : [];
 }
+
+export async function metaWaDeleteTemplate(wabaId: string, token: string, name: string) {
+  const qs = new URLSearchParams({ name });
+  return graphRequest<{ success?: boolean }>(
+    `/${encodeURIComponent(wabaId)}/message_templates?${qs.toString()}`,
+    { method: "DELETE", token },
+  );
+}
+
+/**
+ * En Coexistencia, si la app móvil de WhatsApp Business no se abre en ~14 días,
+ * Meta desconecta la API automáticamente. Helper puro para alertas preventivas.
+ */
+export function isCoexistenceInactivityAtRisk(
+  lastPhoneActivityAt: string | null | undefined,
+  warnAfterDays = 11,
+  nowMs = Date.now(),
+): { atRisk: boolean; daysInactive: number | null } {
+  if (!lastPhoneActivityAt) return { atRisk: false, daysInactive: null };
+  const ts = Date.parse(lastPhoneActivityAt);
+  if (!Number.isFinite(ts)) return { atRisk: false, daysInactive: null };
+  const daysInactive = Math.max(0, Math.floor((nowMs - ts) / 86_400_000));
+  return { atRisk: daysInactive >= warnAfterDays, daysInactive };
+}

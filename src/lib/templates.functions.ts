@@ -29,8 +29,8 @@ export const listTemplates = createServerFn({ method: "GET" })
 export const saveTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id?: string; atalho: string; texto: string }) => {
-    const atalho = (d?.atalho || "").trim().replace(/^\/+/, "").slice(0, 40);
-    const texto = (d?.texto || "").trim().slice(0, 2000);
+    const atalho = (typeof d?.atalho === "string" ? d?.atalho : "").trim().replace(/^\/+/, "").slice(0, 40);
+    const texto = (typeof d?.texto === "string" ? d?.texto : "").trim().slice(0, 2000);
     if (!/^[a-z0-9_-]{2,40}$/i.test(atalho)) {
       throw new Error("Atalho: 2-40 caracteres, só letras, números, _ ou -");
     }
@@ -75,7 +75,7 @@ export const deleteTemplate = createServerFn({ method: "POST" })
 export const saveBusinessHours = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { horarios: any; mensagem: string }) => {
-    const m = (d?.mensagem || "").trim().slice(0, 600);
+    const m = (typeof d?.mensagem === "string" ? d?.mensagem : "").trim().slice(0, 600);
     if (!m) throw new Error("Mensagem fora do horário obrigatória");
     const h = d?.horarios;
     if (!h || typeof h !== "object") throw new Error("Horários inválidos");

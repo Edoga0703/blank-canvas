@@ -28,7 +28,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "sonner";
-import { useLanguage, formatCurrency, formatDate } from "@/lib/i18n/context";
+import { useLanguage } from "@/lib/i18n/context";
 import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/comercial")({
@@ -46,29 +46,25 @@ export const Route = createFileRoute("/app/comercial")({
   component: ComercialPage,
 });
 
-const fmtBRL = (cents: number) => formatCurrency((cents || 0) / 100);
-const fmtDate = (iso?: string | null) => (iso ? formatDate(iso, { day: "2-digit", month: "short", year: "2-digit" }) : "—");
-
-const REPORTS = [
-  { key: "resumo-vendas", label: "Resumo de vendas", icon: BarChart3 },
-  { key: "desempenho-equipe", label: "Desempenho da equipe", icon: Users },
-  { key: "produtos-servicos", label: "Produtos e serviços", icon: Receipt },
-  { key: "metas-relatorio", label: "Metas", icon: Target },
-] as const;
-
 function ComercialPage() {
   const { t, language, currency, formatCurrency, formatDate, tr } = useLanguage();
   const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const fmtBRL = useCallback((cents: number) => formatCurrency((cents || 0) / 100), [formatCurrency]);
   const fmtDate = useCallback((iso?: string | null) => (iso ? formatDate(iso, { day: "2-digit", month: "short", year: "2-digit" }) : "—"), [formatDate]);
+  const reports = useMemo(() => ([
+    { key: "resumo-vendas", label: tr("Resumen de ventas", "Resumo de vendas", "Sales summary"), icon: BarChart3 },
+    { key: "desempenho-equipe", label: tr("Desempeño del equipo", "Desempenho da equipe", "Team performance"), icon: Users },
+    { key: "produtos-servicos", label: tr("Productos y servicios", "Produtos e serviços", "Products & services"), icon: Receipt },
+    { key: "metas-relatorio", label: tr("Metas", "Metas", "Goals"), icon: Target },
+  ] as const), [tr]);
   const getPresetLabel = useCallback((pv: PeriodValue) => {
-    if (pv.preset === "mes") return language === "es" ? "Este mes" : language === "en" ? "This month" : "Este mês";
-    if (pv.preset === "mes-anterior") return language === "es" ? "Mes anterior" : language === "en" ? "Previous month" : "Mês anterior";
-    if (pv.preset === "7") return language === "es" ? "Últimos 7 días" : language === "en" ? "Last 7 days" : "Últimos 7 dias";
-    if (pv.preset === "30") return language === "es" ? "Últimos 30 días" : language === "en" ? "Last 30 days" : "Últimos 30 dias";
-    if (pv.preset === "90") return language === "es" ? "Últimos 90 días" : language === "en" ? "Last 90 days" : "Últimos 90 dias";
+    if (pv.preset === "mes") return tr("Este mes", "Este mês", "This month");
+    if (pv.preset === "mes-anterior") return tr("Mes anterior", "Mês anterior", "Previous month");
+    if (pv.preset === "7") return tr("Últimos 7 días", "Últimos 7 dias", "Last 7 days");
+    if (pv.preset === "30") return tr("Últimos 30 días", "Últimos 30 dias", "Last 30 days");
+    if (pv.preset === "90") return tr("Últimos 90 días", "Últimos 90 dias", "Last 90 days");
     return pv.label;
-  }, [language]);
+  }, [tr]);
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id ?? "";
   const qc = useQueryClient();
@@ -144,18 +140,24 @@ function ComercialPage() {
   const loadVendas = useCallback(async () => {
     if (!companyId) return;
     setLoadingVendas(true);
-    const { data, count } = await supabase
-      .from("crm_venda")
-      .select("*", { count: "exact" })
-      .eq("company_id", companyId)
-      .gte("vendido_em", rangeVendas.from)
-      .lt("vendido_em", rangeVendas.to)
-      .order("vendido_em", { ascending: false })
-      .limit(500);
-    setVendas(data || []);
-    setTotalVendasPeriodo(count ?? (data || []).length);
-    setLoadingVendas(false);
-  }, [companyId, rangeVendas.from, rangeVendas.to]);
+    try {
+      const { data, count, error } = await supabase
+        .from("crm_venda")
+        .select("*", { count: "exact" })
+        .eq("company_id", companyId)
+        .gte("vendido_em", rangeVendas.from)
+        .lt("vendido_em", rangeVendas.to)
+        .order("vendido_em", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      setVendas(data || []);
+      setTotalVendasPeriodo(count ?? (data || []).length);
+    } catch {
+      toast.error(tr("Error al cargar las ventas", "Erro ao carregar vendas", "Failed to load sales"));
+    } finally {
+      setLoadingVendas(false);
+    }
+  }, [companyId, rangeVendas.from, rangeVendas.to, tr]);
 
   useEffect(() => { void loadVendas(); }, [loadVendas]);
 
@@ -171,8 +173,11 @@ function ComercialPage() {
     team.forEach((t) => { if (t?.user_id) m.set(t.user_id, { nome: t.nome, avatar_url: t.avatar_url }); });
     return m;
   }, [team]);
-  const sellerName = (ownerId?: string | null) =>
-    (ownerId && sellerMap.get(ownerId)?.nome) || (ownerId ? "Atendente" : "Não atribuído");
+  const sellerName = useCallback(
+    (ownerId?: string | null) =>
+      (ownerId && sellerMap.get(ownerId)?.nome) || (ownerId ? tr("Agente", "Atendente", "Agent") : tr("Sin asignar", "Não atribuído", "Unassigned")),
+    [sellerMap, tr],
+  );
 
   const opcoesItem = useMemo(
     () => Array.from(new Set(vendas.map((v) => v.item_nome).filter(Boolean))).sort() as string[],
@@ -218,109 +223,112 @@ function ComercialPage() {
   async function handleDeleteVenda(id: string) {
     const ok = await confirmDialog({ title: tr("¿Eliminar esta venta?", "Excluir esta venda?", "Delete this sale?"), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
     if (!ok) return;
-    try { await deleteSaleFn({ data: { id } }); toast.success("Venda excluída"); setSelectedVenda(null); refreshAll(); }
-    catch (e: any) { toast.error(e?.message ?? "Erro ao excluir"); }
+    try { await deleteSaleFn({ data: { id } }); toast.success(tr("Venta eliminada", "Venda excluída", "Sale deleted")); setSelectedVenda(null); refreshAll(); }
+    catch (e: any) { toast.error(e?.message ?? tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
   }
 
   async function handleDeleteProduto(id: string) {
     const ok = await confirmDialog({ title: tr("¿Eliminar este producto?", "Excluir este item do catálogo?", "Delete this item?"), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
     if (!ok) return;
-    try { await deleteProdutoFn({ data: { id } }); toast.success("Item excluído"); refreshAll(); }
-    catch (e: any) { toast.error(e?.message ?? "Erro ao excluir"); }
+    try { await deleteProdutoFn({ data: { id } }); toast.success(tr("Artículo eliminado", "Item excluído", "Item deleted")); refreshAll(); }
+    catch (e: any) { toast.error(e?.message ?? tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
   }
 
   async function openProdutoEdit(id: string) {
     try {
       const all = (await listProdutosFn()) as Produto[];
       const found = all.find((p) => p.id === id);
-      if (!found) return toast.error("Item não encontrado no catálogo");
+      if (!found) return toast.error(tr("Artículo no encontrado en el catálogo", "Item não encontrado no catálogo", "Item not found in catalog"));
       setProdutoDialog(found);
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao abrir item"); }
+    } catch (e: any) { toast.error(e?.message ?? tr("Error al abrir el artículo", "Erro ao abrir item", "Failed to open item")); }
   }
 
   // ---------- Relatórios ----------
   const reportMeta = useMemo(() => {
-    const subtitulo = `${periodoGeral.label} · ${new Date(rangeGeral.from).toLocaleDateString("pt-BR")} a ${new Date(new Date(rangeGeral.to).getTime() - 1).toLocaleDateString("pt-BR")}`;
+    const fromLabel = formatDate(rangeGeral.from);
+    const toDate = new Date(new Date(rangeGeral.to).getTime() - 1);
+    const toLabel = Number.isNaN(toDate.getTime()) ? "" : formatDate(toDate);
+    const subtitulo = `${getPresetLabel(periodoGeral)} · ${fromLabel} ${tr("al", "a", "to")} ${toLabel}`;
     const resumo = [
-      { label: "Receita", value: fmtBRL(stats.receitaMes) },
-      { label: "Vendas", value: String(stats.vendasRealizadas) },
-      { label: "Ticket médio", value: fmtBRL(stats.ticketMedio) },
+      { label: tr("Ingresos", "Receita", "Revenue"), value: fmtBRL(stats.receitaMes) },
+      { label: tr("Ventas", "Vendas", "Sales"), value: String(stats.vendasRealizadas) },
+      { label: tr("Ticket promedio", "Ticket médio", "Average ticket"), value: fmtBRL(stats.ticketMedio) },
     ];
     if (activeReport === "desempenho-equipe") {
       return {
-        titulo: "Desempenho da equipe", subtitulo, resumo,
-        headers: ["Vendedor", "Vendas", "Receita", "Ticket médio", "Meta", "Progresso"],
+        titulo: tr("Desempeño del equipo", "Desempenho da equipe", "Team performance"), subtitulo, resumo,
+        headers: [tr("Vendedor", "Vendedor", "Seller"), tr("Ventas", "Vendas", "Sales"), tr("Ingresos", "Receita", "Revenue"), tr("Ticket promedio", "Ticket médio", "Avg. ticket"), tr("Meta", "Meta", "Goal"), tr("Progreso", "Progresso", "Progress")],
         rows: team.map((t) => [t.nome, t.vendas, fmtBRL(t.receita), fmtBRL(t.ticketMedio), fmtBRL(t.meta), `${t.progressoMeta}%`]),
       };
     }
     if (activeReport === "produtos-servicos") {
       return {
-        titulo: "Produtos e serviços", subtitulo,
+        titulo: tr("Productos y servicios", "Produtos e serviços", "Products & services"), subtitulo,
         resumo: [
-          { label: "Itens ativos", value: String(productStats.produtosAtivos) },
-          { label: "Mais vendido", value: productStats.maisVendido },
-          { label: "Receita", value: fmtBRL(productStats.receitaProdutos) },
+          { label: tr("Artículos activos", "Itens ativos", "Active items"), value: String(productStats.produtosAtivos) },
+          { label: tr("Más vendido", "Mais vendido", "Best seller"), value: productStats.maisVendido },
+          { label: tr("Ingresos", "Receita", "Revenue"), value: fmtBRL(productStats.receitaProdutos) },
         ],
-        headers: ["Item", "Categoria", "Vendas", "Receita", "Ticket médio"],
-        rows: productsPerformance.map((p) => [p.nome, p.categoria || "Geral", p.vendas, fmtBRL(p.receita), fmtBRL(p.ticketMedio)]),
+        headers: [tr("Artículo", "Item", "Item"), tr("Categoría", "Categoria", "Category"), tr("Ventas", "Vendas", "Sales"), tr("Ingresos", "Receita", "Revenue"), tr("Ticket promedio", "Ticket médio", "Avg. ticket")],
+        rows: productsPerformance.map((p) => [p.nome, p.categoria || tr("General", "Geral", "General"), p.vendas, fmtBRL(p.receita), fmtBRL(p.ticketMedio)]),
       };
     }
     if (activeReport === "metas-relatorio") {
       return {
-        titulo: "Metas", subtitulo,
+        titulo: tr("Metas", "Metas", "Goals"), subtitulo,
         resumo: [
-          { label: "Meta geral", value: fmtBRL(stats.metaGeral) },
-          { label: "Realizado", value: fmtBRL(stats.receitaMes) },
-          { label: "Atingimento", value: `${stats.metaAlcancada}%` },
+          { label: tr("Meta general", "Meta geral", "Overall goal"), value: fmtBRL(stats.metaGeral) },
+          { label: tr("Logrado", "Realizado", "Achieved"), value: fmtBRL(stats.receitaMes) },
+          { label: tr("Cumplimiento", "Atingimento", "Attainment"), value: `${stats.metaAlcancada}%` },
         ],
-        headers: ["Vendedor", "Meta", "Realizado", "Progresso", "Falta"],
+        headers: [tr("Vendedor", "Vendedor", "Seller"), tr("Meta", "Meta", "Goal"), tr("Logrado", "Realizado", "Achieved"), tr("Progreso", "Progresso", "Progress"), tr("Faltante", "Falta", "Remaining")],
         rows: team.map((t) => [t.nome, fmtBRL(t.meta), fmtBRL(t.receita), `${t.progressoMeta}%`, fmtBRL(Math.max(0, t.meta - t.receita))]),
       };
     }
     const filtroDesc = [
-      fItem !== "todos" ? `Item: ${fItem}` : null,
-      fCanal !== "todos" ? `Canal: ${fCanal}` : null,
-      fVendedor !== "todos" ? `Vendedor: ${sellerName(fVendedor)}` : null,
-      busca.trim() ? `Busca: ${busca.trim()}` : null,
+      fItem !== "todos" ? `${tr("Artículo", "Item", "Item")}: ${fItem}` : null,
+      fCanal !== "todos" ? `${tr("Canal", "Canal", "Channel")}: ${fCanal}` : null,
+      fVendedor !== "todos" ? `${tr("Vendedor", "Vendedor", "Seller")}: ${sellerName(fVendedor)}` : null,
+      busca.trim() ? `${tr("Búsqueda", "Busca", "Search")}: ${busca.trim()}` : null,
     ].filter(Boolean).join(" · ");
     return {
-      titulo: "Resumo de vendas",
+      titulo: tr("Resumen de ventas", "Resumo de vendas", "Sales summary"),
       subtitulo: filtroDesc ? `${subtitulo} · ${filtroDesc}` : subtitulo,
       resumo: [
-        { label: "Vendas", value: String(filteredVendas.length) },
-        { label: "Receita", value: fmtBRL(totalFiltrado) },
-        { label: "Ticket médio", value: fmtBRL(filteredVendas.length ? Math.round(totalFiltrado / filteredVendas.length) : 0) },
+        { label: tr("Ventas", "Vendas", "Sales"), value: String(filteredVendas.length) },
+        { label: tr("Ingresos", "Receita", "Revenue"), value: fmtBRL(totalFiltrado) },
+        { label: tr("Ticket promedio", "Ticket médio", "Average ticket"), value: fmtBRL(filteredVendas.length ? Math.round(totalFiltrado / filteredVendas.length) : 0) },
       ],
-      headers: ["Data", "Cliente", "Item", "Canal", "Vendedor", "Pagamento", "Valor"],
+      headers: [tr("Fecha", "Data", "Date"), tr("Cliente", "Cliente", "Customer"), tr("Artículo", "Item", "Item"), tr("Canal", "Canal", "Channel"), tr("Vendedor", "Vendedor", "Seller"), tr("Pago", "Pagamento", "Payment"), tr("Valor", "Valor", "Amount")],
       rows: filteredVendas.map((v) => [fmtDate(v.vendido_em), v.contato_nome, v.item_nome || "—", v.canal || "—", sellerName(v.owner_id), v.metodo_pagamento || "—", fmtBRL(v.valor_cents)]),
     };
-  }, [activeReport, team, productsPerformance, filteredVendas, totalFiltrado, busca, fItem, fCanal, fVendedor, stats, productStats, periodoGeral.label, rangeGeral, sellerMap]);
+  }, [activeReport, team, productsPerformance, filteredVendas, totalFiltrado, busca, fItem, fCanal, fVendedor, stats, productStats, periodoGeral, rangeGeral, sellerName, formatDate, fmtBRL, fmtDate, getPresetLabel, tr]);
 
 
   function handleExportVendas() {
-    if (!filteredVendas.length) return toast.error("Nenhuma venda para exportar");
+    if (!filteredVendas.length) return toast.error(tr("No hay ventas para exportar", "Nenhuma venda para exportar", "No sales to export"));
     exportCSV(
-      `vendas-${new Date().toISOString().slice(0, 10)}`,
-      ["Data", "Cliente", "Item", "Canal", "Vendedor", "Pagamento", "Valor"],
+      `${tr("ventas", "vendas", "sales")}-${new Date().toISOString().slice(0, 10)}`,
+      [tr("Fecha", "Data", "Date"), tr("Cliente", "Cliente", "Customer"), tr("Artículo", "Item", "Item"), tr("Canal", "Canal", "Channel"), tr("Vendedor", "Vendedor", "Seller"), tr("Pago", "Pagamento", "Payment"), tr("Valor", "Valor", "Amount")],
       filteredVendas.map((v) => [fmtDate(v.vendido_em), v.contato_nome, v.item_nome || "—", v.canal || "—", sellerName(v.owner_id), v.metodo_pagamento || "—", fmtBRL(v.valor_cents)]),
     );
-    toast.success("Vendas exportadas");
+    toast.success(tr("Ventas exportadas", "Vendas exportadas", "Sales exported"));
   }
 
   function handleExport() {
-    if (!reportMeta.rows.length) return toast.error("Sem dados no período selecionado");
+    if (!reportMeta.rows.length) return toast.error(tr("Sin datos en el período seleccionado", "Sem dados no período selecionado", "No data in selected period"));
     exportCSV(`${reportMeta.titulo.toLowerCase().replace(/\s+/g, "-")}-${new Date().toISOString().slice(0, 10)}`, reportMeta.headers, reportMeta.rows as any);
-    toast.success("Planilha exportada");
+    toast.success(tr("Planilla exportada", "Planilha exportada", "Spreadsheet exported"));
   }
   async function handlePDF() {
-    if (!reportMeta.rows.length) return toast.error("Sem dados no período selecionado");
+    if (!reportMeta.rows.length) return toast.error(tr("Sin datos en el período seleccionado", "Sem dados no período selecionado", "No data in selected period"));
     setGeneratingPdf(true);
     try {
       await printReport(reportMeta.titulo, reportMeta.subtitulo, reportMeta.headers, reportMeta.rows as any, reportMeta.resumo);
-      toast.success("PDF gerado no padrão Capiconversa");
+      toast.success(tr("PDF generado en el formato Capiconversa", "PDF gerado no padrão Capiconversa", "PDF generated in Capiconversa format"));
     } catch (error) {
       console.error("Falha ao gerar PDF comercial", error);
-      toast.error("Não foi possível gerar o PDF");
+      toast.error(tr("No se pudo generar el PDF", "Não foi possível gerar o PDF", "Could not generate PDF"));
     } finally {
       setGeneratingPdf(false);
     }
@@ -474,7 +482,7 @@ function ComercialPage() {
                 )}
                 <div className="ml-auto flex items-center gap-3">
                   <span className="text-[11px] uppercase tracking-wider font-bold text-muted-foreground">
-                    {filteredVendas.length} venda(s) · <span className="text-[color:var(--brand)]">{fmtBRL(totalFiltrado)}</span>
+                    {filteredVendas.length} {tr("venta(s)", "venda(s)", "sale(s)")} · <span className="text-[color:var(--brand)]">{fmtBRL(totalFiltrado)}</span>
                   </span>
                   <Button variant="outline" size="sm" className="h-9 rounded-xl text-xs font-bold gap-2" onClick={handleExportVendas}>
                     <Download className="size-4" /> {t("sales.export", undefined, "Exportar")}
@@ -503,7 +511,7 @@ function ComercialPage() {
                 </thead>
                 <tbody className="divide-y divide-[color:var(--hairline)]">
                   {loadingVendas ? (
-                    <tr><td colSpan={7} className="p-10 text-center text-xs text-muted-foreground"><Loader2 className="size-4 animate-spin inline mr-2" />Carregando...</td></tr>
+                    <tr><td colSpan={7} className="p-10 text-center text-xs text-muted-foreground"><Loader2 className="size-4 animate-spin inline mr-2" />{t("common.loading", undefined, tr("Cargando...", "Carregando...", "Loading..."))}</td></tr>
                   ) : filteredVendas.length === 0 ? (
                     <tr><td colSpan={7} className="p-10 text-center text-xs text-muted-foreground">{t("sales.no_sales_period", undefined, "Nenhuma venda encontrada no período.")}</td></tr>
                   ) : filteredVendas.map((v) => {
@@ -523,16 +531,16 @@ function ComercialPage() {
                         <td className="px-5 py-4 text-right text-sm font-bold text-[color:var(--brand)]">{fmtBRL(v.valor_cents)}</td>
                         <td className="px-5 py-4 text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-1">
-                            <Button variant="ghost" size="icon" className="size-8 rounded-lg" onClick={() => setVendaDialog({ open: true, venda: v })}>
+                            <Button variant="ghost" size="icon" aria-label={tr("Editar venta", "Editar venda", "Edit sale")} className="size-8 rounded-lg" onClick={() => setVendaDialog({ open: true, venda: v })}>
                               <Pencil className="size-4" />
                             </Button>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-8 rounded-lg"><MoreVertical className="size-4" /></Button>
+                                <Button variant="ghost" size="icon" aria-label={tr("Más acciones", "Mais ações", "More actions")} className="size-8 rounded-lg"><MoreVertical className="size-4" /></Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem className="gap-2" onClick={() => setSelectedVenda(v)}><Search className="size-4" /> Ver detalhes</DropdownMenuItem>
-                                <DropdownMenuItem className="gap-2 text-rose-600" onClick={() => handleDeleteVenda(v.id)}><Trash2 className="size-4" /> Excluir</DropdownMenuItem>
+                                <DropdownMenuItem className="gap-2" onClick={() => setSelectedVenda(v)}><Search className="size-4" /> {tr("Ver detalles", "Ver detalhes", "View details")}</DropdownMenuItem>
+                                <DropdownMenuItem className="gap-2 text-rose-600" onClick={() => handleDeleteVenda(v.id)}><Trash2 className="size-4" /> {tr("Eliminar", "Excluir", "Delete")}</DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
@@ -549,10 +557,10 @@ function ComercialPage() {
         {/* ================= METAS ================= */}
         <TabsContent value="metas" className="pt-6 space-y-6">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Período: {periodoGeral.label}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("sales.period", undefined, tr("Período", "Período", "Period"))}: {getPresetLabel(periodoGeral)}</p>
             <div className="flex items-center gap-2">
               <PeriodFilter value={periodoGeral} onChange={setPeriodoGeral} />
-              <Button className="gap-2" onClick={() => setMetaDialog({ open: true, target: null })}><Plus className="size-4" /> Nova meta</Button>
+              <Button className="gap-2" onClick={() => setMetaDialog({ open: true, target: null })}><Plus className="size-4" /> {tr("Nueva meta", "Nova meta", "New goal")}</Button>
             </div>
           </div>
 
@@ -561,26 +569,26 @@ function ComercialPage() {
               <div className="rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Meta geral da empresa</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{tr("Meta general de la empresa", "Meta geral da empresa", "Overall company goal")}</p>
                     <p className="text-3xl font-bold tracking-tighter mt-1">{fmtBRL(stats.metaGeral)}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Realizado <b className="text-[color:var(--brand)]">{fmtBRL(stats.receitaMes)}</b> · {faltaMeta > 0 ? <>Faltam <b>{fmtBRL(faltaMeta)}</b></> : "Meta batida 🎉"}
+                      {tr("Logrado", "Realizado", "Achieved")} <b className="text-[color:var(--brand)]">{fmtBRL(stats.receitaMes)}</b> · {faltaMeta > 0 ? <>{tr("Faltan", "Faltam", "Remaining")} <b>{fmtBRL(faltaMeta)}</b></> : tr("Meta cumplida 🎉", "Meta batida 🎉", "Goal achieved 🎉")}
                     </p>
                   </div>
                   <Button variant="outline" className="gap-2" onClick={() => setMetaDialog({ open: true, target: { userId: null, valorCents: stats.metaGeral } })}>
-                    <Edit3 className="size-4" /> Editar definições
+                    <Edit3 className="size-4" /> {tr("Editar definiciones", "Editar definições", "Edit settings")}
                   </Button>
                 </div>
                 <div className="h-3 bg-muted rounded-full overflow-hidden">
                   <div className="h-full bg-[color:var(--brand)] transition-all duration-700" style={{ width: `${Math.min(100, stats.metaAlcancada)}%` }} />
                 </div>
-                <p className="text-right text-xs font-bold text-[color:var(--brand)]">{stats.metaAlcancada}% atingido</p>
+                <p className="text-right text-xs font-bold text-[color:var(--brand)]">{stats.metaAlcancada}% {tr("alcanzado", "atingido", "achieved")}</p>
               </div>
 
               <div className="bg-[color:var(--panel)] rounded-2xl border border-[color:var(--hairline)] overflow-hidden">
-                <div className="px-5 py-3 border-b border-[color:var(--hairline)] text-[10px] uppercase font-bold tracking-wider text-muted-foreground">Metas por vendedor</div>
+                <div className="px-5 py-3 border-b border-[color:var(--hairline)] text-[10px] uppercase font-bold tracking-wider text-muted-foreground">{tr("Metas por vendedor", "Metas por vendedor", "Goals by seller")}</div>
                 <div className="divide-y divide-[color:var(--hairline)]">
-                  {team.length === 0 && <p className="p-8 text-center text-xs text-muted-foreground">Nenhum membro na equipe.</p>}
+                  {team.length === 0 && <p className="p-8 text-center text-xs text-muted-foreground">{tr("Ningún miembro en el equipo.", "Nenhum membro na equipe.", "No team members.")}</p>}
                   {team.map((m) => (
                     <div key={m.user_id} className="p-4 flex items-center gap-4">
                       <InitialsAvatar name={m.nome} src={m.avatar_url} className="size-10" />
@@ -595,7 +603,7 @@ function ComercialPage() {
                           <div className="h-full bg-[color:var(--brand)]" style={{ width: `${Math.min(100, m.progressoMeta || 0)}%` }} />
                         </div>
                       </div>
-                      <Button variant="ghost" size="icon" className="size-9 rounded-lg" onClick={() => setMetaDialog({ open: true, target: { userId: m.user_id, nome: m.nome, valorCents: m.meta } })}>
+                      <Button variant="ghost" size="icon" aria-label={tr("Editar meta del vendedor", "Editar meta do vendedor", "Edit seller goal")} className="size-9 rounded-lg" onClick={() => setMetaDialog({ open: true, target: { userId: m.user_id, nome: m.nome, valorCents: m.meta } })}>
                         <Edit3 className="size-4" />
                       </Button>
                     </div>
@@ -606,16 +614,16 @@ function ComercialPage() {
 
             <div className="rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] p-6 space-y-5 h-fit">
               <div>
-                <h3 className="font-bold">Configuração da meta</h3>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Parâmetros do período</p>
+                <h3 className="font-bold">{tr("Configuración de la meta", "Configuração da meta", "Goal settings")}</h3>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{tr("Parámetros del período", "Parâmetros do período", "Period parameters")}</p>
               </div>
               <div className="space-y-3 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Período</span><b>{formatDate(rangeGeral.from, { month: "long", year: "numeric" })}</b></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Métrica</span><b>{t("sales.revenue", undefined, "Ingresos")} ({currency})</b></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Vendedores</span><b>{team.length}</b></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Soma individuais</span><b>{fmtBRL(team.reduce((s, t) => s + (t.meta || 0), 0))}</b></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{tr("Período", "Período", "Period")}</span><b>{formatDate(rangeGeral.from, { month: "long", year: "numeric" })}</b></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{tr("Métrica", "Métrica", "Metric")}</span><b>{t("sales.revenue", undefined, tr("Ingresos", "Receita", "Revenue"))} ({currency})</b></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{tr("Vendedores", "Vendedores", "Sellers")}</span><b>{team.length}</b></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{tr("Suma individuales", "Soma individuais", "Individual sum")}</span><b>{fmtBRL(team.reduce((s, t) => s + (t.meta || 0), 0))}</b></div>
               </div>
-              <Button className="w-full gap-2" onClick={() => setMetaDialog({ open: true, target: null })}><Target className="size-4" /> Definir meta</Button>
+              <Button className="w-full gap-2" onClick={() => setMetaDialog({ open: true, target: null })}><Target className="size-4" /> {tr("Definir meta", "Definir meta", "Set goal")}</Button>
             </div>
           </div>
         </TabsContent>
@@ -658,11 +666,11 @@ function ComercialPage() {
                           <div className="size-9 rounded-xl bg-muted grid place-items-center text-muted-foreground"><ShoppingBag className="size-4" /></div>
                           <div>
                             <span className="font-bold text-sm">{p.nome}</span>
-                            {!p.ativo && <span className="ml-2 text-[10px] font-bold uppercase text-muted-foreground">Inativo</span>}
+                            {!p.ativo && <span className="ml-2 text-[10px] font-bold uppercase text-muted-foreground">{tr("Inactivo", "Inativo", "Inactive")}</span>}
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4"><span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted px-2.5 py-1 rounded-full">{p.categoria || "Geral"}</span></td>
+                      <td className="px-5 py-4"><span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted px-2.5 py-1 rounded-full">{p.categoria || tr("General", "Geral", "General")}</span></td>
                       <td className="px-5 py-4">
                         <div className="flex flex-col items-center gap-1.5">
                           <span className="font-bold text-sm">{p.vendas}</span>
@@ -675,11 +683,11 @@ function ComercialPage() {
                       <td className="px-5 py-4 text-sm font-bold">{fmtBRL(p.ticketMedio)}</td>
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="size-8 rounded-lg" onClick={() => openProdutoEdit(p.id)}><Edit3 className="size-4" /></Button>
+                          <Button variant="ghost" size="icon" aria-label={tr("Editar artículo", "Editar item", "Edit item")} className="size-8 rounded-lg" onClick={() => openProdutoEdit(p.id)}><Edit3 className="size-4" /></Button>
                           <DropdownMenu>
-                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-8 rounded-lg"><MoreVertical className="size-4" /></Button></DropdownMenuTrigger>
+                            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={tr("Más acciones", "Mais ações", "More actions")} className="size-8 rounded-lg"><MoreVertical className="size-4" /></Button></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem className="gap-2 text-rose-600" onClick={() => handleDeleteProduto(p.id)}><Trash2 className="size-4" /> Excluir</DropdownMenuItem>
+                              <DropdownMenuItem className="gap-2 text-rose-600" onClick={() => handleDeleteProduto(p.id)}><Trash2 className="size-4" /> {tr("Eliminar", "Excluir", "Delete")}</DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
@@ -696,8 +704,8 @@ function ComercialPage() {
         <TabsContent value="relatorios" className="pt-6">
           <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6 items-start">
             <div className="bg-[color:var(--panel)] p-3 rounded-2xl border border-[color:var(--hairline)] space-y-1">
-              <h3 className="px-3 py-2 text-[10px] font-bold uppercase text-muted-foreground tracking-wider">Relatórios disponíveis</h3>
-              {REPORTS.map((r) => (
+              <h3 className="px-3 py-2 text-[10px] font-bold uppercase text-muted-foreground tracking-wider">{tr("Reportes disponibles", "Relatórios disponíveis", "Available reports")}</h3>
+              {reports.map((r) => (
                 <Button key={r.key} variant="ghost"
                   className={`w-full justify-start rounded-xl font-bold text-xs gap-3 h-10 px-3 ${activeReport === r.key ? "bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand)]/90 hover:text-white" : ""}`}
                   onClick={() => setActiveReport(r.key)}>
@@ -706,7 +714,7 @@ function ComercialPage() {
               ))}
               <div className="pt-3 px-1">
                 <Button variant="outline" className="w-full rounded-xl gap-2 font-bold text-xs h-10" onClick={handlePDF} disabled={generatingPdf || !reportMeta.rows.length}>
-                  {generatingPdf ? <Loader2 className="size-4 animate-spin" /> : <Receipt className="size-4" />} Gerar relatório
+                  {generatingPdf ? <Loader2 className="size-4 animate-spin" /> : <Receipt className="size-4" />} {tr("Generar reporte", "Gerar relatório", "Generate report")}
                 </Button>
               </div>
             </div>
@@ -719,9 +727,9 @@ function ComercialPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <PeriodFilter value={periodoGeral} onChange={setPeriodoGeral} />
-                  <Button variant="outline" size="sm" className="rounded-xl gap-2 font-bold text-xs h-10" onClick={handleExport}><Download className="size-4" /> Exportar</Button>
+                  <Button variant="outline" size="sm" className="rounded-xl gap-2 font-bold text-xs h-10" onClick={handleExport}><Download className="size-4" /> {tr("Exportar", "Exportar", "Export")}</Button>
                   <Button size="sm" className="rounded-xl gap-2 font-bold text-xs h-10" onClick={handlePDF} disabled={generatingPdf || !reportMeta.rows.length}>
-                    {generatingPdf ? <Loader2 className="size-4 animate-spin" /> : <Receipt className="size-4" />} Baixar PDF
+                    {generatingPdf ? <Loader2 className="size-4 animate-spin" /> : <Receipt className="size-4" />} {tr("Descargar PDF", "Baixar PDF", "Download PDF")}
                   </Button>
                 </div>
               </div>
@@ -756,7 +764,7 @@ function ComercialPage() {
                   </thead>
                   <tbody className="divide-y divide-[color:var(--hairline)]">
                     {reportMeta.rows.length === 0 && (
-                      <tr><td colSpan={reportMeta.headers.length} className="p-10 text-center text-xs text-muted-foreground">Sem dados no período.</td></tr>
+                      <tr><td colSpan={reportMeta.headers.length} className="p-10 text-center text-xs text-muted-foreground">{tr("Sin datos en el período.", "Sem dados no período.", "No data in this period.")}</td></tr>
                     )}
                     {reportMeta.rows.slice(0, 100).map((r, i) => (
                       <tr key={i} className="hover:bg-muted/20">
@@ -774,34 +782,34 @@ function ComercialPage() {
       {/* Drawer detalhes da venda */}
       <Sheet open={!!selectedVenda} onOpenChange={(o) => !o && setSelectedVenda(null)}>
         <SheetContent className="sm:max-w-md">
-          <SheetHeader><SheetTitle>Detalhes da venda</SheetTitle></SheetHeader>
+          <SheetHeader><SheetTitle>{tr("Detalles de la venta", "Detalhes da venda", "Sale details")}</SheetTitle></SheetHeader>
           {selectedVenda && (
             <div className="mt-6 space-y-4 text-sm">
               <div className="p-4 rounded-xl bg-muted/40">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Valor</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{tr("Valor", "Valor", "Amount")}</p>
                 <p className="text-3xl font-bold text-[color:var(--brand)] tracking-tighter">{fmtBRL(selectedVenda.valor_cents)}</p>
               </div>
               {[
-                ["Cliente", selectedVenda.contato_nome],
+                [tr("Cliente", "Cliente", "Customer"), selectedVenda.contato_nome],
                 ["WhatsApp", selectedVenda.contato_numero],
-                ["Item", selectedVenda.item_nome || "—"],
-                ["Vendedor", sellerName(selectedVenda.owner_id)],
-                ["Pagamento", selectedVenda.metodo_pagamento || "—"],
-                ["Data", fmtDate(selectedVenda.vendido_em)],
-                ["Canal", selectedVenda.canal || "—"],
+                [tr("Artículo", "Item", "Item"), selectedVenda.item_nome || "—"],
+                [tr("Vendedor", "Vendedor", "Seller"), sellerName(selectedVenda.owner_id)],
+                [tr("Pago", "Pagamento", "Payment"), selectedVenda.metodo_pagamento || "—"],
+                [tr("Fecha", "Data", "Date"), fmtDate(selectedVenda.vendido_em)],
+                [tr("Canal", "Canal", "Channel"), selectedVenda.canal || "—"],
               ].map(([l, v]) => (
                 <div key={l as string} className="flex justify-between gap-4 border-b border-[color:var(--hairline)] pb-2">
                   <span className="text-muted-foreground">{l}</span><b className="text-right">{v as any}</b>
                 </div>
               ))}
               {selectedVenda.descricao && (
-                <div><p className="text-muted-foreground mb-1">Observações</p><p className="text-sm">{selectedVenda.descricao}</p></div>
+                <div><p className="text-muted-foreground mb-1">{tr("Observaciones", "Observações", "Notes")}</p><p className="text-sm">{selectedVenda.descricao}</p></div>
               )}
               <div className="flex gap-2 pt-2">
                 <Button className="flex-1 gap-2" onClick={() => { setVendaDialog({ open: true, venda: selectedVenda }); setSelectedVenda(null); }}>
-                  <Pencil className="size-4" /> Editar
+                  <Pencil className="size-4" /> {tr("Editar", "Editar", "Edit")}
                 </Button>
-                <Button variant="outline" className="gap-2 text-rose-600" onClick={() => handleDeleteVenda(selectedVenda.id)}>
+                <Button variant="outline" aria-label={tr("Eliminar venta", "Excluir venda", "Delete sale")} className="gap-2 text-rose-600" onClick={() => handleDeleteVenda(selectedVenda.id)}>
                   <Trash2 className="size-4" />
                 </Button>
               </div>
@@ -813,7 +821,7 @@ function ComercialPage() {
       {/* Ranking completo */}
       <Sheet open={rankingOpen} onOpenChange={setRankingOpen}>
         <SheetContent className="sm:max-w-md">
-          <SheetHeader><SheetTitle>Ranking completo — {periodoGeral.label}</SheetTitle></SheetHeader>
+          <SheetHeader><SheetTitle>{tr("Ranking completo", "Ranking completo", "Full ranking")} — {getPresetLabel(periodoGeral)}</SheetTitle></SheetHeader>
           <div className="mt-6 divide-y divide-[color:var(--hairline)]">
             {team.map((m, i) => (
               <div key={m.user_id} className="py-3 flex items-center gap-3">
@@ -821,12 +829,12 @@ function ComercialPage() {
                 <InitialsAvatar name={m.nome} src={m.avatar_url} className="size-9" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold truncate">{m.nome}</p>
-                  <p className="text-[11px] text-muted-foreground">{m.vendas} venda(s) · ticket {fmtBRL(m.ticketMedio)}</p>
+                  <p className="text-[11px] text-muted-foreground">{m.vendas} {tr("venta(s)", "venda(s)", "sale(s)")} · {tr("ticket", "ticket", "avg.")} {fmtBRL(m.ticketMedio)}</p>
                 </div>
                 <b className="text-sm text-[color:var(--brand)]">{fmtBRL(m.receita)}</b>
               </div>
             ))}
-            {team.length === 0 && <p className="text-xs text-muted-foreground py-6 text-center">Sem dados no período.</p>}
+            {team.length === 0 && <p className="text-xs text-muted-foreground py-6 text-center">{tr("Sin datos en el período.", "Sem dados no período.", "No data in this period.")}</p>}
           </div>
         </SheetContent>
       </Sheet>

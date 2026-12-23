@@ -61,7 +61,7 @@ export const saveQuickReply = createServerFn({ method: "POST" })
     media_nome?: string | null;
     favorito?: boolean;
   }) => {
-    const atalho = (d?.atalho || "").trim().replace(/^\/+/, "").slice(0, 40).toLowerCase();
+    const atalho = (typeof d?.atalho === "string" ? d?.atalho : "").trim().replace(/^\/+/, "").slice(0, 40).toLowerCase();
     if (!/^[a-z0-9_-]{2,40}$/i.test(atalho)) {
       throw new Error("Atalho: 2-40 caracteres, só letras, números, _ ou -");
     }
@@ -69,15 +69,15 @@ export const saveQuickReply = createServerFn({ method: "POST" })
     if (!["texto", "imagem", "video", "audio", "documento"].includes(tipo)) {
       throw new Error("Tipo inválido");
     }
-    const texto = (d.texto || "").slice(0, 4000) || null;
+    const texto = (typeof d.texto === "string" ? d.texto : "").slice(0, 4000) || null;
     if (tipo === "texto" && !texto) throw new Error("Texto obrigatório");
     if (tipo !== "texto" && !d.media_url) throw new Error("Mídia obrigatória");
-    const categoriaRaw = (d.categoria || "Geral").trim().slice(0, 60) || "Geral";
+    const categoriaRaw = (typeof d.categoria === "string" && d.categoria ? d.categoria : "Geral").trim().slice(0, 60) || "Geral";
     const categoria = RESERVED_QUICK_REPLY_CATEGORIES.has(categoriaRaw) ? "Geral" : categoriaRaw;
     return {
       id: d.id,
       atalho,
-      titulo: (d.titulo || "").trim().slice(0, 120) || null,
+      titulo: (typeof d.titulo === "string" ? d.titulo : "").trim().slice(0, 120) || null,
       categoria,
       tipo,
       texto,

@@ -451,7 +451,7 @@ export const deleteSubscriber = createServerFn({ method: "POST" })
 export const listCompanies = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { search?: string; page?: number }) => ({
-    search: (d.search ?? "").trim().toLowerCase(),
+    search: (typeof d.search === "string" ? d.search : "").trim().toLowerCase(),
     page: Number.isFinite(d.page) ? Math.max(0, Math.floor(d.page as number)) : 0,
   }))
   .handler(async ({ context, data }) => {
@@ -829,7 +829,7 @@ export const getCompanyDetails = createServerFn({ method: "POST" })
 export const listSignups = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { search?: string; filter?: "todos" | "pendentes" | "confirmados" | "sem_empresa"; page?: number }) => ({
-    search: (d.search ?? "").trim().toLowerCase(),
+    search: (typeof d.search === "string" ? d.search : "").trim().toLowerCase(),
     filter: d.filter ?? "todos",
     page: Number.isFinite(d.page) ? Math.max(0, Math.floor(d.page as number)) : 0,
   }))
@@ -1386,12 +1386,12 @@ export const masterAddCompanyUserFn = createServerFn({ method: "POST" })
     const email = String(d.email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("E-mail inválido.");
     if (!["owner", "admin", "atendente"].includes(d.role)) throw new Error("Papel inválido.");
-    const password = d.password?.trim() ? String(d.password.trim()) : undefined;
+    const password = typeof d.password === "string" && d.password.trim() ? d.password.trim() : undefined;
     if (password && password.length < 8) throw new Error("Senha deve ter no mínimo 8 caracteres.");
     return {
       companyId: String(d.companyId),
       email,
-      nome: d.nome?.trim() || email.split("@")[0],
+      nome: (typeof d.nome === "string" ? d.nome.trim() : "") || email.split("@")[0],
       role: d.role,
       password,
     };
@@ -1609,7 +1609,7 @@ export const masterRemoveCompanyUserFn = createServerFn({ method: "POST" })
 export const masterResetAnyUserPasswordFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string; userId: string; newPassword?: string }) => {
-    const newPassword = d.newPassword?.trim() ? String(d.newPassword.trim()) : undefined;
+    const newPassword = typeof d.newPassword === "string" && d.newPassword.trim() ? d.newPassword.trim() : undefined;
     if (newPassword && newPassword.length < 8) {
       throw new Error("Senha deve ter no mínimo 8 caracteres.");
     }

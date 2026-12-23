@@ -919,6 +919,7 @@ export const agentTools: ToolDefinition[] = [
         .select("rating, created_at")
         .eq("company_id", ctx.companyId)
         .gte("created_at", sinceIso)
+        .order("created_at", { ascending: false })
         .limit(500);
 
       if (agentId) {

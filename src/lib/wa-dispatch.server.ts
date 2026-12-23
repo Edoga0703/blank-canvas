@@ -293,8 +293,11 @@ export function assertSendableNumber(numero: string, provider?: WaProvider): str
     if (!clean) throw new Error("Destinatário Meta/Telegram inválido.");
     return clean;
   }
-  // Permitir grupos WhatsApp (@g.us)
+  // Permitir grupos WhatsApp (@g.us) apenas em provedores não oficiais (Coexistência/Cloud API não suporta grupos)
   if (raw.includes("@g.us")) {
+    if (provider === "oficial_meta") {
+      throw new Error("Grupos de WhatsApp no están soportados en WhatsApp Oficial (Meta Cloud API / Coexistencia).");
+    }
     return raw;
   }
   const base = raw.includes("@") ? raw.split("@")[0] : raw;
@@ -308,7 +311,8 @@ export function assertSendableNumber(numero: string, provider?: WaProvider): str
   const normalized = normalizeBrPhone(base);
   const digits = (normalized || base).replace(/\D/g, "");
   if (!/^[1-9]\d{7,14}$/.test(digits)) {
-    throw new Error(`Número inválido para WhatsApp (D-API): ${raw}. Use DDI + número, somente dígitos.`);
+    const providerLabel = provider === "oficial_meta" ? "WhatsApp Oficial (Meta)" : "WhatsApp (D-API)";
+    throw new Error(`Número inválido para ${providerLabel}: ${raw}. Use DDI + número, somente dígitos.`);
   }
   return digits;
 }

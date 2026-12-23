@@ -64,8 +64,8 @@ export async function requireConversationAccess(
 export const searchMessagesGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
-    query: (d?.query || "").trim(),
-    limit: Math.min(Math.max(d?.limit ?? 35, 5), 100),
+    query: (typeof d?.query === "string" ? d?.query : "").trim(),
+    limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 35, 5), 100),
     offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
   }))
   .handler(async ({ context, data }) => {
@@ -242,8 +242,8 @@ export interface ContactSearchResult {
 export const searchContactsGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
-    query: (d?.query || "").trim(),
-    limit: Math.min(Math.max(d?.limit ?? 35, 5), 100),
+    query: (typeof d?.query === "string" ? d?.query : "").trim(),
+    limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 35, 5), 100),
     offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
   }))
   .handler(async ({ context, data }) => {
@@ -458,8 +458,8 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
 export const fetchMessagesForContact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; limit?: number; before?: string | null }) => ({
-    numero: (d?.numero || "").trim(),
-    limit: Math.min(Math.max(d?.limit ?? 50, 10), 200),
+    numero: (typeof d?.numero === "string" ? d?.numero : "").trim(),
+    limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 50, 10), 200),
     before: d?.before ? String(d.before).trim() : null,
   }))
   .handler(async ({ context, data }) => {

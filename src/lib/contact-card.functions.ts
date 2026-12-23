@@ -16,6 +16,13 @@ export const buscarContatosAgenda = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<ContatoSugestao[]> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { getUserEffectivePermissions } = await import("./permissions.server");
+    const { hasPermission } = await import("./permissions");
+    const resolvedPerms = await getUserEffectivePermissions(supabase, companyId, userId);
+    const canViewAll =
+      resolvedPerms.isSuperAdmin ||
+      hasPermission(resolvedPerms.permissions, "crm.view_all") ||
+      hasPermission(resolvedPerms.permissions, "relatorios.view");
     const q = String(data?.q || data?.busca || "").trim();
 
     let query = supabase
@@ -25,6 +32,10 @@ export const buscarContatosAgenda = createServerFn({ method: "POST" })
       .not("numero", "is", null)
       .order("ultima_em", { ascending: false })
       .limit(60);
+
+    if (!canViewAll) {
+      query = query.eq("owner_id", userId);
+    }
 
     if (q) {
       const safe = q.replace(/[,()*]/g, "").replace(/[\\%_]/g, (m: string) => `\\${m}`);
@@ -63,10 +74,10 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
     await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const nome = String(data.cartaoNome ?? "").trim();
-    const digitos = String(data.cartaoNumero ?? "").replace(/\D/g, "");
+    const nome = String(data?.cartaoNome ?? "").trim();
+    const digitos = String(data?.cartaoNumero ?? "").replace(/\D/g, "");
     if (!nome) throw new Error("Informe o nome do contato.");
-    if (digitos.length < 8) throw new Error("Informe um número de telefone válido.");
+    if (digitos.length < 8 || digitos.length > 15) throw new Error("Informe um número de telefone válido.");
     const telefone = `+${digitos}`;
 
     const destino = String(data.numero ?? "").trim();
@@ -120,11 +131,11 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
       waId = extractWhatsappMessageId(resp) || resp?.id || null;
     }
 
-    await supabase.from("mensagens").insert({
+    const { error: msgErr } = await supabase.from("mensagens").insert({
       company_id: companyId,
       user_id: userId,
       numero: destino,
-      contato_nome: data.contatoNome ?? null,
+      contato_nome: data?.contatoNome ?? null,
       direcao: "saida",
       autor: "humano",
       texto: `👤 ${nome}\n${telefone}`,
@@ -132,6 +143,9 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
       whatsapp_message_id: waId,
       status_envio: waId ? "enviado" : "pendente",
     } as any);
+    if (msgErr) {
+      console.error("[enviarCartaoContato] Falha ao persistir mensagem enviada:", msgErr.message);
+    }
 
     return { ok: true, nome, telefone };
   });

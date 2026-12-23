@@ -45,8 +45,8 @@ export function MetaDialog({
   useEffect(() => {
     if (!open) return;
     setUserId(target?.userId ?? "geral");
-    setValor(target?.valorCents ? (target.valorCents / 100).toFixed(2) : "");
-    setYearMonth(target?.yearMonth ?? currentYearMonth());
+    setValor(typeof target?.valorCents === "number" && Number.isFinite(target.valorCents) && target.valorCents > 0 ? (target.valorCents / 100).toFixed(2) : "");
+    setYearMonth(target?.yearMonth && /^\d{4}-\d{2}$/.test(target.yearMonth) ? target.yearMonth : currentYearMonth());
   }, [open, target?.userId, target?.valorCents, target?.yearMonth]);
 
   function parseCurrencyToCents(raw: string): number {
@@ -67,6 +67,10 @@ export function MetaDialog({
   }
 
   async function submit() {
+    if (saving) return;
+    if (!/^\d{4}-\d{2}$/.test(yearMonth)) {
+      return toast.error(tr("Selecciona un mes de referencia válido", "Selecione um mês de referência válido", "Select a valid reference month"));
+    }
     const cents = parseCurrencyToCents(valor);
     if (!cents || cents <= 0) {
       return toast.error(tr("Ingresa un valor de meta válido", "Informe um valor de meta válido", "Enter a valid goal amount"));
@@ -126,7 +130,7 @@ export function MetaDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel", undefined, tr("Cancelar", "Cancelar", "Cancel"))}</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t("common.cancel", undefined, tr("Cancelar", "Cancelar", "Cancel"))}</Button>
           <Button onClick={submit} disabled={saving}>
             {saving && <Loader2 className="size-4 animate-spin mr-2" />} {t("sales.save_goal", undefined, tr("Guardar meta", "Salvar meta", "Save goal"))}
           </Button>

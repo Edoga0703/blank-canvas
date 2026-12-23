@@ -88,13 +88,16 @@ export const updateTag = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cidv = await resolveCompanyId(supabase, userId);
-    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("Etiqueta inválida.");
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Nome vazio.");
+    const cor = typeof data?.cor === "string" && data.cor.trim() ? data.cor.trim() : null;
 
     const { data: currentTag } = await supabase
       .from("company_tag")
       .select("id, nome")
-      .eq("id", data.id)
+      .eq("id", id)
       .eq("company_id", cidv)
       .maybeSingle();
     if (!currentTag) throw new Error("Etiqueta não encontrada.");
@@ -104,14 +107,14 @@ export const updateTag = createServerFn({ method: "POST" })
       .select("id")
       .eq("company_id", cidv)
       .ilike("nome", nome.replace(/[\\%_]/g, (m: string) => `\\${m}`))
-      .neq("id", data.id)
+      .neq("id", id)
       .maybeSingle();
     if (clash) throw new Error("Já existe outra etiqueta com esse nome.");
 
     const { error } = await supabase
       .from("company_tag")
-      .update({ nome, cor: data.cor ?? null })
-      .eq("id", data.id)
+      .update({ nome, cor } as any)
+      .eq("id", id)
       .eq("company_id", cidv);
     if (error) throw new Error(error.message);
 
@@ -143,11 +146,14 @@ export const updateTag = createServerFn({ method: "POST" })
           seen.add(key);
           nextTags.push(key === newLower ? nome : mapped);
         }
-        await supabase
+        const { error: updErr } = await supabase
           .from("crm_cards")
           .update({ tags: nextTags } as any)
           .eq("id", card.id)
           .eq("company_id", cidv);
+        if (updErr) {
+          throw new Error(`Não foi possível atualizar a etiqueta no lead ${card.id}: ${updErr.message}`);
+        }
       }
     }
     return { ok: true };
@@ -159,11 +165,12 @@ export const createTag = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<CompanyTag> => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Nome vazio.");
+    const cor = typeof data?.cor === "string" && data.cor.trim() ? data.cor.trim() : "#8AA89A";
     const { data: existing } = await supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).ilike("nome", nome.replace(/[\\%_]/g, (m: string) => `\\${m}`)).maybeSingle();
     if (existing) return existing as CompanyTag;
-    const { data: row, error } = await supabase.from("company_tag").insert({ company_id: cid, nome, cor: data.cor ?? "#8AA89A" }).select("id,nome,cor").maybeSingle();
+    const { data: row, error } = await supabase.from("company_tag").insert({ company_id: cid, nome, cor } as any).select("id,nome,cor").maybeSingle();
     if (error || !row) throw new Error(error?.message ?? "Falha ao criar tag.");
     return row as CompanyTag;
   });
@@ -175,18 +182,21 @@ export const deleteTag = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
 
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("Etiqueta inválida.");
+
     let tagNameToRemove: string | null = null;
-    if (data.id.startsWith("card:")) {
-      tagNameToRemove = data.id.slice("card:".length).trim() || null;
+    if (id.startsWith("card:")) {
+      tagNameToRemove = id.slice("card:".length).trim() || null;
     } else {
       const { data: existing } = await supabase
         .from("company_tag")
         .select("nome")
-        .eq("id", data.id)
+        .eq("id", id)
         .eq("company_id", cid)
         .maybeSingle();
       tagNameToRemove = (existing as any)?.nome ? String((existing as any).nome).trim() : null;
-      const { error } = await supabase.from("company_tag").delete().eq("id", data.id).eq("company_id", cid);
+      const { error } = await supabase.from("company_tag").delete().eq("id", id).eq("company_id", cid);
       if (error) throw new Error(error.message);
     }
 

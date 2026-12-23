@@ -82,7 +82,7 @@ async function channelFor(
 export const listMetaContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; since?: string; until?: string }) => ({
-    instanceName: String(d?.instanceName ?? "").trim(), since: d?.since?.trim() || undefined, until: d?.until?.trim() || undefined,
+    instanceName: String(d?.instanceName ?? "").trim(), since: (typeof d?.since === "string" ? d.since.trim() : "") || undefined, until: (typeof d?.until === "string" ? d.until.trim() : "") || undefined,
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -134,7 +134,7 @@ export const getMetaInsights = createServerFn({ method: "POST" })
   .inputValidator((d: { instanceName?: string; metrics?: string[]; since?: string; until?: string }) => ({
     instanceName: String(d?.instanceName ?? "").trim(),
     metrics: Array.isArray(d?.metrics) && d.metrics.length ? d.metrics.slice(0, 20).map(String) : ["page_impressions", "page_engaged_users"],
-    since: d?.since?.trim() || undefined, until: d?.until?.trim() || undefined,
+    since: (typeof d?.since === "string" ? d.since.trim() : "") || undefined, until: (typeof d?.until === "string" ? d.until.trim() : "") || undefined,
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -190,7 +190,7 @@ export const getMetaAdInsights = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; adAccountId?: string; datePreset?: string; since?: string; until?: string }) => ({
     instanceName: String(d?.instanceName ?? "").trim(), adAccountId: String(d?.adAccountId ?? "").trim(),
-    datePreset: d?.datePreset?.trim() || undefined, since: d?.since?.trim() || undefined, until: d?.until?.trim() || undefined,
+    datePreset: (typeof d?.datePreset === "string" ? d.datePreset.trim() : "") || undefined, since: (typeof d?.since === "string" ? d.since.trim() : "") || undefined, until: (typeof d?.until === "string" ? d.until.trim() : "") || undefined,
   }))
   .handler(async ({ context, data }) => {
     if (!data.adAccountId) throw new Error("Conta de anúncios obrigatória.");
@@ -573,7 +573,7 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
 export const publishMetaContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; message?: string; link?: string; photoUrl?: string }) => ({
-    instanceName: String(d?.instanceName ?? "").trim(), message: d?.message?.trim() || undefined, link: d?.link?.trim() || undefined, photoUrl: d?.photoUrl?.trim() || undefined,
+    instanceName: String(d?.instanceName ?? "").trim(), message: (typeof d?.message === "string" ? d.message.trim() : "") || undefined, link: (typeof d?.link === "string" ? d.link.trim() : "") || undefined, photoUrl: (typeof d?.photoUrl === "string" ? d.photoUrl.trim() : "") || undefined,
   }))
   .handler(async ({ context, data }) => {
     if (!data.message && !data.link && !data.photoUrl) throw new Error("Informe texto, link ou foto para publicar.");

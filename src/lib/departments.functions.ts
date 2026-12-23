@@ -41,18 +41,21 @@ export const saveDepartment = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await cid(supabase, userId);
-    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team", "Sem permissão para gerenciar departamentos.");
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Nome obrigatório.");
     const payload: any = {
       nome,
-      descricao: data.descricao ?? null,
-      cor: data.cor ?? "#8AA89A",
-      ativo: data.ativo ?? true,
+      descricao: typeof data?.descricao === "string" ? data.descricao.trim() || null : null,
+      cor: typeof data?.cor === "string" && data.cor.trim() ? data.cor.trim() : "#8AA89A",
+      ativo: data?.ativo ?? true,
     };
-    if (data.id) {
-      const { error } = await supabase.from("department").update(payload).eq("id", data.id).eq("company_id", companyId);
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (id) {
+      const { error } = await supabase.from("department").update(payload).eq("id", id).eq("company_id", companyId);
       if (error) throw new Error(error.message);
-      return { ok: true, id: data.id };
+      return { ok: true, id };
     }
     const { data: row, error } = await supabase
       .from("department")
@@ -68,8 +71,12 @@ export const toggleDepartment = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string; ativo: boolean }) => d)
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("Departamento inválido.");
     const companyId = await cid(supabase, userId);
-    const { error } = await supabase.from("department").update({ ativo: data.ativo }).eq("id", data.id).eq("company_id", companyId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team", "Sem permissão para gerenciar departamentos.");
+    const { error } = await supabase.from("department").update({ ativo: Boolean(data.ativo) }).eq("id", id).eq("company_id", companyId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -79,8 +86,12 @@ export const deleteDepartment = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("Departamento inválido.");
     const companyId = await cid(supabase, userId);
-    const { error } = await supabase.from("department").delete().eq("id", data.id).eq("company_id", companyId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team", "Sem permissão para gerenciar departamentos.");
+    const { error } = await supabase.from("department").delete().eq("id", id).eq("company_id", companyId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -102,13 +113,36 @@ export const setDepartmentMembers = createServerFn({ method: "POST" })
   .inputValidator((d: { department_id: string; user_ids: string[] }) => d)
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
+    const departmentId = typeof data?.department_id === "string" ? data.department_id.trim() : "";
+    if (!departmentId) throw new Error("Departamento inválido.");
     const companyId = await cid(supabase, userId);
-    const { data: dept } = await supabase.from("department").select("id").eq("id", data.department_id).eq("company_id", companyId).maybeSingle();
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team", "Sem permissão para gerenciar departamentos.");
+    const { data: dept } = await supabase.from("department").select("id").eq("id", departmentId).eq("company_id", companyId).maybeSingle();
     if (!dept) throw new Error("Departamento inválido.");
-    await supabase.from("department_member").delete().eq("department_id", data.department_id);
-    if (Array.isArray(data.user_ids) && data.user_ids.length) {
-      const rows = data.user_ids.map((u) => ({ department_id: data.department_id, user_id: u }));
-      const { error } = await supabase.from("department_member").insert(rows);
+
+    const uniqueUserIds: string[] = Array.isArray(data.user_ids)
+      ? Array.from(new Set(data.user_ids.filter((u): u is string => typeof u === "string" && u.trim().length > 0).map((u) => u.trim())))
+      : [];
+
+    let validUserIds: string[] = [];
+    if (uniqueUserIds.length) {
+      const { data: activeMembers, error: membersErr } = await supabase
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", companyId)
+        .eq("ativo", true)
+        .in("user_id", uniqueUserIds);
+      if (membersErr) throw new Error(membersErr.message);
+      const allowedSet = new Set(((activeMembers ?? []) as any[]).map((m: any) => String(m.user_id || "")).filter(Boolean));
+      validUserIds = uniqueUserIds.filter((u) => allowedSet.has(u));
+    }
+
+    const { error: delErr } = await supabase.from("department_member").delete().eq("department_id", departmentId);
+    if (delErr) throw new Error(delErr.message);
+    if (validUserIds.length) {
+      const rows = validUserIds.map((u) => ({ department_id: departmentId, user_id: u }));
+      const { error } = await supabase.from("department_member").insert(rows as any);
       if (error) throw new Error(error.message);
     }
     return { ok: true };
