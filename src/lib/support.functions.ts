@@ -9,6 +9,10 @@ async function isSuperAdmin(supabase: any, userId: string) {
   return !!data;
 }
 
+async function assertSuperAdmin(supabase: any, userId: string) {
+  if (!(await isSuperAdmin(supabase, userId))) throw new Error("Acesso negado");
+}
+
 async function resolveCompanyId(supabase: any, userId: string): Promise<string | null> {
   const { data } = await supabase
     .from("company_user").select("company_id")
@@ -188,7 +192,7 @@ export const setTicketStatus = createServerFn({ method: "POST" })
     status: d.status,
   }))
   .handler(async ({ context, data }) => {
-    if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("support_ticket")
@@ -361,7 +365,7 @@ export const setTicketMeta = createServerFn({ method: "POST" })
     assigned_to: d.assigned_to === undefined ? undefined : (d.assigned_to ? String(d.assigned_to) : null),
   }))
   .handler(async ({ context, data }) => {
-    if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const patch: any = {};
@@ -441,7 +445,7 @@ export const addNote = createServerFn({ method: "POST" })
     content: String(d.content || "").trim().slice(0, 4000),
   }))
   .handler(async ({ context, data }) => {
-    if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase, context.userId);
     if (!data.content) throw new Error("Nota vazia");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.from("support_note").insert({
@@ -455,7 +459,7 @@ export const deleteNote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
   .handler(async ({ context, data }) => {
-    if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.from("support_note").delete().eq("id", data.id);
     if (error) throw error;
@@ -477,7 +481,7 @@ export const saveSupportConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: Record<string, any>) => d ?? {})
   .handler(async ({ context, data }) => {
-    if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const patch: any = {
       auto_reply_enabled: !!data.auto_reply_enabled,

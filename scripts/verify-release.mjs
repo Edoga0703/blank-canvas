@@ -86,6 +86,8 @@ const migrationPairs = [
   "20261223020000_be010a_campaign_counters_rpc.sql",
   "20261223030000_sec034_crm_venda_rls.sql",
   "20261223040000_be011_db001_003_indices_y_rpcs.sql",
+  "20261223050000_ola3_p7_revoke_internal_rpcs.sql",
+  "20261223060000_db007_cleanup_telemetry_batch.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
@@ -572,35 +574,18 @@ try {
   "src/lib/contact-card.functions.ts:enviarCartaoContato",
   "src/lib/csat.functions.ts:submitCsat",
   "src/lib/forward.functions.ts:encaminharMensagem",
-  "src/lib/google.functions.ts:disconnectGoogle",
-  "src/lib/google.functions.ts:createGoogleCalendarEvent",
-  "src/lib/grupos.functions.ts:detalhesGrupo",
   "src/lib/lead-photos.functions.ts:backfillLeadPhotos",
   "src/lib/lead-photos.functions.ts:resignLeadPhotoUrls",
-  "src/lib/plan-checkout.functions.ts:reconcileAnnualAndUsdChargeMasterFn",
   "src/lib/sectors.functions.ts:responderTransferencia",
   "src/lib/signup-welcome.functions.ts:sendSignupWelcome",
   "src/lib/support.functions.ts:createTicket",
-  "src/lib/support.functions.ts:setTicketStatus",
-  "src/lib/support.functions.ts:setTicketMeta",
-  "src/lib/support.functions.ts:addNote",
-  "src/lib/support.functions.ts:deleteNote",
-  "src/lib/support.functions.ts:saveSupportConfig",
   "src/lib/support.functions.ts:submitTicketCsat",
   "src/lib/team.functions.ts:listTeam",
-  "src/lib/team.functions.ts:setMemberRole",
   "src/lib/team.functions.ts:listCompanyInstances",
   "src/lib/team.functions.ts:recordLogin",
   "src/lib/telegram-mtproto.functions.ts:checkTelegramQrStatus",
   "src/lib/test-disparo.functions.ts:sendTestMessageToClient",
-  "src/lib/whatsapp.functions.ts:checkWhatsappStatus",
-  "src/lib/whatsapp.functions.ts:sendWhatsappText",
-  "src/lib/whatsapp.functions.ts:sendWhatsappLocation",
-  "src/lib/whatsapp.functions.ts:sendWhatsappMedia",
-  "src/lib/whatsapp.functions.ts:sendWhatsappAudio",
-  "src/lib/whatsapp.functions.ts:testAiReply",
-  "src/lib/whatsapp.functions.ts:enqueueAgentPlaygroundJob",
-  "src/lib/whatsapp.functions.ts:notifyDisconnectedInstance"
+  "src/lib/whatsapp.functions.ts:checkWhatsappStatus"
 ]);
   const guardRe = /assertPermission|assertSuper|requireAdminCompany|assertCompanyAdmin|assertCanManageTeam|assertCanEdit|requireCapacidade|requireAgentManager|assertAdmin|assertCompanyAdminOrOwner|requireSuperAdmin/;
   const adminViolations = [];

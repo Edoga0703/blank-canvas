@@ -80,7 +80,9 @@ export const disconnectGoogle = createServerFn({ method: "POST" })
     const { data: cu } = await supabase
       .from("company_user").select("company_id,role").eq("user_id", userId).eq("ativo", true)
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
-    if (!cu || !["owner", "admin"].includes(cu.role)) return { ok: false };
+    if (!cu) return { ok: false };
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, cu.company_id, userId, "integracoes.manage", "Sem permissão para desconectar o Google.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin.from("google_integration").upsert(
       { company_id: cu.company_id, conectado: false, access_token: null, refresh_token: null, expiry: null, email: null, calendar_id: null },
@@ -99,6 +101,12 @@ export const createGoogleCalendarEvent = createServerFn({ method: "POST" })
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (!cu) throw new Error("Sem empresa");
     const companyId = cu.company_id;
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "crm.view", "Sem permissão para criar eventos no Google Agenda.");
+    await assertCompanyCanWrite(companyId);
 
     // Tokens are not readable via authenticated RLS — use admin client server-side
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

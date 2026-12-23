@@ -656,7 +656,7 @@ export const setMemberRole = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { companyId, role } = await getOwnedCompanyId(supabase, userId);
-    if (role !== "owner" && role !== "admin") throw new Error("Apenas administradores podem alterar papéis.");
+    assertAdmin(role);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: target } = await supabaseAdmin

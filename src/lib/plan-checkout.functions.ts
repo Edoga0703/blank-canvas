@@ -32,12 +32,16 @@ export const requestManualUsdChargeFn = createServerFn({ method: "POST" })
     });
   });
 
+async function assertSuperAdmin(supabase: any) {
+  const { data: isSuper } = await supabase.rpc("is_super_admin");
+  if (!isSuper) throw new Error("Acesso negado");
+}
+
 export const reconcileAnnualAndUsdChargeMasterFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => z.object({ chargeId: z.string().uuid() }).parse(data))
   .handler(async ({ context, data }) => {
-    const { data: isSuper } = await context.supabase.rpc("is_super_admin");
-    if (!isSuper) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: charge } = await (supabaseAdmin as any)
       .from("billing_charge")

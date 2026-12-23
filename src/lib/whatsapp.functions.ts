@@ -588,7 +588,12 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para enviar mensagens no WhatsApp.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
     let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id", userId, data.instanceId);
     {
@@ -832,7 +837,12 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
     }
 
     const companyId = await resolveCompanyId(supabase, userId);
-    await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para enviar localização no WhatsApp.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
     const isGroup = String(data.numero || "").includes("@g.us");
 
@@ -1056,7 +1066,12 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para enviar mídia no WhatsApp.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
     let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id", userId, (data as any).instanceId);
     {
@@ -1316,7 +1331,12 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para enviar áudio no WhatsApp.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdmin } = await import("@/integrations/supabase/client.server");
     let inst = await getInstanceForContact(sbAdmin, companyId, data.numero, "id,instance_name,display_name,status,paused,numero,provider,instance_token,phone_number_id,external_connection_id", userId, (data as any).instanceId);
     {
@@ -1621,6 +1641,12 @@ export const testAiReply = createServerFn({ method: "POST" })
     try {
       const { supabase, userId } = context;
       const companyId = await resolveCompanyId(supabase, userId);
+      const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+        import("./permissions.server"),
+        import("./billing/access.server"),
+      ]);
+      await assertPermission(supabase, companyId, userId, "agente.manage", "Sem permissão para testar o agente de IA.");
+      await assertCompanyCanWrite(companyId);
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { lovableAiChat } = await import("./lovable-ai.server");
       const { buildSystemPrompt, parseAiOutput } = await import("./ai-prompt");
@@ -1810,6 +1836,12 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "agente.manage", "Sem permissão para enfileirar teste do agente de IA.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { buildSystemPrompt } = await import("./ai-prompt");
     const { planTurnContext } = await import("./ai-router.server");
@@ -2175,6 +2207,8 @@ export const notifyDisconnectedInstance = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para notificar desconexão de instância.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const sinceIso = new Date(Date.now() - 20 * 60_000).toISOString();
 

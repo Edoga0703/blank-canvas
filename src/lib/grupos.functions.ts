@@ -519,6 +519,8 @@ export const detalhesGrupo = createServerFn({ method: "GET" })
   .handler(async ({ context, data }): Promise<GrupoDetalhe | null> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para visualizar detalhes do grupo.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: company } = await supabaseAdmin
