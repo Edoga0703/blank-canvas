@@ -59,14 +59,18 @@ export const Route = createFileRoute("/api/public/catalog-media")({
         if (contentType === "application/octet-stream") {
           contentType = fallbackMimeFromKey(key);
         }
+        const isActiveMime = /(?:^|[;\s])(?:text\/html|application\/xhtml\+xml|image\/svg\+xml|application\/xml|text\/xml|text\/javascript|application\/javascript|application\/x-javascript)/i.test(contentType);
+        const safeContentType = isActiveMime ? "application/octet-stream" : contentType;
 
         const headers = new Headers();
-        headers.set("Content-Type", contentType);
+        headers.set("Content-Type", safeContentType);
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
         headers.set("Access-Control-Allow-Origin", "*");
         headers.set("Accept-Ranges", "bytes");
         // Objetos de catálogo são imutáveis por storageKey: cache agressivo em edge/navegador
         headers.set("Cache-Control", "public, max-age=31536000, immutable");
-        headers.set("Content-Disposition", "inline");
+        headers.set("Content-Disposition", isActiveMime ? "attachment" : "inline");
 
         const contentLength = upstream.headers.get("content-length");
         if (contentLength) headers.set("Content-Length", contentLength);

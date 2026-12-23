@@ -81,6 +81,8 @@ function verifyMediaToken(
   return { valid: false, legacyV1: false };
 }
 
+const ACTIVE_MIME_RE = /(?:^|[;\s])(?:text\/html|application\/xhtml\+xml|image\/svg\+xml|application\/xml|text\/xml|text\/javascript|application\/javascript|application\/x-javascript)/i;
+
 function buildUpstreamMediaResponse(
   upstream: Response,
   sourceHint: string,
@@ -98,9 +100,13 @@ function buildUpstreamMediaResponse(
   if ((sourceHint.includes(".webp") || fallbackMime === "image/webp") && (!contentType || contentType === "application/octet-stream")) {
     contentType = "image/webp";
   }
+  const isActiveMime = ACTIVE_MIME_RE.test(contentType);
+  const safeContentType = isActiveMime ? "application/octet-stream" : contentType;
 
   const headers = new Headers();
-  headers.set("Content-Type", contentType);
+  headers.set("Content-Type", safeContentType);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=3600");
@@ -113,6 +119,8 @@ function buildUpstreamMediaResponse(
 
   if (downloadName) {
     headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
+  } else if (isActiveMime) {
+    headers.set("Content-Disposition", "attachment");
   } else {
     headers.set("Content-Disposition", "inline");
   }
@@ -180,16 +188,22 @@ function respondBase64Data(
   const rawBase64 = dataUri.slice(commaIdx + 1);
   const mimeMatch = meta.match(/data:([^;]+)/);
   const mime = mimeMatch ? mimeMatch[1] : (fallbackMime || "application/octet-stream");
+  const isActiveMime = ACTIVE_MIME_RE.test(mime);
+  const safeMime = isActiveMime ? "application/octet-stream" : mime;
   const buf = Buffer.from(rawBase64, "base64");
 
   const headers = new Headers();
-  headers.set("Content-Type", mime);
+  headers.set("Content-Type", safeMime);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
   headers.set("Content-Length", String(buf.length));
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=3600");
 
   if (downloadName) {
     headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
+  } else if (isActiveMime) {
+    headers.set("Content-Disposition", "attachment");
   } else {
     headers.set("Content-Disposition", "inline");
   }

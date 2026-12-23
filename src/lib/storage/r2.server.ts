@@ -551,9 +551,12 @@ function getCatalogSigningSecrets(): string[] {
   ].filter(Boolean);
 }
 
-/** Firma HMAC permanente para servir mídias imutáveis de catálogo em R2 sem expiração. */
+/** Firma HMAC permanente para servir mídias imutáveis de catálogo em R2 sem expiração (fail-closed). */
 export function signCatalogMediaKey(storageKey: string, storageAccountId?: string | null): string {
-  const secret = getCatalogSigningSecrets()[0] || "catalog-media-fallback-key";
+  const secret = getCatalogSigningSecrets()[0];
+  if (!secret) {
+    throw new Error("MEDIA_SIGNING_SECRET não está configurado no servidor.");
+  }
   return createHmac("sha256", secret)
     .update(`catalog:${storageKey}:${storageAccountId || ""}`)
     .digest("hex");
@@ -566,8 +569,8 @@ export function verifyCatalogMediaSignature(
 ): boolean {
   if (!storageKey || !sig || !/^[a-f0-9]{64}$/i.test(sig)) return false;
   if (!storageKey.includes("/catalog/") || storageKey.includes("..")) return false;
-  const secrets = getCatalogSigningSecrets();
-  const candidates = secrets.length > 0 ? secrets : ["catalog-media-fallback-key"];
+  const candidates = getCatalogSigningSecrets();
+  if (candidates.length === 0) return false;
   const sigBuf = Buffer.from(sig, "hex");
   for (const sec of candidates) {
     const expected = createHmac("sha256", sec)
