@@ -6,7 +6,7 @@ async function resolveCompanyId(supabase: any, userId: string): Promise<string> 
   return resolveCompanyIdCached(supabase, userId);
 }
 
-import { normalizePhone } from "./br-phone";
+import { normalizePhone, phoneVariants } from "./br-phone";
 function onlyDigits(v: string) { return String(v || "").replace(/\D/g, ""); }
 function normalizeBr(v: string) {
   return normalizePhone(v);
@@ -34,6 +34,8 @@ export const getCampaign = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "campanhas.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { data: c } = await supabase.from("campaign").select("*").eq("id", data.id).eq("company_id", companyId).maybeSingle();
     if (!c) throw new Error("Campanha não encontrada.");
     const { fetchAllPagedRows } = await import("./ai-admin.server");
@@ -128,11 +130,21 @@ export const previewAudience = createServerFn({ method: "POST" })
       ),
     ]);
 
-    const bloq = new Set<string>([
-      ...opt.map((x) => normalizeBr(x.numero)),
-      ...blk.map((x) => normalizeBr(x.numero)),
-      ...pau.map((x) => normalizeBr(x.numero)),
-    ]);
+    const addVariants = (target: Set<string>, raw: string | null | undefined) => {
+      const value = String(raw || "").trim();
+      if (!value) return;
+      target.add(value);
+      const norm = normalizeBr(value);
+      if (norm) target.add(norm);
+      for (const v of phoneVariants(value)) {
+        if (v) target.add(v);
+      }
+    };
+
+    const bloq = new Set<string>();
+    for (const x of opt) addVariants(bloq, x.numero);
+    for (const x of blk) addVariants(bloq, x.numero);
+    for (const x of pau) addVariants(bloq, x.numero);
 
     let ativos = 0;
     let ativosNumeros = new Set<string>();
@@ -147,7 +159,7 @@ export const previewAudience = createServerFn({ method: "POST" })
           .order("id", { ascending: true })
           .range(from, to),
       );
-      for (const r of recentes) ativosNumeros.add(normalizeBr(r.numero));
+      for (const r of recentes) addVariants(ativosNumeros, r.numero);
     }
 
     const map = new Map<string, { numero: string; masked: string; nome: string | null }>();
@@ -160,12 +172,13 @@ export const previewAudience = createServerFn({ method: "POST" })
       const num = normalizeBr(r.numero);
       if (!num || seenRaw.has(num)) continue;
       seenRaw.add(num);
+      const variants = Array.from(new Set([String(r.numero || ""), num, ...phoneVariants(r.numero)].filter(Boolean)));
       totalPorTag++;
-      if (bloq.has(num)) {
+      if (variants.some((v) => bloq.has(v))) {
         excluidosBloqueados++;
         continue;
       }
-      if (ativosNumeros.has(num)) {
+      if (variants.some((v) => ativosNumeros.has(v))) {
         excluidosAtivosRecentes++;
         continue;
       }
@@ -373,6 +386,22 @@ export const saveCampaign = createServerFn({ method: "POST" })
     return row;
   });
 
+const ALLOWED_CAMPAIGN_MEDIA_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "application/pdf",
+]);
+
 // Upload de mídia para o bucket `campaign-media`, retorna URL assinada válida por 1 ano.
 export const uploadCampaignMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -382,6 +411,13 @@ export const uploadCampaignMedia = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "campanhas.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
+
+    const normalizedMime = String(data.mime || "").split(";")[0].trim().toLowerCase();
+    if (!ALLOWED_CAMPAIGN_MEDIA_MIMES.has(normalizedMime)) {
+      throw new Error(`Tipo de arquivo não permitido (${normalizedMime || "desconhecido"}). Use imagem, vídeo, áudio ou PDF.`);
+    }
 
     const cleanBase64 = String(data.base64 || "").replace(/^data:[^;]+;base64,/, "").trim();
     if (!cleanBase64) throw new Error("Arquivo inválido.");
@@ -396,12 +432,12 @@ export const uploadCampaignMedia = createServerFn({ method: "POST" })
     const path = `${companyId}/${Date.now()}_${safe}`;
     const { error: upErr } = await supabaseAdmin.storage
       .from("campaign-media")
-      .upload(path, bytes, { contentType: data.mime || "application/octet-stream", upsert: false });
+      .upload(path, bytes, { contentType: normalizedMime, upsert: false });
     if (upErr) throw new Error(upErr.message);
     const { data: signed, error: sErr } = await supabaseAdmin.storage
       .from("campaign-media").createSignedUrl(path, 60 * 60 * 24 * 365);
     if (sErr) throw new Error(sErr.message);
-    return { url: signed.signedUrl, path, mime: data.mime, fileName: safe };
+    return { url: signed.signedUrl, path, mime: normalizedMime, fileName: safe };
   });
 
 export const deleteCampaign = createServerFn({ method: "POST" })
@@ -425,6 +461,8 @@ export const startCampaign = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "campanhas.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { data: c } = await supabase.from("campaign").select("*").eq("id", data.id).eq("company_id", companyId).maybeSingle();
     if (!c) throw new Error("Campanha não encontrada.");
     if (c.status === "enviando" || c.status === "agendada") throw new Error("Campanha já está em execução.");

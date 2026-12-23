@@ -684,8 +684,8 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
     }) => ({
       platform: d?.platform || "all",
       status: (d?.status || "all") as "all" | "pending" | "replied" | "read" | "reported",
-      search: d?.search?.trim() || "",
-      postId: d?.postId?.trim() || "",
+      search: typeof d?.search === "string" ? d.search.trim() : "",
+      postId: typeof d?.postId === "string" ? d.postId.trim() : "",
       includeOwn: Boolean(d?.includeOwn),
       limit: Math.min(Math.max(d?.limit ?? 60, 1), 120),
       offset: Math.max(d?.offset ?? 0, 0),
@@ -1224,8 +1224,40 @@ export const recordContentAttributionEvent = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
+
+    if (data.crmCardId) {
+      const { data: cardOwn } = await admin
+        .from("crm_cards")
+        .select("id")
+        .eq("id", data.crmCardId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (!cardOwn) throw new Error("Card CRM não pertence a esta empresa.");
+    }
+    if (data.contentPostId) {
+      const { data: postOwn } = await admin
+        .from("content_posts")
+        .select("id")
+        .eq("id", data.contentPostId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (!postOwn) throw new Error("Publicação não pertence a esta empresa.");
+    }
+    if (data.campaignId) {
+      const { data: campOwn } = await admin
+        .from("campaign")
+        .select("id")
+        .eq("id", data.campaignId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (!campOwn) throw new Error("Campanha não pertence a esta empresa.");
+    }
 
     const dedupKey = data.dedupKey || `${data.eventType}-${data.contentPostId || "none"}-${data.crmCardId || "none"}-${data.occurredAt || Date.now()}`;
 
@@ -1264,12 +1296,14 @@ export const getContentAttributionSummary = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
     let q = admin
       .from("content_attribution_events")
-      .select("id,event_type,evidence_type,confidence,occurred_at,crm_card_id,crm_cards(nome,valor,stage_id)")
+      .select("id,event_type,evidence_type,confidence,occurred_at,crm_card_id,crm_cards(company_id,nome,valor,stage_id)")
       .eq("company_id", companyId)
       .order("occurred_at", { ascending: false })
       .limit(100);
@@ -1278,10 +1312,14 @@ export const getContentAttributionSummary = createServerFn({ method: "POST" })
       q = q.eq("content_post_id", data.contentPostId);
     }
 
-    const { data: events, error } = await q;
+    const { data: rawEvents, error } = await q;
     if (error) {
       return { events: [], summary: { totalLeads: 0, totalWonDeals: 0, totalAttributedValue: 0 } };
     }
+    const events = (rawEvents ?? []).map((evt: any) => ({
+      ...evt,
+      crm_cards: evt.crm_cards && evt.crm_cards.company_id === companyId ? evt.crm_cards : null,
+    }));
 
     let totalLeads = 0;
     let totalWonDeals = 0;
@@ -1328,6 +1366,8 @@ export const prepareContentAssetFn = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { prepareContentAsset } = await import("./content/assets.server");
     return prepareContentAsset({
       companyId,
