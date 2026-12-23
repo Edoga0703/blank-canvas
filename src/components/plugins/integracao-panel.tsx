@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Loader2, Plug, Unplug, Download, Send, Bell, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import { INTEGRACOES } from "@/lib/integracoes/catalogo";
 import {
   statusIntegracao,
@@ -20,6 +21,7 @@ import {
 
 /** Painel padrão das integrações por chave (cola a chave e usa). */
 export function IntegracaoPanel({ servico }: { servico: string }) {
+  const { tr } = useLanguage();
   const meta = INTEGRACOES[servico];
   const qc = useQueryClient();
 
@@ -50,7 +52,7 @@ export function IntegracaoPanel({ servico }: { servico: string }) {
       toast.success(r?.resumo ? `${ok}: ${r.resumo}` : ok);
       qc.invalidateQueries({ queryKey: ["integracao", servico] });
     } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível concluir.");
+      toast.error(e?.message ?? tr("No se pudo completar la acción.", "Não foi possível concluir.", "Could not complete action."));
     } finally {
       setBusy(false);
     }
@@ -59,7 +61,7 @@ export function IntegracaoPanel({ servico }: { servico: string }) {
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+        <Loader2 className="h-4 w-4 animate-spin" /> {tr("Cargando…", "Carregando…", "Loading…")}
       </div>
     );
   }
@@ -80,12 +82,15 @@ export function IntegracaoPanel({ servico }: { servico: string }) {
               key={c.id}
               value={campos[c.id] ?? ""}
               type={c.tipo === "senha" ? "password" : "text"}
+              autoComplete={c.tipo === "senha" ? "off" : undefined}
+              aria-label={c.label}
               onChange={(e) => setCampos((v) => ({ ...v, [c.id]: e.target.value }))}
               placeholder={c.placeholder ?? c.label}
               className="h-9"
             />
           ))}
           <Button
+            type="button"
             size="sm"
             disabled={busy || !preenchido}
             onClick={() =>
@@ -95,43 +100,56 @@ export function IntegracaoPanel({ servico }: { servico: string }) {
                     setCampos({});
                     return r;
                   }),
-                `${meta.nome} conectado`,
+                tr(`${meta.nome} conectado`, `${meta.nome} conectado`, `${meta.nome} connected`),
               )
             }
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Conectar"}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : tr("Conectar", "Conectar", "Connect")}
           </Button>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-emerald-600">Conectado</div>
+              <div className="text-xs font-medium text-emerald-600">{tr("Conectado", "Conectado", "Connected")}</div>
               <div className="text-[11px] text-muted-foreground truncate">
-                {data.chaveMascarada || "chave salva com segurança"}
+                {data.chaveMascarada || tr("clave guardada de forma segura", "chave salva com segurança", "key saved securely")}
               </div>
             </div>
             <Button
+              type="button"
               size="sm"
               variant="ghost"
               disabled={busy}
-              onClick={() => run(() => desconectar({ data: { servico } }), "Integração desconectada")}
+              onClick={() => run(() => desconectar({ data: { servico } }), tr("Integración desconectada", "Integração desconectada", "Integration disconnected"))}
             >
-              <Unplug className="h-4 w-4 mr-1" /> Desconectar
+              <Unplug className="h-4 w-4 mr-1" /> {tr("Desconectar", "Desconectar", "Disconnect")}
             </Button>
           </div>
 
           {meta.autoVenda && (
             <div className="flex items-center justify-between rounded-lg border px-3 py-2">
               <div className="text-xs">
-                <div className="font-medium">Enviar vendas automaticamente</div>
-                <div className="text-muted-foreground">Cada venda registrada vai para o {meta.nome}.</div>
+                <div className="font-medium">{tr("Enviar ventas automáticamente", "Enviar vendas automaticamente", "Send sales automatically")}</div>
+                <div className="text-muted-foreground">
+                  {tr(
+                    `Cada venta registrada se envía a ${meta.nome}.`,
+                    `Cada venda registrada vai para o ${meta.nome}.`,
+                    `Every recorded sale is sent to ${meta.nome}.`,
+                  )}
+                </div>
               </div>
               <Switch
+                aria-label={tr("Enviar ventas automáticamente", "Enviar vendas automaticamente", "Send sales automatically")}
                 checked={data.autoEnvio !== false}
                 disabled={busy}
                 onCheckedChange={(v) =>
-                  run(() => setAuto({ data: { servico, ativo: v } }), v ? "Envio automático ligado" : "Envio automático desligado")
+                  run(
+                    () => setAuto({ data: { servico, ativo: v } }),
+                    v
+                      ? tr("Envío automático activado", "Envio automático ligado", "Auto-send enabled")
+                      : tr("Envío automático desactivado", "Envio automático desligado", "Auto-send disabled"),
+                  )
                 }
               />
             </div>
@@ -139,29 +157,55 @@ export function IntegracaoPanel({ servico }: { servico: string }) {
 
           <div className="flex flex-wrap gap-2">
             {meta.acoes.includes("testar-aviso") && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => testar({ data: { servico } }), "Aviso enviado")}>
-                <Bell className="h-4 w-4 mr-1" /> Enviar teste
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => testar({ data: { servico } }), tr("Aviso enviado", "Aviso enviado", "Test alert sent"))}
+              >
+                <Bell className="h-4 w-4 mr-1" /> {tr("Enviar prueba", "Enviar teste", "Send test")}
               </Button>
             )}
             {meta.acoes.includes("importar-clientes") && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => impClientes({ data: { servico } }), "Clientes importados")}>
-                <Download className="h-4 w-4 mr-1" /> Importar clientes
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => impClientes({ data: { servico } }), tr("Clientes importados", "Clientes importados", "Customers imported"))}
+              >
+                <Download className="h-4 w-4 mr-1" /> {tr("Importar clientes", "Importar clientes", "Import customers")}
               </Button>
             )}
             {meta.acoes.includes("importar-pedidos") && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => impPedidos({ data: { servico } }), "Pedidos importados")}>
-                <ReceiptText className="h-4 w-4 mr-1" /> Importar pedidos
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => impPedidos({ data: { servico } }), tr("Pedidos importados", "Pedidos importados", "Orders imported"))}
+              >
+                <ReceiptText className="h-4 w-4 mr-1" /> {tr("Importar pedidos", "Importar pedidos", "Import orders")}
               </Button>
             )}
             {meta.acoes.includes("enviar-contatos") && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => envContatos({ data: { servico } }), "Contatos enviados")}>
-                <Send className="h-4 w-4 mr-1" /> Enviar contatos
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => envContatos({ data: { servico } }), tr("Contactos enviados", "Contatos enviados", "Contacts sent"))}
+              >
+                <Send className="h-4 w-4 mr-1" /> {tr("Enviar contactos", "Enviar contatos", "Send contacts")}
               </Button>
             )}
           </div>
 
           {data.ultimoResultado && (
-            <p className="text-[11px] text-muted-foreground">Última ação: {data.ultimoResultado}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {tr("Última acción:", "Última ação:", "Last action:")} {data.ultimoResultado}
+            </p>
           )}
         </div>
       )}

@@ -163,9 +163,20 @@ export const getTeamOps = createServerFn({ method: "POST" })
     const nomeUser = new Map<string, string>();
     const avatarUser = new Map<string, string>();
     if (ids.length) {
-      const { data: profs } = await supabase.from("profiles").select("user_id, nome, email, avatar_url").in("user_id", ids);
+      const [{ data: teamProfs }, { data: profs }] = await Promise.all([
+        supabase.from("team_profiles").select("user_id, nome, avatar_url").in("user_id", ids),
+        supabase.from("profiles").select("user_id, nome, email, avatar_url").in("user_id", ids),
+      ]);
+      for (const tp of teamProfs ?? []) {
+        if (!tp.user_id) continue;
+        if (tp.nome) nomeUser.set(tp.user_id, tp.nome);
+        if (tp.avatar_url) avatarUser.set(tp.user_id, tp.avatar_url);
+      }
       for (const p of profs ?? []) {
-        nomeUser.set(p.user_id as string, (p.nome as string) || (p.email as string) || "Usuário");
+        nomeUser.set(
+          p.user_id as string,
+          (p.nome as string) || nomeUser.get(p.user_id as string) || (p.email as string) || "Usuário",
+        );
         if (p.avatar_url) avatarUser.set(p.user_id as string, p.avatar_url as string);
       }
     }

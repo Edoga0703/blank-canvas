@@ -775,14 +775,14 @@ function KanbanPage() {
         }
       } catch {}
 
-      toast.success("Venda registrada!");
+      toast.success(t("sales.sale_registered", undefined, "Venda registrada"));
       setPendingSale(null);
       setSaleValor("");
       setSaleDescricao("");
       setSaleOwnerId("");
       await loadAll(companyId);
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao registrar venda");
+      toast.error(e?.message ?? t("sales.err_save_sale", undefined, "Erro ao salvar venda"));
     } finally {
       setSaleSaving(false);
     }

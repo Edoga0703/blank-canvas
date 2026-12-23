@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchAllPagedRows } from "./ai-admin.server";
 import { lovableAiChat, type ChatMsg } from "@/lib/lovable-ai.server";
 import { moveCardToStage, pickLeadOwner } from "@/lib/crm-engine.server";
+import { phoneVariants } from "./br-phone";
 import {
   resolveStageAiMeta,
   DEFAULT_CRM_MASTER_PROMPT,
@@ -127,11 +128,14 @@ export async function analyzeLeadInternal(
     return { ok: false, result: null, currentStage: null, suggestedStageBlocked: false, error: "Lead no encontrado" };
   }
 
+  const cardNumeroVariants = Array.from(
+    new Set([card.numero, ...phoneVariants(String(card.numero || ""))].filter(Boolean)),
+  );
   const { data: messages } = await supabaseAdmin
     .from("mensagens")
     .select("id, direcao, autor, texto, created_at, midia_tipo, midia_url, midia_mime, raw_payload")
     .eq("company_id", companyId)
-    .eq("numero", card.numero)
+    .in("numero", cardNumeroVariants.length > 0 ? cardNumeroVariants : [card.numero])
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -143,6 +147,7 @@ export async function analyzeLeadInternal(
       .from("crm_stage")
       .select("pipeline_id")
       .eq("id", card.stage_id)
+      .eq("company_id", companyId)
       .maybeSingle();
     pipelineId = stPipe?.pipeline_id ?? null;
   }
@@ -163,12 +168,14 @@ export async function analyzeLeadInternal(
           .from("crm_pipeline")
           .select("*")
           .eq("id", pipelineId)
+          .eq("company_id", companyId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
     pipelineId
       ? supabaseAdmin
           .from("crm_stage")
           .select("*")
+          .eq("company_id", companyId)
           .eq("pipeline_id", pipelineId)
           .order("ordem", { ascending: true })
       : Promise.resolve({ data: [] }),
@@ -403,6 +410,7 @@ Responde OBLIGATORIAMENTE con un único bloque JSON válido con el siguiente for
       .from("crm_cards")
       .select("campos_extras, valor, item_nome")
       .eq("id", card.id)
+      .eq("company_id", companyId)
       .maybeSingle();
     const prevExtras =
       freshCard?.campos_extras && typeof freshCard.campos_extras === "object"
@@ -433,7 +441,8 @@ Responde OBLIGATORIAMENTE con un único bloque JSON válido con el siguiente for
     await supabaseAdmin
       .from("crm_cards")
       .update(updates as any)
-      .eq("id", card.id);
+      .eq("id", card.id)
+      .eq("company_id", companyId);
   } catch (e) {
     console.warn("[crm-lead-analyzer] Error al guardar diagnóstico:", e);
   }
@@ -493,6 +502,7 @@ async function executeAutoLeadAnalysisAndMove(
           .from("crm_stage")
           .select("id, nome, modo_atendimento")
           .eq("id", analysis.result.etapa_sugerida_id)
+          .eq("company_id", companyId)
           .maybeSingle();
 
         const extra: Record<string, any> = {};
@@ -542,11 +552,14 @@ export async function checkAndAnalyzeLeadCooldown(
       return { triggered: false, scheduled: false, reason: "paused_by_setting" };
     }
     const cleanNum = String(numero || "").replace(/\D/g, "");
+    const cooldownVariants = Array.from(
+      new Set([numero, cleanNum, ...phoneVariants(String(numero || ""))].filter(Boolean)),
+    );
     const { data: card } = await (supabaseAdmin as any)
       .from("crm_cards")
       .select("id, stage_id, owner_id, campos_extras, updated_at, ultima_em")
       .eq("company_id", companyId)
-      .in("numero", cleanNum && cleanNum !== numero ? [numero, cleanNum] : [numero])
+      .in("numero", cooldownVariants.length > 0 ? cooldownVariants : [numero])
       .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -709,6 +722,7 @@ export async function getCardsForBulkAnalysis(
       .from("crm_stage")
       .select("nome")
       .eq("id", input.stageId)
+      .eq("company_id", companyId)
       .maybeSingle();
     stageName = st?.nome;
   }
@@ -831,6 +845,7 @@ export async function executeBulkAnalyzeChunk(
               .from("crm_stage")
               .select("id, nome, modo_atendimento")
               .eq("id", analysis.result.etapa_sugerida_id)
+              .eq("company_id", companyId)
               .maybeSingle();
 
             const extra: Record<string, any> = {};
@@ -900,7 +915,16 @@ export async function executeBulkAnalyzeChunk(
           }
 
           try {
-            const freshExtras = (card.campos_extras as Record<string, any>) || {};
+            const { data: latestCard } = await (supabaseAdmin as any)
+              .from("crm_cards")
+              .select("campos_extras")
+              .eq("id", card.id)
+              .eq("company_id", companyId)
+              .maybeSingle();
+            const freshExtras =
+              latestCard?.campos_extras && typeof latestCard.campos_extras === "object"
+                ? (latestCard.campos_extras as Record<string, any>)
+                : ((card.campos_extras as Record<string, any>) || {});
             await (supabaseAdmin as any).from("crm_cards").update({
               campos_extras: {
                 ...freshExtras,
@@ -913,7 +937,7 @@ export async function executeBulkAnalyzeChunk(
                   valor: analysis.result.valor_sugerido || card.valor || null,
                 },
               },
-            }).eq("id", card.id);
+            }).eq("id", card.id).eq("company_id", companyId);
           } catch {}
         }
 

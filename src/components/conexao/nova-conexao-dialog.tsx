@@ -65,7 +65,7 @@ export function NovaConexaoDialog({
   companyId = null,
   userId = null,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const [selected, setSelected] = useState<ProviderKey | null>(null);
   const [officialMode, setOfficialMode] = useState<"popup" | "manual">("popup");
   const [signupMode, setSignupMode] = useState<"coexistence" | "standard">("coexistence");
@@ -163,8 +163,8 @@ export function NovaConexaoDialog({
         (result.phoneNumber
           ? `WhatsApp Oficial (${result.phoneNumber})`
           : signupMode === "coexistence"
-          ? "WhatsApp Oficial (Coexistência)"
-          : "WhatsApp Oficial Meta");
+          ? tr("WhatsApp Oficial (Coexistencia)", "WhatsApp Oficial (Coexistência)", "WhatsApp Official (Coexistence)")
+          : tr("WhatsApp Oficial Meta", "WhatsApp Oficial Meta", "Meta Official WhatsApp"));
 
       await onCreateDapiOfficial({
         displayName: effectiveName,
@@ -179,7 +179,7 @@ export function NovaConexaoDialog({
 
       close();
     } catch (err: any) {
-      setPopupError(err?.message || "Não foi possível concluir a autenticação com a Meta.");
+      setPopupError(err?.message || tr("No se pudo completar la autenticación con Meta.", "Não foi possível concluir a autenticação com a Meta.", "Could not complete Meta authentication."));
     } finally {
       setPopupLoading(false);
     }
@@ -206,6 +206,7 @@ export function NovaConexaoDialog({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-lg bg-muted p-1">
           <button
             type="button"
+            aria-pressed={selected === "dapi"}
             onClick={() => {
               setSelected("dapi");
               setPopupError(null);
@@ -216,10 +217,11 @@ export function NovaConexaoDialog({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <QrCode className="size-3.5" /> {t("connection.tab_qr", undefined, "QR / Celular")}
+            <QrCode className="size-3.5" /> {t("connection.tab_qr", undefined, tr("QR / Teléfono", "QR / Celular", "QR / Phone"))}
           </button>
           <button
             type="button"
+            aria-pressed={selected === "oficial_meta"}
             onClick={() => {
               setSelected("oficial_meta");
               setPopupError(null);
@@ -230,10 +232,11 @@ export function NovaConexaoDialog({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Sparkles className="size-3.5" /> {t("connection.tab_official", undefined, "Oficial (D-API)")}
+            <Sparkles className="size-3.5" /> {t("connection.tab_official", undefined, tr("Oficial (D-API)", "Oficial (D-API)", "Official (D-API)"))}
           </button>
           <button
             type="button"
+            aria-pressed={selected === "meta_coexistence"}
             onClick={() => {
               setSelected("meta_coexistence");
               setPopupError(null);
@@ -244,7 +247,7 @@ export function NovaConexaoDialog({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Cloud className="size-3.5" /> {t("connection.tab_meta_coex", undefined, "Meta Coexistência")}
+            <Cloud className="size-3.5" /> {t("connection.tab_meta_coex", undefined, tr("Meta Coexistencia", "Meta Coexistência", "Meta Coexistence"))}
           </button>
         </div>
 
@@ -294,33 +297,34 @@ export function NovaConexaoDialog({
                 <div>
                   <div className="font-semibold">{provider.name}</div>
                   <div className="text-xs text-muted-foreground">
-                    Ao salvar, criamos a sessão na D-API e geramos o QR Code (ou código de 8 dígitos) para pareamento.
+                    {tr("Al guardar, creamos la sesión y generamos el código QR (o código de 8 dígitos) para vincular tu número.", "Ao salvar, criamos a sessão na D-API e geramos o QR Code (ou código de 8 dígitos) para pareamento.", "When you save, we create the session and generate the QR code (or 8-digit pairing code).")}
                   </div>
                 </div>
               </div>
             </Card>
 
             <div className="space-y-2">
-              <Label htmlFor="conn-name">{t("connection.conn_name_label", undefined, "Nome da conexão")}</Label>
+              <Label htmlFor="conn-name">{t("connection.conn_name_label", undefined, tr("Nombre de la conexión", "Nome da conexão", "Connection name"))}</Label>
               <Input
                 id="conn-name"
                 autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ex.: Atendimento, Comercial, Suporte…"
+                placeholder={tr("Ej.: Atención, Ventas, Soporte…", "Ex.: Atendimento, Comercial, Suporte…", "E.g. Support, Sales, Helpdesk…")}
                 maxLength={60}
                 disabled={creating}
               />
               <p className="text-xs text-muted-foreground">
-                Este é o nome que aparecerá na lista de conexões para você identificar cada número.
+                {tr("Este es el nombre que aparecerá en la lista de conexiones para identificar cada número.", "Este é o nome que aparecerá na lista de conexões para você identificar cada número.", "This name appears in your connections list so you can identify each number.")}
               </p>
             </div>
 
             <div className="flex justify-between gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setSelected(null)} disabled={creating}>
-                <ArrowLeft className="size-4 mr-1" /> {t("connection.back", undefined, "Voltar")}
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(null)} disabled={creating}>
+                <ArrowLeft className="size-4 mr-1" /> {t("connection.back", undefined, tr("Volver", "Voltar", "Back"))}
               </Button>
               <Button
+                type="button"
                 onClick={async () => {
                   if (onCreateDapi) {
                     await onCreateDapi(name.trim());
@@ -360,6 +364,7 @@ export function NovaConexaoDialog({
                 <div className="flex gap-1 rounded-lg bg-muted p-1">
                   <button
                     type="button"
+                    aria-pressed={officialMode === "popup"}
                     onClick={() => {
                       setOfficialMode("popup");
                       setPopupError(null);
@@ -368,10 +373,11 @@ export function NovaConexaoDialog({
                       officialMode === "popup" ? "bg-background shadow-sm" : "text-muted-foreground"
                     }`}
                   >
-                    {t("connection.subtab_quick", undefined, "Conexão Rápida (Popup)")}
+                    {t("connection.subtab_quick", undefined, tr("Conexión rápida (Popup)", "Conexão Rápida (Popup)", "Quick Connect (Popup)"))}
                   </button>
                   <button
                     type="button"
+                    aria-pressed={officialMode === "manual"}
                     onClick={() => {
                       setOfficialMode("manual");
                       setPopupError(null);
@@ -380,19 +386,19 @@ export function NovaConexaoDialog({
                       officialMode === "manual" ? "bg-background shadow-sm" : "text-muted-foreground"
                     }`}
                   >
-                    {t("connection.subtab_waba", undefined, "Credenciais WABA")}
+                    {t("connection.subtab_waba", undefined, tr("Credenciales WABA", "Credenciais WABA", "WABA Credentials"))}
                   </button>
                 </div>
               </div>
             </Card>
 
             <div className="space-y-1.5">
-              <Label htmlFor="off-name">{t("connection.conn_name_label", undefined, "Nome da conexão")}</Label>
+              <Label htmlFor="off-name">{t("connection.conn_name_label", undefined, tr("Nombre de la conexión", "Nome da conexão", "Connection name"))}</Label>
               <Input
                 id="off-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ex.: WhatsApp Oficial Comercial"
+                placeholder={tr("Ej.: WhatsApp Oficial Ventas", "Ex.: WhatsApp Oficial Comercial", "E.g. Official Sales WhatsApp")}
                 disabled={creating || popupLoading}
               />
             </div>
@@ -400,13 +406,16 @@ export function NovaConexaoDialog({
             {officialMode === "popup" ? (
               <div className="space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t("connection.official_provider_name", undefined, "Escolha o modo de conexão oficial")}
+                  {tr("Elige el modo de conexión oficial", "Escolha o modo de conexão oficial", "Choose official connection mode")}
                 </div>
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={signupMode === "coexistence"}
+                    disabled={popupLoading}
                     onClick={() => !popupLoading && setSignupMode("coexistence")}
-                    className={`rounded-xl border p-3.5 cursor-pointer transition-all ${
+                    className={`text-left rounded-xl border p-3.5 cursor-pointer transition-all ${
                       signupMode === "coexistence"
                         ? "border-primary bg-primary/5 ring-1 ring-primary"
                         : "border-border hover:border-muted-foreground/40 bg-card"
@@ -414,24 +423,27 @@ export function NovaConexaoDialog({
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
-                        <Smartphone className="size-4 text-emerald-600 shrink-0" /> Coexistência
+                        <Smartphone className="size-4 text-emerald-600 shrink-0" /> {tr("Coexistencia", "Coexistência", "Coexistence")}
                       </span>
                       <Badge
                         variant="outline"
                         className="text-[10px] bg-emerald-500/10 text-emerald-700 border-emerald-500/30"
                       >
-                        Recomendado
+                        {tr("Recomendado", "Recomendado", "Recommended")}
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                      <b>Mantém o WhatsApp Business ativo no seu celular</b> e conecta à API Oficial ao mesmo tempo.
-                      Você escaneia um QR Code no celular durante o popup da Meta e todo o histórico é mantido.
+                      <b>{tr("Mantiene WhatsApp Business activo en tu teléfono", "Mantém o WhatsApp Business ativo no seu celular", "Keeps WhatsApp Business active on your phone")}</b>{" "}
+                      {tr("y se conecta a la API Oficial al mismo tiempo. Escaneas un QR durante el popup de Meta y se conserva tu historial.", "e conecta à API Oficial ao mesmo tempo. Você escaneia um QR Code no celular durante o popup da Meta e todo o histórico é mantido.", "while connecting to the Official API at the same time. Scan a QR code during Meta's popup to keep your chat history.")}
                     </p>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={signupMode === "standard"}
+                    disabled={popupLoading}
                     onClick={() => !popupLoading && setSignupMode("standard")}
-                    className={`rounded-xl border p-3.5 cursor-pointer transition-all ${
+                    className={`text-left rounded-xl border p-3.5 cursor-pointer transition-all ${
                       signupMode === "standard"
                         ? "border-primary bg-primary/5 ring-1 ring-primary"
                         : "border-border hover:border-muted-foreground/40 bg-card"
@@ -442,13 +454,13 @@ export function NovaConexaoDialog({
                         <Cloud className="size-4 text-blue-600 shrink-0" /> Embedded Signup
                       </span>
                       <Badge variant="outline" className="text-[10px] bg-blue-500/10 text-blue-700 border-blue-500/30">
-                        100% Nuvem
+                        {tr("100% Nube", "100% Nuvem", "100% Cloud")}
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                      Conecta ou registra um número corporativo direto na Cloud API da Meta (sem aplicativo ativo no celular físico).
+                      {tr("Conecta o registra un número corporativo directo en la Cloud API de Meta (sin aplicación activa en el teléfono físico).", "Conecta ou registra um número corporativo direto na Cloud API da Meta (sem aplicativo ativo no celular físico).", "Connects or registers a business number directly on Meta's Cloud API (no active app on a physical phone).")}
                     </p>
-                  </div>
+                  </button>
                 </div>
 
                 {popupError && (
@@ -475,7 +487,7 @@ export function NovaConexaoDialog({
                     id="off-waba"
                     value={accountId}
                     onChange={(e) => setAccountId(e.target.value)}
-                    placeholder="Ex.: 109283746512345"
+                    placeholder={tr("Ej.: 109283746512345", "Ex.: 109283746512345", "E.g. 109283746512345")}
                     disabled={creating}
                   />
                 </div>
@@ -485,12 +497,12 @@ export function NovaConexaoDialog({
                     id="off-phone-id"
                     value={phoneNumberId}
                     onChange={(e) => setPhoneNumberId(e.target.value)}
-                    placeholder="Ex.: 102938475610293"
+                    placeholder={tr("Ej.: 102938475610293", "Ex.: 102938475610293", "E.g. 102938475610293")}
                     disabled={creating}
                   />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="off-token">Access Token Permanente (Meta Graph API)</Label>
+                  <Label htmlFor="off-token">{tr("Token de acceso permanente (Meta Graph API)", "Access Token Permanente (Meta Graph API)", "Permanent Access Token (Meta Graph API)")}</Label>
                   <Input
                     id="off-token"
                     type="password"
@@ -505,35 +517,38 @@ export function NovaConexaoDialog({
 
             <div className="flex justify-between gap-2">
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => setSelected(null)}
                 disabled={creating || popupLoading}
               >
-                <ArrowLeft className="size-4 mr-1" /> {t("connection.back", undefined, "Voltar")}
+                <ArrowLeft className="size-4 mr-1" /> {t("connection.back", undefined, tr("Volver", "Voltar", "Back"))}
               </Button>
               {officialMode === "popup" ? (
                 <Button
+                  type="button"
                   onClick={handleConnectWithMeta}
                   disabled={creating || popupLoading}
                   className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
                 >
                   {popupLoading ? (
                     <>
-                      <Loader2 className="size-4 animate-spin" /> Conectando com a Meta…
+                      <Loader2 className="size-4 animate-spin" /> {tr("Conectando con Meta…", "Conectando com a Meta…", "Connecting with Meta…")}
                     </>
                   ) : (
                     <>
-                      {t("connection.connect_meta_popup", undefined, "Conectar com a Meta (Popup)")} <ExternalLink className="size-4 ml-1" />
+                      {t("connection.connect_meta_popup", undefined, tr("Conectar con Meta (Popup)", "Conectar com a Meta (Popup)", "Connect with Meta (Popup)"))} <ExternalLink className="size-4 ml-1" />
                     </>
                   )}
                 </Button>
               ) : (
                 <Button
+                  type="button"
                   onClick={async () => {
                     if (onCreateDapiOfficial) {
                       await onCreateDapiOfficial({
-                        displayName: name.trim() || "WhatsApp Oficial Meta",
+                        displayName: name.trim() || tr("WhatsApp Oficial Meta", "WhatsApp Oficial Meta", "Meta Official WhatsApp"),
                         wabaId: accountId.trim(),
                         phoneNumberId: phoneNumberId.trim(),
                         accessToken: apiKey.trim(),
@@ -545,11 +560,11 @@ export function NovaConexaoDialog({
                 >
                   {creating ? (
                     <>
-                      <Loader2 className="size-4 mr-1.5 animate-spin" /> Conectando…
+                      <Loader2 className="size-4 mr-1.5 animate-spin" /> {tr("Conectando…", "Conectando…", "Connecting…")}
                     </>
                   ) : (
                     <>
-                      {t("connection.create_connection", undefined, "Salvar Credenciais Oficiais")} <ExternalLink className="size-4 ml-1.5" />
+                      {t("connection.create_connection", undefined, tr("Guardar credenciales oficiales", "Salvar Credenciais Oficiais", "Save official credentials"))} <ExternalLink className="size-4 ml-1.5" />
                     </>
                   )}
                 </Button>

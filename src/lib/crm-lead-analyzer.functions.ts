@@ -18,13 +18,18 @@ export const analyzeLeadNow = createServerFn({ method: "POST" })
 export const applyStageMovement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { cardId: string; stageId?: string; targetStageId?: string; reason?: string }) => {
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const resolvedCardId = String(d?.cardId || "").trim();
     const resolvedStageId = String(d?.stageId || d?.targetStageId || "").trim();
-    if (!resolvedCardId || !resolvedStageId) throw new Error("cardId y stageId son requeridos");
+    if (!UUID_RE.test(resolvedCardId) || !UUID_RE.test(resolvedStageId)) {
+      throw new Error("cardId y stageId inválidos");
+    }
     return { cardId: resolvedCardId, stageId: resolvedStageId, reason: d.reason };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.view");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { moveCardToStage, pickLeadOwner } = await import("./crm-engine.server");
     const { processKanbanReguaForNumero } = await import("./kanban-engine.server");
@@ -87,11 +92,15 @@ export const applyStageMovement = createServerFn({ method: "POST" })
 
 export const syncPendingLeadsAnalysis = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { limit?: number }) => ({ limit: d?.limit ?? 6 }))
+  .inputValidator((d?: { limit?: number }) => ({
+    limit: Math.min(Math.max(1, Number(d?.limit) || 6), 50),
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.view");
     const { analyzePendingCompanyLeads } = await import("./crm-lead-analyzer.server");
-    return await analyzePendingCompanyLeads(companyId, data?.limit ?? 6);
+    return await analyzePendingCompanyLeads(companyId, data.limit);
   });
 
 
@@ -118,17 +127,24 @@ export const processBulkAnalyzeChunkFn = createServerFn({ method: "POST" })
     includeValues?: boolean;
     includeCustomerNames?: boolean;
     allowedMetaEvents?: string[];
-  }) => ({
-    cardIds: Array.isArray(d?.cardIds) ? d.cardIds.map(String) : [],
-    sendMetaEvents: d?.sendMetaEvents !== false,
-    autoMove: d?.autoMove !== false,
-    includeProductNames: Boolean(d?.includeProductNames),
-    includeValues: d?.includeValues !== false,
-    includeCustomerNames: d?.includeCustomerNames !== false,
-    allowedMetaEvents: Array.isArray(d?.allowedMetaEvents) ? d.allowedMetaEvents.map(String) : ["QualifiedLead", "Purchase"],
-  }))
+  }) => {
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const rawIds = Array.isArray(d?.cardIds) ? d.cardIds.map((id) => String(id).trim()) : [];
+    const safeCardIds = Array.from(new Set(rawIds.filter((id) => UUID_RE.test(id)))).slice(0, 50);
+    return {
+      cardIds: safeCardIds,
+      sendMetaEvents: d?.sendMetaEvents !== false,
+      autoMove: d?.autoMove !== false,
+      includeProductNames: Boolean(d?.includeProductNames),
+      includeValues: d?.includeValues !== false,
+      includeCustomerNames: d?.includeCustomerNames !== false,
+      allowedMetaEvents: Array.isArray(d?.allowedMetaEvents) ? d.allowedMetaEvents.map(String) : ["QualifiedLead", "Purchase"],
+    };
+  })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.edit_stages");
     const { executeBulkAnalyzeChunk } = await import("./crm-lead-analyzer.server");
     return executeBulkAnalyzeChunk(companyId, data.cardIds, {
       sendMetaEvents: data.sendMetaEvents,
@@ -151,6 +167,8 @@ export const startBackgroundReanalysisFn = createServerFn({ method: "POST" })
   }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.edit_stages");
     const { startBackgroundReanalysis } = await import("./crm-analysis-worker.server");
     return startBackgroundReanalysis(companyId, data);
   });
@@ -159,6 +177,8 @@ export const pauseBackgroundReanalysisFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.edit_stages");
     const { pauseBackgroundReanalysis } = await import("./crm-analysis-worker.server");
     return pauseBackgroundReanalysis(companyId);
   });

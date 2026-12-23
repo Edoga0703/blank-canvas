@@ -1,6 +1,7 @@
 // src/lib/crm-lead-context.server.ts
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { getCurrencyMeta } from "./i18n/currencies";
+import { phoneVariants } from "./br-phone";
 
 export interface ComprehensiveLeadData {
   moeda?: string | null;
@@ -113,6 +114,11 @@ export async function gatherLeadComprehensiveContext(
   }
 
   if (!card) return null;
+  if (card.company_id && card.company_id !== companyId) return null;
+
+  const cardNumeroVariants = card.numero
+    ? Array.from(new Set([card.numero, ...phoneVariants(String(card.numero))].filter(Boolean)))
+    : [];
 
   const [
     prodsRes,
@@ -170,22 +176,24 @@ export async function gatherLeadComprehensiveContext(
       .limit(5),
 
     // 6. Pausa de atención humana
-    card.numero
+    cardNumeroVariants.length > 0
       ? client
           .from("contact_pause")
           .select("pausado, pausado_em, pausado_por")
           .eq("company_id", companyId)
-          .eq("numero", card.numero)
+          .in("numero", cardNumeroVariants)
+          .order("pausado_em", { ascending: false })
+          .limit(1)
           .maybeSingle()
       : Promise.resolve({ data: null }),
 
     // 7. Ventas previas del contacto
-    card.numero
+    cardNumeroVariants.length > 0
       ? client
           .from("crm_venda")
           .select("id, item_nome, valor_cents, vendido_em, metodo_pagamento, olist_situacao")
           .eq("company_id", companyId)
-          .eq("contato_numero", card.numero)
+          .in("contato_numero", cardNumeroVariants)
           .order("vendido_em", { ascending: false })
           .limit(5)
       : Promise.resolve({ data: [] }),
@@ -200,12 +208,12 @@ export async function gatherLeadComprehensiveContext(
       .limit(3),
 
     // 9. Encuesta CSAT del cliente
-    card.numero
+    cardNumeroVariants.length > 0
       ? client
           .from("csat_response")
           .select("score, comentario, respondido_em")
           .eq("company_id", companyId)
-          .eq("numero", card.numero)
+          .in("numero", cardNumeroVariants)
           .order("created_at", { ascending: false })
           .limit(2)
       : Promise.resolve({ data: [] }),
@@ -214,12 +222,12 @@ export async function gatherLeadComprehensiveContext(
     Promise.resolve({ data: null }),
 
     // 11. Campañas de marketing dirigidas
-    card.numero
+    cardNumeroVariants.length > 0
       ? client
           .from("campaign_target")
           .select("campaign_id, status, enviado_em")
           .eq("company_id", companyId)
-          .eq("contato_numero", card.numero)
+          .in("contato_numero", cardNumeroVariants)
           .order("enviado_em", { ascending: false })
           .limit(1)
       : Promise.resolve({ data: [] }),

@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Loader2, BarChart3, Megaphone, Unplug, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency } from "@/lib/i18n/context";
+import { formatCurrency, useLanguage } from "@/lib/i18n/context";
 import {
   iniciarGoogleMarketing,
   statusGoogleMarketing,
@@ -22,6 +22,7 @@ function moeda(cents: number) {
 
 /** Painel dos plugins Google Analytics e Google Ads. */
 export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
+  const { tr } = useLanguage();
   const qc = useQueryClient();
   const ads = servico === "google-ads";
   const nome = ads ? "Google Ads" : "Google Analytics";
@@ -50,7 +51,7 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
       qc.invalidateQueries({ queryKey: ["google-marketing", servico] });
       return r;
     } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível concluir.");
+      toast.error(e?.message ?? tr("No se pudo completar la acción.", "Não foi possível concluir.", "Could not complete action."));
     } finally {
       setBusy(false);
     }
@@ -59,7 +60,7 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+        <Loader2 className="h-4 w-4 animate-spin" /> {tr("Cargando…", "Carregando…", "Loading…")}
       </div>
     );
   }
@@ -76,10 +77,19 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
             {ads
-              ? "Entre com a conta Google que administra o Google Ads para acompanhar o desempenho das campanhas dentro do Capiconversa."
-              : "Entre com a conta Google que tem acesso ao Analytics para acompanhar acessos e conversões do site dentro do Capiconversa."}
+              ? tr(
+                  "Inicia sesión con la cuenta de Google que administra Google Ads para seguir el rendimiento de tus campañas desde Capiconversa.",
+                  "Entre com a conta Google que administra o Google Ads para acompanhar o desempenho das campanhas dentro do Capiconversa.",
+                  "Sign in with the Google account managing Google Ads to track campaign performance inside Capiconversa.",
+                )
+              : tr(
+                  "Inicia sesión con la cuenta de Google que tiene acceso a Analytics para seguir visitas y conversiones del sitio desde Capiconversa.",
+                  "Entre com a conta Google que tem acesso ao Analytics para acompanhar acessos e conversões do site dentro do Capiconversa.",
+                  "Sign in with the Google account that has Analytics access to track website traffic and conversions inside Capiconversa.",
+                )}
           </p>
           <Button
+            type="button"
             size="sm"
             disabled={busy}
             onClick={async () => {
@@ -87,38 +97,43 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
               if (r?.url) window.open(r.url, "_blank", "width=520,height=650");
             }}
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : `Entrar com Google`}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : tr("Iniciar sesión con Google", "Entrar com Google", "Sign in with Google")}
           </Button>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-emerald-600">Conectado</div>
+              <div className="text-xs font-medium text-emerald-600">{tr("Conectado", "Conectado", "Connected")}</div>
               <div className="text-[11px] text-muted-foreground truncate">
-                {data.email ?? "conta Google"}
+                {data.email ?? tr("cuenta de Google", "conta Google", "Google account")}
                 {selecionado ? ` · ${selecionado}` : ""}
               </div>
             </div>
             <Button
+              type="button"
               size="sm"
               variant="ghost"
               disabled={busy}
-              onClick={() => run(() => desconectar({ data: { servico } }), "Conta desconectada")}
+              onClick={() => run(() => desconectar({ data: { servico } }), tr("Cuenta desconectada", "Conta desconectada", "Account disconnected"))}
             >
-              <Unplug className="h-4 w-4 mr-1" /> Desconectar
+              <Unplug className="h-4 w-4 mr-1" /> {tr("Desconectar", "Desconectar", "Disconnect")}
             </Button>
           </div>
 
           {ads && !data.devToken && (
             <p className="text-[11px] rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-700">
-              Falta o token de desenvolvedor do Google Ads (pedido dentro da sua conta de administrador). Sem ele o
-              Google não libera a leitura das campanhas.
+              {tr(
+                "Falta el token de desarrollador de Google Ads (solicítalo en tu cuenta de administrador). Sin él, Google no permite leer las campañas.",
+                "Falta o token de desenvolvedor do Google Ads (pedido dentro da sua conta de administrador). Sem ele o Google não libera a leitura das campanhas.",
+                "Missing Google Ads developer token (request it in your manager account). Without it, Google does not allow reading campaigns.",
+              )}
             </p>
           )}
 
           <div className="flex flex-wrap gap-2">
             <Button
+              type="button"
               size="sm"
               variant="outline"
               disabled={busy}
@@ -127,9 +142,13 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
                 if (r?.itens) setContas(r.itens);
               }}
             >
-              <RefreshCw className="h-4 w-4 mr-1" /> {ads ? "Escolher conta" : "Escolher propriedade"}
+              <RefreshCw className="h-4 w-4 mr-1" />{" "}
+              {ads
+                ? tr("Elegir cuenta", "Escolher conta", "Choose account")
+                : tr("Elegir propiedad", "Escolher propriedade", "Choose property")}
             </Button>
             <Button
+              type="button"
               size="sm"
               variant="outline"
               disabled={busy}
@@ -138,21 +157,27 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
                 if (r) setDados(r);
               }}
             >
-              Ver últimos 7 dias
+              {tr("Ver últimos 7 días", "Ver últimos 7 dias", "View last 7 days")}
             </Button>
           </div>
 
           {contas && (
             <div className="space-y-1 max-h-44 overflow-auto rounded-lg border p-2">
-              {contas.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma conta encontrada.</p>}
+              {contas.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {tr("No se encontraron cuentas.", "Nenhuma conta encontrada.", "No accounts found.")}
+                </p>
+              )}
               {contas.map((c) => (
                 <button
+                  type="button"
                   key={c.id}
                   className="w-full text-left text-xs px-2 py-1.5 rounded hover:bg-muted"
                   onClick={() =>
-                    run(() => definir({ data: { servico, id: c.id, nome: c.nome } }), "Conta selecionada").then(() =>
-                      setContas(null),
-                    )
+                    run(
+                      () => definir({ data: { servico, id: c.id, nome: c.nome } }),
+                      tr("Cuenta seleccionada", "Conta selecionada", "Account selected"),
+                    ).then(() => setContas(null))
                   }
                 >
                   {c.nome} <span className="text-muted-foreground">· {c.id}</span>
@@ -164,12 +189,16 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
           {dados?.tipo === "analytics" && (
             <div className="rounded-lg border p-3 space-y-2">
               <div className="text-xs font-medium">
-                {dados.totais.sessoes} sessões · {dados.totais.usuarios} pessoas · {dados.totais.conversoes} conversões
+                {dados.totais.sessoes} {tr("sesiones", "sessões", "sessions")} · {dados.totais.usuarios}{" "}
+                {tr("personas", "pessoas", "users")} · {dados.totais.conversoes}{" "}
+                {tr("conversiones", "conversões", "conversions")}
               </div>
               {dados.linhas.map((l: any) => (
                 <div key={l.canal} className="flex justify-between text-[11px] text-muted-foreground">
                   <span className="truncate">{l.canal}</span>
-                  <span>{l.sessoes} sessões</span>
+                  <span>
+                    {l.sessoes} {tr("sesiones", "sessões", "sessions")}
+                  </span>
                 </div>
               ))}
             </div>
@@ -178,8 +207,9 @@ export function GoogleMarketingPanel({ servico }: { servico: Servico }) {
           {dados?.tipo === "ads" && (
             <div className="rounded-lg border p-3 space-y-2">
               <div className="text-xs font-medium">
-                {dados.totais.cliques} cliques · {moeda(dados.totais.custoCents)} investido ·{" "}
-                {Math.round(dados.totais.conversoes)} conversões
+                {dados.totais.cliques} {tr("clics", "cliques", "clicks")} · {moeda(dados.totais.custoCents)}{" "}
+                {tr("invertido", "investido", "spent")} · {Math.round(dados.totais.conversoes)}{" "}
+                {tr("conversiones", "conversões", "conversions")}
               </div>
               {dados.linhas.map((l: any, i: number) => (
                 <div key={i} className="flex justify-between text-[11px] text-muted-foreground">

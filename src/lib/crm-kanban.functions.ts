@@ -49,8 +49,9 @@ async function resolveBoardVisibility(companyId: string, userId: string, perms: 
       .eq("user_id", userId),
     (supabaseAdmin as any)
       .from("department_member")
-      .select("department_id")
-      .eq("user_id", userId),
+      .select("department_id, department!inner(company_id)")
+      .eq("user_id", userId)
+      .eq("department.company_id", companyId),
   ]);
 
   const modoOperacional = Boolean(compRow?.atendimento_operacional === true);
@@ -249,10 +250,14 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
       dateFrom?: string | null;
       dateTo?: string | null;
     }) => {
-      if (!d?.stageId) throw new Error("stageId requerido");
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const rawStageId = String(d?.stageId || "").trim();
+      if (!UUID_RE.test(rawStageId)) throw new Error("stageId inválido");
+      const rawPipelineId = d?.pipelineId ? String(d.pipelineId).trim() : null;
+      if (rawPipelineId && !UUID_RE.test(rawPipelineId)) throw new Error("pipelineId inválido");
       return {
-        pipelineId: d?.pipelineId ? String(d.pipelineId).trim() : null,
-        stageId: String(d.stageId).trim(),
+        pipelineId: rawPipelineId,
+        stageId: rawStageId,
         offset: Math.max(0, Number(d?.offset) || 0),
         limit: Math.max(10, Math.min(200, Number(d?.limit) || 40)),
         ownerFilter: String(d?.ownerFilter || "all"),
@@ -357,14 +362,30 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
     const nums = Array.from(new Set(cards.map((c) => c.numero).filter(Boolean)));
     const pauses: Record<string, boolean> = {};
     if (nums.length > 0) {
+      const { phoneVariants } = await import("./br-phone");
+      const variantToNums = new Map<string, string[]>();
+      const allVariants = new Set<string>();
+      for (const num of nums) {
+        const vs = Array.from(new Set([String(num), ...phoneVariants(String(num))].filter(Boolean)));
+        for (const v of vs) {
+          allVariants.add(v);
+          const list = variantToNums.get(v) || [];
+          list.push(num);
+          variantToNums.set(v, list);
+        }
+      }
       const { data: pRows } = await (supabaseAdmin as any)
         .from("contact_pause")
         .select("numero")
         .eq("company_id", companyId)
         .eq("pausado", true)
-        .in("numero", nums);
+        .in("numero", Array.from(allVariants));
       for (const r of (pRows ?? []) as any[]) {
-        if (r?.numero) pauses[r.numero] = true;
+        if (!r?.numero) continue;
+        pauses[r.numero] = true;
+        for (const orig of variantToNums.get(r.numero) || []) {
+          pauses[orig] = true;
+        }
       }
     }
 

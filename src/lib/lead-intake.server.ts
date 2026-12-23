@@ -1,4 +1,4 @@
-import { normalizePhone } from "./br-phone";
+import { normalizePhone, phoneVariants } from "./br-phone";
 // Entrada de leads compartilhada (formulários públicos e integrações).
 // Mantém a mesma regra usada em /api/public/lead-capture.
 
@@ -129,11 +129,14 @@ export async function intakeLead(admin: any, input: IntakeInput) {
     }
   }
 
+  const numeroVariants = Array.from(new Set([numero, ...phoneVariants(numero)].filter(Boolean)));
   const { data: existing } = await admin
     .from("crm_cards")
-    .select("id")
+    .select("id, numero")
     .eq("company_id", input.companyId)
-    .eq("numero", numero)
+    .in("numero", numeroVariants)
+    .order("updated_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   const ultimaMensagem = (input.mensagem || "Lead capturado via formulário").slice(0, 240);
@@ -142,7 +145,8 @@ export async function intakeLead(admin: any, input: IntakeInput) {
     await admin
       .from("crm_cards")
       .update({ ultima_mensagem: ultimaMensagem, ultima_em: now })
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .eq("company_id", input.companyId);
     if (input.camposExtras?.length) {
       try {
         await mergeCamposExtras(admin, existing.id, input.camposExtras);
@@ -150,7 +154,7 @@ export async function intakeLead(admin: any, input: IntakeInput) {
         console.warn("[lead-intake.extras]", e?.message);
       }
     }
-    return { cardId: existing.id as string, created: false, numero };
+    return { cardId: existing.id as string, created: false, numero: existing.numero || numero };
   }
 
   const payload: any = {
@@ -181,7 +185,17 @@ export async function intakeLead(admin: any, input: IntakeInput) {
     payload.status = stageNome;
   }
 
-  let ownerId = input.ownerId ?? null;
+  let ownerId: string | null = null;
+  if (input.ownerId) {
+    const { data: ownerRow } = await admin
+      .from("company_user")
+      .select("user_id")
+      .eq("company_id", input.companyId)
+      .eq("user_id", input.ownerId)
+      .eq("ativo", true)
+      .maybeSingle();
+    ownerId = ownerRow?.user_id ?? null;
+  }
   if (!ownerId) {
     const { pickLeadOwner } = await import("./crm-engine.server");
     ownerId = await pickLeadOwner(admin, input.companyId, stageId ?? undefined);
@@ -207,6 +221,33 @@ export async function intakeLead(admin: any, input: IntakeInput) {
     .insert(payload)
     .select("id")
     .maybeSingle();
+
+  // Carrera concurrente (23505): releer el card recién creado en vez de fallar con 500
+  if (error && (error as any).code === "23505") {
+    const { data: raced } = await admin
+      .from("crm_cards")
+      .select("id, numero")
+      .eq("company_id", input.companyId)
+      .in("numero", numeroVariants)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (raced) {
+      await admin
+        .from("crm_cards")
+        .update({ ultima_mensagem: ultimaMensagem, ultima_em: now })
+        .eq("id", raced.id)
+        .eq("company_id", input.companyId);
+      if (input.camposExtras?.length) {
+        try {
+          await mergeCamposExtras(admin, raced.id, input.camposExtras);
+        } catch (e: any) {
+          console.warn("[lead-intake.extras]", e?.message);
+        }
+      }
+      return { cardId: raced.id as string, created: false, numero: raced.numero || numero };
+    }
+  }
   if (error || !inserted) throw new Error(error?.message ?? "falha ao criar lead");
 
   if (input.camposExtras?.length) {

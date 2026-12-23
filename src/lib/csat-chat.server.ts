@@ -1,4 +1,4 @@
-import { getActiveInstance, waSendText } from "./wa-dispatch.server";
+import { getActiveInstance, getActiveInstanceForContact, waSendText } from "./wa-dispatch.server";
 
 type Admin = any;
 
@@ -55,20 +55,30 @@ async function resolverUserId(admin: Admin, companyId: string, numero: string) {
 }
 
 async function enviar(admin: Admin, companyId: string, numero: string, texto: string) {
-  const instance = await getActiveInstance(companyId);
-  if (!instance) return;
-  await waSendText(instance, numero, texto);
+  const instance =
+    (await getActiveInstanceForContact(companyId, numero)) ||
+    (await getActiveInstance(companyId));
+  if (!instance || instance.paused) return;
+  const sendResp = await waSendText(instance, numero, texto);
+  const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+  const waId = extractWhatsappMessageId(sendResp);
   const userId = await resolverUserId(admin, companyId, numero);
   const { error } = await admin.from("mensagens").insert({
     company_id: companyId,
     user_id: userId,
+    instance_id: (instance as any).id ?? null,
+    provider: (instance as any).provider ?? "dapi",
+    whatsapp_message_id: waId,
+    status_envio: waId ? "enviado" : "pendente",
     numero,
     texto,
     direcao: "saida",
     autor: "ia",
     created_at: new Date().toISOString(),
-  });
-  if (error) console.warn("[csat-chat] falha ao registrar mensagem no chat:", error);
+  } as any);
+  if (error && (error as any).code !== "23505") {
+    console.warn("[csat-chat] falha ao registrar mensagem no chat:", error);
+  }
 }
 
 /**
@@ -81,11 +91,13 @@ export async function processCsatChatReply(
 ) {
   const { companyId, numero, texto } = params;
 
+  const { phoneVariants } = await import("@/lib/br-phone");
+  const numeroCandidates = Array.from(new Set([numero, ...phoneVariants(numero)].filter(Boolean)));
   const { data: pend } = await admin
     .from("csat_response")
     .select("id, estado, expira_em, tentativas, score, contato_nome")
     .eq("company_id", companyId)
-    .eq("numero", numero)
+    .in("numero", numeroCandidates)
     .eq("canal", "chat")
     .in("estado", ["aguardando_nota", "aguardando_comentario"])
     .order("enviado_em", { ascending: false })
@@ -95,7 +107,7 @@ export async function processCsatChatReply(
   if (!pend) return null;
 
   if (pend.expira_em && new Date(pend.expira_em).getTime() < Date.now()) {
-    await admin.from("csat_response").update({ estado: "expirado" }).eq("id", pend.id);
+    await admin.from("csat_response").update({ estado: "expirado" }).eq("id", pend.id).eq("company_id", companyId);
     return null;
   }
 

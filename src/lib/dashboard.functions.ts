@@ -467,7 +467,7 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
     const ownerIds = Array.from(ownerWins.keys());
     if (ownerIds.length) {
       const { data: profs } = await supabase
-        .from("profiles")
+        .from("team_profiles")
         .select("user_id,nome,avatar_url")
         .in("user_id", ownerIds);
       const nameById = new Map((profs ?? []).map((p: any) => [p.user_id, { nome: p.nome || "—", avatar: p.avatar_url }]));

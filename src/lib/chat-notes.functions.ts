@@ -305,7 +305,7 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
       return { ok: true, alreadyOwner: true, card: existingCard, note: null };
     }
 
-    const actualPrevOwnerId = existingCard?.owner_id ?? data.prevOwnerId ?? null;
+    const actualPrevOwnerId = existingCard ? (existingCard.owner_id ?? null) : (data.prevOwnerId ?? null);
     if (actualPrevOwnerId && actualPrevOwnerId !== userId) {
       await assertPermission(
         supabase,
@@ -477,18 +477,50 @@ export const releaseChatWithAudit = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     if (!data.numero && !data.cardId) throw new Error("Contato inválido.");
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    let q = (supabaseAdmin as any)
+    let targetCard: { id: string; owner_id: string | null } | null = null;
+    if (data.cardId && UUID_RE.test(data.cardId.trim())) {
+      const { data: row } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, owner_id")
+        .eq("company_id", companyId)
+        .eq("id", data.cardId.trim())
+        .maybeSingle();
+      targetCard = row ?? null;
+    } else if (data.numero) {
+      const candidates = buildPhoneCandidates(data.numero);
+      const { data: row } = await (supabaseAdmin as any)
+        .from("crm_cards")
+        .select("id, owner_id")
+        .eq("company_id", companyId)
+        .in("numero", candidates.length > 0 ? candidates : [data.numero])
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      targetCard = row ?? null;
+    }
+
+    if (!targetCard) return { ok: true, card: null };
+    if (targetCard.owner_id && targetCard.owner_id !== userId) {
+      await assertPermission(
+        supabase,
+        companyId,
+        userId,
+        "conversas.take_assigned",
+        "Você não tem permissão para liberar conversas atribuídas a outro colega.",
+      );
+    }
+
+    const { data: upd, error } = await (supabaseAdmin as any)
       .from("crm_cards")
       .update({ owner_id: null })
-      .eq("company_id", companyId);
-    if (data.cardId) {
-      q = q.eq("id", data.cardId);
-    } else {
-      q = q.eq("numero", data.numero);
-    }
-    const { data: upd, error } = await q.select("*").maybeSingle();
+      .eq("company_id", companyId)
+      .eq("id", targetCard.id)
+      .select("*")
+      .maybeSingle();
     if (error) throw new Error(error.message);
     return { ok: true, card: upd ?? null };
   });

@@ -1,19 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { resolveCompanyIdCached } from "./company-cache";
 import { z } from "zod";
 
 async function getOwnedCompanyId(supabase: any, userId: string): Promise<string> {
-  const { data, error } = await supabase
-    .from("company_user")
-    .select("company_id")
-    .eq("user_id", userId)
-    .eq("ativo", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error("Sem empresa.");
-  return data.company_id as string;
+  return resolveCompanyIdCached(supabase, userId);
 }
 
 export const getDefaultQueue = createServerFn({ method: "POST" })
@@ -93,6 +84,7 @@ export const getDefaultQueue = createServerFn({ method: "POST" })
             )
           `)
           .eq("id", (queue as any).id)
+          .eq("company_id", companyId)
           .single();
         queue = updatedQueue;
       }
@@ -113,11 +105,15 @@ export const updateMemberStatus = createServerFn({ method: "POST" })
     ativo: z.boolean()
   }))
   .handler(async ({ context, data }) => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+    const companyId = await getOwnedCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team");
     const { error } = await supabase
       .from("crm_queue_members")
       .update({ ativo: data.ativo })
-      .eq("id", data.memberId);
+      .eq("id", data.memberId)
+      .eq("company_id", companyId);
     if (error) throw error;
     return { ok: true };
   });
@@ -132,16 +128,22 @@ export const updateQueueOrder = createServerFn({ method: "POST" })
     }))
   }))
   .handler(async ({ context, data }) => {
-    const { supabase } = context;
-    
+    const { supabase, userId } = context;
+    const companyId = await getOwnedCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team");
+
     // Batch update order
     for (const item of data.memberOrders) {
-      await supabase
+      const { error } = await supabase
         .from("crm_queue_members")
         .update({ ordem: item.ordem })
-        .eq("id", item.memberId);
+        .eq("id", item.memberId)
+        .eq("queue_id", data.queueId)
+        .eq("company_id", companyId);
+      if (error) throw error;
     }
-    
+
     return { ok: true };
   });
 
@@ -152,7 +154,7 @@ export const updateQueueOrder = createServerFn({ method: "POST" })
 export async function getNextUserInQueue(supabaseAdmin: any, queueId: string): Promise<string | null> {
   const { data: queue, error: qErr } = await supabaseAdmin
     .from("crm_distribution_queues")
-    .select("id")
+    .select("id, company_id")
     .eq("id", queueId)
     .eq("ativo", true)
     .single();
@@ -169,7 +171,19 @@ export async function getNextUserInQueue(supabaseAdmin: any, queueId: string): P
 
   if (mErr || !allMembers || allMembers.length === 0) return null;
 
-  const active = (allMembers as any[]).filter((m) => m.ativo);
+  let activeCompanyUsers: Set<string> | null = null;
+  if (queue.company_id) {
+    const { data: cuRows } = await supabaseAdmin
+      .from("company_user")
+      .select("user_id")
+      .eq("company_id", queue.company_id)
+      .eq("ativo", true);
+    activeCompanyUsers = new Set((cuRows ?? []).map((r: any) => r.user_id).filter(Boolean));
+  }
+
+  const active = (allMembers as any[]).filter(
+    (m) => m.ativo && (!activeCompanyUsers || activeCompanyUsers.has(m.user_id)),
+  );
   if (active.length === 0) return null;
 
   // Último membro que recebeu um lead (por data), para continuar o rodízio a partir dele.
@@ -221,11 +235,15 @@ export const removeMemberFromQueue = createServerFn({ method: "POST" })
     memberId: z.string()
   }))
   .handler(async ({ context, data }) => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+    const companyId = await getOwnedCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "configuracoes.team");
     const { error } = await supabase
       .from("crm_queue_members")
       .delete()
-      .eq("id", data.memberId);
+      .eq("id", data.memberId)
+      .eq("company_id", companyId);
     if (error) throw error;
     return { ok: true };
   });

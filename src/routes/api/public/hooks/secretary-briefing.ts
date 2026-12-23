@@ -50,11 +50,14 @@ export const Route = createFileRoute("/api/public/hooks/secretary-briefing")({
           } = await import("@/lib/ai-secretary.server");
           const { waSendText } = await import("@/lib/wa-dispatch.server");
 
+          const startedAt = Date.now();
+          const maxTimeMs = 7_500;
           let evaluated = 0;
           let briefingsSent = 0;
           let messagesDispatched = 0;
 
           for (const agent of agents ?? []) {
+            if (Date.now() - startedAt >= maxTimeMs - 1_000) break;
             const phones: string[] = Array.isArray(agent.secretary_phones)
               ? agent.secretary_phones
                   .map((p: any) => normalizeSecretaryDigits(String(p || "")))

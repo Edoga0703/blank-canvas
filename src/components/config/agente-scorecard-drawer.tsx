@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle, MessageSquare, Star, TrendingUp, RefreshCw, ExternalLink } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 import { getAgentScorecard } from "@/lib/team-performance.functions";
 import type {
   AgentScorecardResponse,
@@ -29,10 +30,10 @@ function formatDuration(sec: number | null | undefined): string {
   return `${hrs}h ${mins % 60}m`;
 }
 
-function formatMoneyCents(cents: number, currency: string): string {
+function formatMoneyCents(cents: number, currency: string, localeCode: string): string {
   const value = cents / 100;
   try {
-    return new Intl.NumberFormat("es-ES", {
+    return new Intl.NumberFormat(localeCode, {
       style: "currency",
       currency: currency || "USD",
       maximumFractionDigits: 2,
@@ -62,13 +63,16 @@ export function AgenteScorecardDrawer({
   preset,
   currency,
 }: AgenteScorecardDrawerProps) {
+  const { tr, localeCode } = useLanguage();
   const loadScorecard = useServerFn(getAgentScorecard);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scorecard, setScorecard] = useState<AgentScorecardResponse | null>(null);
+  const requestIdRef = useRef(0);
 
   const fetchData = async () => {
     if (!open || !agent) return;
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -78,11 +82,13 @@ export function AgenteScorecardDrawer({
           preset,
         },
       });
+      if (reqId !== requestIdRef.current) return;
       setScorecard(res);
     } catch (e: any) {
-      setError(e?.message || "No se pudo cargar el scorecard.");
+      if (reqId !== requestIdRef.current) return;
+      setError(e?.message || tr("No se pudo cargar el scorecard.", "Não foi possível carregar o scorecard.", "Could not load scorecard."));
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) setLoading(false);
     }
   };
 
@@ -126,10 +132,10 @@ export function AgenteScorecardDrawer({
                       className="text-[10px] capitalize"
                     >
                       {agent.presence_status === "online"
-                        ? "En línea"
+                        ? tr("En línea", "Online", "Online")
                         : agent.presence_status === "away"
-                          ? "Ausente"
-                          : "Desconectado"}
+                          ? tr("Ausente", "Ausente", "Away")
+                          : tr("Desconectado", "Offline", "Offline")}
                     </Badge>
                   </SheetTitle>
                   <SheetDescription className="truncate">
@@ -137,7 +143,14 @@ export function AgenteScorecardDrawer({
                     {agent.department_name ? ` · ${agent.department_name}` : ""}
                   </SheetDescription>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => void fetchData()} disabled={loading}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={tr("Actualizar scorecard", "Atualizar scorecard", "Refresh scorecard")}
+                  onClick={() => void fetchData()}
+                  disabled={loading}
+                >
                   <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
                 </Button>
               </div>
@@ -147,15 +160,15 @@ export function AgenteScorecardDrawer({
               {/* KPI Snapshot */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <Card className="p-3">
-                  <p className="text-[11px] text-muted-foreground">Chats atendidos</p>
+                  <p className="text-[11px] text-muted-foreground">{tr("Chats atendidos", "Conversas atendidas", "Handled chats")}</p>
                   <p className="text-lg font-bold">{agent.chats_handled_count}</p>
                 </Card>
                 <Card className="p-3">
-                  <p className="text-[11px] text-muted-foreground">FRT mediana</p>
+                  <p className="text-[11px] text-muted-foreground">{tr("FRT mediana", "FRT mediana", "Median FRT")}</p>
                   <p className="text-lg font-bold">{formatDuration(agent.frt_median_sec)}</p>
                 </Card>
                 <Card className="p-3">
-                  <p className="text-[11px] text-muted-foreground">TMR mediana</p>
+                  <p className="text-[11px] text-muted-foreground">{tr("TMR mediana", "TMR mediana", "Median TMR")}</p>
                   <p className="text-lg font-bold">{formatDuration(agent.tmr_median_sec)}</p>
                 </Card>
                 <Card className="p-3">
@@ -172,16 +185,16 @@ export function AgenteScorecardDrawer({
                   </p>
                 </Card>
                 <Card className="p-3">
-                  <p className="text-[11px] text-muted-foreground">Ingresos</p>
+                  <p className="text-[11px] text-muted-foreground">{tr("Ingresos", "Receita", "Revenue")}</p>
                   <p className="text-lg font-bold truncate">
-                    {formatMoneyCents(agent.revenue_cents, currency)}
+                    {formatMoneyCents(agent.revenue_cents, currency, localeCode)}
                   </p>
                 </Card>
               </div>
 
               {loading && (
                 <div className="flex items-center justify-center py-8 text-sm text-muted-foreground gap-2">
-                  <Loader2 className="size-4 animate-spin" /> Cargando detalle...
+                  <Loader2 className="size-4 animate-spin" /> {tr("Cargando detalle...", "Carregando detalhes...", "Loading details...")}
                 </div>
               )}
 
@@ -197,10 +210,12 @@ export function AgenteScorecardDrawer({
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <TrendingUp className="size-4 text-primary" />
-                      Actividad diaria
+                      {tr("Actividad diaria", "Atividade diária", "Daily activity")}
                     </div>
                     {scorecard.daily_series.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin mensajes enviados en este período.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {tr("Sin mensajes enviados en este período.", "Nenhuma mensagem enviada neste período.", "No messages sent in this period.")}
+                      </p>
                     ) : (
                       <div className="space-y-1.5">
                         {scorecard.daily_series.map((d) => (
@@ -227,15 +242,17 @@ export function AgenteScorecardDrawer({
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <MessageSquare className="size-4 text-primary" />
-                      Canales
+                      {tr("Canales", "Canais", "Channels")}
                     </div>
                     {scorecard.channel_breakdown.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin actividad por canal.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {tr("Sin actividad por canal.", "Sem atividade por canal.", "No channel activity.")}
+                      </p>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {scorecard.channel_breakdown.map((ch) => (
                           <Badge key={ch.channel} variant="secondary" className="text-xs font-normal">
-                            {ch.channel}: <strong className="ml-1">{ch.chats_handled}</strong> chats ({ch.messages_sent} msg)
+                            {ch.channel}: <strong className="ml-1">{ch.chats_handled}</strong> {tr("chats", "conversas", "chats")} ({ch.messages_sent} msg)
                           </Badge>
                         ))}
                       </div>
@@ -246,10 +263,12 @@ export function AgenteScorecardDrawer({
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <AlertTriangle className="size-4 text-amber-500" />
-                      Chats en riesgo ({scorecard.risk_chats.length})
+                      {tr("Chats en riesgo", "Conversas em risco", "Chats at risk")} ({scorecard.risk_chats.length})
                     </div>
                     {scorecard.risk_chats.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin chats pendientes en riesgo.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {tr("Sin chats pendientes en riesgo.", "Nenhuma conversa pendente em risco.", "No pending chats at risk.")}
+                      </p>
                     ) : (
                       <div className="space-y-1.5">
                         {scorecard.risk_chats.map((rc) => (
@@ -268,17 +287,24 @@ export function AgenteScorecardDrawer({
                                   className="text-[10px]"
                                 >
                                   {rc.risk_type === "meta_24h_risk"
-                                    ? "Riesgo 24h"
+                                    ? tr("Riesgo 24h", "Risco 24h", "24h risk")
                                     : rc.risk_type === "sla_breached"
-                                      ? "SLA vencido"
-                                      : "Sin responder"}
+                                      ? tr("SLA vencido", "SLA vencido", "SLA breached")
+                                      : tr("Sin responder", "Sem resposta", "Unanswered")}
                                 </Badge>
                                 <p className="text-[11px] text-muted-foreground mt-0.5">{rc.wait_min} min</p>
                               </div>
-                              <Button asChild variant="ghost" size="icon" className="size-7" title="Abrir conversación">
+                              <Button
+                                asChild
+                                variant="ghost"
+                                size="icon"
+                                className="size-7"
+                                title={tr("Abrir conversación", "Abrir conversa", "Open conversation")}
+                              >
                                 <Link
                                   to="/app/conversas"
                                   search={{ n: rc.numero }}
+                                  aria-label={tr(`Abrir conversación con ${rc.contact_name}`, `Abrir conversa com ${rc.contact_name}`, `Open conversation with ${rc.contact_name}`)}
                                   onClick={() => onOpenChange(false)}
                                 >
                                   <ExternalLink className="size-3.5" />
@@ -295,10 +321,12 @@ export function AgenteScorecardDrawer({
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-sm font-semibold">
                       <Star className="size-4 text-destructive" />
-                      DSAT reciente ({scorecard.recent_dsat.length})
+                      {tr("DSAT reciente", "DSAT recente", "Recent DSAT")} ({scorecard.recent_dsat.length})
                     </div>
                     {scorecard.recent_dsat.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">Sin calificaciones bajas (≤2) en este período.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {tr("Sin calificaciones bajas (≤2) en este período.", "Nenhuma avaliação baixa (≤2) neste período.", "No low ratings (≤2) in this period.")}
+                      </p>
                     ) : (
                       <div className="space-y-1.5">
                         {scorecard.recent_dsat.map((item) => (

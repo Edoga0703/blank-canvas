@@ -25,17 +25,57 @@ export const saveLeadForm = createServerFn({ method: "POST" })
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const nome = (data.nome || "").trim();
     if (!nome) throw new Error("Dê um nome ao formulário.");
+    const rawRedirect = data.redirect_url ? String(data.redirect_url).trim() : null;
+    if (rawRedirect && !/^https?:\/\//i.test(rawRedirect)) {
+      throw new Error("A URL de redirecionamento deve começar com https:// ou http://.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let slug = slugifyForm(data.slug || nome);
 
-    // garante slug único
+    // garante slug único globalmente (RLS do usuário oculta slugs de outras empresas)
     for (let i = 0; i < 20; i++) {
-      const { data: clash } = await (context.supabase as any)
+      const { data: clash } = await (supabaseAdmin as any)
         .from("lead_form")
-        .select("id")
+        .select("id, company_id")
         .eq("slug", slug)
         .maybeSingle();
-      if (!clash || clash.id === data.id) break;
+      if (!clash || (clash.id === data.id && clash.company_id === cid)) break;
       slug = `${slugifyForm(data.slug || nome)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    let safePipelineId: string | null = data.pipeline_id ?? null;
+    if (safePipelineId) {
+      const { data: pRow } = await (context.supabase as any)
+        .from("crm_pipeline")
+        .select("id")
+        .eq("id", safePipelineId)
+        .eq("company_id", cid)
+        .maybeSingle();
+      if (!pRow) safePipelineId = null;
+    }
+
+    let safeStageId: string | null = data.stage_id ?? null;
+    if (safeStageId) {
+      const { data: sRow } = await (context.supabase as any)
+        .from("crm_stage")
+        .select("id")
+        .eq("id", safeStageId)
+        .eq("company_id", cid)
+        .maybeSingle();
+      if (!sRow) safeStageId = null;
+    }
+
+    let safeOwnerId: string | null = data.owner_mode === "fixo" ? data.owner_id ?? null : null;
+    if (safeOwnerId) {
+      const { data: oRow } = await (context.supabase as any)
+        .from("company_user")
+        .select("user_id")
+        .eq("company_id", cid)
+        .eq("user_id", safeOwnerId)
+        .eq("ativo", true)
+        .maybeSingle();
+      if (!oRow) safeOwnerId = null;
     }
 
     const payload: any = {
@@ -43,15 +83,15 @@ export const saveLeadForm = createServerFn({ method: "POST" })
       slug,
       nome,
       ativo: data.ativo ?? true,
-      pipeline_id: data.pipeline_id ?? null,
-      stage_id: data.stage_id ?? null,
+      pipeline_id: safePipelineId,
+      stage_id: safeStageId,
       owner_mode: data.owner_mode ?? "fila",
-      owner_id: data.owner_mode === "fixo" ? data.owner_id ?? null : null,
+      owner_id: safeOwnerId,
       distribution_queue_id: data.distribution_queue_id ?? null,
       tags: data.tags ?? [],
       valor_padrao: data.valor_padrao ?? null,
       pos_envio: data.pos_envio ?? "mensagem",
-      redirect_url: data.redirect_url ?? null,
+      redirect_url: rawRedirect,
       mensagem_sucesso: data.mensagem_sucesso || "Recebemos seus dados!",
       wa_auto_enviar: data.wa_auto_enviar ?? false,
       wa_mensagem: data.wa_mensagem ?? null,
@@ -108,7 +148,18 @@ export const duplicateLeadForm = createServerFn({ method: "POST" })
     delete copy.created_at;
     delete copy.updated_at;
     copy.nome = `${src.nome} (cópia)`;
-    copy.slug = `${src.slug}-${Math.random().toString(36).slice(2, 6)}`;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let nextSlug = `${src.slug}-${Math.random().toString(36).slice(2, 6)}`;
+    for (let i = 0; i < 10; i++) {
+      const { data: clash } = await (supabaseAdmin as any)
+        .from("lead_form")
+        .select("id")
+        .eq("slug", nextSlug)
+        .maybeSingle();
+      if (!clash) break;
+      nextSlug = `${src.slug}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    copy.slug = nextSlug;
     copy.views = 0;
     copy.submits = 0;
     const { error } = await (context.supabase as any).from("lead_form").insert(copy);

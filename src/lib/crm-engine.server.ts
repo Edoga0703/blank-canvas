@@ -128,11 +128,12 @@ export async function upsertCard(
     
     // Se a etapa estiver em modo manual, atribuímos o dono imediatamente via rodízio.
     // Caso contrário (IA ativa) ou em sincronização histórica, não acionamos rodízio em massa.
-    if (!opts?.isHistorySync) {
+    if (!opts?.isHistorySync && payload.stage_id) {
       const { data: stageCfg } = await admin
         .from("crm_stage")
         .select("modo_atendimento, distribution_queue_id")
         .eq("id", payload.stage_id)
+        .eq("company_id", companyId)
         .maybeSingle();
         
       if (stageCfg?.modo_atendimento === 'manual') {
@@ -212,15 +213,17 @@ export async function upsertCard(
 
     // PERSISTÊNCIA DE DONO: Se o card já tem dono, não sobrescreve.
     // Se o card NÃO tem dono, verificamos se a etapa atual é manual para atribuir via rodízio.
-    if (!existing.owner_id && !opts?.isHistorySync) {
+    const effectiveStageId = updatePayload.stage_id || existing.stage_id;
+    if (!existing.owner_id && !opts?.isHistorySync && effectiveStageId) {
       const { data: currentStage } = await admin
         .from("crm_stage")
         .select("modo_atendimento")
-        .eq("id", existing.stage_id)
+        .eq("id", effectiveStageId)
+        .eq("company_id", companyId)
         .maybeSingle();
 
       if (currentStage?.modo_atendimento === 'manual') {
-        const ownerId = await pickLeadOwner(admin, companyId, existing.stage_id);
+        const ownerId = await pickLeadOwner(admin, companyId, effectiveStageId);
         if (ownerId) updatePayload.owner_id = ownerId;
       }
     }
@@ -276,6 +279,7 @@ export async function getStagesBrief(
   const { data: stages } = await admin
     .from("crm_stage")
     .select("id, nome, pipeline_id, tipo, mensagem_prompt")
+    .eq("company_id", companyId)
     .eq("pipeline_id", pipelineId)
     .order("ordem", { ascending: true });
 
@@ -402,7 +406,7 @@ export async function moveCardToStage(
 ): Promise<boolean> {
   const { data: stage } = await admin
     .from("crm_stage")
-    .select("id, nome, pipeline_id, tipo, trigger_pipeline_destino, mensagem_prompt")
+    .select("id, company_id, nome, pipeline_id, tipo, trigger_pipeline_destino, mensagem_prompt")
     .eq("id", stageId)
     .maybeSingle();
 
@@ -411,6 +415,10 @@ export async function moveCardToStage(
     .select("id, company_id, numero, nome, valor, owner_id")
     .eq("id", cardId)
     .maybeSingle();
+
+  if (cardInfo?.company_id && (!stage || (stage.company_id && stage.company_id !== cardInfo.company_id))) {
+    throw new Error(`Etapa destino (${stageId}) não encontrada ou não pertence à empresa do cartão.`);
+  }
 
   const patch: any = {
     stage_id: stageId,
@@ -424,10 +432,14 @@ export async function moveCardToStage(
   // Si la etapa tiene configurado un disparador hacia otro embudo (trigger_pipeline_destino)
   let transferDescription: string | null = null;
   if (stage?.trigger_pipeline_destino) {
-    const { data: firstStageDest } = await admin
+    let destStageQ = admin
       .from("crm_stage")
       .select("id, nome, pipeline_id")
-      .eq("pipeline_id", stage.trigger_pipeline_destino)
+      .eq("pipeline_id", stage.trigger_pipeline_destino);
+    if (cardInfo?.company_id) {
+      destStageQ = destStageQ.eq("company_id", cardInfo.company_id);
+    }
+    const { data: firstStageDest } = await destStageQ
       .order("ordem", { ascending: true })
       .limit(1)
       .maybeSingle();
@@ -547,6 +559,7 @@ export async function reactivateLostCard(
     .from("crm_stage")
     .select("id, tipo, retorno_ativo, retorno_pipeline_id, retorno_stage_id, retorno_responsavel_modo, retorno_user_id, retorno_modo_atendimento, retorno_janela_dias")
     .eq("id", card.stage_id)
+    .eq("company_id", card.company_id)
     .maybeSingle();
   if (!stage || stage.tipo !== "perda") return false;
 
@@ -563,13 +576,19 @@ export async function reactivateLostCard(
   // Destino: override do card > etapa configurada > 1ª etapa do funil de retorno.
   let destinoId: string | null = override || stage.retorno_stage_id || null;
   if (destinoId) {
-    const { data: exists } = await admin.from("crm_stage").select("id").eq("id", destinoId).maybeSingle();
+    const { data: exists } = await admin
+      .from("crm_stage")
+      .select("id")
+      .eq("id", destinoId)
+      .eq("company_id", card.company_id)
+      .maybeSingle();
     if (!exists) destinoId = null;
   }
   if (!destinoId && stage.retorno_pipeline_id) {
     const { data: first } = await admin
       .from("crm_stage")
       .select("id")
+      .eq("company_id", card.company_id)
       .eq("pipeline_id", stage.retorno_pipeline_id)
       .order("ordem", { ascending: true })
       .limit(1)

@@ -114,7 +114,8 @@ export async function executeCrmCopilotActionInternal(
     let { error: upErr } = await adminSupabase
       .from("crm_stage")
       .update(patchStage)
-      .eq("id", stage.id);
+      .eq("id", stage.id)
+      .eq("company_id", companyId);
 
     if (upErr) {
       delete patchStage.criterio_ia;
@@ -122,7 +123,8 @@ export async function executeCrmCopilotActionInternal(
       const retry = await adminSupabase
         .from("crm_stage")
         .update(patchStage)
-        .eq("id", stage.id);
+        .eq("id", stage.id)
+        .eq("company_id", companyId);
       upErr = retry.error;
     }
 
@@ -189,6 +191,14 @@ export async function executeCrmCopilotActionInternal(
 
     if (!pipelineId) throw new Error("ID del embudo no proporcionado.");
 
+    const { data: validPipe } = await adminSupabase
+      .from("crm_pipeline")
+      .select("id")
+      .eq("id", pipelineId)
+      .eq("company_id", companyId)
+      .maybeSingle();
+    if (!validPipe) throw new Error("Embudo no encontrado o no pertenece a esta empresa.");
+
     // Verificar si ya existe una etapa con el mismo nombre en este embudo
     const { data: existingStage } = await adminSupabase
       .from("crm_stage")
@@ -196,17 +206,18 @@ export async function executeCrmCopilotActionInternal(
       .eq("company_id", companyId)
       .eq("pipeline_id", pipelineId)
       .ilike("nome", nome)
-        .order("ordem", { ascending: true })
-        .limit(1)
-        .maybeSingle();
+      .order("ordem", { ascending: true })
+      .limit(1)
+      .maybeSingle();
 
     if (existingStage) {
-      // Actualizar la existente en vez de duplicarla
+      // Actualizar la existente en vez de duplicarla (preservando meta_conversion_event)
       const currentMeta = resolveStageAiMeta(existingStage);
-      const packedPrompt = JSON.stringify({
+      const packedPrompt = packStageAiMeta({
         criterio_ia: criterioIa || currentMeta.criterio_ia || "",
         bloqueada_para_ia: bloqueadaParaIa,
         mensagem_prompt: currentMeta.mensagem_prompt || "",
+        meta_conversion_event: currentMeta.meta_conversion_event || undefined,
       });
 
       const patchExisting: Record<string, any> = {
@@ -220,12 +231,17 @@ export async function executeCrmCopilotActionInternal(
       let { error: errEx } = await adminSupabase
         .from("crm_stage")
         .update(patchExisting)
-        .eq("id", existingStage.id);
+        .eq("id", existingStage.id)
+        .eq("company_id", companyId);
 
       if (errEx) {
         delete patchExisting.criterio_ia;
         delete patchExisting.bloqueada_para_ia;
-        await adminSupabase.from("crm_stage").update(patchExisting).eq("id", existingStage.id);
+        await adminSupabase
+          .from("crm_stage")
+          .update(patchExisting)
+          .eq("id", existingStage.id)
+          .eq("company_id", companyId);
       }
 
       return {
@@ -237,6 +253,7 @@ export async function executeCrmCopilotActionInternal(
     const { data: stagesCount } = await adminSupabase
       .from("crm_stage")
       .select("id, ordem")
+      .eq("company_id", companyId)
       .eq("pipeline_id", pipelineId)
       .order("ordem", { ascending: false })
       .limit(1);
@@ -344,7 +361,8 @@ export async function executeCrmCopilotActionInternal(
       .update({
         crm_master_prompt: crmMasterPrompt || null,
       } as any)
-      .eq("id", pipe.id);
+      .eq("id", pipe.id)
+      .eq("company_id", companyId);
 
     await adminSupabase.from("audit_log").insert({
       company_id: companyId,
@@ -371,9 +389,10 @@ export async function executeCrmCopilotActionInternal(
     const stageNameFallback = String(
       action.payload?.stageName || action.payload?.stage_name || action.payload?.nome || ""
     ).trim();
-    const modoAtendimento = String(
+    const rawModo = String(
       action.payload?.modo_atendimento || action.payload?.modo || action.payload?.mode || "auto"
-    ).trim();
+    ).toLowerCase().trim();
+    const modoAtendimento = rawModo === "manual" ? "manual" : "auto";
 
     let stage: any = null;
     if (rawStageId) {
@@ -405,7 +424,8 @@ export async function executeCrmCopilotActionInternal(
       .update({
         modo_atendimento: modoAtendimento,
       })
-      .eq("id", stage.id);
+      .eq("id", stage.id)
+      .eq("company_id", companyId);
 
     if (upErr) throw new Error(`Error al cambiar modo de atención: ${upErr.message}`);
 
@@ -516,7 +536,8 @@ export async function executeCrmCopilotActionInternal(
     await adminSupabase
       .from("crm_stage")
       .update({ nome: newName })
-      .eq("id", stage.id);
+      .eq("id", stage.id)
+      .eq("company_id", companyId);
 
     await adminSupabase.from("audit_log").insert({
       company_id: companyId,
@@ -573,28 +594,52 @@ export async function executeCrmCopilotActionInternal(
       .eq("company_id", companyId);
 
     if ((cardsOnStageCount ?? 0) > 0) {
-      const { data: fallbackStage } = await adminSupabase
-        .from("crm_stage")
-        .select("id, nome")
-        .eq("company_id", companyId)
-        .neq("id", stage.id)
-        .order("ordem", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (fallbackStage) {
-        await adminSupabase
-          .from("crm_cards")
-          .update({ stage_id: fallbackStage.id, status: fallbackStage.nome })
-          .eq("stage_id", stage.id)
-          .eq("company_id", companyId);
+      let fallbackStage: { id: string; nome: string; pipeline_id: string | null } | null = null;
+      if (stage.pipeline_id) {
+        const { data: samePipeStage } = await adminSupabase
+          .from("crm_stage")
+          .select("id, nome, pipeline_id")
+          .eq("company_id", companyId)
+          .eq("pipeline_id", stage.pipeline_id)
+          .neq("id", stage.id)
+          .order("ordem", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        fallbackStage = samePipeStage ?? null;
       }
+      if (!fallbackStage) {
+        const { data: anyStage } = await adminSupabase
+          .from("crm_stage")
+          .select("id, nome, pipeline_id")
+          .eq("company_id", companyId)
+          .neq("id", stage.id)
+          .order("ordem", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        fallbackStage = anyStage ?? null;
+      }
+      if (!fallbackStage) {
+        throw new Error(
+          `No se puede eliminar la última etapa "${stage.nome}" porque contiene ${cardsOnStageCount} tarjetas activas.`
+        );
+      }
+      const movePatch: Record<string, any> = {
+        stage_id: fallbackStage.id,
+        status: fallbackStage.nome,
+      };
+      if (fallbackStage.pipeline_id) movePatch.pipeline_id = fallbackStage.pipeline_id;
+      await adminSupabase
+        .from("crm_cards")
+        .update(movePatch)
+        .eq("stage_id", stage.id)
+        .eq("company_id", companyId);
     }
 
     const { error: delErr } = await adminSupabase
       .from("crm_stage")
       .delete()
-      .eq("id", stage.id);
+      .eq("id", stage.id)
+      .eq("company_id", companyId);
 
     if (delErr) throw new Error(`Error al eliminar etapa: ${delErr.message}`);
 
@@ -757,7 +802,7 @@ export async function executeCrmCopilotActionInternal(
 
     const { data: allPipes } = await adminSupabase
       .from("crm_pipeline")
-      .select("id, nome")
+      .select("id, nome, sistema")
       .eq("company_id", companyId);
 
     if (!allPipes || allPipes.length <= 1) {
@@ -769,6 +814,18 @@ export async function executeCrmCopilotActionInternal(
 
     if (targetPipe.sistema) {
       throw new Error("No se puede eliminar un embudo de sistema protegido.");
+    }
+
+    const { count: directPipeCardsCount } = await adminSupabase
+      .from("crm_cards")
+      .select("id", { count: "exact", head: true })
+      .eq("pipeline_id", rawPipeId)
+      .eq("company_id", companyId);
+
+    if ((directPipeCardsCount ?? 0) > 0) {
+      throw new Error(
+        `No se puede eliminar el embudo "${targetPipe.nome}" porque contiene ${directPipeCardsCount} tarjetas activas. Mueve primero los leads a otro embudo.`
+      );
     }
 
     const { data: stagesOfPipe } = await adminSupabase
@@ -863,6 +920,7 @@ export const askCrmCopilot = createServerFn({ method: "POST" })
         .from("agent_config")
         .select("ai_provider, ai_model")
         .eq("id", crmCtx.pipeline.agent_id)
+        .eq("company_id", companyId)
         .maybeSingle();
       if (agent?.ai_provider) provider = agent.ai_provider;
       if (agent?.ai_model) model = agent.ai_model;

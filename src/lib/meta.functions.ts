@@ -196,6 +196,8 @@ export const backfillMetaProfiles = createServerFn({ method: "POST" })
       .from("crm_cards")
       .select("numero,nome,foto_url,canal_chat,canal_entrada")
       .eq("company_id", companyId)
+      .order("ultima_em", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
       .limit(500);
 
     const isGeneric = (n: string) =>

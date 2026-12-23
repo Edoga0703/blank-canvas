@@ -30,12 +30,12 @@ export function PeriodFilterButton({
   value: Range;
   onChange: (r: Range) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const PRESET_MAP: Record<Range, string> = {
-    today: t("dashboard.today", undefined, "Hoje"),
-    "7d": t("dashboard.week", undefined, "Semana"),
-    "30d": t("dashboard.month", undefined, "Mês"),
-    "90d": t("dashboard.days_90", undefined, "90 dias"),
+    today: t("dashboard.today", undefined, tr("Hoy", "Hoje", "Today")),
+    "7d": t("dashboard.week", undefined, tr("Semana", "Semana", "Week")),
+    "30d": t("dashboard.month", undefined, tr("Mes", "Mês", "Month")),
+    "90d": t("dashboard.days_90", undefined, tr("90 días", "90 dias", "90 days")),
   };
   const [open, setOpen] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
@@ -44,11 +44,11 @@ export function PeriodFilterButton({
   const label = useMemo(() => {
     if (PRESET_MAP[value]) return PRESET_MAP[value];
     if (typeof value === "string" && value.startsWith("custom:")) {
-      const [, f, t] = value.split(":");
-      return `${fmt(f)} – ${fmt(t)}`;
+      const [, f, to] = value.split(":");
+      return `${fmt(f)} – ${fmt(to)}`;
     }
-    return t("dashboard.period", undefined, "Período");
-  }, [value]);
+    return t("dashboard.period", undefined, tr("Período", "Período", "Period"));
+  }, [value, t, tr]);
 
   const isCustom = typeof value === "string" && value.startsWith("custom:");
 
@@ -64,6 +64,7 @@ export function PeriodFilterButton({
         <Button
           variant="outline"
           size="sm"
+          aria-label={tr("Filtrar por período", "Filtrar por período", "Filter by period")}
           className="tt-exempt rounded-full h-9 px-3.5 shadow-sm gap-2 text-[12.5px] font-medium"
         >
           <CalendarDays className="h-4 w-4 text-primary" />
@@ -77,6 +78,7 @@ export function PeriodFilterButton({
               <button
                 key={p.key}
                 type="button"
+                aria-pressed={value === p.key}
                 onClick={() => {
                   onChange(p.key);
                   setOpen(false);
@@ -92,12 +94,13 @@ export function PeriodFilterButton({
             <div className="my-1 h-px bg-border" />
             <button
               type="button"
+              aria-pressed={isCustom}
               onClick={() => setShowCalendar(true)}
               className={`flex items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors hover:bg-muted ${
                 isCustom ? "text-primary font-medium" : "text-foreground"
               }`}
             >
-              Personalizado…
+              {tr("Personalizado…", "Personalizado…", "Custom…")}
               {isCustom && <Check className="h-4 w-4" />}
             </button>
           </div>
@@ -111,10 +114,11 @@ export function PeriodFilterButton({
               disabled={{ after: new Date() }}
             />
             <div className="flex items-center justify-between gap-2 border-t pt-2">
-              <Button variant="ghost" size="sm" onClick={() => setShowCalendar(false)}>
-                Voltar
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowCalendar(false)}>
+                {tr("Volver", "Voltar", "Back")}
               </Button>
               <Button
+                type="button"
                 size="sm"
                 disabled={!draft?.from}
                 onClick={() => {
@@ -126,7 +130,7 @@ export function PeriodFilterButton({
                   setShowCalendar(false);
                 }}
               >
-                Aplicar
+                {tr("Aplicar", "Aplicar", "Apply")}
               </Button>
             </div>
           </div>

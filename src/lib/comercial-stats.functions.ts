@@ -112,10 +112,26 @@ export const getTeamPerformance = createServerFn({ method: "GET" })
     ]);
 
     const memberIds = (memberRows ?? []).map((m: any) => m.user_id);
-    const { data: profileRows } = memberIds.length
-      ? await supabase.from("profiles").select("user_id, nome, email, avatar_url").in("user_id", memberIds)
-      : { data: [] as any[] };
-    const profileMap = new Map<string, any>((profileRows ?? []).map((p: any) => [p.user_id, p]));
+    const [{ data: teamProfileRows }, { data: profileRows }] = memberIds.length
+      ? await Promise.all([
+          supabase.from("team_profiles").select("user_id, nome, avatar_url").in("user_id", memberIds),
+          supabase.from("profiles").select("user_id, nome, email, avatar_url").in("user_id", memberIds),
+        ])
+      : [{ data: [] as any[] }, { data: [] as any[] }];
+    const profileMap = new Map<string, any>();
+    for (const tp of teamProfileRows ?? []) {
+      if (!tp.user_id) continue;
+      profileMap.set(tp.user_id, { user_id: tp.user_id, nome: tp.nome ?? null, email: null, avatar_url: tp.avatar_url ?? null });
+    }
+    for (const p of profileRows ?? []) {
+      const prev = profileMap.get(p.user_id);
+      profileMap.set(p.user_id, {
+        user_id: p.user_id,
+        nome: p.nome ?? prev?.nome ?? null,
+        email: p.email ?? null,
+        avatar_url: p.avatar_url ?? prev?.avatar_url ?? null,
+      });
+    }
     const members = (memberRows ?? []).map((m: any) => ({
       user_id: m.user_id,
       role: m.role,
@@ -177,7 +193,11 @@ export const getProductStats = createServerFn({ method: "GET" })
 
 
     const productsCount = (products || []).filter((p) => p.ativo).length;
-    const totalReceita = (sales || []).reduce((s, v) => s + v.valor_cents, 0);
+    // H-COM-3: "Ingresos en artículos" solo suma ventas con ítem vinculado
+    // (item_id o item_nome); las ventas sin ítem no son receita de catálogo.
+    const totalReceita = (sales || [])
+      .filter((v: any) => v.item_id || (v.item_nome || "").trim())
+      .reduce((s, v) => s + v.valor_cents, 0);
 
     const salesByName = (sales || []).reduce((acc: Record<string, number>, sale: any) => {
       const key = (sale.item_nome || products?.find((p: any) => p.id === sale.item_id)?.nome || "").trim();
@@ -227,13 +247,36 @@ export const getProductsPerformance = createServerFn({ method: "GET" })
     ]);
 
 
+    // H-COM-2: cada venta se asigna a UN solo producto. item_id manda; el
+    // fallback por nombre solo aplica sin item_id válido y si el nombre es
+    // único en el catálogo (nombres duplicados no duplican la venta).
+    const productIds = new Set((products || []).map((p: any) => p.id));
+    const nameCounts = new Map<string, number>();
+    for (const p of products || []) {
+      const key = (p.nome || "").trim().toLowerCase();
+      if (key) nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+    }
+    const salesByProduct = new Map<string, any[]>();
+    for (const s of sales || []) {
+      let ownerId: string | null = null;
+      if (s.item_id && productIds.has(s.item_id)) {
+        ownerId = s.item_id;
+      } else {
+        const key = (s.item_nome || "").trim().toLowerCase();
+        if (key && nameCounts.get(key) === 1) {
+          ownerId = (products || []).find((p: any) => (p.nome || "").trim().toLowerCase() === key)?.id ?? null;
+        }
+      }
+      if (ownerId) {
+        const list = salesByProduct.get(ownerId) || [];
+        list.push(s);
+        salesByProduct.set(ownerId, list);
+      }
+    }
+
     return (products || [])
       .map((p) => {
-        const pSales = (sales || []).filter(
-          (s: any) =>
-            s.item_id === p.id ||
-            (s.item_nome || "").trim().toLowerCase() === (p.nome || "").trim().toLowerCase(),
-        );
+        const pSales = salesByProduct.get(p.id) || [];
         const receita = pSales.reduce((s, v) => s + v.valor_cents, 0);
         const qtd = pSales.length;
         return {
@@ -276,15 +319,23 @@ export const getReportsData = createServerFn({ method: "GET" })
 
     const start = new Date(range.from);
     const end = new Date(range.to);
-    const dayMap = new Map<string, number>();
+    // H-COM-5: agrupar por fecha ISO (con año), no por etiqueta "dd de mmm":
+    // rangos que cruzan años ya no fusionan el mismo día/mes de años distintos.
+    // La etiqueta suma el año solo cuando el rango cruza de año.
+    const multiYear = start.getFullYear() !== new Date(end.getTime() - 1).getFullYear();
+    const dayKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const dayLabel = (d: Date) =>
+      d.toLocaleDateString("pt-BR", multiYear ? { day: "2-digit", month: "short", year: "2-digit" } : { day: "2-digit", month: "short" });
+    const dayMap = new Map<string, { name: string; value: number }>();
     for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
-      dayMap.set(d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }), 0);
+      dayMap.set(dayKey(d), { name: dayLabel(d), value: 0 });
     }
 
     (sales || []).forEach((v) => {
-      const label = new Date(v.vendido_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
-      if (dayMap.has(label)) dayMap.set(label, (dayMap.get(label) || 0) + v.valor_cents);
+      const entry = dayMap.get(dayKey(new Date(v.vendido_em)));
+      if (entry) entry.value += v.valor_cents;
     });
 
-    return { chart: Array.from(dayMap.entries()).map(([name, value]) => ({ name, value })) };
+    return { chart: Array.from(dayMap.values()) };
   });

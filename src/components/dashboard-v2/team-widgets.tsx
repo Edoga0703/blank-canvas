@@ -1,9 +1,12 @@
 import type React from "react";
 import type { LucideIcon } from "lucide-react";
 import { Trophy, Activity, Star, Ticket } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 import { useTeamOps } from "./ops-data";
 import type { Range } from "./widget-data";
 import type { WidgetMeta } from "./widgets-registry";
+
+type TrFn = (es: string, pt: string, en: string) => string;
 
 function Shell({ title, Icon, children, footer }: { title: string; Icon: LucideIcon; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
@@ -44,20 +47,20 @@ function Inicial({ nome, avatar, size = 6 }: { nome: string; avatar?: string | n
   );
 }
 
-function fmtMin(min: number | null) {
-  if (min === null) return "sem atividade";
-  if (min < 1) return "agora";
+function fmtMin(min: number | null, tr: TrFn) {
+  if (min === null) return tr("sin actividad", "sem atividade", "no activity");
+  if (min < 1) return tr("ahora", "agora", "now");
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   if (h < 24) return `${h}h`;
   return `${Math.floor(h / 24)}d`;
 }
 
-const ESTADO = {
-  online: { cor: "bg-emerald-500", label: "Online" },
-  ativo: { cor: "bg-amber-500", label: "Ativo" },
-  inativo: { cor: "bg-muted-foreground/40", label: "Sem atividade" },
-} as const;
+function getEstado(estado: "online" | "ativo" | "inativo", tr: TrFn) {
+  if (estado === "online") return { cor: "bg-emerald-500", label: tr("En línea", "Online", "Online") };
+  if (estado === "ativo") return { cor: "bg-amber-500", label: tr("Activo", "Ativo", "Active") };
+  return { cor: "bg-muted-foreground/40", label: tr("Sin actividad", "Sem atividade", "Inactive") };
+}
 
 function make(
   id: string,
@@ -65,11 +68,12 @@ function make(
   description: string,
   icon: LucideIcon,
   defaultChart: WidgetMeta["defaultChart"],
-  render: (m: ReturnType<typeof useTeamOps>) => React.ReactElement,
+  render: (m: ReturnType<typeof useTeamOps>, tr: TrFn) => React.ReactElement,
 ): WidgetMeta {
   function W({ range }: { range: Range }) {
+    const { tr } = useLanguage();
     const m = useTeamOps(range);
-    return render(m);
+    return render(m, tr);
   }
   return {
     id,
@@ -84,9 +88,15 @@ function make(
 }
 
 export const TEAM_WIDGETS: WidgetMeta[] = [
-  make("ops_ranking_atendimento", "Ranking de atendimento", "Quem mais atendeu no período, em tempo real.", Trophy, "bar", ({ data }) => (
-    <Shell title="Ranking de atendimento" Icon={Trophy} footer="atualiza em tempo real">
-      {!data.ranking.length ? <Empty text="Nenhum atendimento no período." /> : (
+  make("ops_ranking_atendimento", "Ranking de atendimento", "Quem mais atendeu no período, em tempo real.", Trophy, "bar", ({ data }, tr) => (
+    <Shell
+      title={tr("Ranking de atención", "Ranking de atendimento", "Support ranking")}
+      Icon={Trophy}
+      footer={tr("se actualiza en tiempo real", "atualiza em tempo real", "updates in real time")}
+    >
+      {!data.ranking.length ? (
+        <Empty text={tr("Ninguna atención en el período.", "Nenhum atendimento no período.", "No conversations in this period.")} />
+      ) : (
         <div className="divide-y divide-[color:var(--hairline)]">
           {data.ranking.map((r, i) => {
             const max = data.ranking[0]!.atendimentos || 1;
@@ -98,7 +108,9 @@ export const TEAM_WIDGETS: WidgetMeta[] = [
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-medium">{r.nome}</div>
                     <div className="truncate text-[10px] text-muted-foreground">
-                      {r.setor ? `${r.setor} · ` : ""}{r.mensagens} msgs · {r.concluidas} concluídas
+                      {r.setor ? `${r.setor} · ` : ""}
+                      {r.mensagens} {tr("msgs", "msgs", "msgs")} · {r.concluidas}{" "}
+                      {tr("completadas", "concluídas", "completed")}
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
@@ -119,33 +131,44 @@ export const TEAM_WIDGETS: WidgetMeta[] = [
     </Shell>
   )),
 
-  make("ops_monitor_usuarios", "Monitoramento de usuários", "Quem está ativo agora, fila e demandas atrasadas.", Activity, "bar", ({ data }) => (
-    <Shell title="Monitoramento de usuários" Icon={Activity} footer="online = atividade nos últimos 10 min">
-      {!data.monitor.length ? <Empty text="Nenhum usuário ativo cadastrado." /> : (
+  make("ops_monitor_usuarios", "Monitoramento de usuários", "Quem está ativo agora, fila e demandas atrasadas.", Activity, "bar", ({ data }, tr) => (
+    <Shell
+      title={tr("Monitoreo de usuarios", "Monitoramento de usuários", "User monitoring")}
+      Icon={Activity}
+      footer={tr("en línea = actividad en los últimos 10 min", "online = atividade nos últimos 10 min", "online = active in the last 10 min")}
+    >
+      {!data.monitor.length ? (
+        <Empty text={tr("No hay usuarios activos registrados.", "Nenhum usuário ativo cadastrado.", "No active users registered.")} />
+      ) : (
         <div className="divide-y divide-[color:var(--hairline)]">
           {data.monitor.map((u) => {
             const alerta = u.semResposta > 0 && u.esperaMaisAntigaMin >= 30;
+            const st = getEstado(u.estado, tr);
             return (
               <div key={u.userId} className="flex items-center gap-2 py-1.5">
                 <span className="relative shrink-0">
                   <Inicial nome={u.nome} avatar={u.avatar} />
                   <span
-                    className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-card ${ESTADO[u.estado].cor}`}
-                    title={ESTADO[u.estado].label}
+                    className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-card ${st.cor}`}
+                    title={st.label}
+                    aria-label={st.label}
                   />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-medium">{u.nome}</div>
                   <div className="truncate text-[10px] text-muted-foreground">
-                    {u.setor ? `${u.setor} · ` : ""}{u.abertas} em aberto · resposta {fmtMin(u.minutosUltimaAtividade)}
+                    {u.setor ? `${u.setor} · ` : ""}
+                    {u.abertas} {tr("abiertas", "em aberto", "open")} ·{" "}
+                    {tr("respuesta", "resposta", "reply")} {fmtMin(u.minutosUltimaAtividade, tr)}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className={`text-[11px] font-semibold tabular-nums ${alerta ? "text-red-500" : u.semResposta ? "text-amber-500" : "text-muted-foreground"}`}>
-                    {u.semResposta} s/ resposta
+                    {u.semResposta} {tr("sin respuesta", "s/ resposta", "unanswered")}
                   </div>
                   <div className="text-[10px] tabular-nums text-muted-foreground">
-                    {u.semResposta ? `espera ${fmtMin(u.esperaMaisAntigaMin)} · ` : ""}{u.atrasadas} atrasadas
+                    {u.semResposta ? `${tr("espera", "espera", "wait")} ${fmtMin(u.esperaMaisAntigaMin, tr)} · ` : ""}
+                    {u.atrasadas} {tr("atrasadas", "atrasadas", "overdue")}
                   </div>
                 </div>
               </div>
@@ -156,15 +179,17 @@ export const TEAM_WIDGETS: WidgetMeta[] = [
     </Shell>
   )),
 
-  make("ops_ranking_csat", "Ranking de satisfação", "Melhores notas das pesquisas, por atendente.", Star, "bar", ({ data }) => (
+  make("ops_ranking_csat", "Ranking de satisfação", "Melhores notas das pesquisas, por atendente.", Star, "bar", ({ data }, tr) => (
     <Shell
-      title="Ranking de satisfação"
+      title={tr("Ranking de satisfacción", "Ranking de satisfação", "Satisfaction ranking")}
       Icon={Star}
       footer={data.ultimoComentarioNegativo
         ? `⚠ ${data.ultimoComentarioNegativo.nome}: “${data.ultimoComentarioNegativo.comentario}”`
-        : "sem comentários negativos no período"}
+        : tr("sin comentarios negativos en el período", "sem comentários negativos no período", "no negative comments in this period")}
     >
-      {!data.csat.length ? <Empty text="Sem respostas de pesquisa no período." /> : (
+      {!data.csat.length ? (
+        <Empty text={tr("Sin respuestas de encuesta en el período.", "Sem respostas de pesquisa no período.", "No survey responses in this period.")} />
+      ) : (
         <div className="divide-y divide-[color:var(--hairline)]">
           {data.csat.map((c, i) => (
             <div key={c.userId} className="py-1.5 space-y-1">
@@ -174,7 +199,9 @@ export const TEAM_WIDGETS: WidgetMeta[] = [
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-medium">{c.nome}</div>
                   <div className="truncate text-[10px] text-muted-foreground">
-                    {c.respostas} respostas · {c.promotores}% satisfeitos · {c.detratores}% insatisfeitos
+                    {c.respostas} {tr("respuestas", "respostas", "responses")} · {c.promotores}%{" "}
+                    {tr("satisfechos", "satisfeitos", "satisfied")} · {c.detratores}%{" "}
+                    {tr("insatisfechos", "insatisfeitos", "dissatisfied")}
                   </div>
                 </div>
                 <div className="shrink-0 text-xs font-bold tabular-nums text-amber-500">★ {c.media.toFixed(1)}</div>
@@ -185,8 +212,8 @@ export const TEAM_WIDGETS: WidgetMeta[] = [
                     <div
                       key={idx}
                       className={["bg-red-500", "bg-orange-400", "bg-amber-400", "bg-lime-500", "bg-emerald-500"][idx]}
-                      style={{ width: `${(q / c.respostas) * 100}%` }}
-                      title={`Nota ${idx + 1}: ${q}`}
+                      style={{ width: `${(q / Math.max(c.respostas, 1)) * 100}%` }}
+                      title={`${tr("Nota", "Nota", "Score")} ${idx + 1}: ${q}`}
                     />
                   ) : null
                 ))}
@@ -204,35 +231,52 @@ export const TEAM_WIDGETS: WidgetMeta[] = [
     "Quantos atendimentos cada atendente tem agora, em tempo real.",
     Ticket,
     "bar",
-    ({ data }) => (
+    ({ data }, tr) => (
       <Shell
-        title="Tickets por atendente"
+        title={tr("Tickets por agente", "Tickets por atendente", "Tickets by agent")}
         Icon={Ticket}
-        footer={data.semDono ? `${data.semDono} ticket(s) sem responsável` : "atualiza em tempo real"}
+        footer={
+          data.semDono
+            ? tr(
+                `${data.semDono} ticket(s) sin responsable`,
+                `${data.semDono} ticket(s) sem responsável`,
+                `${data.semDono} unassigned ticket(s)`,
+              )
+            : tr("se actualiza en tiempo real", "atualiza em tempo real", "updates in real time")
+        }
       >
-        {!data.tickets.length ? <Empty text="Nenhum atendente com tickets." /> : (
+        {!data.tickets.length ? (
+          <Empty text={tr("Ningún agente con tickets.", "Nenhum atendente com tickets.", "No agents with tickets.")} />
+        ) : (
           <div className="divide-y divide-[color:var(--hairline)]">
-            {data.tickets.map((t) => (
-              <div key={t.userId} className="flex items-center gap-2.5 py-2">
-                <span className="relative shrink-0">
-                  <Inicial nome={t.nome} avatar={t.avatar} size={8} />
-                  <span
-                    className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card ${ESTADO[t.estado].cor}`}
-                    title={ESTADO[t.estado].label}
-                  />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-medium">{t.nome}</div>
-                  <div className="truncate text-[10px] text-muted-foreground">
-                    {t.setor ? `${t.setor} · ` : ""}{t.emAndamento} em andamento · {t.aguardando} aguardando · {t.concluidosHoje} concluídos hoje
+            {data.tickets.map((t) => {
+              const st = getEstado(t.estado, tr);
+              return (
+                <div key={t.userId} className="flex items-center gap-2.5 py-2">
+                  <span className="relative shrink-0">
+                    <Inicial nome={t.nome} avatar={t.avatar} size={8} />
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card ${st.cor}`}
+                      title={st.label}
+                      aria-label={st.label}
+                    />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-medium">{t.nome}</div>
+                    <div className="truncate text-[10px] text-muted-foreground">
+                      {t.setor ? `${t.setor} · ` : ""}
+                      {t.emAndamento} {tr("en curso", "em andamento", "in progress")} · {t.aguardando}{" "}
+                      {tr("esperando", "aguardando", "waiting")} · {t.concluidosHoje}{" "}
+                      {tr("completados hoy", "concluídos hoje", "completed today")}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="text-base font-bold leading-none tabular-nums">{t.abertos}</div>
+                    <div className="text-[10px] text-muted-foreground">{tr("tickets", "tickets", "tickets")}</div>
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
-                  <div className="text-base font-bold leading-none tabular-nums">{t.abertos}</div>
-                  <div className="text-[10px] text-muted-foreground">tickets</div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Shell>

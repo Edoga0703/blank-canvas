@@ -555,6 +555,108 @@ try {
   report("Candado i18n", false, e.message);
 }
 
+
+// ── Candado supabaseAdmin: handler que escribe con service-role sin guard de permiso ──
+// Línea base 2026-12-22: handlers legados conocidos (muchos user-scoped legítimos).
+// Un handler NUEVO fuera de esta lista hace fallar el gate; para aprobarlo, añadir
+// assertPermission/requireSuperAdmin o justificarlo aquí explícitamente.
+try {
+  const adminWriteBaseline = new Set([
+  "src/lib/agendamentos.functions.ts:saveAgendamento",
+  "src/lib/agendamentos.functions.ts:deleteAgendamento",
+  "src/lib/agendamentos.functions.ts:saveProfissionalHorarios",
+  "src/lib/chat-assist.functions.ts:salvarConfigAssistenteChat",
+  "src/lib/chat-media.functions.ts:resolveChatMediaUrl",
+  "src/lib/chat-notes.functions.ts:CHAT_SYSTEM_EVENT_PREFIX",
+  "src/lib/chat-notes.functions.ts:createChatInternalNote",
+  "src/lib/chat-notes.functions.ts:releaseChatWithAudit",
+  "src/lib/checkout.functions.ts:createCheckoutCompany",
+  "src/lib/comercial.functions.ts:registerSale",
+  "src/lib/contact-card.functions.ts:enviarCartaoContato",
+  "src/lib/crm-lead-analyzer.functions.ts:applyStageMovement",
+  "src/lib/csat.functions.ts:submitCsat",
+  "src/lib/distribution.functions.ts:getDefaultQueue",
+  "src/lib/distribution.functions.ts:updateQueueOrder",
+  "src/lib/forward.functions.ts:encaminharMensagem",
+  "src/lib/google.functions.ts:disconnectGoogle",
+  "src/lib/google.functions.ts:createGoogleCalendarEvent",
+  "src/lib/google.functions.ts:setGoogleCalendar",
+  "src/lib/google.functions.ts:gerarLinkMeet",
+  "src/lib/grupos.functions.ts:enviarMensagemGrupo",
+  "src/lib/grupos.functions.ts:detalhesGrupo",
+  "src/lib/grupos.functions.ts:criarGrupoWhatsapp",
+  "src/lib/grupos.functions.ts:atualizarConfigGrupo",
+  "src/lib/grupos.functions.ts:atualizarFotoGrupo",
+  "src/lib/grupos.functions.ts:sairDoGrupo",
+  "src/lib/hsm-templates.functions.ts:saveHsmTemplate",
+  "src/lib/hsm-templates.functions.ts:syncHsmTemplatesFromMeta",
+  "src/lib/invoices.functions.ts:setEmissor",
+  "src/lib/lead-coach.functions.ts:analyzeLeadConversation",
+  // Falsos positivos verificados: escriben vía context.supabase (RLS user-scoped) y solo usan supabaseAdmin para SELECT id de colisión de slug global
+  "src/lib/lead-forms.functions.ts:saveLeadForm",
+  "src/lib/lead-forms.functions.ts:duplicateLeadForm",
+  "src/lib/lead-photos.functions.ts:backfillLeadPhotos",
+  "src/lib/lead-photos.functions.ts:resignLeadPhotoUrls",
+  "src/lib/meta.functions.ts:backfillMetaProfiles",
+  "src/lib/omnichannel-content.functions.ts:recordContentAttributionEvent",
+  "src/lib/partners.functions.ts:trackReferralClick",
+  "src/lib/plan-checkout.functions.ts:reconcileAnnualAndUsdChargeMasterFn",
+  "src/lib/sectors.functions.ts:transferToSector",
+  "src/lib/sectors.functions.ts:responderTransferencia",
+  "src/lib/signup-welcome.functions.ts:sendSignupWelcome",
+  "src/lib/subscription.functions.ts:cancelMySubscription",
+  "src/lib/subscription.functions.ts:reactivateMySubscription",
+  "src/lib/support.functions.ts:createTicket",
+  "src/lib/support.functions.ts:setTicketStatus",
+  "src/lib/support.functions.ts:setTicketMeta",
+  "src/lib/support.functions.ts:addNote",
+  "src/lib/support.functions.ts:deleteNote",
+  "src/lib/support.functions.ts:saveSupportConfig",
+  "src/lib/support.functions.ts:submitTicketCsat",
+  "src/lib/team.functions.ts:listTeam",
+  "src/lib/team.functions.ts:setMemberRole",
+  "src/lib/team.functions.ts:listCompanyInstances",
+  "src/lib/team.functions.ts:recordLogin",
+  "src/lib/telegram-mtproto.functions.ts:checkTelegramQrStatus",
+  "src/lib/telegram-mtproto.functions.ts:submitTelegram2faPassword",
+  "src/lib/telegram-mtproto.functions.ts:linkTelegramChannels",
+  "src/lib/telegram-mtproto.functions.ts:disconnectTelegramQrAccount",
+  "src/lib/test-disparo.functions.ts:sendTestMessageToClient",
+  "src/lib/whatsapp.functions.ts:checkWhatsappStatus",
+  "src/lib/whatsapp.functions.ts:sendWhatsappText",
+  "src/lib/whatsapp.functions.ts:sendWhatsappLocation",
+  "src/lib/whatsapp.functions.ts:sendWhatsappMedia",
+  "src/lib/whatsapp.functions.ts:sendWhatsappAudio",
+  "src/lib/whatsapp.functions.ts:testAiReply",
+  "src/lib/whatsapp.functions.ts:enqueueAgentPlaygroundJob",
+  "src/lib/whatsapp.functions.ts:notifyDisconnectedInstance"
+]);
+  const guardRe = /assertPermission|assertSuper|requireAdminCompany|assertCompanyAdmin|assertCanManageTeam|assertCanEdit|requireCapacidade|requireAgentManager|assertAdmin|assertCompanyAdminOrOwner|requireSuperAdmin/;
+  const adminViolations = [];
+  for (const name of fs.readdirSync(path.join(rootDir, "src/lib"))) {
+    if (!name.endsWith(".functions.ts")) continue;
+    const rel = `src/lib/${name}`;
+    const text = fs.readFileSync(path.join(rootDir, rel), "utf8");
+    for (const part of text.split(/(?=export const \w+)/)) {
+      const m = part.match(/^export const (\w+)/);
+      if (!m) continue;
+      if (part.includes("supabaseAdmin") && /\.(insert|update|upsert|delete)\s*\(/.test(part) && !guardRe.test(part)) {
+        const key = `${rel}:${m[1]}`;
+        if (!adminWriteBaseline.has(key)) adminViolations.push(key);
+      }
+    }
+  }
+  report(
+    "Candado supabaseAdmin (escritura service-role sin guard)",
+    adminViolations.length === 0,
+    adminViolations.length === 0
+      ? `0 handlers nuevos sin guard (línea base legada: ${adminWriteBaseline.size})`
+      : `${adminViolations.length} handler(s) nuevo(s) sin assertPermission/requireSuperAdmin:\n      ${adminViolations.join("\n      ")}`
+  );
+} catch (e) {
+  report("Candado supabaseAdmin", false, e.message);
+}
+
 console.log("==================================================================");
 if (hasErrors) {
   console.error(" STATUS: FALHA NA VERIFICAÇÃO PRÉ-DEPLOY ");

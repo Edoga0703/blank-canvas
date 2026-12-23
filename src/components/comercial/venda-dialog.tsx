@@ -28,7 +28,16 @@ export type VendaRow = {
   item_tipo?: string | null;
 };
 
-const PAGAMENTOS = ["Pix", "Cartão de crédito", "Cartão de débito", "Boleto", "Dinheiro", "Transferência", "Outro"];
+// Valores guardados en BD (compatibilidad histórica); la etiqueta visible se traduce.
+const PAGAMENTOS: Array<{ value: string; labelKey: string; labelFallback: string }> = [
+  { value: "Pix", labelKey: "sales.pay_pix", labelFallback: "Pix" },
+  { value: "Cartão de crédito", labelKey: "sales.pay_credit_card", labelFallback: "Cartão de crédito" },
+  { value: "Cartão de débito", labelKey: "sales.pay_debit_card", labelFallback: "Cartão de débito" },
+  { value: "Boleto", labelKey: "sales.pay_boleto", labelFallback: "Boleto" },
+  { value: "Dinheiro", labelKey: "sales.pay_cash", labelFallback: "Dinheiro" },
+  { value: "Transferência", labelKey: "sales.pay_transfer", labelFallback: "Transferência" },
+  { value: "Outro", labelKey: "sales.pay_other", labelFallback: "Outro" },
+];
 
 function toDateInput(iso?: string | null) {
   const d = iso ? new Date(iso) : new Date();
@@ -94,9 +103,9 @@ export function VendaDialog({
 
   async function submit() {
     const cents = Math.round(Number(String(valor).replace(/\./g, "").replace(",", ".")) * 100);
-    if (!nome.trim()) return toast.error("Informe o nome do cliente");
-    if (!cents || cents <= 0) return toast.error("Informe um valor válido");
-    if (!isEdit && numero.replace(/\D/g, "").length < 8) return toast.error("Informe o WhatsApp do cliente");
+    if (!nome.trim()) return toast.error(t("sales.err_client_name", undefined, "Informe o nome do cliente"));
+    if (!cents || cents <= 0) return toast.error(t("sales.err_valid_value", undefined, "Informe um valor válido"));
+    if (!isEdit && numero.replace(/\D/g, "").length < 8) return toast.error(t("sales.err_client_whatsapp", undefined, "Informe o WhatsApp do cliente"));
 
     setSaving(true);
     try {
@@ -118,7 +127,7 @@ export function VendaDialog({
           item_nome: itemFields.item_nome ?? null,
           item_tipo: itemFields.item_tipo ?? null,
         } });
-        toast.success("Venda atualizada");
+        toast.success(t("sales.sale_updated", undefined, "Venda atualizada"));
       } else {
         await create({ data: {
           contato_nome: nome,
@@ -131,12 +140,12 @@ export function VendaDialog({
           metodo_pagamento: pagamento,
           ...itemFields,
         } });
-        toast.success("Venda registrada");
+        toast.success(t("sales.sale_registered", undefined, "Venda registrada"));
       }
       onOpenChange(false);
       onSaved();
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao salvar venda");
+      toast.error(e?.message ?? t("sales.err_save_sale", undefined, "Erro ao salvar venda"));
     } finally {
       setSaving(false);
     }
@@ -153,7 +162,7 @@ export function VendaDialog({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>{t("sales.client", undefined, "Cliente")} *</Label>
-              <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do cliente" />
+              <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder={t("sales.client_name_placeholder", undefined, "Nome do cliente")} />
             </div>
             <div>
               <Label>WhatsApp {isEdit ? "" : "*"}</Label>
@@ -203,7 +212,7 @@ export function VendaDialog({
               <Select value={pagamento} onValueChange={setPagamento}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {PAGAMENTOS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  {PAGAMENTOS.map((p) => <SelectItem key={p.value} value={p.value}>{t(p.labelKey, undefined, p.labelFallback)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -224,7 +233,7 @@ export function VendaDialog({
 
           <div>
             <Label>{t("sales.notes", undefined, "Observações")}</Label>
-            <Textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Detalhes da negociação..." />
+            <Textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={t("sales.notes_placeholder", undefined, "Detalhes da negociação...")} />
           </div>
         </div>
 

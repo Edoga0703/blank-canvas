@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
+import { phoneVariants } from "./br-phone";
 
 const BUCKET = "chat-media";
 const SIGN_TTL = 60 * 60 * 24 * 365; // 1 ano
@@ -84,7 +85,11 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
     if (path) {
       const { data: signed } = await supabaseAdmin.storage.from(BUCKET).createSignedUrl(path, SIGN_TTL);
       if (signed?.signedUrl) {
-        await supabaseAdmin.from("mensagens").update({ midia_url: signed.signedUrl } as any).eq("id", msg.id);
+        await supabaseAdmin
+          .from("mensagens")
+          .update({ midia_url: signed.signedUrl } as any)
+          .eq("id", msg.id)
+          .eq("company_id", companyId);
         return { url: signed.signedUrl, tipo: msg.midia_tipo };
       }
     }
@@ -118,6 +123,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
       const { data: attRow } = await (supabaseAdmin as any)
         .from("message_attachments")
         .select("provider_attachment_id, mime_type, file_name, kind")
+        .eq("company_id", msg.company_id)
         .eq("mensagem_id", msg.id)
         .not("provider_attachment_id", "is", null)
         .limit(1)
@@ -135,6 +141,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
             .from("whatsapp_instances")
             .select("instance_token")
             .eq("id", (msg as any).instance_id)
+            .eq("company_id", msg.company_id)
             .eq("provider", "oficial_meta")
             .maybeSingle();
           if (exactInst?.instance_token) metaInst = exactInst;
@@ -205,6 +212,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
           .from("whatsapp_instances")
           .select("instance_name,provider")
           .eq("id", (msg as any).instance_id)
+          .eq("company_id", msg.company_id)
           .in("provider", ["dapi", "dapi_official"])
           .maybeSingle();
         if (exactInst?.instance_name) inst = exactInst;
@@ -234,6 +242,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
           const dataUrl = String(dl.base64).startsWith("data:")
             ? String(dl.base64)
             : `data:${mime};base64,${dl.base64}`;
+          let resolvedUrl = dataUrl;
 
           try {
             const rawB64 = dl.base64.includes(",") ? dl.base64.split(",")[1] : dl.base64;
@@ -262,11 +271,12 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
               },
               { onConflict: "mensagem_id,attachment_key" },
             );
+            resolvedUrl = proxiedUrl;
           } catch (e) {
             console.warn("[resolveChatMediaUrl] background R2 archive error:", e);
           }
 
-          return { url: proxiedUrl, tipo: inferredType };
+          return { url: resolvedUrl, tipo: inferredType };
         }
       }
     }
@@ -295,11 +305,18 @@ export const getConversationMedia = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyIdCached(supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    const rawNum = String(data?.numero || "").trim();
+    if (!rawNum) return [];
+    const digits = rawNum.replace(/\D/g, "");
+    const numeroCandidates = Array.from(
+      [...new Set([rawNum, digits, digits ? `+${digits}` : "", ...phoneVariants(rawNum)])].filter(Boolean),
+    );
+
     const { data: msgs, error } = await supabase
       .from("mensagens")
       .select("id,direcao,midia_url,midia_tipo,midia_mime,midia_nome,created_at")
       .eq("company_id", companyId)
-      .eq("numero", data.numero)
+      .in("numero", numeroCandidates.length > 0 ? numeroCandidates : [rawNum])
       .not("midia_tipo", "is", null)
       .order("created_at", { ascending: false })
       .limit(500);

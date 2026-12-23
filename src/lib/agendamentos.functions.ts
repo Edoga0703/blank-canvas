@@ -106,9 +106,14 @@ export const saveAgendamento = createServerFn({ method: "POST" })
     }
     if (tipo === "compromisso" && !duracao) duracao = 30;
 
+    const parsedStart = new Date(data.agendado_para);
+    if (Number.isNaN(parsedStart.getTime())) {
+      throw new Error("Data/hora de agendamento inválida.");
+    }
+
     // Checa conflito para compromissos
     if (tipo === "compromisso") {
-      const inicio = new Date(data.agendado_para);
+      const inicio = parsedStart;
       const c = await checkConflict(supabase, companyId, inicio, duracao || 30, data.id || null, data.profissional_id || null);
       if (c.conflito) {
         const outroNome = c.com?.titulo || c.com?.nome_lead || "outro compromisso";
@@ -153,14 +158,20 @@ export const saveAgendamento = createServerFn({ method: "POST" })
         .from("mensagem_agendada").update(payload).eq("id", data.id).eq("company_id", companyId)
         .select().maybeSingle();
       if (error) throw error;
+      if (!r) throw new Error("Agendamento não encontrado.");
       row = r;
       // Remove lembrete anterior; recriamos abaixo se necessário
-      await supabase.from("mensagem_agendada").delete().eq("parent_id", data.id);
+      await supabase
+        .from("mensagem_agendada")
+        .delete()
+        .eq("parent_id", data.id)
+        .eq("company_id", companyId);
     } else {
       payload.created_by = userId;
       payload.status = tipo === "compromisso" ? "agendado" : "pendente";
       const { data: r, error } = await supabase.from("mensagem_agendada").insert(payload).select().maybeSingle();
       if (error) throw error;
+      if (!r) throw new Error("Falha ao criar agendamento.");
       row = r;
     }
 
@@ -185,25 +196,44 @@ export const saveAgendamento = createServerFn({ method: "POST" })
     }
 
 
-    // Cria lembrete para compromisso
+    // Cria lembrete para compromisso no idioma configurado da empresa
     if (tipo === "compromisso" && (data.lembrete_min_antes || 0) > 0 && payload.numero) {
-      const inicio = new Date(data.agendado_para);
+      const { resolveCompanyAiLanguage, pickByAiLang } = await import("./ai-language.server");
+      const lang = await resolveCompanyAiLanguage(supabase, companyId);
+      const locale = pickByAiLang(lang, { es: "es-VE", pt: "pt-BR", en: "en-US" });
+      const inicio = parsedStart;
       const lembreteEm = new Date(inicio.getTime() - (data.lembrete_min_antes as number) * 60_000);
-      const quando = inicio.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      const quando = inicio.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
+      const nomeSuffix = data.nome_lead ? " " + data.nome_lead : "";
       const partes = [
-        `Olá${data.nome_lead ? " " + data.nome_lead : ""}! Passando para lembrar do seu compromisso em ${quando}.`,
+        pickByAiLang(lang, {
+          es: `¡Hola${nomeSuffix}! Te recordamos tu cita programada para el ${quando}.`,
+          pt: `Olá${nomeSuffix}! Passando para lembrar do seu compromisso em ${quando}.`,
+          en: `Hi${nomeSuffix}! Just a reminder about your appointment on ${quando}.`,
+        }),
       ];
-      if (data.titulo) partes.push(`Assunto: ${data.titulo}`);
-      if (data.modalidade === "presencial" && data.local) partes.push(`Local: ${data.local}`);
-      if (data.link_reuniao) partes.push(`Link: ${data.link_reuniao}`);
+      if (data.titulo) {
+        partes.push(pickByAiLang(lang, { es: `Asunto: ${data.titulo}`, pt: `Assunto: ${data.titulo}`, en: `Subject: ${data.titulo}` }));
+      }
+      if (data.modalidade === "presencial" && data.local) {
+        partes.push(pickByAiLang(lang, { es: `Lugar: ${data.local}`, pt: `Local: ${data.local}`, en: `Location: ${data.local}` }));
+      }
+      if (data.link_reuniao) {
+        partes.push(pickByAiLang(lang, { es: `Enlace: ${data.link_reuniao}`, pt: `Link: ${data.link_reuniao}`, en: `Link: ${data.link_reuniao}` }));
+      }
       const texto = partes.join("\n");
+      const tituloLembrete = pickByAiLang(lang, {
+        es: `Recordatorio: ${data.titulo || quando}`,
+        pt: `Lembrete: ${data.titulo || quando}`,
+        en: `Reminder: ${data.titulo || quando}`,
+      });
       await supabase.from("mensagem_agendada").insert({
         company_id: companyId,
         tipo: "mensagem",
         parent_id: row.id,
         numero: payload.numero,
         nome_lead: data.nome_lead ?? null,
-        titulo: `Lembrete: ${data.titulo || quando}`,
+        titulo: tituloLembrete,
         mensagem: texto,
         link_reuniao: null,
         agendado_para: lembreteEm.toISOString(),

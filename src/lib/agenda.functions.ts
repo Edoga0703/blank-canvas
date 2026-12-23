@@ -369,12 +369,16 @@ export const saveCompromisso = createServerFn({ method: "POST" })
         .from("produto")
         .select("duracao_min")
         .eq("id", data.servico_id)
+        .eq("company_id", c.companyId)
         .maybeSingle();
       if (sv?.duracao_min) duracao = sv.duracao_min;
     }
     if (!duracao) duracao = 30;
 
     const inicio = new Date(data.agendado_para);
+    if (Number.isNaN(inicio.getTime())) {
+      throw new Error("Data/hora do compromisso inválida.");
+    }
     const fim = new Date(inicio.getTime() + duracao * 60_000);
 
     const conflitos = await detectarConflitos(
@@ -427,6 +431,7 @@ export const saveCompromisso = createServerFn({ method: "POST" })
         .from("mensagem_agendada")
         .select("*")
         .eq("id", data.id)
+        .eq("company_id", c.companyId)
         .maybeSingle();
       const { data: r, error } = await supabase
         .from("mensagem_agendada")
@@ -436,8 +441,13 @@ export const saveCompromisso = createServerFn({ method: "POST" })
         .select()
         .maybeSingle();
       if (error) throw error;
+      if (!r) throw new Error("Compromisso não encontrado.");
       row = r;
-      await supabase.from("mensagem_agendada").delete().eq("parent_id", data.id);
+      await supabase
+        .from("mensagem_agendada")
+        .delete()
+        .eq("parent_id", data.id)
+        .eq("company_id", c.companyId);
       await logHistorico(supabase, c, "compromisso", data.id, "editado", antes, r);
     } else {
       base.created_by = c.userId;
@@ -477,7 +487,11 @@ export const saveCompromisso = createServerFn({ method: "POST" })
 
     // Participantes internos
     if (row && data.participantes) {
-      await supabase.from("agenda_participante").delete().eq("appointment_id", row.id);
+      await supabase
+        .from("agenda_participante")
+        .delete()
+        .eq("appointment_id", row.id)
+        .eq("company_id", c.companyId);
       if (data.participantes.length) {
         await supabase.from("agenda_participante").insert(
           data.participantes.map((uid) => ({
@@ -580,6 +594,9 @@ export const moverCompromisso = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
     await assertCanEdit(supabase, c, data.id);
+    if (!c.isManager && data.profissional_id && data.profissional_id !== c.userId) {
+      throw new Error("Você só pode mover compromissos na sua própria agenda.");
+    }
     const { data: antes } = await supabase
       .from("mensagem_agendada")
       .select("*")
@@ -589,10 +606,16 @@ export const moverCompromisso = createServerFn({ method: "POST" })
     if (!antes) throw new Error("Compromisso não encontrado.");
     const dur = data.duracao_min ?? antes.duracao_min ?? 30;
     const inicio = new Date(data.agendado_para);
+    if (Number.isNaN(inicio.getTime())) {
+      throw new Error("Data/hora do compromisso inválida.");
+    }
     const fim = new Date(inicio.getTime() + dur * 60_000);
     const prof = data.profissional_id !== undefined ? data.profissional_id : antes.profissional_id;
     const conflitos = await detectarConflitos(supabase, c.companyId, inicio, fim, prof, data.id);
     if (conflitos.length && !data.forcar) return { ok: false as const, conflitos };
+    if (conflitos.length && data.forcar && !c.isManager) {
+      throw new Error("Apenas administradores podem salvar com conflito de horário.");
+    }
 
     const { error } = await supabase
       .from("mensagem_agendada")
@@ -605,6 +628,32 @@ export const moverCompromisso = createServerFn({ method: "POST" })
       .eq("id", data.id)
       .eq("company_id", c.companyId);
     if (error) throw error;
+
+    // Resincroniza recordatorios hijos pendientes para no enviar con la fecha/hora anterior
+    const oldStartMs = antes.agendado_para ? new Date(antes.agendado_para).getTime() : NaN;
+    const deltaMs = Number.isFinite(oldStartMs) ? inicio.getTime() - oldStartMs : 0;
+    if (deltaMs !== 0) {
+      const { data: lembretes } = await supabase
+        .from("mensagem_agendada")
+        .select("id, agendado_para")
+        .eq("company_id", c.companyId)
+        .eq("parent_id", data.id)
+        .eq("tipo", "mensagem")
+        .eq("status", "pendente");
+      for (const lem of lembretes ?? []) {
+        const lemMs = lem.agendado_para ? new Date(lem.agendado_para).getTime() : NaN;
+        if (Number.isFinite(lemMs)) {
+          await supabase
+            .from("mensagem_agendada")
+            .update({
+              agendado_para: new Date(lemMs + deltaMs).toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", lem.id)
+            .eq("company_id", c.companyId);
+        }
+      }
+    }
     await logHistorico(supabase, c, "compromisso", data.id, "reagendado", antes, {
       agendado_para: inicio.toISOString(),
       duracao_min: dur,
@@ -630,6 +679,18 @@ export const setStatusCompromisso = createServerFn({ method: "POST" })
       .eq("id", data.id)
       .eq("company_id", c.companyId);
     if (error) throw error;
+
+    if (data.status === "cancelado") {
+      const nowIso = patch.cancelado_em || new Date().toISOString();
+      await supabase
+        .from("mensagem_agendada")
+        .update({ status: "cancelado", cancelado_em: nowIso, updated_at: nowIso })
+        .eq("company_id", c.companyId)
+        .eq("parent_id", data.id)
+        .eq("tipo", "mensagem")
+        .eq("status", "pendente");
+    }
+
     await logHistorico(supabase, c, "compromisso", data.id, `status:${data.status}`, null, patch);
 
     try {
@@ -716,11 +777,19 @@ export const acaoEmMassa = createServerFn({ method: "POST" })
     if (!data.ids.length) return { ok: true, afetados: 0 };
 
     if (data.acao === "cancelar") {
+      const nowIso = new Date().toISOString();
       await supabase
         .from("mensagem_agendada")
-        .update({ status: "cancelado", cancelado_em: new Date().toISOString() })
+        .update({ status: "cancelado", cancelado_em: nowIso, updated_at: nowIso })
         .in("id", data.ids)
         .eq("company_id", c.companyId);
+      await supabase
+        .from("mensagem_agendada")
+        .update({ status: "cancelado", cancelado_em: nowIso, updated_at: nowIso })
+        .in("parent_id", data.ids)
+        .eq("company_id", c.companyId)
+        .eq("tipo", "mensagem")
+        .eq("status", "pendente");
     } else if (data.acao === "excluir") {
       await supabase.from("mensagem_agendada").delete().in("id", data.ids).eq("company_id", c.companyId);
     } else if (data.acao === "responsavel") {
@@ -757,6 +826,10 @@ export const getDetalhesCompromisso = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRe.test(String(data.id || ""))) {
+      return { item: null, mensagens: [], historico: [], participantes: [] };
+    }
     const [item, mensagens, historico, participantes] = await Promise.all([
       supabase
         .from("mensagem_agendada")
@@ -777,7 +850,11 @@ export const getDetalhesCompromisso = createServerFn({ method: "POST" })
         .eq("entity_id", data.id)
         .order("created_at", { ascending: false })
         .limit(30),
-      supabase.from("agenda_participante").select("*").eq("appointment_id", data.id),
+      supabase
+        .from("agenda_participante")
+        .select("*")
+        .eq("appointment_id", data.id)
+        .eq("company_id", c.companyId),
     ]);
     return {
       item: item.data,
@@ -979,9 +1056,49 @@ export const acaoMensagem = createServerFn({ method: "POST" })
       throw new Error("Esta mensagem já está em envio.");
     }
 
-    const { getActiveInstance, waSendText } = await import("./wa-dispatch.server");
-    const inst = await getActiveInstance(c.companyId);
-    if (!inst?.instance_name) {
+    // Compliance: bloquear envío manual si el contacto está en opt-out o blocklist (incluyendo variantes BR/MX/AR/VE)
+    const [{ supabaseAdmin }, { phoneVariants }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("@/lib/br-phone"),
+    ]);
+    const rawNum = String(row.numero || "").trim();
+    const digitsNum = rawNum.replace(/\D/g, "");
+    const optCandidates = Array.from(
+      new Set([rawNum, digitsNum, ...phoneVariants(rawNum)].filter((v) => v.length >= 6)),
+    );
+    if (optCandidates.length > 0) {
+      const [{ data: optout }, { data: blocked }] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("campaign_optout")
+          .select("id")
+          .eq("company_id", c.companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+        (supabaseAdmin as any)
+          .from("campaign_blocklist")
+          .select("id")
+          .eq("company_id", c.companyId)
+          .in("numero", optCandidates)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      if (optout || blocked) {
+        const suppressedMsg = `OPT_OUT_SUPPRESSED: contacto ${digitsNum || rawNum} figura en opt-out o blocklist; envío bloqueado.`;
+        await supabase
+          .from("mensagem_agendada")
+          .update({ status: "erro", erro: suppressedMsg, motivo_falha: suppressedMsg, updated_at: new Date().toISOString() })
+          .eq("id", data.id)
+          .eq("company_id", c.companyId);
+        throw new Error(suppressedMsg);
+      }
+    }
+
+    const { getActiveInstance, getActiveInstanceForContact, waSendText } = await import("./wa-dispatch.server");
+    const inst =
+      (await getActiveInstanceForContact(c.companyId, row.numero)) ||
+      (await getActiveInstance(c.companyId));
+    if (!inst?.instance_name || inst.paused) {
       await supabase
         .from("mensagem_agendada")
         .update({ status: row.status === "pendente" ? "pendente" : "erro", updated_at: new Date().toISOString() })
@@ -992,7 +1109,9 @@ export const acaoMensagem = createServerFn({ method: "POST" })
     let texto = row.mensagem as string;
     if (row.link_reuniao && !texto.includes(row.link_reuniao)) texto = `${texto}\n\n${row.link_reuniao}`;
     try {
-      await waSendText(inst, row.numero, texto);
+      const sendResp = await waSendText(inst, row.numero, texto);
+      const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
+      const waId = extractWhatsappMessageId(sendResp);
       const sentIso = new Date().toISOString();
       await supabase
         .from("mensagem_agendada")
@@ -1000,7 +1119,6 @@ export const acaoMensagem = createServerFn({ method: "POST" })
         .eq("id", data.id)
         .eq("company_id", c.companyId);
 
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const msgPayload: any = {
         company_id: c.companyId,
         user_id: c.userId,
@@ -1010,8 +1128,13 @@ export const acaoMensagem = createServerFn({ method: "POST" })
         autor: "agendamento",
         instance_id: (inst as any).id || null,
         provider: (inst as any).provider || "dapi",
+        whatsapp_message_id: waId,
+        status_envio: waId ? "enviado" : "pendente",
       };
-      await (supabaseAdmin as any).from("mensagens").insert(msgPayload);
+      const { error: msgInsErr } = await (supabaseAdmin as any).from("mensagens").insert(msgPayload);
+      if (msgInsErr && (msgInsErr as any).code !== "23505") {
+        console.warn("[agenda.acaoMensagem] mensagens insert warning:", msgInsErr.message);
+      }
       return { ok: true };
     } catch (e: any) {
       const msg = e?.message || "Falha no envio";

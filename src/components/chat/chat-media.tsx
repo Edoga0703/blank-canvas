@@ -31,6 +31,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   const [serverChecked, setServerChecked] = useState(Boolean(url));
 
   const attempts = useRef(0);
+  const recoverGen = useRef(0);
   const MAX_AUTO = 2;
 
   async function recover(manual = false) {
@@ -41,10 +42,12 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
     }
     if (manual) attempts.current = 0;
     attempts.current += 1;
+    const gen = ++recoverGen.current;
     setLoading(true);
     setFailed(false);
     try {
       const res: any = await resolveFn({ data: { messageId } });
+      if (gen !== recoverGen.current) return;
       if (res?.url) {
         setSrc(res.url);
         if (res.tipo) setResolvedTipo(res.tipo);
@@ -54,8 +57,9 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
         return;
       }
     } catch (err) {
-      console.error("[ChatMedia] recover error:", err);
+      if (gen === recoverGen.current) console.error("[ChatMedia] recover error:", err);
     }
+    if (gen !== recoverGen.current) return;
     setServerChecked(true);
     setLoading(false);
     setFailed(true);
@@ -73,6 +77,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
     } else {
       void recover(true);
     }
+    return () => { recoverGen.current += 1; };
   }, [url, messageId]);
 
   if (loading) {

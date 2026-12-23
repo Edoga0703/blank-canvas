@@ -48,11 +48,13 @@ export async function getCrmCopilotContext(
     .eq("company_id", companyId)
     .order("ordem", { ascending: true });
 
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   let pipeline = null;
-  let resolvedPipelineId = pipelineId;
+  let resolvedPipelineId: string | null = pipelineId && UUID_RE.test(String(pipelineId).trim()) ? String(pipelineId).trim() : null;
 
   if (resolvedPipelineId) {
     pipeline = (allPipelines || []).find((p: any) => p.id === resolvedPipelineId) || null;
+    if (!pipeline) resolvedPipelineId = null;
   }
 
   if (!pipeline && allPipelines && allPipelines.length > 0) {
@@ -83,7 +85,7 @@ export async function getCrmCopilotContext(
 
   // 3. Consultar etapas asociadas al embudo activo
   let rawStages: any[] = [];
-  if (resolvedPipelineId) {
+  if (resolvedPipelineId && UUID_RE.test(resolvedPipelineId)) {
     const { data: stByPipe } = await supabase
       .from("crm_stage")
       .select("*")
@@ -120,6 +122,7 @@ export async function getCrmCopilotContext(
     }
   }
 
+  const validCardId = cardId && UUID_RE.test(String(cardId).trim()) ? String(cardId).trim() : null;
   const [
     { data: card },
     { data: produtos },
@@ -127,11 +130,11 @@ export async function getCrmCopilotContext(
     { data: agentRules },
     leadComprehensiveCtx,
   ] = await Promise.all([
-    cardId
+    validCardId
       ? supabase
           .from("crm_cards")
           .select("id, nome, numero, stage_id, valor, campos_extras, tags, observacao, email, empresa, item_nome, stage_entrou_em")
-          .eq("id", cardId)
+          .eq("id", validCardId)
           .eq("company_id", companyId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
@@ -150,7 +153,7 @@ export async function getCrmCopilotContext(
       .order("is_default", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    cardId ? gatherLeadComprehensiveContext(supabase, companyId, cardId) : Promise.resolve(null),
+    validCardId ? gatherLeadComprehensiveContext(supabase, companyId, validCardId) : Promise.resolve(null),
   ]);
 
   const parsedStages = (rawStages || []).map((s: any) => {

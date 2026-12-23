@@ -469,14 +469,20 @@ export const listCompanies = createServerFn({ method: "POST" })
     const ids = (rows ?? []).map((c: any) => c.id);
     let ultByCompany: Record<string, string> = {};
     if (ids.length) {
-      const { data: msgs } = await supabaseAdmin
-        .from("mensagens")
-        .select("company_id, created_at")
-        .in("company_id", ids)
-        .order("created_at", { ascending: false })
-        .limit(500);
-      for (const m of msgs ?? []) {
-        if (!ultByCompany[(m as any).company_id]) ultByCompany[(m as any).company_id] = (m as any).created_at;
+      const lasts = await Promise.all(
+        ids.map(async (id: string) => {
+          const { data: m } = await supabaseAdmin
+            .from("mensagens")
+            .select("company_id, created_at")
+            .eq("company_id", id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          return m;
+        }),
+      );
+      for (const m of lasts) {
+        if (m) ultByCompany[(m as any).company_id] = (m as any).created_at;
       }
     }
     const list = (rows ?? []).map((c: any) => ({ ...c, ultima_atividade: ultByCompany[c.id] ?? null }));

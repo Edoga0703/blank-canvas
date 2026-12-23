@@ -90,8 +90,66 @@ export const updateTag = createServerFn({ method: "POST" })
     const cidv = await resolveCompanyId(supabase, userId);
     const nome = data.nome.trim();
     if (!nome) throw new Error("Nome vazio.");
-    const { error } = await supabase.from("company_tag").update({ nome, cor: data.cor ?? null }).eq("id", data.id).eq("company_id", cidv);
+
+    const { data: currentTag } = await supabase
+      .from("company_tag")
+      .select("id, nome")
+      .eq("id", data.id)
+      .eq("company_id", cidv)
+      .maybeSingle();
+    if (!currentTag) throw new Error("Etiqueta não encontrada.");
+
+    const { data: clash } = await supabase
+      .from("company_tag")
+      .select("id")
+      .eq("company_id", cidv)
+      .ilike("nome", nome)
+      .neq("id", data.id)
+      .maybeSingle();
+    if (clash) throw new Error("Já existe outra etiqueta com esse nome.");
+
+    const { error } = await supabase
+      .from("company_tag")
+      .update({ nome, cor: data.cor ?? null })
+      .eq("id", data.id)
+      .eq("company_id", cidv);
     if (error) throw new Error(error.message);
+
+    const oldName = String((currentTag as any).nome ?? "").trim();
+    if (oldName && oldName !== nome) {
+      const oldLower = oldName.toLowerCase();
+      const newLower = nome.toLowerCase();
+      const { fetchAllPagedRows } = await import("./ai-admin.server");
+      const cards = await fetchAllPagedRows<{ id: string; tags: string[] | null }>((from, to, withCount) =>
+        supabase
+          .from("crm_cards")
+          .select("id, tags", withCount ? { count: "exact" } : undefined)
+          .eq("company_id", cidv)
+          .not("tags", "is", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+      for (const card of cards) {
+        const curTags: string[] = Array.isArray(card.tags) ? card.tags : [];
+        if (!curTags.some((t) => String(t).trim().toLowerCase() === oldLower)) continue;
+        const seen = new Set<string>();
+        const nextTags: string[] = [];
+        for (const raw of curTags) {
+          const trimmed = String(raw || "").trim();
+          if (!trimmed) continue;
+          const mapped = trimmed.toLowerCase() === oldLower ? nome : trimmed;
+          const key = mapped.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          nextTags.push(key === newLower ? nome : mapped);
+        }
+        await supabase
+          .from("crm_cards")
+          .update({ tags: nextTags } as any)
+          .eq("id", card.id)
+          .eq("company_id", cidv);
+      }
+    }
     return { ok: true };
   });
 

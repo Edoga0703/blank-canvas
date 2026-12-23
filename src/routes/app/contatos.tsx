@@ -110,10 +110,21 @@ function ContatosPage() {
     ]);
     const memberRows = (cu ?? []) as { user_id: string }[];
     const memberIds = memberRows.map((m) => m.user_id);
-    const { data: profiles } = memberIds.length
-      ? await supabase.from("profiles").select("user_id,nome,email").in("user_id", memberIds)
-      : { data: [] };
-    const profileById = new Map((profiles ?? []).map((p: any) => [p.user_id, p]));
+    const [{ data: teamProfiles }, { data: profiles }] = memberIds.length
+      ? await Promise.all([
+          supabase.from("team_profiles").select("user_id,nome").in("user_id", memberIds),
+          supabase.from("profiles").select("user_id,nome,email").in("user_id", memberIds),
+        ])
+      : [{ data: [] }, { data: [] }];
+    const profileById = new Map<string, any>();
+    for (const tp of teamProfiles ?? []) {
+      if (!tp.user_id) continue;
+      profileById.set(tp.user_id, { user_id: tp.user_id, nome: tp.nome ?? null, email: null });
+    }
+    for (const p of profiles ?? []) {
+      const prev = profileById.get(p.user_id);
+      profileById.set(p.user_id, { user_id: p.user_id, nome: p.nome ?? prev?.nome ?? null, email: p.email ?? null });
+    }
     setStages((st ?? []) as any);
     setMembers(memberRows.map((m) => ({
       user_id: m.user_id,

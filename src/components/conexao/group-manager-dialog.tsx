@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { AvatarViewer } from "@/components/ui/avatar-viewer";
+import { useLanguage } from "@/lib/i18n/context";
 import { GrupoDetailsPanel } from "@/components/chat/grupo-details-panel";
 import {
   criarGrupoWhatsapp,
@@ -63,6 +64,7 @@ export function GroupManagerDialog({
   onPrefsUpdated?: (prefs: CompanyGroupPreferences) => void;
   onGroupsSynced?: () => void;
 }) {
+  const { tr } = useLanguage();
   const fetchGrupos = useServerFn(listarGrupos);
   const fetchPrefs = useServerFn(getGroupPreferences);
   const syncGruposFn = useServerFn(sincronizarGrupos);
@@ -160,9 +162,11 @@ export function GroupManagerDialog({
       setGrupos(list);
       if (!selectedJid && list[0]?.jid) setSelectedJid(list[0].jid);
       onGroupsSynced?.();
-      toast.success(`${res.synced ?? list.length} grupo(s) sincronizado(s).`);
+      toast.success(
+        `${res.synced ?? list.length} ${tr("grupo(s) sincronizado(s).", "grupo(s) sincronizado(s).", "group(s) synced.")}`,
+      );
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo sincronizar grupos.");
+      toast.error(e?.message || tr("No se pudieron sincronizar los grupos.", "Não foi possível sincronizar os grupos.", "Could not sync groups."));
     } finally {
       setSyncing(false);
     }
@@ -175,11 +179,11 @@ export function GroupManagerDialog({
       applyPrefs(next);
       toast.success(
         checked
-          ? "Notificaciones y sonidos de grupos silenciados en el CRM."
-          : "Notificaciones de grupos reactivadas.",
+          ? tr("Notificaciones y sonidos de grupos silenciados en el CRM.", "Notificações e sons de grupos silenciados no CRM.", "Group notifications and sounds muted in the CRM.")
+          : tr("Notificaciones de grupos reactivadas.", "Notificações de grupos reativadas.", "Group notifications re-enabled."),
       );
     } catch (e: any) {
-      toast.error(e?.message || "Error al guardar preferencia.");
+      toast.error(e?.message || tr("Error al guardar preferencia.", "Erro ao salvar preferência.", "Failed to save preference."));
     } finally {
       setBusyKey(null);
     }
@@ -192,14 +196,14 @@ export function GroupManagerDialog({
       applyPrefs(next);
       toast.success(
         enabled
-          ? "Captura de grupos activada en esta línea."
-          : "Captura de grupos desactivada en esta línea.",
+          ? tr("Captura de grupos activada en esta línea.", "Captura de grupos ativada nesta linha.", "Group capture enabled on this line.")
+          : tr("Captura de grupos desactivada en esta línea.", "Captura de grupos desativada nesta linha.", "Group capture disabled on this line."),
       );
       if (enabled && gruposAtivos) {
         void loadData();
       }
     } catch (e: any) {
-      toast.error(e?.message || "Error al actualizar la conexión.");
+      toast.error(e?.message || tr("Error al actualizar la conexión.", "Erro ao atualizar a conexão.", "Failed to update connection."));
     } finally {
       setBusyKey(null);
     }
@@ -214,7 +218,7 @@ export function GroupManagerDialog({
         prev.map((g) => (g.jid === jid ? { ...g, ...patch } : g)),
       );
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo guardar el ajuste.");
+      toast.error(e?.message || tr("No se pudo guardar el ajuste.", "Não foi possível salvar a configuração.", "Could not save setting."));
     } finally {
       setBusyKey(null);
     }
@@ -230,7 +234,7 @@ export function GroupManagerDialog({
       ),
     );
     if (!newGroupName.trim() || nums.length === 0) {
-      toast.error("Indica el nombre y al menos un número participante con código de país.");
+      toast.error(tr("Indica el nombre y al menos un número participante con código de país.", "Informe o nome e pelo menos um número participante com código do país.", "Enter a name and at least one participant number with country code."));
       return;
     }
     setCreating(true);
@@ -242,7 +246,7 @@ export function GroupManagerDialog({
           descricao: newGroupDesc.trim() || undefined,
         },
       });
-      toast.success(`Grupo "${res.nome}" creado.`);
+      toast.success(tr(`Grupo '${res.nome}' creado.`, `Grupo '${res.nome}' criado.`, `Group '${res.nome}' created.`));
       setCreateOpen(false);
       setNewGroupName("");
       setNewGroupNumbers("");
@@ -251,7 +255,7 @@ export function GroupManagerDialog({
       if (res.jid) setSelectedJid(res.jid);
       onGroupsSynced?.();
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo crear el grupo.");
+      toast.error(e?.message || tr("No se pudo crear el grupo.", "Não foi possível criar o grupo.", "Could not create group."));
     } finally {
       setCreating(false);
     }
@@ -269,9 +273,9 @@ export function GroupManagerDialog({
                 <Settings2 className="size-4.5" />
               </div>
               <div>
-                <DialogTitle className="text-base">Configuración y Gestión de Grupos</DialogTitle>
+                <DialogTitle className="text-base">{tr("Configuración y Gestión de Grupos", "Configuração e Gestão de Grupos", "Group Settings & Management")}</DialogTitle>
                 <p className="text-xs text-muted-foreground">
-                  Controla qué líneas reciben grupos, silencia notificaciones y administra miembros.
+                  {tr("Controla qué líneas reciben grupos, silencia notificaciones y administra miembros.", "Controle quais linhas recebem grupos, silencie notificações e gerencie membros.", "Control which lines receive groups, mute notifications, and manage members.")}
                 </p>
               </div>
             </div>
@@ -285,7 +289,7 @@ export function GroupManagerDialog({
                 onClick={() => void handleSync()}
               >
                 <RefreshCw className={`size-3.5 ${syncing ? "animate-spin" : ""}`} />
-                Sincronizar
+                {tr("Sincronizar", "Sincronizar", "Sync")}
               </Button>
               <Button
                 type="button"
@@ -295,7 +299,7 @@ export function GroupManagerDialog({
                 onClick={() => setCreateOpen((v) => !v)}
               >
                 {createOpen ? <X className="size-3.5" /> : <Plus className="size-3.5" />}
-                {createOpen ? "Cerrar" : "Nuevo grupo"}
+                {createOpen ? tr("Cerrar", "Fechar", "Close") : tr("Nuevo grupo", "Novo grupo", "New group")}
               </Button>
             </div>
           </div>
@@ -311,15 +315,16 @@ export function GroupManagerDialog({
                 <Bell className="size-4 text-muted-foreground shrink-0" />
               )}
               <div>
-                <div className="text-xs font-semibold">Silenciar notificaciones y sonidos de todos los grupos</div>
+                <div className="text-xs font-semibold">{tr("Silenciar notificaciones y sonidos de todos los grupos", "Silenciar notificações e sons de todos os grupos", "Mute notifications and sounds for all groups")}</div>
                 <div className="text-[11px] text-muted-foreground">
-                  Apaga timbres y alertas de escritorio en mensajes de grupo sin silenciar chats 1-a-1.
+                  {tr("Apaga timbres y alertas de escritorio en mensajes de grupo sin silenciar chats 1-a-1.", "Desativa toques e alertas de área de trabalho em mensagens de grupo sem silenciar chats 1-a-1.", "Turns off chimes and desktop alerts for group messages without muting 1-on-1 chats.")}
                 </div>
               </div>
             </div>
             <Switch
               checked={prefs.silenceGroupNotifications}
               disabled={busyKey === "global_silence"}
+              aria-label={tr("Silenciar notificaciones y sonidos de todos los grupos", "Silenciar notificações e sons de todos os grupos", "Mute notifications and sounds for all groups")}
               onCheckedChange={(c) => void handleToggleGlobalSilence(c)}
             />
           </div>
@@ -327,7 +332,7 @@ export function GroupManagerDialog({
           {dapiAccounts.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
               <span className="text-[11px] font-medium text-muted-foreground mr-1">
-                Captura por línea QR:
+                {tr("Captura por línea QR:", "Captura por linha QR:", "Capture per QR line:")}
               </span>
               {dapiAccounts.map((inst) => {
                 const enabledHere = !prefs.disabledInstanceIds.includes(inst.id);
@@ -341,6 +346,7 @@ export function GroupManagerDialog({
                     <Switch
                       checked={enabledHere}
                       disabled={busyKey === `inst:${inst.id}` || !gruposAtivos}
+                      aria-label={tr(`Activar captura de grupos en ${label}`, `Ativar captura de grupos em ${label}`, `Enable group capture on ${label}`)}
                       onCheckedChange={(checked) => void handleToggleInstanceGroups(inst.id, checked)}
                     />
                   </div>
@@ -353,13 +359,13 @@ export function GroupManagerDialog({
             <div className="rounded-xl border border-border bg-background p-3 space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <Input
-                  placeholder="Nombre del grupo (ej. Soporte VIP)"
+                  placeholder={tr("Nombre del grupo (ej. Soporte VIP)", "Nome do grupo (ex. Suporte VIP)", "Group name (e.g. VIP Support)")}
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
                   className="h-8 text-xs"
                 />
                 <Input
-                  placeholder="Números con código de país (separados por coma)"
+                  placeholder={tr("Números con código de país (separados por coma)", "Números com código do país (separados por vírgula)", "Numbers with country code (comma-separated)")}
                   value={newGroupNumbers}
                   onChange={(e) => setNewGroupNumbers(e.target.value)}
                   className="h-8 text-xs font-mono"
@@ -367,13 +373,13 @@ export function GroupManagerDialog({
               </div>
               <div className="flex items-center gap-2">
                 <Input
-                  placeholder="Descripción opcional"
+                  placeholder={tr("Descripción opcional", "Descrição opcional", "Optional description")}
                   value={newGroupDesc}
                   onChange={(e) => setNewGroupDesc(e.target.value)}
                   className="h-8 text-xs flex-1"
                 />
-                <Button size="sm" className="h-8 text-xs" disabled={creating} onClick={() => void handleCreateGroup()}>
-                  {creating ? "Creando..." : "Crear grupo"}
+                <Button type="button" size="sm" className="h-8 text-xs" disabled={creating} onClick={() => void handleCreateGroup()}>
+                  {creating ? tr("Creando...", "Criando...", "Creating...") : tr("Crear grupo", "Criar grupo", "Create group")}
                 </Button>
               </div>
             </div>
@@ -383,7 +389,9 @@ export function GroupManagerDialog({
         {/* Contenido en 2 columnas */}
         {!gruposAtivos ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
-            Activa primero el interruptor <strong>Grupos de WhatsApp</strong> en Conexiones para sincronizar y administrar tus grupos.
+            {tr("Activa primero el interruptor ", "Ative primeiro a opção ", "First enable the ")}
+            <strong>{tr("Grupos de WhatsApp", "Grupos do WhatsApp", "WhatsApp Groups")}</strong>
+            {tr(" en Conexiones para sincronizar y administrar tus grupos.", " em Conexões para sincronizar e gerenciar seus grupos.", " toggle in Connections to sync and manage your groups.")}
           </div>
         ) : (
           <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[340px_1fr] divide-y md:divide-y-0 md:divide-x divide-border overflow-hidden">
@@ -395,7 +403,8 @@ export function GroupManagerDialog({
                   <Input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar grupo..."
+                    placeholder={tr("Buscar grupo...", "Buscar grupo...", "Search group...")}
+                    aria-label={tr("Buscar grupo", "Buscar grupo", "Search group")}
                     className="pl-8 h-8 text-xs bg-background"
                   />
                 </div>
@@ -403,9 +412,10 @@ export function GroupManagerDialog({
                   <select
                     value={instanceFilter}
                     onChange={(e) => setInstanceFilter(e.target.value)}
+                    aria-label={tr("Filtrar por línea QR", "Filtrar por linha QR", "Filter by QR line")}
                     className="w-full h-7 rounded-md border border-input bg-background px-2 text-xs"
                   >
-                    <option value="all">Todas las líneas QR ({grupos.length})</option>
+                    <option value="all">{tr("Todas las líneas QR", "Todas as linhas QR", "All QR lines")} ({grupos.length})</option>
                     {dapiAccounts.map((inst) => (
                       <option key={inst.id} value={inst.id}>
                         {inst.display_name || inst.numero || inst.instance_name}
@@ -417,11 +427,11 @@ export function GroupManagerDialog({
 
               <div className="flex-1 overflow-y-auto divide-y divide-border/70">
                 {loading && grupos.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">Cargando grupos...</div>
+                  <div className="p-6 text-center text-xs text-muted-foreground">{tr("Cargando grupos...", "Carregando grupos...", "Loading groups...")}</div>
                 ) : filteredGrupos.length === 0 ? (
                   <div className="p-6 text-center text-xs text-muted-foreground space-y-2">
                     <Users className="size-6 mx-auto opacity-40" />
-                    <p>No se encontraron grupos. Pulsa Sincronizar.</p>
+                    <p>{tr("No se encontraron grupos. Pulsa Sincronizar.", "Nenhum grupo encontrado. Clique em Sincronizar.", "No groups found. Click Sync.")}</p>
                   </div>
                 ) : (
                   filteredGrupos.map((g) => {
@@ -431,10 +441,24 @@ export function GroupManagerDialog({
                     const isReadOnly = Boolean(entry?.readOnly || g.readOnly);
                     const activeRow = selectedJid === g.jid;
                     const lineLabel = g.instance_id ? instanceNameById.get(g.instance_id) : null;
+                    const muteLabel = isMuted
+                      ? tr("Reactivar notificaciones CRM", "Reativar notificações do CRM", "Unmute CRM notifications")
+                      : tr("Silenciar notificaciones CRM", "Silenciar notificações do CRM", "Mute CRM notifications");
+                    const hideLabel = isHidden
+                      ? tr("Mostrar en Bandeja", "Mostrar na Caixa de Entrada", "Show in Inbox")
+                      : tr("Ocultar de la Bandeja", "Ocultar da Caixa de Entrada", "Hide from Inbox");
                     return (
                       <div
                         key={g.jid}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => setSelectedJid(g.jid)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedJid(g.jid);
+                          }
+                        }}
                         className={`flex items-center gap-2.5 px-3 py-2.5 cursor-pointer transition-colors ${
                           activeRow ? "bg-primary/10" : "hover:bg-muted/60"
                         }`}
@@ -446,17 +470,17 @@ export function GroupManagerDialog({
                               {g.nome || g.jid}
                             </span>
                             {isReadOnly && (
-                              <span title="Solo lectura" className="shrink-0">
+                              <span title={tr("Solo lectura", "Somente leitura", "Read-only")} className="shrink-0">
                                 <Lock className="size-3 text-amber-600" />
                               </span>
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground truncate">
-                            {g.participantes != null && <span>{g.participantes} miembros</span>}
+                            {g.participantes != null && <span>{g.participantes} {tr("miembros", "membros", "members")}</span>}
                             {lineLabel && <span className="truncate">· {lineLabel}</span>}
                             {isHidden && (
                               <Badge variant="outline" className="text-[9px] h-3.5 px-1 py-0">
-                                Oculto
+                                {tr("Oculto", "Oculto", "Hidden")}
                               </Badge>
                             )}
                           </div>
@@ -467,7 +491,8 @@ export function GroupManagerDialog({
                             variant="ghost"
                             size="icon"
                             className={`size-7 ${isMuted ? "text-amber-600" : "text-muted-foreground"}`}
-                            title={isMuted ? "Reactivar notificaciones CRM" : "Silenciar notificaciones CRM"}
+                            title={muteLabel}
+                            aria-label={muteLabel}
                             onClick={() => void handleQuickPref(g.jid, { muted: !isMuted })}
                           >
                             {isMuted ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -477,7 +502,8 @@ export function GroupManagerDialog({
                             variant="ghost"
                             size="icon"
                             className={`size-7 ${isHidden ? "text-foreground" : "text-muted-foreground"}`}
-                            title={isHidden ? "Mostrar en Inbox" : "Ocultar del Inbox"}
+                            title={hideLabel}
+                            aria-label={hideLabel}
                             onClick={() => void handleQuickPref(g.jid, { hidden: !isHidden })}
                           >
                             {isHidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
@@ -513,7 +539,7 @@ export function GroupManagerDialog({
                 />
               ) : (
                 <div className="flex-1 grid place-items-center p-6 text-center text-xs text-muted-foreground">
-                  Selecciona un grupo de la izquierda para añadir miembros, silenciar notificaciones, editar permisos o salir del grupo.
+                  {tr("Selecciona un grupo de la izquierda para añadir miembros, silenciar notificaciones, editar permisos o salir del grupo.", "Selecione um grupo à esquerda para adicionar membros, silenciar notificações, editar permissões ou sair do grupo.", "Select a group on the left to add members, mute notifications, edit permissions, or leave the group.")}
                 </div>
               )}
             </div>

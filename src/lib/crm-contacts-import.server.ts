@@ -1,5 +1,6 @@
 // src/lib/crm-contacts-import.server.ts
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { phoneVariants } from "@/lib/br-phone";
 
 export interface RawContactInput {
   nome?: string | null;
@@ -81,8 +82,8 @@ export function normalizeContactPhone(
   }
 
   // 6. Detección inteligente por código de país
-  // Venezuela: 10 dígitos locales que comienzan por códigos móviles conocidos
-  if (digits.length === 10 && /^(412|414|424|416|426|422)/.test(digits)) {
+  // Venezuela: 10 dígitos locales que comienzan por códigos móviles conocidos (solo cuando DDI por defecto es 58)
+  if (digits.length === 10 && ddi === "58" && /^(412|414|424|416|426|422)/.test(digits)) {
     digits = "58" + digits;
   }
   // Colombia: 10 dígitos comenzando por 3
@@ -145,12 +146,15 @@ export async function previewContactsImport(
   const normalizedContacts = Array.from(normalizedMap.values());
   const uniqueNumbers = normalizedContacts.map((c) => c.numero);
 
-  // Consulta por lotes de 500 para verificar cuáles ya existen en crm_cards
+  // Consulta por lotes de 500 (expandiendo variantes BR/MX/AR/VE) para verificar cuáles ya existen en crm_cards
   const existingMap = new Map<string, { id: string; numero: string; nome: string | null; email: string | null }>();
+  const lookupNumbers = Array.from(
+    new Set(uniqueNumbers.flatMap((n) => [n, ...phoneVariants(n)]).filter(Boolean)),
+  );
   const CHUNK_SIZE = 500;
 
-  for (let i = 0; i < uniqueNumbers.length; i += CHUNK_SIZE) {
-    const slice = uniqueNumbers.slice(i, i + CHUNK_SIZE);
+  for (let i = 0; i < lookupNumbers.length; i += CHUNK_SIZE) {
+    const slice = lookupNumbers.slice(i, i + CHUNK_SIZE);
     const { data: rows } = await (supabaseAdmin as any)
       .from("crm_cards")
       .select("id, numero, nome, email")
@@ -159,6 +163,9 @@ export async function previewContactsImport(
 
     for (const r of rows || []) {
       existingMap.set(r.numero, r);
+      for (const v of phoneVariants(r.numero)) {
+        if (!existingMap.has(v)) existingMap.set(v, r);
+      }
     }
   }
 
@@ -218,13 +225,37 @@ export async function executeContactsImport(
     return { ok: true, totalProcessed: 0, updatedCount: 0, insertedCount: 0, errorsCount: 0, skippedDuplicatesCount: 0 };
   }
 
-  const uniqueNumbers = normalizedContacts.map((c) => c.numero);
+  // Re-sanitizar y deduplicar payload recibido desde cliente antes de consultar/escribir
+  const sanitizedMap = new Map<string, NormalizedContactItem>();
+  for (const raw of normalizedContacts) {
+    const cleanNum = String(raw?.numero ?? "").replace(/\D/g, "");
+    if (cleanNum.length < 10 || cleanNum.length > 15) continue;
+    const cleanName = String(raw?.nome ?? "").trim() || `Contacto ${cleanNum.slice(-4)}`;
+    const cleanEmail = raw?.email ? String(raw.email).trim().toLowerCase() : null;
+    if (!sanitizedMap.has(cleanNum) || cleanName.length > (sanitizedMap.get(cleanNum)?.nome.length || 0)) {
+      sanitizedMap.set(cleanNum, {
+        nome: cleanName,
+        numero: cleanNum,
+        email: cleanEmail,
+        originalPhone: String(raw?.originalPhone ?? cleanNum),
+      });
+    }
+  }
+  const safeContacts = Array.from(sanitizedMap.values());
+  if (safeContacts.length === 0) {
+    return { ok: true, totalProcessed: 0, updatedCount: 0, insertedCount: 0, errorsCount: 0, skippedDuplicatesCount: 0 };
+  }
+
+  const uniqueNumbers = safeContacts.map((c) => c.numero);
+  const lookupNumbers = Array.from(
+    new Set(uniqueNumbers.flatMap((n) => [n, ...phoneVariants(n)]).filter(Boolean)),
+  );
   const existingMap = new Map<string, { id: string; numero: string; nome: string | null; email: string | null }>();
   const CHUNK_SIZE = 500;
 
-  // 1. Mapeo de existentes en crm_cards
-  for (let i = 0; i < uniqueNumbers.length; i += CHUNK_SIZE) {
-    const slice = uniqueNumbers.slice(i, i + CHUNK_SIZE);
+  // 1. Mapeo de existentes en crm_cards (incluyendo variantes BR/MX/AR/VE)
+  for (let i = 0; i < lookupNumbers.length; i += CHUNK_SIZE) {
+    const slice = lookupNumbers.slice(i, i + CHUNK_SIZE);
     const { data: rows } = await (supabaseAdmin as any)
       .from("crm_cards")
       .select("id, numero, nome, email")
@@ -233,18 +264,25 @@ export async function executeContactsImport(
 
     for (const r of rows || []) {
       existingMap.set(r.numero, r);
+      for (const v of phoneVariants(r.numero)) {
+        if (!existingMap.has(v)) existingMap.set(v, r);
+      }
     }
   }
 
-  const toUpdate: Array<{ id: string; numero: string; newNome: string; email?: string | null }> = [];
+  const toUpdate: Array<{ id: string; numero: string; existingNumero: string; newNome: string; email?: string | null }> = [];
   const toInsert: NormalizedContactItem[] = [];
+  const seenCardIds = new Set<string>();
 
-  for (const c of normalizedContacts) {
+  for (const c of safeContacts) {
     const ex = existingMap.get(c.numero);
     if (ex) {
+      if (seenCardIds.has(ex.id)) continue;
+      seenCardIds.add(ex.id);
       toUpdate.push({
         id: ex.id,
         numero: c.numero,
+        existingNumero: ex.numero,
         newNome: c.nome,
         email: c.email || ex.email || null,
       });
@@ -281,12 +319,15 @@ export async function executeContactsImport(
 
           if (cardErr) throw cardErr;
 
-          // Actualiza el nombre del contacto en las conversaciones de mensajes
+          // Actualiza el nombre del contacto en las conversaciones de mensajes (todas las variantes)
+          const msgCandidates = Array.from(
+            new Set([item.numero, item.existingNumero, ...phoneVariants(item.existingNumero)].filter(Boolean)),
+          );
           const { error: msgErr } = await (supabaseAdmin as any)
             .from("mensagens")
             .update({ contato_nome: item.newNome })
             .eq("company_id", companyId)
-            .eq("numero", item.numero);
+            .in("numero", msgCandidates);
 
           if (msgErr) throw msgErr;
 

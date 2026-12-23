@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   Loader2,
   RefreshCw,
@@ -45,10 +46,10 @@ function formatDuration(sec: number | null | undefined): string {
   return `${hrs}h ${mins % 60}m`;
 }
 
-function formatMoneyCents(cents: number, currency: string): string {
+function formatMoneyCents(cents: number, currency: string, localeCode: string): string {
   const value = cents / 100;
   try {
-    return new Intl.NumberFormat("es-ES", {
+    return new Intl.NumberFormat(localeCode, {
       style: "currency",
       currency: currency || "USD",
       maximumFractionDigits: 0,
@@ -64,6 +65,7 @@ function initials(name: string): string {
 }
 
 export function EquipeDesempenhoTab() {
+  const { tr, localeCode } = useLanguage();
   const loadPerf = useServerFn(getTeamPerformance);
   const toggleDist = useServerFn(toggleAgentDistribution);
   const loadDeps = useServerFn(listDepartments);
@@ -90,7 +92,14 @@ export function EquipeDesempenhoTab() {
       });
       setData(res);
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo cargar el desempeño del equipo.");
+      toast.error(
+        e?.message ||
+          tr(
+            "No se pudo cargar el desempeño del equipo.",
+            "Não foi possível carregar o desempenho da equipe.",
+            "Could not load team performance.",
+          ),
+      );
     } finally {
       setLoading(false);
     }
@@ -135,11 +144,26 @@ export function EquipeDesempenhoTab() {
       );
       toast.success(
         nextVal
-          ? `${agent.nome} agregado a la distribución.`
-          : `${agent.nome} pausado en la distribución.`,
+          ? tr(
+              `${agent.nome} agregado a la distribución.`,
+              `${agent.nome} adicionado à distribuição.`,
+              `${agent.nome} added to distribution.`,
+            )
+          : tr(
+              `${agent.nome} pausado en la distribución.`,
+              `${agent.nome} pausado na distribuição.`,
+              `${agent.nome} paused in distribution.`,
+            ),
       );
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo actualizar la distribución.");
+      toast.error(
+        e?.message ||
+          tr(
+            "No se pudo actualizar la distribución.",
+            "Não foi possível atualizar a distribuição.",
+            "Could not update distribution.",
+          ),
+      );
     } finally {
       setTogglingId(null);
     }
@@ -154,23 +178,23 @@ export function EquipeDesempenhoTab() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Select value={preset} onValueChange={(v) => setPreset(v as PerformanceRangePreset)}>
-            <SelectTrigger className="w-36 h-9 text-xs">
-              <SelectValue placeholder="Período" />
+            <SelectTrigger aria-label={tr("Período", "Período", "Period")} className="w-36 h-9 text-xs">
+              <SelectValue placeholder={tr("Período", "Período", "Period")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="today">Hoy</SelectItem>
-              <SelectItem value="7d">Últimos 7 días</SelectItem>
-              <SelectItem value="30d">Últimos 30 días</SelectItem>
-              <SelectItem value="month">Este mes</SelectItem>
+              <SelectItem value="today">{tr("Hoy", "Hoje", "Today")}</SelectItem>
+              <SelectItem value="7d">{tr("Últimos 7 días", "Últimos 7 dias", "Last 7 days")}</SelectItem>
+              <SelectItem value="30d">{tr("Últimos 30 días", "Últimos 30 dias", "Last 30 days")}</SelectItem>
+              <SelectItem value="month">{tr("Este mes", "Este mês", "This month")}</SelectItem>
             </SelectContent>
           </Select>
 
           <Select value={departmentId} onValueChange={setDepartmentId}>
-            <SelectTrigger className="w-40 h-9 text-xs">
-              <SelectValue placeholder="Departamento" />
+            <SelectTrigger aria-label={tr("Departamento", "Departamento", "Department")} className="w-40 h-9 text-xs">
+              <SelectValue placeholder={tr("Departamento", "Departamento", "Department")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Todos los deptos.</SelectItem>
+              <SelectItem value="all">{tr("Todos los deptos.", "Todos os deptos.", "All departments")}</SelectItem>
               {departments.map((d) => (
                 <SelectItem key={d.id} value={d.id}>
                   {d.nome}
@@ -180,11 +204,11 @@ export function EquipeDesempenhoTab() {
           </Select>
 
           <Select value={channel} onValueChange={setChannel}>
-            <SelectTrigger className="w-36 h-9 text-xs">
-              <SelectValue placeholder="Canal" />
+            <SelectTrigger aria-label={tr("Canal", "Canal", "Channel")} className="w-36 h-9 text-xs">
+              <SelectValue placeholder={tr("Canal", "Canal", "Channel")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Todos los canales</SelectItem>
+              <SelectItem value="all">{tr("Todos los canales", "Todos os canais", "All channels")}</SelectItem>
               <SelectItem value="whatsapp">WhatsApp</SelectItem>
               <SelectItem value="instagram">Instagram</SelectItem>
               <SelectItem value="messenger">Messenger</SelectItem>
@@ -194,6 +218,7 @@ export function EquipeDesempenhoTab() {
         </div>
 
         <Button
+          type="button"
           variant="outline"
           size="sm"
           className="h-9 text-xs"
@@ -201,7 +226,7 @@ export function EquipeDesempenhoTab() {
           disabled={loading}
         >
           <RefreshCw className={`size-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-          Actualizar
+          {tr("Actualizar", "Atualizar", "Refresh")}
         </Button>
       </div>
 
@@ -209,7 +234,7 @@ export function EquipeDesempenhoTab() {
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <Card className="p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <Users className="size-3.5" /> En línea
+            <Users className="size-3.5" /> {tr("En línea", "Online", "Online")}
           </div>
           <p className="text-xl font-bold mt-1">
             {summary ? `${summary.online_count}/${summary.agents_count}` : "—"}
@@ -217,7 +242,7 @@ export function EquipeDesempenhoTab() {
         </Card>
         <Card className="p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <MessageSquare className="size-3.5" /> Atendidos
+            <MessageSquare className="size-3.5" /> {tr("Atendidos", "Atendidos", "Handled")}
           </div>
           <p className="text-xl font-bold mt-1">
             {summary ? summary.chats_handled_total : "—"}
@@ -245,7 +270,7 @@ export function EquipeDesempenhoTab() {
         </Card>
         <Card className="p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <AlertTriangle className="size-3.5 text-amber-500" /> Riesgo 24h
+            <AlertTriangle className="size-3.5 text-amber-500" /> {tr("Riesgo 24h", "Risco 24h", "24h Risk")}
           </div>
           <p className="text-xl font-bold mt-1 text-amber-600 dark:text-amber-400">
             {summary ? summary.meta_24h_at_risk_total : "—"}
@@ -253,10 +278,10 @@ export function EquipeDesempenhoTab() {
         </Card>
         <Card className="p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <DollarSign className="size-3.5 text-emerald-500" /> Ingresos
+            <DollarSign className="size-3.5 text-emerald-500" /> {tr("Ingresos", "Receita", "Revenue")}
           </div>
           <p className="text-xl font-bold mt-1 truncate">
-            {summary ? formatMoneyCents(summary.revenue_cents_total, currency) : "—"}
+            {summary ? formatMoneyCents(summary.revenue_cents_total, currency, localeCode) : "—"}
           </p>
         </Card>
       </div>
@@ -265,34 +290,45 @@ export function EquipeDesempenhoTab() {
       <Card className="overflow-hidden">
         {loading && !data ? (
           <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
-            <Loader2 className="size-4 animate-spin" /> Cargando métricas...
+            <Loader2 className="size-4 animate-spin" /> {tr("Cargando métricas...", "Carregando métricas...", "Loading metrics...")}
           </div>
         ) : !data || data.agents.length === 0 ? (
           <div className="text-center py-12 text-sm text-muted-foreground">
-            No hay agentes activos para los filtros seleccionados.
+            {tr(
+              "No hay agentes activos para los filtros seleccionados.",
+              "Nenhum agente ativo para os filtros selecionados.",
+              "No active agents for the selected filters.",
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b bg-muted/40 text-left text-muted-foreground">
-                  <th className="py-2.5 px-3 font-medium">Agente</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Chats</th>
+                  <th className="py-2.5 px-3 font-medium">{tr("Agente", "Agente", "Agent")}</th>
+                  <th className="py-2.5 px-2 font-medium text-right">{tr("Chats", "Conversas", "Chats")}</th>
                   <th className="py-2.5 px-2 font-medium text-right">FRT</th>
                   <th className="py-2.5 px-2 font-medium text-right">TMR</th>
                   <th className="py-2.5 px-2 font-medium text-right">FCR</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Carga</th>
+                  <th className="py-2.5 px-2 font-medium text-right">{tr("Carga", "Carga", "Load")}</th>
                   <th className="py-2.5 px-2 font-medium text-right">CSAT</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Ganados</th>
-                  <th className="py-2.5 px-3 font-medium text-center">Dist.</th>
+                  <th className="py-2.5 px-2 font-medium text-right">{tr("Ganados", "Ganhos", "Won")}</th>
+                  <th className="py-2.5 px-3 font-medium text-center">{tr("Dist.", "Dist.", "Dist.")}</th>
                 </tr>
               </thead>
               <tbody>
                 {data.agents.map((agent) => (
                   <tr
                     key={agent.user_id}
-                    className="border-b last:border-0 hover:bg-muted/30 cursor-pointer transition-colors"
+                    tabIndex={0}
+                    className="border-b last:border-0 hover:bg-muted/30 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     onClick={() => setSelectedAgent(agent)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedAgent(agent);
+                      }
+                    }}
                   >
                     <td className="py-2.5 px-3">
                       <div className="flex items-center gap-2.5 min-w-[160px]">
@@ -360,7 +396,7 @@ export function EquipeDesempenhoTab() {
                         checked={agent.is_in_distribution}
                         disabled={togglingId === agent.user_id}
                         onCheckedChange={(val) => void handleToggleDistribution(agent, val)}
-                        aria-label={`Distribución para ${agent.nome}`}
+                        aria-label={tr(`Distribución para ${agent.nome}`, `Distribuição para ${agent.nome}`, `Distribution for ${agent.nome}`)}
                       />
                     </td>
                   </tr>

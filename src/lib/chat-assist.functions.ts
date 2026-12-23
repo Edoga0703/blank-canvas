@@ -1,8 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyIdCached } from "./company-cache";
+import { phoneVariants } from "./br-phone";
 
 export type AssistResult = { texto: string; error?: string };
+
+function buildAssistPhoneCandidates(numero: string): string[] {
+  const digits = String(numero || "").replace(/\D/g, "");
+  return Array.from(new Set([numero, digits, digits ? `+${digits}` : "", ...phoneVariants(numero)])).filter(Boolean);
+}
 
 const ASSIST_CONFIG_CATEGORY = "__chat_assist_config__";
 const ASSIST_CONFIG_SHORTCUT = "__ai_assist_rule__";
@@ -105,7 +111,7 @@ async function loadBusinessAssistContext(
           .from("crm_cards")
           .select("nome, tags, item_nome, valor, active_task, client_memory")
           .eq("company_id", companyId)
-          .eq("numero", numero)
+          .in("numero", buildAssistPhoneCandidates(numero))
           .order("updated_at", { ascending: false })
           .limit(1)
       : Promise.resolve({ data: [] }),
@@ -196,8 +202,14 @@ async function loadBusinessAssistContext(
     if (card.item_nome) leadMeta.push(`Interés: ${card.item_nome}`);
     if (card.valor) leadMeta.push(`Valor estimado: ${card.valor}`);
     if (Array.isArray(card.tags) && card.tags.length > 0) leadMeta.push(`Etiquetas: ${card.tags.join(", ")}`);
-    if (card.active_task) leadMeta.push(`Tarea activa: ${card.active_task}`);
-    if (card.client_memory) leadMeta.push(`Memoria cliente: ${String(card.client_memory).slice(0, 250)}`);
+    if (card.active_task) {
+      const taskText = typeof card.active_task === "string" ? card.active_task : JSON.stringify(card.active_task);
+      leadMeta.push(`Tarea activa: ${taskText.slice(0, 200)}`);
+    }
+    if (card.client_memory) {
+      const memText = typeof card.client_memory === "string" ? card.client_memory : JSON.stringify(card.client_memory);
+      leadMeta.push(`Memoria cliente: ${memText.slice(0, 250)}`);
+    }
     if (leadMeta.length > 0) lines.push(`Ficha CRM del contacto: ${leadMeta.join(" | ")}`);
   }
 
@@ -248,6 +260,8 @@ export const salvarConfigAssistenteChat = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }): Promise<{ ok: boolean; defaultInstruction: string }> => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "agente.manage");
     await assertCortesia(companyId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
@@ -295,11 +309,12 @@ export const sugerirProximaMensagem = createServerFn({ method: "POST" })
       await assertCortesia(companyId, context.userId);
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+      const assistNums = buildAssistPhoneCandidates(data.numero);
       const { data: msgs } = await (supabaseAdmin as any)
         .from("mensagens")
         .select("direcao,texto,midia_tipo,created_at,contato_nome")
         .eq("company_id", companyId)
-        .eq("numero", data.numero)
+        .in("numero", assistNums.length > 0 ? assistNums : [data.numero])
         .order("created_at", { ascending: false })
         .limit(25);
 
@@ -384,11 +399,12 @@ export const estruturarMensagem = createServerFn({ method: "POST" })
 
       let contexto = "";
       if (data.numero) {
+        const assistNums = buildAssistPhoneCandidates(data.numero);
         const { data: msgs } = await (supabaseAdmin as any)
           .from("mensagens")
           .select("direcao,texto,created_at")
           .eq("company_id", companyId)
-          .eq("numero", data.numero)
+          .in("numero", assistNums.length > 0 ? assistNums : [data.numero])
           .order("created_at", { ascending: false })
           .limit(8);
         const lista = ((msgs ?? []) as any[]).reverse();

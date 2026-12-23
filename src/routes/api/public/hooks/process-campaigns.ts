@@ -461,7 +461,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
           return Response.json({ ok: true, processed });
         } catch (e: any) {
           console.error("[process-campaigns]", e);
-          return new Response(JSON.stringify({ ok: false, error: String(e?.message ?? e) }), { status: 500 });
+          return new Response(JSON.stringify({ ok: false, error: "Error interno procesando campañas." }), { status: 500 });
         }
       },
     },

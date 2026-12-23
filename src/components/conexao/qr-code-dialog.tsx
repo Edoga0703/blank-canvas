@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Copy, Loader2, QrCode, RefreshCw, Smartphone, Wifi } from "lucide-react";
 import { toast } from "sonner";
 import { checkWhatsappStatus, connectWhatsapp } from "@/lib/whatsapp.functions";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Props = {
   open: boolean;
@@ -27,6 +28,7 @@ function formatPhoneInternational(raw: string) {
 }
 
 export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onConnected }: Props) {
+  const { tr } = useLanguage();
   const check = useServerFn(checkWhatsappStatus);
   const connect = useServerFn(connectWhatsapp);
   const [mode, setMode] = useState<Mode>("qr");
@@ -62,7 +64,7 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
         }
         if (r?.status) setStatus(r.status);
         if (r?.status === "connected") {
-          toast.success("WhatsApp conectado com sucesso!");
+          toast.success(tr("¡WhatsApp conectado con éxito!", "WhatsApp conectado com sucesso!", "WhatsApp connected successfully!"));
           onConnected?.();
           onOpenChange(false);
         }
@@ -85,7 +87,7 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
           ? currentQr
           : (currentQr.startsWith("iVBOR") || currentQr.startsWith("/9j/") ? `data:image/png;base64,${currentQr}` : currentQr);
         setQr(formatted);
-        toast.message("QR Code atualizado.");
+        toast.message(tr("Código QR actualizado.", "QR Code atualizado.", "QR code refreshed."));
       } else {
         const s: any = await check({ data: { instanceName } });
         if (s?.qrBase64 && typeof s.qrBase64 === "string") {
@@ -93,11 +95,11 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
             ? s.qrBase64
             : (s.qrBase64.startsWith("iVBOR") || s.qrBase64.startsWith("/9j/") ? `data:image/png;base64,${s.qrBase64}` : s.qrBase64);
           setQr(formatted);
-          toast.message("QR Code atualizado.");
+          toast.message(tr("Código QR actualizado.", "QR Code atualizado.", "QR code refreshed."));
         }
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao atualizar QR");
+      toast.error(e?.message || tr("Error al actualizar el QR", "Falha ao atualizar QR", "Failed to refresh QR code"));
     } finally { setRefreshing(false); }
   }
 
@@ -105,7 +107,7 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
     if (!instanceName) return;
     const normalized = normalizePhone(phone);
     if (!normalized || normalized.length < 9) {
-      toast.error("Informe um número válido com código de país.");
+      toast.error(tr("Ingresa un número válido con código de país.", "Informe um número válido com código de país.", "Enter a valid phone number with country code."));
       return;
     }
     setRequestingCode(true);
@@ -122,7 +124,7 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
           return;
         }
         if (r?.state === "open" || r?.state === "connected") {
-          toast.success("WhatsApp já está conectado.");
+          toast.success(tr("WhatsApp ya está conectado.", "WhatsApp já está conectado.", "WhatsApp is already connected."));
           return;
         }
         if (r?.error) {
@@ -134,15 +136,18 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
       // Servidor não emite código de pareamento: cai para o QR Code automaticamente.
       if (lastQr) setQr(lastQr);
       setMode("qr");
-      toast.message("Este servidor não entrega código de 8 dígitos. Use o QR Code abaixo.");
+      toast.message(tr("Este servidor no genera código de 8 dígitos. Usa el código QR abajo.", "Este servidor não entrega código de 8 dígitos. Use o QR Code abaixo.", "This server does not provide an 8-digit code. Use the QR code below."));
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao gerar código");
+      toast.error(e?.message || tr("Error al generar el código", "Falha ao gerar código", "Failed to generate code"));
     } finally { setRequestingCode(false); }
   }
 
   function copyCode() {
     if (!pairCode) return;
-    navigator.clipboard.writeText(pairCode).then(() => toast.success("Código copiado!")).catch(() => {});
+    navigator.clipboard
+      .writeText(pairCode)
+      .then(() => toast.success(tr("¡Código copiado!", "Código copiado!", "Code copied!")))
+      .catch(() => toast.error(tr("No se pudo copiar el código.", "Não foi possível copiar o código.", "Could not copy the code.")));
   }
 
   return (
@@ -153,24 +158,26 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
             <div className="size-8 rounded-md bg-primary/10 text-primary flex items-center justify-center">
               <QrCode className="size-4" />
             </div>
-            Conectar WhatsApp
+            {tr("Conectar WhatsApp", "Conectar WhatsApp", "Connect WhatsApp")}
           </DialogTitle>
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
           <button
             type="button"
+            aria-pressed={mode === "qr"}
             onClick={() => setMode("qr")}
             className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${mode === "qr" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
           >
-            <QrCode className="size-3.5" /> QR Code
+            <QrCode className="size-3.5" /> {tr("Código QR", "QR Code", "QR Code")}
           </button>
           <button
             type="button"
+            aria-pressed={mode === "phone"}
             onClick={() => setMode("phone")}
             className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${mode === "phone" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
           >
-            <Smartphone className="size-3.5" /> Número do WhatsApp
+            <Smartphone className="size-3.5" /> {tr("Número de WhatsApp", "Número do WhatsApp", "WhatsApp Number")}
           </button>
         </div>
 
@@ -188,10 +195,10 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
                 <div className="size-64 flex flex-col items-center justify-center text-muted-foreground gap-3">
                   <Loader2 className="size-8 animate-spin text-primary" />
                   <span className="text-xs font-medium text-center">
-                    Gerando QR Code…
+                    {tr("Generando código QR…", "Gerando QR Code…", "Generating QR code…")}
                     <br />
                     <span className="text-[11px] text-muted-foreground font-normal">
-                      Inicializando pod D-API
+                      {tr("Preparando conexión…", "Preparando conexão…", "Preparing connection…")}
                     </span>
                   </span>
                 </div>
@@ -199,47 +206,51 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
             </div>
 
             <div className="text-center space-y-1">
-              <div className="text-sm font-medium">Abra o WhatsApp e escaneie o QR Code</div>
+              <div className="text-sm font-medium">{tr("Abre WhatsApp y escanea el código QR", "Abra o WhatsApp e escaneie o QR Code", "Open WhatsApp and scan the QR code")}</div>
               <div className="text-xs text-muted-foreground flex items-center justify-center gap-1.5">
                 <Loader2 className="size-3 animate-spin" />
-                Verificando conexão automaticamente…
+                {tr("Verificando conexión automáticamente…", "Verificando conexão automaticamente…", "Checking connection automatically…")}
               </div>
             </div>
 
             <div className="flex gap-2 w-full">
-              <Button variant="outline" className="flex-1" onClick={refreshQr} disabled={refreshing || !instanceName}>
+              <Button type="button" variant="outline" className="flex-1" onClick={refreshQr} disabled={refreshing || !instanceName}>
                 {refreshing ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <RefreshCw className="size-4 mr-1.5" />}
-                Atualizar QR
+                {tr("Actualizar QR", "Atualizar QR", "Refresh QR")}
               </Button>
               <Button
+                type="button"
                 className="flex-1"
                 onClick={async () => {
                   if (!instanceName) return;
                   try {
                     const r: any = await check({ data: { instanceName } });
                     if (r?.status === "connected") {
-                      toast.success("WhatsApp conectado!");
+                      toast.success(tr("¡WhatsApp conectado!", "WhatsApp conectado!", "WhatsApp connected!"));
                       onConnected?.();
                       onOpenChange(false);
                     } else {
-                      toast.message("Ainda não conectado. Escaneie o QR Code.");
+                      toast.message(tr("Aún no conectado. Escanea el código QR.", "Ainda não conectado. Escaneie o QR Code.", "Not connected yet. Scan the QR code."));
                     }
-                  } catch (e: any) { toast.error(e?.message || "Erro ao verificar"); }
+                  } catch (e: any) { toast.error(e?.message || tr("Error al verificar", "Erro ao verificar", "Error checking status")); }
                 }}
                 disabled={!instanceName}
               >
-                <Wifi className="size-4 mr-1.5" /> Verificar
+                <Wifi className="size-4 mr-1.5" /> {tr("Verificar", "Verificar", "Check")}
               </Button>
             </div>
           </div>
         ) : (
           <div className="flex flex-col gap-4 py-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">Número do WhatsApp (com DDI/DDD, ex: +55 11 99999-0000)</label>
+              <label htmlFor="qr-phone-input" className="text-xs font-medium text-muted-foreground">
+                {tr("Número de WhatsApp (con código de país, ej. +58 412 1234567)", "Número do WhatsApp (com DDI/DDD, ex: +55 11 99999-0000)", "WhatsApp number (with country code, e.g. +1 555 123 4567)")}
+              </label>
               <Input
+                id="qr-phone-input"
                 value={formatPhoneInternational(phone)}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+55 11 99999-0000"
+                placeholder={tr("+58 412 1234567", "+55 11 99999-0000", "+1 555 123 4567")}
                 inputMode="tel"
                 maxLength={18}
                 disabled={!!pairCode}
@@ -250,33 +261,34 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
               <div className="flex flex-col items-center gap-3">
                 <div className="rounded-xl border bg-muted/40 px-6 py-4 flex items-center gap-3">
                   <span className="text-2xl font-bold tracking-[0.3em] font-mono">{pairCode}</span>
-                  <Button variant="ghost" size="icon" onClick={copyCode} aria-label="Copiar código">
+                  <Button type="button" variant="ghost" size="icon" onClick={copyCode} aria-label={tr("Copiar código", "Copiar código", "Copy code")}>
                     <Copy className="size-4" />
                   </Button>
                 </div>
                 <div className="text-center space-y-1">
-                  <div className="text-sm font-medium">Digite este código no seu WhatsApp</div>
+                  <div className="text-sm font-medium">{tr("Ingresa este código en tu WhatsApp", "Digite este código no seu WhatsApp", "Enter this code in your WhatsApp")}</div>
                   <div className="text-xs text-muted-foreground leading-relaxed">
-                    No celular: WhatsApp → Aparelhos conectados → Conectar aparelho →<br />
-                    <span className="font-medium">"Conectar com número de telefone"</span>
+                    {tr("En el teléfono: WhatsApp → Dispositivos vinculados → Vincular un dispositivo →", "No celular: WhatsApp → Aparelhos conectados → Conectar aparelho →", "On your phone: WhatsApp → Linked devices → Link a device →")}<br />
+                    <span className="font-medium">{tr("'Vincular con el número de teléfono'", "'Conectar com número de telefone'", "'Link with phone number instead'")}</span>
                   </div>
                   <div className="text-xs text-muted-foreground flex items-center justify-center gap-1.5 pt-1">
                     <Loader2 className="size-3 animate-spin" />
-                    Verificando conexão automaticamente…
+                    {tr("Verificando conexión automáticamente…", "Verificando conexão automaticamente…", "Checking connection automatically…")}
                   </div>
                 </div>
-                <Button variant="outline" className="w-full" onClick={() => setPairCode(null)} disabled={requestingCode}>
-                  <RefreshCw className="size-4 mr-1.5" /> Gerar outro código
+                <Button type="button" variant="outline" className="w-full" onClick={() => setPairCode(null)} disabled={requestingCode}>
+                  <RefreshCw className="size-4 mr-1.5" /> {tr("Generar otro código", "Gerar outro código", "Generate another code")}
                 </Button>
               </div>
             ) : (
               <>
                 <div className="text-xs text-muted-foreground leading-relaxed">
-                  Você receberá um código de 8 dígitos para digitar no WhatsApp do número informado, em <span className="font-medium">Aparelhos conectados → Conectar aparelho</span>.
+                  {tr("Recibirás un código de 8 dígitos para ingresar en el WhatsApp del número indicado, en ", "Você receberá um código de 8 dígitos para digitar no WhatsApp do número informado, em ", "You will receive an 8-digit code to enter in WhatsApp for that number, under ")}
+                  <span className="font-medium">{tr("Dispositivos vinculados → Vincular un dispositivo", "Aparelhos conectados → Conectar aparelho", "Linked devices → Link a device")}</span>.
                 </div>
-                <Button className="w-full" onClick={requestPairingCode} disabled={requestingCode || !instanceName}>
+                <Button type="button" className="w-full" onClick={requestPairingCode} disabled={requestingCode || !instanceName}>
                   {requestingCode ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Smartphone className="size-4 mr-1.5" />}
-                  Gerar código de pareamento
+                  {tr("Generar código de vinculación", "Gerar código de pareamento", "Generate pairing code")}
                 </Button>
               </>
             )}

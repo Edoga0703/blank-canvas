@@ -101,6 +101,7 @@ function ComercialPage() {
   const [fVendedor, setFVendedor] = useState("todos");
   const [buscaProduto, setBuscaProduto] = useState("");
   const [vendas, setVendas] = useState<any[]>([]);
+  const [totalVendasPeriodo, setTotalVendasPeriodo] = useState(0);
   const [loadingVendas, setLoadingVendas] = useState(true);
 
   const rangeGeral = periodoGeral.range;
@@ -143,15 +144,16 @@ function ComercialPage() {
   const loadVendas = useCallback(async () => {
     if (!companyId) return;
     setLoadingVendas(true);
-    const { data } = await supabase
+    const { data, count } = await supabase
       .from("crm_venda")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("company_id", companyId)
       .gte("vendido_em", rangeVendas.from)
       .lt("vendido_em", rangeVendas.to)
       .order("vendido_em", { ascending: false })
       .limit(500);
     setVendas(data || []);
+    setTotalVendasPeriodo(count ?? (data || []).length);
     setLoadingVendas(false);
   }, [companyId, rangeVendas.from, rangeVendas.to]);
 
@@ -480,7 +482,11 @@ function ComercialPage() {
                 </div>
               </div>
             </div>
-
+            {totalVendasPeriodo > vendas.length && (
+              <p className="px-5 py-3 text-[11px] font-semibold text-amber-600 bg-amber-500/10 border-b border-[color:var(--hairline)]">
+                {t("sales.list_truncated", { shown: vendas.length, total: totalVendasPeriodo }, "Mostrando as {shown} vendas mais recentes de {total} no período. Encurte o período para ver o restante; os indicadores já incluem todas.")}
+              </p>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left">
