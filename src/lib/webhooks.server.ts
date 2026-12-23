@@ -15,15 +15,6 @@ export type OutboundEvent =
   | "csat.responded";
 
 export async function emitWebhook(companyId: string, event: OutboundEvent | string, payload: any, endpointId?: string) {
-  // Avisos nas integrações por chave (Slack, Teams, Zapier, Make, n8n)
-  if (!endpointId) {
-    try {
-      const { notificarIntegracoes } = await import("@/lib/integracoes/runtime.server");
-      await notificarIntegracoes(companyId, event, payload);
-    } catch (e) {
-      console.warn("[integracoes] notificar", e);
-    }
-  }
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let q = (supabaseAdmin as any)

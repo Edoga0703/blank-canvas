@@ -26,7 +26,6 @@ import { requestLeadSummary } from "@/lib/lead-summary.functions";
 import { analyzeLeadConversation } from "@/lib/lead-coach.functions";
 import { CANAL_LABEL, CANAL_COLOR, type CanalEntrada } from "@/lib/tracking-utils";
 import { ConversationMediaTab } from "@/components/chat/conversation-media-panel";
-import { OlistPedidosTab } from "@/components/crm/olist-pedidos-tab";
 import { useLanguage, formatDate, formatTime, formatCurrency, translateDefaultStageName, translateDefaultPipelineName } from "@/lib/i18n/context";
 
 import { applyStageMovement } from "@/lib/crm-lead-analyzer.functions";
@@ -330,10 +329,7 @@ export function LeadDetailsPanel({
     return true;
   }
 
-  const olistOn = useCapacidadeAtiva("olist");
-  const cols = hideConversation
-    ? (olistOn ? "grid-cols-6" : "grid-cols-5")
-    : (olistOn ? "grid-cols-7" : "grid-cols-6");
+  const cols = hideConversation ? "grid-cols-5" : "grid-cols-6";
 
 
   const currentPipeline = pipelines.find((p) => p.id === currentPipelineId);
@@ -633,22 +629,8 @@ export function LeadDetailsPanel({
                 Conversación
               </TabsTrigger>
             )}
-            {olistOn && (
-              <TabsTrigger
-                value="pedidos"
-                className="h-7 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:font-semibold"
-              >
-                Pedidos
-              </TabsTrigger>
-            )}
           </TabsList>
         </div>
-
-        {olistOn && (
-          <TabsContent value="pedidos" className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
-            <OlistPedidosTab nome={local.nome ?? ""} />
-          </TabsContent>
-        )}
 
         <TabsContent value="dados" className="space-y-3 mt-3 min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Clasificación / Tipo de Contacto */}

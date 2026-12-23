@@ -106,7 +106,6 @@ const sections: { label: string; items: (NavItem & { flag?: string })[] }[] = [
       { to: "/app/catalogo", label: "Catálogo", icon: Package, flag: "module.catalogo", permission: "catalogo.manage" },
       { to: "/app/publicacoes", label: "Publicações", icon: Share2, tag: "Meta", flag: "module.publicacoes", permission: "conteudo.publish" },
       { to: "/app/conteudo", label: "Conteúdo", icon: Images, tag: "Social", permission: "conteudo.publish" },
-      { to: "/app/treinamentos", label: "Capiconversa Academy", icon: GraduationCap, tag: "Interno", superOnly: true, flag: "module.treinamentos" },
     ],
   },
   {

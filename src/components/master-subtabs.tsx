@@ -54,19 +54,6 @@ export const masterGroups: { id: string; tabs: MasterTab[] }[] = [
     id: "sugestoes",
     tabs: [{ to: "/master/sugestoes", label: "Sugestões" }],
   },
-
-
-  {
-    id: "treinamentos",
-    tabs: [
-      { to: "/master/treinamentos", label: "Cursos" },
-      { to: "/master/treinamentos", label: "Categorias", search: { v: "categorias" } },
-      { to: "/master/treinamentos", label: "Banners", search: { v: "banners" } },
-      { to: "/master/treinamentos", label: "Conteúdo", search: { v: "conteudo" } },
-      { to: "/master/treinamentos", label: "Ajustes", search: { v: "ajustes" } },
-    ],
-  },
-
 ];
 
 export function groupForPath(pathname: string) {

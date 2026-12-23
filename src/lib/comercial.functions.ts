@@ -97,45 +97,6 @@ export const registerSale = createServerFn({ method: "POST" })
 
     if (saleError) throw new Error("Erro ao registrar venda: " + saleError.message);
 
-    // 2b. Espelha o pedido na Olist quando o plugin estiver ativo (best-effort)
-    try {
-      const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
-      if (await capacidadeAtiva(context.supabase, companyId, "olist")) {
-        const { getOlistConfig, criarPedidoOlist } = await import("@/lib/olist.server");
-        const cfg = await getOlistConfig(context.supabase, companyId);
-        if (cfg?.autoPedido && novaVenda?.id) {
-          const r = await criarPedidoOlist(cfg.token, {
-            contato_nome: data.contato_nome,
-            contato_numero: cleanNum,
-            descricao: data.descricao ?? null,
-            valor_cents: data.valor_cents,
-            item_nome: data.item_nome ?? null,
-          });
-          await context.supabase
-            .from("crm_venda")
-            .update({ olist_pedido_id: r.id || r.numero, olist_situacao: "aberto" } as any)
-            .eq("id", novaVenda.id)
-            .eq("company_id", companyId);
-        }
-      }
-    } catch (e) {
-      console.error("[olist] falha ao criar pedido da venda:", e);
-    }
-
-    // 2c. Espelha a venda nas integrações por chave conectadas (best-effort)
-    try {
-      const { enviarVendaIntegracoes } = await import("@/lib/integracoes/runtime.server");
-      await enviarVendaIntegracoes(companyId, {
-        contato_nome: data.contato_nome ?? null,
-        contato_numero: cleanNum,
-        descricao: data.descricao ?? null,
-        item_nome: data.item_nome ?? null,
-        valor_cents: data.valor_cents,
-      });
-    } catch (e) {
-      console.error("[integracoes] falha ao enviar venda:", e);
-    }
-
     // 2d. Dispara evento Purchase en Meta Conversions API (CAPI) si está activo
     if (cardId) {
       try {

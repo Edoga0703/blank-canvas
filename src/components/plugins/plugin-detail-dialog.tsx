@@ -14,9 +14,6 @@ import { IaResumoPanel } from "@/components/plugins/ia-resumo-panel";
 import { IaSentimentoPanel } from "@/components/plugins/ia-sentimento-panel";
 import { IaVozPanel } from "@/components/plugins/ia-voz-panel";
 import { WebhooksEntradaPanel } from "@/components/plugins/webhooks-entrada-panel";
-import { OlistPanel } from "@/components/plugins/olist-panel";
-import { IntegracaoPanel } from "@/components/plugins/integracao-panel";
-import { SLUGS_INTEGRACAO } from "@/lib/integracoes/catalogo";
 import { GoogleMarketingPanel } from "@/components/plugins/google-marketing-panel";
 import { Puzzle, Plus, Check, Trash2, ExternalLink, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -29,10 +26,6 @@ const PAINEIS: Record<string, () => import("react").ReactNode> = {
   "ia-sentimento": () => <IaSentimentoPanel />,
   "ia-voz": () => <IaVozPanel />,
   "webhooks-entrada": () => <WebhooksEntradaPanel />,
-  olist: () => <OlistPanel />,
-  ...Object.fromEntries(
-    SLUGS_INTEGRACAO.map((slug) => [slug, () => <IntegracaoPanel servico={slug} />]),
-  ),
   "google-analytics": () => <GoogleMarketingPanel servico="google-analytics" />,
   "google-ads": () => <GoogleMarketingPanel servico="google-ads" />,
 };

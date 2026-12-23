@@ -79,7 +79,6 @@ const navSections: NavSection[] = [
     items: [
       { to: "/master/crm-admin", label: "CRM Admin", icon: Send },
       { to: "/master/sugestoes", label: "Sugestões", icon: Lightbulb },
-      { to: "/master/treinamentos", label: "Treinamentos", icon: GraduationCap, group: "treinamentos" },
       { to: "/master/sistema", label: "Sistema", icon: Settings, group: "sistema" },
     ],
   },

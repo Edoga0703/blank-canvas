@@ -61,7 +61,6 @@ import { Route as AppPublicacoesRouteImport } from './routes/app/publicacoes'
 import { Route as AppRelatoriosRouteImport } from './routes/app/relatorios'
 import { Route as AppRespostasRapidasRouteImport } from './routes/app/respostas-rapidas'
 import { Route as AppTemplatesRouteImport } from './routes/app/templates'
-import { Route as AppTreinamentosRouteImport } from './routes/app/treinamentos'
 import { Route as AppUsuariosRouteImport } from './routes/app/usuarios'
 import { Route as ComparativoCapiconversaVsBotconversaRouteImport } from './routes/comparativo.capiconversa-vs-botconversa'
 import { Route as ComparativoCapiconversaVsKommoRouteImport } from './routes/comparativo.capiconversa-vs-kommo'
@@ -91,7 +90,6 @@ import { Route as MasterPluginsRouteImport } from './routes/master/plugins'
 import { Route as MasterSistemaRouteImport } from './routes/master/sistema'
 import { Route as MasterSugestoesRouteImport } from './routes/master/sugestoes'
 import { Route as MasterSuporteRouteImport } from './routes/master/suporte'
-import { Route as MasterTreinamentosRouteImport } from './routes/master/treinamentos'
 import { Route as WaCallbackRouteImport } from './routes/wa.callback'
 import { Route as ApiPublicAiHealthRouteImport } from './routes/api/public/ai-health'
 import { Route as ApiPublicCatalogMediaRouteImport } from './routes/api/public/catalog-media'
@@ -113,8 +111,6 @@ import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/publi
 import { Route as ApiPublicTrackClickRouteImport } from './routes/api/public/track-click'
 import { Route as AppAutomacoesIndexRouteImport } from './routes/app/automacoes.index'
 import { Route as AppAutomacoesWorkflowIdRouteImport } from './routes/app/automacoes.$workflowId'
-import { Route as AppTreinamentosIndexRouteImport } from './routes/app/treinamentos.index'
-import { Route as AppTreinamentosCourseIdRouteImport } from './routes/app/treinamentos.$courseId'
 import { Route as ApiPublicContentDraftsRouteImport } from './routes/api/public/content/drafts'
 import { Route as ApiPublicContentStatusRouteImport } from './routes/api/public/content/status'
 import { Route as ApiPublicHooksTokenRouteImport } from './routes/api/public/hooks/$token'
@@ -412,11 +408,6 @@ const AppTemplatesRoute = AppTemplatesRouteImport.update({
   path: '/templates',
   getParentRoute: () => AppRoute,
 } as any)
-const AppTreinamentosRoute = AppTreinamentosRouteImport.update({
-  id: '/treinamentos',
-  path: '/treinamentos',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppUsuariosRoute = AppUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -566,11 +557,6 @@ const MasterSuporteRoute = MasterSuporteRouteImport.update({
   path: '/suporte',
   getParentRoute: () => MasterRoute,
 } as any)
-const MasterTreinamentosRoute = MasterTreinamentosRouteImport.update({
-  id: '/treinamentos',
-  path: '/treinamentos',
-  getParentRoute: () => MasterRoute,
-} as any)
 const WaCallbackRoute = WaCallbackRouteImport.update({
   id: '/wa/callback',
   path: '/wa/callback',
@@ -681,16 +667,6 @@ const AppAutomacoesWorkflowIdRoute = AppAutomacoesWorkflowIdRouteImport.update({
   id: '/$workflowId',
   path: '/$workflowId',
   getParentRoute: () => AppAutomacoesRoute,
-} as any)
-const AppTreinamentosIndexRoute = AppTreinamentosIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppTreinamentosRoute,
-} as any)
-const AppTreinamentosCourseIdRoute = AppTreinamentosCourseIdRouteImport.update({
-  id: '/$courseId',
-  path: '/$courseId',
-  getParentRoute: () => AppTreinamentosRoute,
 } as any)
 const ApiPublicContentDraftsRoute = ApiPublicContentDraftsRouteImport.update({
   id: '/api/public/content/drafts',
@@ -925,7 +901,6 @@ export interface FileRoutesByFullPath {
   '/app/relatorios': typeof AppRelatoriosRoute
   '/app/respostas-rapidas': typeof AppRespostasRapidasRoute
   '/app/templates': typeof AppTemplatesRoute
-  '/app/treinamentos': typeof AppTreinamentosRouteWithChildren
   '/app/usuarios': typeof AppUsuariosRoute
   '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
   '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
@@ -954,7 +929,6 @@ export interface FileRoutesByFullPath {
   '/master/sistema': typeof MasterSistemaRoute
   '/master/sugestoes': typeof MasterSugestoesRoute
   '/master/suporte': typeof MasterSuporteRoute
-  '/master/treinamentos': typeof MasterTreinamentosRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master/': typeof MasterIndexRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
@@ -976,9 +950,7 @@ export interface FileRoutesByFullPath {
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
-  '/app/treinamentos/$courseId': typeof AppTreinamentosCourseIdRoute
   '/app/automacoes/': typeof AppAutomacoesIndexRoute
-  '/app/treinamentos/': typeof AppTreinamentosIndexRoute
   '/api/public/content/drafts': typeof ApiPublicContentDraftsRoute
   '/api/public/content/status': typeof ApiPublicContentStatusRoute
   '/api/public/hooks/$token': typeof ApiPublicHooksTokenRoute
@@ -1090,7 +1062,6 @@ export interface FileRoutesByTo {
   '/master/sistema': typeof MasterSistemaRoute
   '/master/sugestoes': typeof MasterSugestoesRoute
   '/master/suporte': typeof MasterSuporteRoute
-  '/master/treinamentos': typeof MasterTreinamentosRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master': typeof MasterIndexRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
@@ -1112,9 +1083,7 @@ export interface FileRoutesByTo {
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
-  '/app/treinamentos/$courseId': typeof AppTreinamentosCourseIdRoute
   '/app/automacoes': typeof AppAutomacoesIndexRoute
-  '/app/treinamentos': typeof AppTreinamentosIndexRoute
   '/api/public/content/drafts': typeof ApiPublicContentDraftsRoute
   '/api/public/content/status': typeof ApiPublicContentStatusRoute
   '/api/public/hooks/$token': typeof ApiPublicHooksTokenRoute
@@ -1201,7 +1170,6 @@ export interface FileRoutesById {
   '/app/relatorios': typeof AppRelatoriosRoute
   '/app/respostas-rapidas': typeof AppRespostasRapidasRoute
   '/app/templates': typeof AppTemplatesRoute
-  '/app/treinamentos': typeof AppTreinamentosRouteWithChildren
   '/app/usuarios': typeof AppUsuariosRoute
   '/comparativo/capiconversa-vs-botconversa': typeof ComparativoCapiconversaVsBotconversaRoute
   '/comparativo/capiconversa-vs-kommo': typeof ComparativoCapiconversaVsKommoRoute
@@ -1230,7 +1198,6 @@ export interface FileRoutesById {
   '/master/sistema': typeof MasterSistemaRoute
   '/master/sugestoes': typeof MasterSugestoesRoute
   '/master/suporte': typeof MasterSuporteRoute
-  '/master/treinamentos': typeof MasterTreinamentosRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master/': typeof MasterIndexRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
@@ -1252,9 +1219,7 @@ export interface FileRoutesById {
   '/api/public/telegram-webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/track-click': typeof ApiPublicTrackClickRoute
   '/app/automacoes/$workflowId': typeof AppAutomacoesWorkflowIdRoute
-  '/app/treinamentos/$courseId': typeof AppTreinamentosCourseIdRoute
   '/app/automacoes/': typeof AppAutomacoesIndexRoute
-  '/app/treinamentos/': typeof AppTreinamentosIndexRoute
   '/api/public/content/drafts': typeof ApiPublicContentDraftsRoute
   '/api/public/content/status': typeof ApiPublicContentStatusRoute
   '/api/public/hooks/$token': typeof ApiPublicHooksTokenRoute
@@ -1342,7 +1307,6 @@ export interface FileRouteTypes {
     | '/app/relatorios'
     | '/app/respostas-rapidas'
     | '/app/templates'
-    | '/app/treinamentos'
     | '/app/usuarios'
     | '/comparativo/capiconversa-vs-botconversa'
     | '/comparativo/capiconversa-vs-kommo'
@@ -1371,7 +1335,6 @@ export interface FileRouteTypes {
     | '/master/sistema'
     | '/master/sugestoes'
     | '/master/suporte'
-    | '/master/treinamentos'
     | '/wa/callback'
     | '/master/'
     | '/api/public/ai-health'
@@ -1393,9 +1356,7 @@ export interface FileRouteTypes {
     | '/api/public/telegram-webhook'
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
-    | '/app/treinamentos/$courseId'
     | '/app/automacoes/'
-    | '/app/treinamentos/'
     | '/api/public/content/drafts'
     | '/api/public/content/status'
     | '/api/public/hooks/$token'
@@ -1507,7 +1468,6 @@ export interface FileRouteTypes {
     | '/master/sistema'
     | '/master/sugestoes'
     | '/master/suporte'
-    | '/master/treinamentos'
     | '/wa/callback'
     | '/master'
     | '/api/public/ai-health'
@@ -1529,9 +1489,7 @@ export interface FileRouteTypes {
     | '/api/public/telegram-webhook'
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
-    | '/app/treinamentos/$courseId'
     | '/app/automacoes'
-    | '/app/treinamentos'
     | '/api/public/content/drafts'
     | '/api/public/content/status'
     | '/api/public/hooks/$token'
@@ -1617,7 +1575,6 @@ export interface FileRouteTypes {
     | '/app/relatorios'
     | '/app/respostas-rapidas'
     | '/app/templates'
-    | '/app/treinamentos'
     | '/app/usuarios'
     | '/comparativo/capiconversa-vs-botconversa'
     | '/comparativo/capiconversa-vs-kommo'
@@ -1646,7 +1603,6 @@ export interface FileRouteTypes {
     | '/master/sistema'
     | '/master/sugestoes'
     | '/master/suporte'
-    | '/master/treinamentos'
     | '/wa/callback'
     | '/master/'
     | '/api/public/ai-health'
@@ -1668,9 +1624,7 @@ export interface FileRouteTypes {
     | '/api/public/telegram-webhook'
     | '/api/public/track-click'
     | '/app/automacoes/$workflowId'
-    | '/app/treinamentos/$courseId'
     | '/app/automacoes/'
-    | '/app/treinamentos/'
     | '/api/public/content/drafts'
     | '/api/public/content/status'
     | '/api/public/hooks/$token'
@@ -2157,13 +2111,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTemplatesRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/treinamentos': {
-      id: '/app/treinamentos'
-      path: '/treinamentos'
-      fullPath: '/app/treinamentos'
-      preLoaderRoute: typeof AppTreinamentosRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/usuarios': {
       id: '/app/usuarios'
       path: '/usuarios'
@@ -2367,13 +2314,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MasterSuporteRouteImport
       parentRoute: typeof MasterRoute
     }
-    '/master/treinamentos': {
-      id: '/master/treinamentos'
-      path: '/treinamentos'
-      fullPath: '/master/treinamentos'
-      preLoaderRoute: typeof MasterTreinamentosRouteImport
-      parentRoute: typeof MasterRoute
-    }
     '/wa/callback': {
       id: '/wa/callback'
       path: '/wa/callback'
@@ -2520,20 +2460,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/automacoes/$workflowId'
       preLoaderRoute: typeof AppAutomacoesWorkflowIdRouteImport
       parentRoute: typeof AppAutomacoesRoute
-    }
-    '/app/treinamentos/': {
-      id: '/app/treinamentos/'
-      path: '/'
-      fullPath: '/app/treinamentos/'
-      preLoaderRoute: typeof AppTreinamentosIndexRouteImport
-      parentRoute: typeof AppTreinamentosRoute
-    }
-    '/app/treinamentos/$courseId': {
-      id: '/app/treinamentos/$courseId'
-      path: '/$courseId'
-      fullPath: '/app/treinamentos/$courseId'
-      preLoaderRoute: typeof AppTreinamentosCourseIdRouteImport
-      parentRoute: typeof AppTreinamentosRoute
     }
     '/api/public/content/drafts': {
       id: '/api/public/content/drafts'
@@ -2769,20 +2695,6 @@ const AppAutomacoesRouteWithChildren = AppAutomacoesRoute._addFileChildren(
   AppAutomacoesRouteChildren,
 )
 
-interface AppTreinamentosRouteChildren {
-  AppTreinamentosCourseIdRoute: typeof AppTreinamentosCourseIdRoute
-  AppTreinamentosIndexRoute: typeof AppTreinamentosIndexRoute
-}
-
-const AppTreinamentosRouteChildren: AppTreinamentosRouteChildren = {
-  AppTreinamentosCourseIdRoute: AppTreinamentosCourseIdRoute,
-  AppTreinamentosIndexRoute: AppTreinamentosIndexRoute,
-}
-
-const AppTreinamentosRouteWithChildren = AppTreinamentosRoute._addFileChildren(
-  AppTreinamentosRouteChildren,
-)
-
 interface AppRouteChildren {
   AppAgendamentosRoute: typeof AppAgendamentosRoute
   AppAgenteRoute: typeof AppAgenteRoute
@@ -2807,7 +2719,6 @@ interface AppRouteChildren {
   AppRelatoriosRoute: typeof AppRelatoriosRoute
   AppRespostasRapidasRoute: typeof AppRespostasRapidasRoute
   AppTemplatesRoute: typeof AppTemplatesRoute
-  AppTreinamentosRoute: typeof AppTreinamentosRouteWithChildren
   AppUsuariosRoute: typeof AppUsuariosRoute
 }
 
@@ -2835,7 +2746,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppRelatoriosRoute: AppRelatoriosRoute,
   AppRespostasRapidasRoute: AppRespostasRapidasRoute,
   AppTemplatesRoute: AppTemplatesRoute,
-  AppTreinamentosRoute: AppTreinamentosRouteWithChildren,
   AppUsuariosRoute: AppUsuariosRoute,
 }
 
@@ -2863,7 +2773,6 @@ interface MasterRouteChildren {
   MasterSistemaRoute: typeof MasterSistemaRoute
   MasterSugestoesRoute: typeof MasterSugestoesRoute
   MasterSuporteRoute: typeof MasterSuporteRoute
-  MasterTreinamentosRoute: typeof MasterTreinamentosRoute
   MasterIndexRoute: typeof MasterIndexRoute
 }
 
@@ -2889,7 +2798,6 @@ const MasterRouteChildren: MasterRouteChildren = {
   MasterSistemaRoute: MasterSistemaRoute,
   MasterSugestoesRoute: MasterSugestoesRoute,
   MasterSuporteRoute: MasterSuporteRoute,
-  MasterTreinamentosRoute: MasterTreinamentosRoute,
   MasterIndexRoute: MasterIndexRoute,
 }
 

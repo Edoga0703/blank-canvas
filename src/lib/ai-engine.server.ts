@@ -833,28 +833,8 @@ export async function processAiResponse(
     }));
 
     // 4b. Catálogo ao vivo do ERP Olist (preço + estoque reais), quando habilitado e rota pedir catálogo
-    let olistCatalogo = "";
-    let olistPedidoAtivo = false;
-    try {
-      const anyCfg = cfg as any;
-      if (anyCfg.olist_catalogo || anyCfg.olist_pedido_auto) {
-        const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
-        if (await capacidadeAtiva(supabaseAdmin, companyId, "olist")) {
-          olistPedidoAtivo = Boolean(anyCfg.olist_pedido_auto);
-          if (anyCfg.olist_catalogo && turnPlan.loadCatalog) {
-            const { blocoCatalogoOlist } = await import("@/lib/olist-ai.server");
-            olistCatalogo = await blocoCatalogoOlist(
-              supabaseAdmin,
-              companyId,
-              effectiveIncomingText,
-            );
-            if (olistCatalogo) traceToolsUsed.push("olist_catalog");
-          }
-        }
-      }
-    } catch (e: any) {
-      console.warn("[ai-engine] Olist indisponível para o prompt:", e?.message);
-    }
+    const olistCatalogo = "";
+    const olistPedidoAtivo = false;
 
     // B-06: Consulta feedback humano prévio, integração do Google Calendar e moeda jerárquica da empresa
     const [{ data: feedbackRows }, { data: googleIntegration }, { data: companyCurrencyRow }] = await Promise.all([
@@ -1738,79 +1718,7 @@ export async function processAiResponse(
       }
     }
 
-    // 7b. Fechamento do pedido no ERP Olist (só com confirmação do cliente)
-    if (parsed.pedido && olistPedidoAtivo) {
-      try {
-        const { getOlistConfig } = await import("@/lib/olist.server");
-        const { criarPedidoIaOlist } = await import("@/lib/olist-ai.server");
-        const olistCfg = await getOlistConfig(supabaseAdmin, companyId);
-        if (olistCfg?.token) {
-          const { data: contatoRow } = await (supabaseAdmin as any)
-            .from("crm_cards")
-            .select("nome")
-            .eq("company_id", companyId)
-            .eq("numero", number)
-            .limit(1)
-            .maybeSingle();
-
-          const itens = parsed.pedido.itens;
-          const totalCents = Math.round(
-            itens.reduce((acc, i) => acc + i.qtd * i.valor, 0) * 100,
-          );
-
-          const r = await criarPedidoIaOlist(olistCfg.token, {
-            clienteNome: contatoRow?.nome || "Cliente WhatsApp",
-            clienteFone: number,
-            itens: itens.map((i) => ({
-              descricao: i.nome,
-              quantidade: i.qtd,
-              valorUnitario: i.valor,
-              codigo: i.cod,
-            })),
-            entrega: parsed.pedido.entrega,
-            pagamento: parsed.pedido.pagamento,
-          });
-
-          const descricao = itens
-            .map((i) => `${i.qtd}x ${i.nome}`)
-            .join(", ")
-            .slice(0, 200);
-
-          await (supabaseAdmin as any).from("crm_venda").insert({
-            company_id: companyId,
-            card_id: card?.id ?? null,
-            owner_id: targetUserId,
-            contato_numero: number,
-            contato_nome: contatoRow?.nome || "Cliente WhatsApp",
-            descricao,
-            valor_cents: totalCents,
-            vendido_em: new Date().toISOString().slice(0, 10),
-            stage_id: card?.stage_id ?? null,
-            canal: "ia_whatsapp",
-            metodo_pagamento: parsed.pedido.pagamento,
-            item_nome: itens[0]?.nome ?? null,
-            olist_pedido_id: r.id || r.numero,
-            olist_situacao: "aberto",
-          });
-
-          await (supabaseAdmin as any).from("audit_log").insert({
-            company_id: companyId,
-            acao: "ia_pedido_olist",
-            detalhes: { numero: number, pedido: r, total_cents: totalCents },
-          });
-
-          traceToolsUsed.push("olist_order");
-          console.log(`[ai-engine] Pedido Olist #${r.numero} criado pela IA para ${number}`);
-        }
-      } catch (e: any) {
-        console.error("[ai-engine] Falha ao lançar pedido na Olist:", e?.message);
-        await (supabaseAdmin as any).from("audit_log").insert({
-          company_id: companyId,
-          acao: "ai_error",
-          detalhes: { error: "Falha ao lançar pedido na Olist: " + (e?.message ?? ""), number },
-        });
-      }
-    }
+    // Módulo Olist removido (legado sem uso)
 
 
     // Helper unificado para mover card respetando bloqueada_para_ia y asignación a humano
