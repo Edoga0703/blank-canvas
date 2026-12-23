@@ -27,6 +27,7 @@ function cors(res: Response) {
   res.headers.set("Access-Control-Allow-Origin", "*");
   res.headers.set("Access-Control-Allow-Headers", "content-type");
   res.headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.headers.set("Access-Control-Expose-Headers", "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After");
   return res;
 }
 
@@ -45,8 +46,11 @@ export const Route = createFileRoute("/api/public/lead-capture")({
           );
           const tok = await resolveApiTokenByRaw(body.company_token);
           if (!tok || tok.revogado) return cors(new Response("invalid token", { status: 401 }));
-          if (tok.expires_at && new Date(tok.expires_at).getTime() <= Date.now()) {
-            return cors(new Response("expired token", { status: 401 }));
+          if (tok.expires_at) {
+            const expMs = new Date(tok.expires_at).getTime();
+            if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+              return cors(new Response("expired token", { status: 401 }));
+            }
           }
 
           if (!tok.scopes.includes("leads:capture") && !tok.scopes.includes("crm:write")) {
@@ -62,6 +66,13 @@ export const Route = createFileRoute("/api/public/lead-capture")({
               }),
             );
           }
+
+          void (supabaseAdmin as any)
+            .from("api_token")
+            .update({ ultimo_uso_em: new Date().toISOString() })
+            .eq("id", tok.id)
+            .eq("company_id", tok.company_id)
+            .then(() => null, () => null);
 
           const raw = String(
             body.numero ?? body.telefone ?? body.phone ?? body.phone_number ?? body.whatsapp ?? ""
@@ -158,7 +169,8 @@ export const Route = createFileRoute("/api/public/lead-capture")({
             // não sobrescreve rastreio já existente
             await (supabaseAdmin as any).from("crm_cards")
               .update({ ultima_mensagem: payload.ultima_mensagem, ultima_em: payload.ultima_em })
-              .eq("id", existing.id);
+              .eq("id", existing.id)
+              .eq("company_id", tok.company_id);
             await salvarExtras(existing.id);
             return cors(Response.json({ ok: true, card_id: existing.id, created: false }));
           }

@@ -102,18 +102,25 @@ export const createApiToken = createServerFn({ method: "POST" })
     let expiresAtIso: string | null = null;
     if (data.expiresAt) {
       const parsed = new Date(data.expiresAt);
-      if (Number.isNaN(parsed.getTime())) throw new Error("Fecha de expiración inválida.");
+      if (!Number.isFinite(parsed.getTime())) throw new Error("Fecha de expiración inválida.");
+      if (parsed.getTime() <= Date.now()) throw new Error("La fecha de expiración debe ser futura.");
       expiresAtIso = parsed.toISOString();
     }
 
     const { data: activeRows } = await (context.supabase as any)
       .from("api_token")
-      .select("id, label")
+      .select("id, label, expires_at")
       .eq("company_id", cid)
       .eq("revogado", false);
 
     if (Array.isArray(activeRows) && activeRows.length > 0) {
-      if (!data.rotateExisting) {
+      const nowMs = Date.now();
+      const hasNonExpired = activeRows.some((r: any) => {
+        if (!r?.expires_at) return true;
+        const expMs = new Date(r.expires_at).getTime();
+        return Number.isFinite(expMs) && expMs > nowMs;
+      });
+      if (hasNonExpired && !data.rotateExisting) {
         throw new Error(
           "Ya existe 1 token activo en esta empresa. Usa 'Rotar token' o revócalo antes de crear uno nuevo.",
         );
@@ -151,6 +158,15 @@ export const createApiToken = createServerFn({ method: "POST" })
       throw new Error(error?.message ?? "No se pudo crear el token.");
     }
 
+    try {
+      await (context.supabase as any).from("audit_log").insert({
+        company_id: cid,
+        user_id: context.userId,
+        acao: "api_token_created",
+        detalhes: { token_id: row.id, token_prefix: tokenPrefix, scopes_count: scopes.length, expires_at: expiresAtIso },
+      });
+    } catch {}
+
     return {
       ...row,
       plainToken,
@@ -179,7 +195,7 @@ export const rotateApiToken = createServerFn({ method: "POST" })
 
     const { data: current } = await (context.supabase as any)
       .from("api_token")
-      .select("id, label, scopes, expires_at")
+      .select("id, label, scopes, expires_at, rpm_limit")
       .eq("company_id", cid)
       .eq("revogado", false)
       .order("created_at", { ascending: false })
@@ -192,12 +208,26 @@ export const rotateApiToken = createServerFn({ method: "POST" })
         ? current.scopes
         : MCP_DEFAULT_SCOPES;
     const nextScopes = sanitizeMcpScopes(data.scopes !== undefined ? data.scopes : inheritedScopes);
-    const nextExpires =
-      data.expiresAt !== undefined
-        ? data.expiresAt
-          ? new Date(data.expiresAt).toISOString()
-          : null
-        : (current?.expires_at ?? null);
+
+    let nextExpires: string | null = null;
+    if (data.expiresAt !== undefined) {
+      if (data.expiresAt) {
+        const parsed = new Date(data.expiresAt);
+        if (!Number.isFinite(parsed.getTime())) throw new Error("Fecha de expiración inválida.");
+        if (parsed.getTime() <= Date.now()) throw new Error("La fecha de expiración debe ser futura.");
+        nextExpires = parsed.toISOString();
+      } else {
+        nextExpires = null;
+      }
+    } else if (current?.expires_at) {
+      const curExpMs = new Date(current.expires_at).getTime();
+      nextExpires = Number.isFinite(curExpMs) && curExpMs > Date.now() ? current.expires_at : null;
+    }
+
+    const nextRpm =
+      typeof current?.rpm_limit === "number" && Number.isFinite(current.rpm_limit) && current.rpm_limit > 0
+        ? current.rpm_limit
+        : 60;
 
     if (current) {
       const { error: revErr } = await (context.supabase as any)
@@ -220,13 +250,22 @@ export const rotateApiToken = createServerFn({ method: "POST" })
         token_hash: tokenHash,
         token_prefix: tokenPrefix,
         scopes: nextScopes,
-        rpm_limit: 60,
+        rpm_limit: nextRpm,
         expires_at: nextExpires,
       })
       .select(SAFE_TOKEN_SELECT)
       .maybeSingle();
 
     if (error || !row) throw new Error(error?.message ?? "No se pudo rotar el token.");
+
+    try {
+      await (context.supabase as any).from("audit_log").insert({
+        company_id: cid,
+        user_id: context.userId,
+        acao: "api_token_rotated",
+        detalhes: { prev_id: current?.id ?? null, token_id: row.id, token_prefix: tokenPrefix, rpm_limit: nextRpm },
+      });
+    } catch {}
 
     return {
       ...row,
@@ -241,12 +280,24 @@ export const revokeApiToken = createServerFn({ method: "POST" })
     const cid = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
-    const { error } = await (context.supabase as any)
+    const { data: revoked, error } = await (context.supabase as any)
       .from("api_token")
       .update({ revogado: true, updated_at: new Date().toISOString() })
       .eq("id", data.id)
-      .eq("company_id", cid);
+      .eq("company_id", cid)
+      .eq("revogado", false)
+      .select("id")
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!revoked) throw new Error("Token não encontrado ou já revogado.");
+    try {
+      await (context.supabase as any).from("audit_log").insert({
+        company_id: cid,
+        user_id: context.userId,
+        acao: "api_token_revoked",
+        detalhes: { token_id: data.id },
+      });
+    } catch {}
     return { ok: true };
   });
 

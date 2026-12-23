@@ -4,6 +4,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, X-API-Key, Content-Type",
+  "Access-Control-Expose-Headers": "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After",
 };
 
 function parseQueryArgs(url: URL): Record<string, any> {
@@ -29,32 +30,8 @@ async function handleToolHttp(request: Request, toolName: string) {
   const { executeGatewayTool, getToolByName } = await import("@/lib/ai-gateway/registry.server");
 
   const method = request.method.toUpperCase();
-  const toolDef = getToolByName(toolName);
-  if (!toolDef) {
-    return new Response(JSON.stringify({ ok: false, code: "tool_not_found", error: `Unknown tool: ${toolName}` }), {
-      status: 404,
-      headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS },
-    });
-  }
 
-  if (method === "GET" && toolDef.risk !== "read") {
-    return new Response(
-      JSON.stringify({
-        ok: false,
-        code: "method_not_allowed",
-        error: `Tool '${toolName}' modifies state (${toolDef.risk}). Use POST.`,
-      }),
-      {
-        status: 405,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          Allow: "POST, OPTIONS",
-          ...CORS_HEADERS,
-        },
-      },
-    );
-  }
-
+  // ARQ-036: autenticar ANTES de enumerar tools/risk
   let auth;
   try {
     auth = await authenticateGatewayRequest(request);
@@ -72,10 +49,58 @@ async function handleToolHttp(request: Request, toolName: string) {
   }
 
   const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
-  const rawArgs =
-    method === "GET"
-      ? parseQueryArgs(new URL(request.url))
-      : await request.json().catch(() => ({}));
+  const toolDef = getToolByName(toolName);
+  if (!toolDef) {
+    return new Response(JSON.stringify({ ok: false, code: "tool_not_found", error: `Unknown tool: ${toolName}` }), {
+      status: 404,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
+    });
+  }
+
+  if (method === "GET" && toolDef.risk !== "read") {
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        code: "method_not_allowed",
+        error: `Tool '${toolName}' modifies state (${toolDef.risk}). Use POST.`,
+      }),
+      {
+        status: 405,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          Allow: "POST, OPTIONS",
+          ...CORS_HEADERS,
+          ...rlHeaders,
+        },
+      },
+    );
+  }
+
+  let rawArgs: Record<string, any>;
+  if (method === "GET") {
+    rawArgs = parseQueryArgs(new URL(request.url));
+  } else {
+    const bodyText = await request.text();
+    if (!bodyText.trim()) {
+      rawArgs = {};
+    } else {
+      try {
+        const parsed = JSON.parse(bodyText);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return new Response(JSON.stringify({ ok: false, code: "invalid_json", error: "JSON body must be an object." }), {
+            status: 400,
+            headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
+          });
+        }
+        rawArgs = parsed as Record<string, any>;
+      } catch {
+        return new Response(JSON.stringify({ ok: false, code: "invalid_json", error: "Malformed JSON body." }), {
+          status: 400,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
+        });
+      }
+    }
+  }
 
   try {
     const result = await executeGatewayTool(auth, toolName, rawArgs as Record<string, any>);
