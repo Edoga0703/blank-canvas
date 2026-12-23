@@ -12,14 +12,38 @@ const rangeInput = z.object({
   ownerId: z.string().optional(),
 });
 
+function safeRange(from?: string, to?: string): { from: string; to: string } {
+  if (from && to) {
+    const f = new Date(from);
+    const t = new Date(to);
+    if (!isNaN(f.getTime()) && !isNaN(t.getTime()) && t > f) {
+      return { from: f.toISOString(), to: t.toISOString() };
+    }
+  }
+  return monthRange();
+}
+
+async function resolveScopedOwnerId(supabase: any, companyId: string, userId: string): Promise<string | null> {
+  const { getUserEffectivePermissions } = await import("./permissions.server");
+  const { hasPermission } = await import("./permissions");
+  const resolvedPerms = await getUserEffectivePermissions(supabase, companyId, userId);
+  const canViewAll =
+    resolvedPerms.isSuperAdmin ||
+    hasPermission(resolvedPerms.permissions, "crm.view_all") ||
+    hasPermission(resolvedPerms.permissions, "relatorios.view");
+  return canViewAll ? null : userId;
+}
+
 export const getComercialStats = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => rangeInput.parse(d))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
+    const scopedOwnerId = await resolveScopedOwnerId(supabase, companyId, userId);
+    const effectiveOwnerId = scopedOwnerId ?? (data.ownerId && data.ownerId !== "all" ? data.ownerId : null);
 
-    const range = data.from && data.to ? { from: data.from, to: data.to } : monthRange();
+    const range = safeRange(data.from, data.to);
     const prev = previousOf(range);
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
@@ -35,7 +59,7 @@ export const getComercialStats = createServerFn({ method: "GET" })
             .eq("company_id", companyId)
             .gte("vendido_em", range.from)
             .lt("vendido_em", range.to);
-          if (data.ownerId && data.ownerId !== "all") q = q.eq("owner_id", data.ownerId);
+          if (effectiveOwnerId) q = q.eq("owner_id", effectiveOwnerId);
           return q.order("id", { ascending: true });
         },
         { maxRows: 50_000, pageSize: 1000 },
@@ -48,7 +72,7 @@ export const getComercialStats = createServerFn({ method: "GET" })
             .eq("company_id", companyId)
             .gte("vendido_em", prev.from)
             .lt("vendido_em", prev.to);
-          if (data.ownerId && data.ownerId !== "all") q = q.eq("owner_id", data.ownerId);
+          if (effectiveOwnerId) q = q.eq("owner_id", effectiveOwnerId);
           return q.order("id", { ascending: true });
         },
         { maxRows: 50_000, pageSize: 1000 },
@@ -67,7 +91,9 @@ export const getComercialStats = createServerFn({ method: "GET" })
 
 
     const goalsList = (goals || []) as Array<{ user_id: string | null; value_cents: number }>;
-    const generalGoal = goalsList.find((g) => !g.user_id)?.value_cents || 0;
+    const generalGoal = effectiveOwnerId
+      ? (goalsList.find((g) => g.user_id === effectiveOwnerId)?.value_cents || 0)
+      : (goalsList.find((g) => !g.user_id)?.value_cents || 0);
 
     return {
       receitaMes: totalCurrent,
@@ -85,23 +111,30 @@ export const getTeamPerformance = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
+    const scopedOwnerId = await resolveScopedOwnerId(supabase, companyId, userId);
 
-    const range = data.from && data.to ? { from: data.from, to: data.to } : monthRange();
+    const range = safeRange(data.from, data.to);
     const ref = new Date(range.from);
     const yearMonth = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, "0")}`;
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [{ data: memberRows }, sales, { data: goals }] = await Promise.all([
-      supabase.from("company_user").select("user_id, role").eq("company_id", companyId).eq("ativo", true),
+      (() => {
+        let mq = supabase.from("company_user").select("user_id, role").eq("company_id", companyId).eq("ativo", true);
+        if (scopedOwnerId) mq = mq.eq("user_id", scopedOwnerId);
+        return mq;
+      })(),
       fetchPagedRows<{ owner_id: string | null; valor_cents: number }>(
-        () =>
-          supabase
+        () => {
+          let sq = supabase
             .from("crm_venda")
             .select("owner_id, valor_cents")
             .eq("company_id", companyId)
             .gte("vendido_em", range.from)
-            .lt("vendido_em", range.to)
-            .order("id", { ascending: true }),
+            .lt("vendido_em", range.to);
+          if (scopedOwnerId) sq = sq.eq("owner_id", scopedOwnerId);
+          return sq.order("id", { ascending: true });
+        },
         { maxRows: 50_000, pageSize: 1000 },
       ),
       supabase
@@ -169,6 +202,7 @@ export const getProductStats = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
+    const scopedOwnerId = await resolveScopedOwnerId(supabase, companyId, userId);
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [products, sales] = await Promise.all([
@@ -184,7 +218,11 @@ export const getProductStats = createServerFn({ method: "GET" })
       fetchPagedRows<any>(
         () => {
           let sq = supabase.from("crm_venda").select("item_id, item_nome, valor_cents").eq("company_id", companyId);
-          if (data.from && data.to) sq = sq.gte("vendido_em", data.from).lt("vendido_em", data.to);
+          if (scopedOwnerId) sq = sq.eq("owner_id", scopedOwnerId);
+          if (data.from && data.to) {
+            const r = safeRange(data.from, data.to);
+            sq = sq.gte("vendido_em", r.from).lt("vendido_em", r.to);
+          }
           return sq.order("id", { ascending: true });
         },
         { maxRows: 50_000, pageSize: 1000 },
@@ -224,6 +262,7 @@ export const getProductsPerformance = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
+    const scopedOwnerId = await resolveScopedOwnerId(supabase, companyId, userId);
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [products, sales] = await Promise.all([
@@ -239,7 +278,11 @@ export const getProductsPerformance = createServerFn({ method: "GET" })
       fetchPagedRows<any>(
         () => {
           let sq = supabase.from("crm_venda").select("item_id, item_nome, valor_cents").eq("company_id", companyId);
-          if (data.from && data.to) sq = sq.gte("vendido_em", data.from).lt("vendido_em", data.to);
+          if (scopedOwnerId) sq = sq.eq("owner_id", scopedOwnerId);
+          if (data.from && data.to) {
+            const r = safeRange(data.from, data.to);
+            sq = sq.gte("vendido_em", r.from).lt("vendido_em", r.to);
+          }
           return sq.order("id", { ascending: true });
         },
         { maxRows: 50_000, pageSize: 1000 },
@@ -300,20 +343,22 @@ export const getReportsData = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdFor(supabase, userId, data.companyId);
+    const scopedOwnerId = await resolveScopedOwnerId(supabase, companyId, userId);
 
-    const range = data.from && data.to ? { from: data.from, to: data.to } : monthRange();
+    const range = safeRange(data.from, data.to);
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const sales = await fetchPagedRows<{ valor_cents: number; vendido_em: string }>(
-      () =>
-        supabase
+      () => {
+        let sq = supabase
           .from("crm_venda")
           .select("valor_cents, vendido_em")
           .eq("company_id", companyId)
           .gte("vendido_em", range.from)
-          .lt("vendido_em", range.to)
-          .order("vendido_em", { ascending: true })
-          .order("id", { ascending: true }),
+          .lt("vendido_em", range.to);
+        if (scopedOwnerId) sq = sq.eq("owner_id", scopedOwnerId);
+        return sq.order("vendido_em", { ascending: true }).order("id", { ascending: true });
+      },
       { maxRows: 50_000, pageSize: 1000 },
     );
 
@@ -328,12 +373,16 @@ export const getReportsData = createServerFn({ method: "GET" })
     const dayLabel = (d: Date) =>
       d.toLocaleDateString("pt-BR", multiYear ? { day: "2-digit", month: "short", year: "2-digit" } : { day: "2-digit", month: "short" });
     const dayMap = new Map<string, { name: string; value: number }>();
-    for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
+    let daysGuard = 0;
+    for (let d = new Date(start); d < end && daysGuard < 730; d.setDate(d.getDate() + 1), daysGuard++) {
       dayMap.set(dayKey(d), { name: dayLabel(d), value: 0 });
     }
 
     (sales || []).forEach((v) => {
-      const entry = dayMap.get(dayKey(new Date(v.vendido_em)));
+      if (!v.vendido_em) return;
+      const vd = new Date(v.vendido_em);
+      if (isNaN(vd.getTime())) return;
+      const entry = dayMap.get(dayKey(vd));
       if (entry) entry.value += v.valor_cents;
     });
 

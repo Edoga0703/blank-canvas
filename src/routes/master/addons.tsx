@@ -248,7 +248,13 @@ function Field({ label, children, full }: { label: string; children: React.React
   );
 }
 function formatBRL(cents: number, moeda = "BRL") {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda }).format(cents / 100);
+  const code = moeda || "BRL";
+  const value = Number.isFinite(cents) ? cents / 100 : 0;
+  try {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: code }).format(value);
+  } catch {
+    return `${code} ${value.toFixed(2)}`;
+  }
 }
 function tipoLabel(t: string) {
   return t === "whatsapp_uazapi" || t === "whatsapp_dapi" ? "D-API"

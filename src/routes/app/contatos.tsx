@@ -166,7 +166,7 @@ function ContatosPage() {
 
       if (stageId !== "todos") q = q.eq("stage_id", stageId);
       if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
-      const safeQ = debounced.replace(/[,()]/g, " ").trim();
+      const safeQ = debounced.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (safeQ) q = q.or(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
       q = q.order(sortKey, { ascending: sortDir === "asc", nullsFirst: false });
       const from = page * PAGE_SIZE;
@@ -264,7 +264,7 @@ function ContatosPage() {
       else if (statusFilter === "ativos" || statusFilter === "bloqueados") q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`);
       if (stageId !== "todos") q = q.eq("stage_id", stageId);
       if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
-      const safeQ = debounced.replace(/[,()]/g, " ").trim();
+      const safeQ = debounced.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (safeQ) q = q.or(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
       const { data, error } = await q
         .order("ultima_em", { ascending: false, nullsFirst: false })

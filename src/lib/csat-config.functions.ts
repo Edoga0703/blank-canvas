@@ -47,18 +47,45 @@ export const updateCsatConfig = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(supabase, cid, userId, "configuracoes.team");
+
+    let destinoPipelineId = data.destinoPipelineId ?? null;
+    let destinoStageId = data.destinoStageId ?? null;
+    if (destinoPipelineId) {
+      const { data: pipe } = await supabase
+        .from("crm_pipeline")
+        .select("id")
+        .eq("id", destinoPipelineId)
+        .eq("company_id", cid)
+        .maybeSingle();
+      if (!pipe) throw new Error("Embudo de destino no encontrado en tu empresa.");
+    }
+    if (destinoStageId) {
+      const { data: stg } = await supabase
+        .from("crm_stage")
+        .select("id, pipeline_id")
+        .eq("id", destinoStageId)
+        .eq("company_id", cid)
+        .maybeSingle();
+      if (!stg) throw new Error("Etapa de destino no encontrada en tu empresa.");
+      if (destinoPipelineId && stg.pipeline_id !== destinoPipelineId) {
+        destinoPipelineId = stg.pipeline_id;
+      }
+    }
+
     const { error } = await supabase.from("company").update({
-      csat_pergunta: data.pergunta.trim() || null,
+      csat_pergunta: (typeof data.pergunta === "string" ? data.pergunta.trim() : "") || null,
       csat_ativo: data.ativo,
       ...(data.formato ? { csat_formato: data.formato === "chat" ? "chat" : "link" } : {}),
       ...(data.pedirComentario === undefined ? {} : { csat_pedir_comentario: data.pedirComentario }),
-      ...(data.textoComentario === undefined ? {} : { csat_texto_comentario: data.textoComentario?.trim() || null }),
-      ...(data.textoAgradecimento === undefined ? {} : { csat_texto_agradecimento: data.textoAgradecimento?.trim() || null }),
+      ...(data.textoComentario === undefined ? {} : { csat_texto_comentario: (typeof data.textoComentario === "string" ? data.textoComentario.trim() : "") || null }),
+      ...(data.textoAgradecimento === undefined ? {} : { csat_texto_agradecimento: (typeof data.textoAgradecimento === "string" ? data.textoAgradecimento.trim() : "") || null }),
       ...(data.enviarAoFinalizar === undefined ? {} : { csat_enviar_ao_finalizar: data.enviarAoFinalizar }),
       csat_move_para_posvenda: data.moverPosVenda,
       csat_auto_ganho: data.autoGanho,
-      csat_destino_pipeline_id: data.destinoPipelineId ?? null,
-      csat_destino_stage_id: data.destinoStageId ?? null,
+      csat_destino_pipeline_id: destinoPipelineId,
+      csat_destino_stage_id: destinoStageId,
     }).eq("id", cid);
     if (error) throw new Error(error.message);
     return { ok: true };

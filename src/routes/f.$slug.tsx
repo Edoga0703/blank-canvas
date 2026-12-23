@@ -3,6 +3,20 @@ import { useEffect, useMemo, useState } from "react";
 import { getPublicLeadForm } from "@/lib/lead-forms.functions";
 import { DEFAULT_THEME, type FormField, type FormTheme } from "@/lib/lead-forms-types";
 import { CheckCircle2, Loader2 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
+
+function isSafeRedirectUrl(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 async function loadFormWithTimeout(slug: string, ms: number) {
   return await Promise.race([
@@ -49,13 +63,16 @@ export const Route = createFileRoute("/f/$slug")({
 });
 
 function PublicFormGate() {
+  const { tr } = useLanguage();
   const { form: ssrForm, slug } = Route.useLoaderData();
   const [form, setForm] = useState<any>(ssrForm);
   const [falhou, setFalhou] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     if (form) return;
     let vivo = true;
+    setFalhou(false);
     (async () => {
       try {
         const f = await getPublicLeadForm({ data: { slug } });
@@ -69,22 +86,50 @@ function PublicFormGate() {
     return () => {
       vivo = false;
     };
-  }, [form, slug]);
+  }, [form, slug, retryTick]);
 
   if (form) return <PublicForm form={form} />;
-  if (falhou) return <Fallback texto="No se pudo cargar este formulario. Actualiza la página." />;
+  if (falhou) {
+    return (
+      <Fallback
+        texto={tr(
+          "No se pudo cargar este formulario. Actualiza la página o intenta nuevamente.",
+          "Não foi possível carregar este formulário. Atualize a página ou tente novamente.",
+          "Could not load this form. Refresh the page or try again.",
+        )}
+        onRetry={() => setRetryTick((n) => n + 1)}
+        retryLabel={tr("Reintentar", "Tentar novamente", "Try again")}
+      />
+    );
+  }
   return (
-    <div className="min-h-screen grid place-items-center bg-slate-50 p-6">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={tr("Cargando formulario...", "Carregando formulário...", "Loading form...")}
+      className="min-h-screen grid place-items-center bg-slate-50 p-6"
+    >
       <Loader2 className="size-6 animate-spin text-slate-400" />
     </div>
   );
 }
 
 
-function Fallback({ texto }: { texto: string }) {
+function Fallback({ texto, onRetry, retryLabel }: { texto: string; onRetry?: () => void; retryLabel?: string }) {
   return (
-    <div className="min-h-screen grid place-items-center bg-slate-50 p-6 text-center">
-      <p className="text-slate-600">{texto}</p>
+    <div role="alert" className="min-h-screen grid place-items-center bg-slate-50 p-6 text-center">
+      <div className="space-y-3">
+        <p className="text-slate-600">{texto}</p>
+        {onRetry && retryLabel && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            {retryLabel}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -92,6 +137,7 @@ function Fallback({ texto }: { texto: string }) {
 const RADIUS: Record<string, string> = { suave: "0.5rem", medio: "1rem", pill: "1.75rem" };
 
 function PublicForm({ form }: { form: any }) {
+  const { tr } = useLanguage();
   const theme: FormTheme = { ...DEFAULT_THEME, ...(form.theme ?? {}) };
   const campos: FormField[] = Array.isArray(form.campos) ? form.campos : [];
   const [values, setValues] = useState<Record<string, string>>({});
@@ -128,7 +174,11 @@ function PublicForm({ form }: { form: any }) {
       });
       if (!r.ok) {
         const raw = await r.text();
-        let friendly = "No se pudo enviar el formulario. Verifica tus datos e intenta nuevamente.";
+        let friendly = tr(
+          "No se pudo enviar el formulario. Verifica tus datos e intenta nuevamente.",
+          "Não foi possível enviar o formulário. Verifique seus dados e tente novamente.",
+          "Could not submit the form. Check your details and try again.",
+        );
         try {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed.error === "string" && parsed.error.trim()) {
@@ -142,13 +192,20 @@ function PublicForm({ form }: { form: any }) {
         throw new Error(friendly);
       }
       const json = await r.json();
-      if (json.redirect) {
-        window.location.href = json.redirect;
+      if (isSafeRedirectUrl(json.redirect)) {
+        window.location.href = json.redirect.trim();
         return;
       }
       setDone(json.mensagem || form.mensagem_sucesso);
     } catch (e: any) {
-      setErro(e?.message || "No se pudo enviar el formulario. Intenta nuevamente.");
+      setErro(
+        e?.message ||
+          tr(
+            "No se pudo enviar el formulario. Intenta nuevamente.",
+            "Não foi possível enviar o formulário. Tente novamente.",
+            "Could not submit the form. Please try again.",
+          ),
+      );
     } finally {
       setSending(false);
     }
@@ -171,8 +228,8 @@ function PublicForm({ form }: { form: any }) {
       {theme.subtitulo && <p className="mt-2 text-sm opacity-70">{theme.subtitulo}</p>}
 
       {done ? (
-        <div className="mt-6 flex flex-col items-center text-center gap-3 py-6">
-          <CheckCircle2 className="size-12" style={{ color: theme.corPrimaria }} />
+        <div role="status" aria-live="polite" className="mt-6 flex flex-col items-center text-center gap-3 py-6">
+          <CheckCircle2 aria-hidden="true" className="size-12" style={{ color: theme.corPrimaria }} />
           <p className="font-medium">{done}</p>
         </div>
       ) : (
@@ -188,9 +245,11 @@ function PublicForm({ form }: { form: any }) {
           />
           {campos.map((f) => (
             <div key={f.id} className="space-y-1">
-              <label className="text-xs font-semibold opacity-80" htmlFor={f.id}>
-                {f.label} {f.obrigatorio && <span style={{ color: theme.corPrimaria }}>*</span>}
-              </label>
+              {f.tipo !== "checkbox" && (
+                <label className="text-xs font-semibold opacity-80" htmlFor={f.id}>
+                  {f.label} {f.obrigatorio && <span style={{ color: theme.corPrimaria }}>*</span>}
+                </label>
+              )}
               <FieldInput
                 field={f}
                 radius={radius}
@@ -199,7 +258,7 @@ function PublicForm({ form }: { form: any }) {
               />
             </div>
           ))}
-          {erro && <p className="text-xs text-red-600">{erro}</p>}
+          {erro && <p role="alert" className="text-xs text-red-600">{erro}</p>}
           <button
             type="submit"
             disabled={sending}
@@ -268,6 +327,7 @@ export function FieldInput({
   onChange: (v: string) => void;
   radius: string;
 }) {
+  const { tr } = useLanguage();
   const base = "w-full border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm outline-none focus:border-slate-400";
   const style = { borderRadius: radius };
   if (field.tipo === "textarea")
@@ -293,7 +353,7 @@ export function FieldInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">Selecciona una opción...</option>
+        <option value="">{tr("Selecciona una opción...", "Selecione uma opção...", "Select an option...")}</option>
         {(field.opcoes ?? []).map((o) => (
           <option key={o} value={o}>
             {o}
@@ -312,7 +372,10 @@ export function FieldInput({
           onChange={(e) => onChange(e.target.checked ? "sim" : "")}
           className="mt-0.5"
         />
-        <span>{field.placeholder || field.label}</span>
+        <span>
+          {field.placeholder || field.label}
+          {field.obrigatorio && <span className="ml-0.5 text-red-600">*</span>}
+        </span>
       </label>
     );
   const type =

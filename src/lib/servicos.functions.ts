@@ -56,7 +56,7 @@ export const saveServico = createServerFn({ method: "POST" })
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const payload: any = {
       company_id: companyId,
-      nome: data.nome.trim(),
+      nome: (typeof data.nome === "string" ? data.nome : "").trim(),
       tipo: "servico",
       agendavel: true,
       duracao_min: Math.max(5, Math.round(data.duracao_min || 30)),

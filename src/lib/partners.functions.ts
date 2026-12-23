@@ -316,7 +316,7 @@ export const listAssignableCompanies = createServerFn({ method: "POST" })
       .select("id, nome, status_cobranca, created_at")
       .order("created_at", { ascending: false })
       .limit(50);
-    if (data.busca) q = q.ilike("nome", `%${data.busca}%`);
+    if (data.busca) q = q.ilike("nome", `%${data.busca.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
     const { data: companies, error } = await q;
     if (error) throw error;
     const { data: taken } = await supabaseAdmin.from("parceiro_indicacao").select("company_id");

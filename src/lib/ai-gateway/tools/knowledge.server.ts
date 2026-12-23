@@ -38,10 +38,10 @@ export const knowledgeTools: ToolDefinition[] = [
 
       if (!args.include_inactive) query = query.eq("active", true);
       if (typeof args.source_name === "string" && args.source_name.trim()) {
-        query = query.ilike("source_name", `%${args.source_name.trim()}%`);
+        query = query.ilike("source_name", `%${args.source_name.trim().replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
       }
       if (typeof args.q === "string" && args.q.trim()) {
-        query = query.ilike("content", `%${args.q.trim()}%`);
+        query = query.ilike("content", `%${args.q.trim().replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
       }
 
       const { data, error } = await query

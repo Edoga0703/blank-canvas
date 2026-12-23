@@ -9,12 +9,12 @@ export const registerSale = createServerFn({ method: "POST" })
     contato_nome: z.string().min(1, "Nome do contato é obrigatório"),
     contato_numero: z.string().min(8, "Número do contato inválido"),
     descricao: z.string().optional(),
-    valor_cents: z.number().positive("O valor deve ser positivo"),
+    valor_cents: z.number().finite().int().positive("O valor deve ser positivo"),
     vendido_em: z.string(),
     owner_id: z.string().uuid("ID do vendedor inválido").optional(),
     canal: z.string().optional(),
     metodo_pagamento: z.string().optional(),
-    custo_lead_cents: z.number().optional(),
+    custo_lead_cents: z.number().finite().int().nonnegative().optional(),
     item_tipo: z.enum(["produto", "servico"]).optional(),
     item_id: z.string().uuid().optional(),
     item_nome: z.string().optional(),
@@ -114,7 +114,8 @@ export const registerSale = createServerFn({ method: "POST" })
           await context.supabase
             .from("crm_venda")
             .update({ olist_pedido_id: r.id || r.numero, olist_situacao: "aberto" } as any)
-            .eq("id", novaVenda.id);
+            .eq("id", novaVenda.id)
+            .eq("company_id", companyId);
         }
       }
     } catch (e) {
@@ -146,7 +147,7 @@ export const registerSale = createServerFn({ method: "POST" })
             cardId,
             eventName: "Purchase",
             value: Number((data.valor_cents / 100).toFixed(2)),
-            dedupKey: `sale_${novaVenda?.id || cardId}_${Date.now()}`,
+            dedupKey: novaVenda?.id ? `sale_${novaVenda.id}` : `sale_${cardId}_${data.vendido_em}`,
           }).catch((e) => console.warn("[meta-capi.sale] Error:", e?.message));
         }
       } catch (e) {
@@ -262,7 +263,7 @@ export const updateSale = createServerFn({ method: "POST" })
     id: z.string().uuid(),
     contato_nome: z.string().min(1).optional(),
     descricao: z.string().nullable().optional(),
-    valor_cents: z.number().positive().optional(),
+    valor_cents: z.number().finite().int().positive().optional(),
     vendido_em: z.string().optional(),
     owner_id: z.string().uuid().nullable().optional(),
     metodo_pagamento: z.string().nullable().optional(),

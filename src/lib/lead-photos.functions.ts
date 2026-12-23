@@ -10,7 +10,7 @@ export const backfillLeadPhotos = createServerFn({ method: "POST" })
   .inputValidator((d: { companyId: string; limit?: number }) => d)
   .handler(async ({ data, context }) => {
     const { companyId } = data;
-    const limit = Math.min(data.limit ?? 200, 500);
+    const limit = Math.max(1, Math.min(Number.isFinite(data.limit) ? Math.floor(data.limit as number) : 200, 500));
 
     const { data: allowed } = await context.supabase
       .from("company_user")

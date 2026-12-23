@@ -29,10 +29,10 @@ export const catalogTools: ToolDefinition[] = [
 
       if (args.active_only === true) query = query.eq("ativo", true);
       if (typeof args.categoria === "string" && args.categoria.trim()) {
-        query = query.ilike("categoria", `%${args.categoria.trim()}%`);
+        query = query.ilike("categoria", `%${args.categoria.trim().replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
       }
       if (typeof args.q === "string" && args.q.trim()) {
-        const clean = args.q.trim().replace(/[,()*]/g, "");
+        const clean = args.q.trim().replace(/[,()*]/g, "").replace(/[\\%_]/g, (m: string) => `\\${m}`);
         if (clean) query = query.or(`nome.ilike.%${clean}%,sku.ilike.%${clean}%`);
       }
 

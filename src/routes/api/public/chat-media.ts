@@ -398,7 +398,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
               .from("produto")
               .select("foto_url, fotos")
               .eq("company_id", msg.company_id)
-              .ilike("nome", matchName[1].trim())
+              .ilike("nome", matchName[1].trim().replace(/[\\%_]/g, (m: string) => `\\${m}`))
               .maybeSingle();
             const prodImg = prod?.foto_url || (prod?.fotos && prod?.fotos[0]);
             if (prodImg && typeof prodImg === "string") {

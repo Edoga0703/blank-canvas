@@ -68,12 +68,19 @@ export interface TeamOps {
 
 const EMPTY: TeamOps = { ranking: [], monitor: [], tickets: [], semDono: 0, csat: [], ultimoComentarioNegativo: null, atualizadoEm: new Date().toISOString() };
 
+function parseCustom(range: string): { from: Date; to: Date } | null {
+  if (!range?.startsWith("custom:")) return null;
+  const [, f, t] = range.split(":");
+  if (!f || !t) return null;
+  const from = new Date(`${f}T00:00:00.000Z`);
+  const to = new Date(`${t}T23:59:59.999Z`);
+  if (isNaN(from.getTime()) || isNaN(to.getTime())) return null;
+  return { from, to };
+}
+
 function startFrom(range: string): Date {
-  if (range?.startsWith("custom:")) {
-    const f = range.split(":")[1];
-    const d = new Date(`${f}T00:00:00.000Z`);
-    if (!isNaN(d.getTime())) return d;
-  }
+  const custom = parseCustom(range);
+  if (custom) return custom.from;
   const d = new Date();
   if (range === "today") { d.setUTCHours(0, 0, 0, 0); return d; }
   const days = range === "7d" ? 7 : range === "90d" ? 90 : 30;
@@ -133,31 +140,44 @@ export const getTeamOps = createServerFn({ method: "POST" })
       hasPermission(resolvedPerms.permissions, "relatorios.view");
     const soEu = canViewAllMetrics ? null : userId;
 
-    const desde = startFrom(data.range);
+    const customRange = parseCustom(data.range);
+    const desde = customRange ? customRange.from : startFrom(data.range);
     const desdeIso = desde.toISOString();
-    const janela = Date.now() - desde.getTime();
+    const hastaIso = customRange ? customRange.to.toISOString() : null;
+    const janelaFim = customRange ? customRange.to.getTime() : Date.now();
+    const janela = Math.max(86_400_000, janelaFim - desde.getTime());
     const anteriorIso = new Date(desde.getTime() - janela).toISOString();
     const recentesIso = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
 
-    const [members, stages, departments, deptMembers, cards, msgs, msgsRecentes, csat] = await Promise.all([
+    const [members, stages, departments, cards, msgs, msgsRecentes, csat] = await Promise.all([
       fetchAll(supabase, "company_user", "user_id, role", (q: any) => q.eq("company_id", companyId).eq("ativo", true)),
       fetchAll(supabase, "crm_stage", "id, nome, tipo, sla_horas", (q: any) => q.eq("company_id", companyId)),
       fetchAll(supabase, "department", "id, nome", (q: any) => q.eq("company_id", companyId)),
-      fetchAll(
-        supabase,
-        "department_member",
-        "user_id, department_id",
-        (q: any) => q.not("department_id", "is", null),
-        ["department_id", "user_id"],
-      ),
       fetchAll(supabase, "crm_cards", "id, numero, owner_id, stage_id, entrou_stage_em, created_at:primeiro_contato_em, updated_at", (q: any) => q.eq("company_id", companyId)),
-      fetchAll(supabase, "mensagens", "user_id, numero, direcao, autor, created_at",
-        (q: any) => q.eq("company_id", companyId).eq("direcao", "saida").eq("autor", "humano").gte("created_at", anteriorIso)),
+      fetchAll(supabase, "mensagens", "user_id, numero, direcao, autor, created_at", (q: any) => {
+        let x = q.eq("company_id", companyId).eq("direcao", "saida").eq("autor", "humano").gte("created_at", anteriorIso);
+        if (hastaIso) x = x.lte("created_at", hastaIso);
+        return x;
+      }),
       fetchAll(supabase, "mensagens", "numero, direcao, autor, created_at",
         (q: any) => q.eq("company_id", companyId).gte("created_at", recentesIso)),
-      fetchAll(supabase, "csat_response", "numero, score, comentario, enviado_por, respondido_em",
-        (q: any) => q.eq("company_id", companyId).not("score", "is", null).gte("respondido_em", desdeIso)),
+      fetchAll(supabase, "csat_response", "numero, score, comentario, enviado_por, respondido_em", (q: any) => {
+        let x = q.eq("company_id", companyId).not("score", "is", null).gte("respondido_em", desdeIso);
+        if (hastaIso) x = x.lte("respondido_em", hastaIso);
+        return x;
+      }),
     ]);
+
+    const deptIds = Array.from(new Set(departments.map((d: any) => d.id).filter(Boolean))) as string[];
+    const deptMembers = deptIds.length
+      ? await fetchAll(
+          supabase,
+          "department_member",
+          "user_id, department_id",
+          (q: any) => q.in("department_id", deptIds),
+          ["department_id", "user_id"],
+        )
+      : [];
 
     const ids: string[] = Array.from(new Set(members.map((m: any) => m.user_id).filter(Boolean)));
     const nomeUser = new Map<string, string>();
@@ -215,7 +235,7 @@ export const getTeamOps = createServerFn({ method: "POST" })
     const concluidasPorUser = new Map<string, number>();
     for (const c of cards) {
       if (!c.owner_id || stageById.get(c.stage_id)?.tipo !== "ganho") continue;
-      if (!c.updated_at || c.updated_at < desdeIso) continue;
+      if (!c.updated_at || c.updated_at < desdeIso || (hastaIso && c.updated_at > hastaIso)) continue;
       concluidasPorUser.set(c.owner_id, (concluidasPorUser.get(c.owner_id) ?? 0) + 1);
     }
 
@@ -276,8 +296,11 @@ export const getTeamOps = createServerFn({ method: "POST" })
         }
         const sla = stageById.get(c.stage_id)?.sla_horas;
         if (sla) {
-          const h = (Date.now() - new Date(c.entrou_stage_em ?? c.created_at).getTime()) / 3_600_000;
-          if (h > sla) atrasadas += 1;
+          const refIso = c.entrou_stage_em ?? c.created_at;
+          if (refIso) {
+            const h = (Date.now() - new Date(refIso).getTime()) / 3_600_000;
+            if (Number.isFinite(h) && h > sla) atrasadas += 1;
+          }
         }
       }
       const min = minutosDesde(ultimaAtividade.get(id));
@@ -331,7 +354,7 @@ export const getTeamOps = createServerFn({ method: "POST" })
       };
     }).sort((a, b) => b.abertos - a.abertos || b.emAndamento - a.emAndamento);
 
-    const semDono = cards.filter((c: any) => !c.owner_id && !isFinal(c)).length;
+    const semDono = soEu ? 0 : cards.filter((c: any) => !c.owner_id && !isFinal(c)).length;
 
 
     // ---------- Ranking de satisfação ----------

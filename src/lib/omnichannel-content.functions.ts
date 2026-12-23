@@ -728,7 +728,7 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       q = q.eq("status", "reported");
     }
     if (data.search) {
-      const safeQ = data.search.replace(/[,()]/g, " ").trim();
+      const safeQ = data.search.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (safeQ) {
         q = q.or(`text.ilike.%${safeQ}%,author_name.ilike.%${safeQ}%,author_username.ilike.%${safeQ}%`);
       }

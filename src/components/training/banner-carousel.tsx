@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import Autoplay from "embla-carousel-autoplay";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface Banner {
   id: string;
@@ -17,6 +18,8 @@ interface BannerCarouselProps {
 }
 
 export function BannerCarousel({ banners }: BannerCarouselProps) {
+  const { tr } = useLanguage();
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [emblaRef, emblaApi] = useEmblaCarousel(
     { 
       loop: true, 
@@ -25,6 +28,18 @@ export function BannerCarousel({ banners }: BannerCarouselProps) {
     }, 
     [Autoplay({ delay: 5000, stopOnInteraction: false })]
   );
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSelect = () => setSelectedIndex(emblaApi.selectedScrollSnap());
+    onSelect();
+    emblaApi.on("select", onSelect);
+    emblaApi.on("reInit", onSelect);
+    return () => {
+      emblaApi.off("select", onSelect);
+      emblaApi.off("reInit", onSelect);
+    };
+  }, [emblaApi]);
 
   const scrollPrev = useCallback(() => emblaApi && emblaApi.scrollPrev(), [emblaApi]);
   const scrollNext = useCallback(() => emblaApi && emblaApi.scrollNext(), [emblaApi]);
@@ -59,14 +74,18 @@ export function BannerCarousel({ banners }: BannerCarouselProps) {
       {banners.length > 1 && (
         <>
           <button 
+            type="button"
             onClick={scrollPrev}
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-40 bg-black/50 hover:bg-primary text-white p-2 rounded-full opacity-0 group-hover/banners:opacity-100 transition-all active:scale-90"
+            aria-label={tr("Banner anterior", "Banner anterior", "Previous banner")}
+            className="absolute left-4 top-1/2 -translate-y-1/2 z-40 bg-black/50 hover:bg-primary text-white p-2 rounded-full opacity-0 group-hover/banners:opacity-100 focus-visible:opacity-100 transition-all active:scale-90"
           >
             <ChevronLeft className="size-6" />
           </button>
           <button 
+            type="button"
             onClick={scrollNext}
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-40 bg-black/50 hover:bg-primary text-white p-2 rounded-full opacity-0 group-hover/banners:opacity-100 transition-all active:scale-90"
+            aria-label={tr("Banner siguiente", "Próximo banner", "Next banner")}
+            className="absolute right-4 top-1/2 -translate-y-1/2 z-40 bg-black/50 hover:bg-primary text-white p-2 rounded-full opacity-0 group-hover/banners:opacity-100 focus-visible:opacity-100 transition-all active:scale-90"
           >
             <ChevronRight className="size-6" />
           </button>
@@ -76,10 +95,14 @@ export function BannerCarousel({ banners }: BannerCarouselProps) {
       {/* Dots Indicator */}
       {banners.length > 1 && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-40">
-          {banners.map((_, idx) => (
-            <div 
-              key={idx} 
-              className="size-1.5 rounded-full bg-white/30" 
+          {banners.map((banner, idx) => (
+            <button
+              key={banner.id}
+              type="button"
+              onClick={() => emblaApi?.scrollTo(idx)}
+              aria-label={tr(`Ir al banner ${idx + 1}`, `Ir para o banner ${idx + 1}`, `Go to banner ${idx + 1}`)}
+              aria-current={selectedIndex === idx ? "true" : undefined}
+              className={`h-1.5 rounded-full transition-all ${selectedIndex === idx ? "w-4 bg-white" : "w-1.5 bg-white/40 hover:bg-white/70"}`}
             />
           ))}
         </div>

@@ -36,7 +36,7 @@ export const listWaConversations = createServerFn({ method: "POST" })
       .eq("company_id", data.companyId)
       .order("created_at", { ascending: false })
       .limit(500);
-    if (data.search) q = q.ilike("numero", `%${data.search}%`);
+    if (data.search) q = q.ilike("numero", `%${data.search.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
     const { data: rows, error } = await q;
     if (error) throw error;
     const map = new Map<string, any>();
@@ -66,7 +66,7 @@ export const listWaConversationEvents = createServerFn({ method: "POST" })
   .inputValidator((d: { companyId: string; numero: string; limit?: number }) => ({
     companyId: String(d.companyId),
     numero: String(d.numero),
-    limit: Math.max(50, Math.min(500, Math.floor(d.limit ?? 200))),
+    limit: Number.isFinite(d.limit) ? Math.max(50, Math.min(500, Math.floor(d.limit as number))) : 200,
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);

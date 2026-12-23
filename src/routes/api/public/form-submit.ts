@@ -173,7 +173,7 @@ export const Route = createFileRoute("/api/public/form-submit")({
               const inst = optRow?.id ? null : await getActiveInstance(form.company_id);
               if (inst) {
                 const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
-                const texto = String(form.wa_mensagem).replace(/\{\{nome\}\}/g, nome || "");
+                const texto = String(form.wa_mensagem).replace(/\{\{nome\}\}/g, () => nome || "");
                 const resp = await waSendText(inst, result.numero, texto);
                 const waId = extractWhatsappMessageId(resp);
 

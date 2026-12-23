@@ -485,35 +485,38 @@ export type Database = {
         Row: {
           company_id: string
           created_at: string
-          event_type: string
+          error_code: string | null
+          error_message: string | null
+          external_message_id: string
           id: string
           mensagem_id: string | null
-          provider: string
+          occurred_at: string
           raw_payload: Json | null
           status: string
-          whatsapp_message_id: string | null
         }
         Insert: {
           company_id: string
           created_at?: string
-          event_type: string
+          error_code?: string | null
+          error_message?: string | null
+          external_message_id: string
           id?: string
           mensagem_id?: string | null
-          provider: string
+          occurred_at?: string
           raw_payload?: Json | null
           status: string
-          whatsapp_message_id?: string | null
         }
         Update: {
           company_id?: string
           created_at?: string
-          event_type?: string
+          error_code?: string | null
+          error_message?: string | null
+          external_message_id?: string
           id?: string
           mensagem_id?: string | null
-          provider?: string
+          occurred_at?: string
           raw_payload?: Json | null
           status?: string
-          whatsapp_message_id?: string | null
         }
         Relationships: [
           {

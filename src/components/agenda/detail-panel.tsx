@@ -30,6 +30,16 @@ type Props = {
   onAlterado: () => void;
 };
 
+function isSafeHttpUrl(url: unknown): url is string {
+  if (typeof url !== "string" || !url.trim()) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, onEditar, onAlterado }: Props) {
   const { tr, localeCode } = useLanguage();
   const _det = useServerFn(getDetalhesCompromisso);
@@ -37,6 +47,7 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
   const _del = useServerFn(excluirItem);
   const [dados, setDados] = useState<any>(null);
   const [carregando, setCarregando] = useState(false);
+  const [mutando, setMutando] = useState(false);
   const [confirmar, setConfirmar] = useState<null | "cancelar" | "excluir">(null);
 
   useEffect(() => {
@@ -53,7 +64,8 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
   const item: Item | null = dados?.item ?? null;
 
   async function mudarStatus(status: string) {
-    if (!itemId) return;
+    if (!itemId || mutando) return;
+    setMutando(true);
     try {
       await _status({ data: { id: itemId, status } } as any);
       toast.success(tr("Estado actualizado", "Status atualizado", "Status updated"));
@@ -62,11 +74,14 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
       onAlterado();
     } catch (e: any) {
       toast.error(e?.message || tr("No se pudo actualizar", "Não foi possível atualizar", "Could not update"));
+    } finally {
+      setMutando(false);
     }
   }
 
   async function excluir() {
-    if (!itemId) return;
+    if (!itemId || mutando) return;
+    setMutando(true);
     try {
       await _del({ data: { id: itemId } } as any);
       toast.success(tr("Cita eliminada", "Compromisso excluído", "Appointment deleted"));
@@ -74,10 +89,24 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
       onAlterado();
     } catch (e: any) {
       toast.error(e?.message || tr("No se pudo eliminar", "Não foi possível excluir", "Could not delete"));
+    } finally {
+      setMutando(false);
     }
   }
 
   const resp = profissionais.find((p) => p.user_id === item?.profissional_id);
+  const mensagens = Array.isArray(dados?.mensagens) ? dados.mensagens : [];
+  const historico = Array.isArray(dados?.historico) ? dados.historico : [];
+  const modalidadeLabel = (m: string) => {
+    const map: Record<string, string> = {
+      presencial: tr("Presencial", "Presencial", "In person"),
+      ligacao: tr("Llamada", "Ligação", "Phone call"),
+      video: tr("Videollamada", "Videochamada", "Video call"),
+      whatsapp: "WhatsApp",
+      outro: tr("Otro", "Outro", "Other"),
+    };
+    return map[m] || MODALIDADES.find((x) => x.value === m)?.label || m;
+  };
 
   return (
     <>
@@ -91,7 +120,7 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
           </SheetHeader>
 
           {carregando && (
-            <div className="space-y-2 py-4">
+            <div role="status" aria-live="polite" aria-label={tr("Cargando detalles...", "Carregando detalhes...", "Loading details...")} className="space-y-2 py-4">
               <Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-24 w-full" />
             </div>
           )}
@@ -110,11 +139,11 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
                   texto={`${tr("Responsable", "Responsável", "Owner")}: ${resp?.nome || tr("Agenda de la empresa", "Agenda da empresa", "Company calendar")}`}
                 />
                 {item.modalidade && (
-                  <Linha icon={Video} texto={MODALIDADES.find((m) => m.value === item.modalidade)?.label || item.modalidade} />
+                  <Linha icon={Video} texto={modalidadeLabel(item.modalidade)} />
                 )}
                 {item.local && <Linha icon={MapPin} texto={item.local} />}
-                {item.link_reuniao && (
-                  <a href={item.link_reuniao} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-primary hover:underline">
+                {isSafeHttpUrl(item.link_reuniao) && (
+                  <a href={item.link_reuniao.trim()} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-primary hover:underline">
                     <ExternalLink className="w-4 h-4" /> {tr("Abrir enlace de la reunión", "Abrir link da reunião", "Open meeting link")}
                   </a>
                 )}
@@ -140,11 +169,11 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
                 <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
                   <MessageSquare className="w-3.5 h-3.5" /> {tr("Mensajes relacionados", "Mensagens relacionadas", "Related messages")}
                 </p>
-                {dados.mensagens.length === 0 && (
+                {mensagens.length === 0 && (
                   <p className="text-xs text-muted-foreground">{tr("No hay mensajes vinculados.", "Nenhuma mensagem vinculada.", "No linked messages.")}</p>
                 )}
                 <div className="space-y-1.5">
-                  {dados.mensagens.map((m: any) => (
+                  {mensagens.map((m: any) => (
                     <div key={m.id} className="rounded-md border p-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium truncate">{m.titulo || tr("Mensaje", "Mensagem", "Message")}</span>
@@ -162,11 +191,11 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
                 <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
                   <History className="w-3.5 h-3.5" /> {tr("Historial", "Histórico", "History")}
                 </p>
-                {dados.historico.length === 0 && (
+                {historico.length === 0 && (
                   <p className="text-xs text-muted-foreground">{tr("Sin cambios registrados.", "Sem alterações registradas.", "No changes recorded.")}</p>
                 )}
                 <ul className="space-y-1">
-                  {dados.historico.map((h: any) => (
+                  {historico.map((h: any) => (
                     <li key={h.id} className="text-[11px] text-muted-foreground">
                       {fmtDataHora(h.created_at)} — {h.acao}
                     </li>
@@ -180,30 +209,30 @@ export function DetailPanel({ itemId, onOpenChange, profissionais, podeEditar, o
                   <div className="grid grid-cols-2 gap-2">
                     {item.card_id && (
                       <Button variant="outline" size="sm" asChild>
-                        <a href={`/app/crm?card=${item.card_id}`}>{tr("Abrir contacto", "Abrir contato", "Open contact")}</a>
+                        <a href={`/app/crm?card=${encodeURIComponent(item.card_id)}`}>{tr("Abrir contacto", "Abrir contato", "Open contact")}</a>
                       </Button>
                     )}
                     {item.numero && (
                       <Button variant="outline" size="sm" asChild>
-                        <a href={`/app/conversas?numero=${item.numero}`}>{tr("Abrir conversación", "Abrir conversa", "Open chat")}</a>
+                        <a href={`/app/conversas?numero=${encodeURIComponent(item.numero)}`}>{tr("Abrir conversación", "Abrir conversa", "Open chat")}</a>
                       </Button>
                     )}
-                    <Button variant="outline" size="sm" onClick={() => mudarStatus("confirmado")}>
+                    <Button type="button" variant="outline" size="sm" disabled={mutando} onClick={() => mudarStatus("confirmado")}>
                       <Check className="w-4 h-4 mr-1" /> {tr("Confirmar", "Confirmar", "Confirm")}
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => onEditar(item)}>
+                    <Button type="button" variant="outline" size="sm" disabled={mutando} onClick={() => onEditar(item)}>
                       <Pencil className="w-4 h-4 mr-1" /> {tr("Editar", "Editar", "Edit")}
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => mudarStatus("concluido")}>
+                    <Button type="button" variant="outline" size="sm" disabled={mutando} onClick={() => mudarStatus("concluido")}>
                       <CheckCheck className="w-4 h-4 mr-1" /> {tr("Completar", "Concluir", "Complete")}
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => mudarStatus("falta")}>
+                    <Button type="button" variant="outline" size="sm" disabled={mutando} onClick={() => mudarStatus("falta")}>
                       <UserX className="w-4 h-4 mr-1" /> {tr("Marcar inasistencia", "Marcar falta", "Mark no-show")}
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setConfirmar("cancelar")}>
+                    <Button type="button" variant="outline" size="sm" disabled={mutando} onClick={() => setConfirmar("cancelar")}>
                       <Ban className="w-4 h-4 mr-1" /> {tr("Cancelar", "Cancelar", "Cancel")}
                     </Button>
-                    <Button variant="destructive" size="sm" onClick={() => setConfirmar("excluir")}>
+                    <Button type="button" variant="destructive" size="sm" disabled={mutando} onClick={() => setConfirmar("excluir")}>
                       <Trash2 className="w-4 h-4 mr-1" /> {tr("Eliminar", "Excluir", "Delete")}
                     </Button>
                   </div>

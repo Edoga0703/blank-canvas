@@ -144,7 +144,10 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
             .insert(payload)
             .select("id")
             .maybeSingle();
-          if (error) return cors(new Response(error.message, { status: 500 }));
+          if (error) {
+            console.error("[hooks/$token] Error insertando crm_card:", error.message);
+            return cors(new Response("Internal error", { status: 500 }));
+          }
 
           await (supabaseAdmin as any).from("lead_evento").insert({
             company_id: cid, card_id: inserted.id, tipo: "captura", descricao: `Lead via webhook "${hook.nome}"`,

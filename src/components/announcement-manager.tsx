@@ -23,8 +23,11 @@ export function AnnouncementManager() {
     load();
     
     // Load dismissed from local storage
-    const saved = localStorage.getItem("capiversa_dismissed_announcements");
-    if (saved) setDismissed(JSON.parse(saved));
+    try {
+      const saved = localStorage.getItem("capiversa_dismissed_announcements");
+      const parsed = saved ? JSON.parse(saved) : [];
+      if (Array.isArray(parsed)) setDismissed(parsed.filter((x) => typeof x === "string"));
+    } catch {}
   }, []);
 
   const dismiss = (id: string) => {

@@ -74,20 +74,20 @@ export const saveAddon = createServerFn({ method: "POST" })
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const payload: any = {
-      slug: (data.slug || "").toLowerCase().trim(),
-      nome: (data.nome || "").trim(),
+      slug: (typeof data.slug === "string" ? data.slug : "").toLowerCase().trim(),
+      nome: (typeof data.nome === "string" ? data.nome : "").trim(),
       descricao: data.descricao ?? null,
       tipo: data.tipo || "custom",
-      preco_cents: Number(data.preco_cents ?? 0),
+      preco_cents: Number.isFinite(Number(data.preco_cents ?? 0)) ? Math.max(0, Math.floor(Number(data.preco_cents ?? 0))) : 0,
       moeda: data.moeda || "BRL",
       intervalo: data.intervalo || "month",
-      checkout_url: (data.checkout_url || "").trim() || null,
+      checkout_url: (typeof data.checkout_url === "string" ? data.checkout_url : "").trim() || null,
       provider: data.provider || "manual",
-      external_product_id: (data.external_product_id || "").trim() || null,
+      external_product_id: (typeof data.external_product_id === "string" ? data.external_product_id : "").trim() || null,
       ativo: data.ativo ?? true,
-      ordem: Number(data.ordem ?? 0),
-      concede_usuarios: Math.max(0, Number(data.concede_usuarios ?? 0)),
-      concede_conexoes: Math.max(0, Number(data.concede_conexoes ?? 0)),
+      ordem: Number.isFinite(Number(data.ordem ?? 0)) ? Math.floor(Number(data.ordem ?? 0)) : 0,
+      concede_usuarios: Number.isFinite(Number(data.concede_usuarios ?? 0)) ? Math.max(0, Math.floor(Number(data.concede_usuarios ?? 0))) : 0,
+      concede_conexoes: Number.isFinite(Number(data.concede_conexoes ?? 0)) ? Math.max(0, Math.floor(Number(data.concede_conexoes ?? 0))) : 0,
     };
     if (!payload.slug || !payload.nome) throw new Error("Slug e nome são obrigatórios");
     if (data.id) {

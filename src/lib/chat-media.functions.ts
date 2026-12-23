@@ -10,7 +10,12 @@ const SIGN_TTL = 60 * 60 * 24 * 365; // 1 ano
 export function storagePathFromUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   const m = url.match(new RegExp(`/storage/v1/object/(?:sign|public|authenticated)/${BUCKET}/([^?]+)`));
-  return m?.[1] ? decodeURIComponent(m[1]) : null;
+  if (!m?.[1]) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null; // URL com % malformado: sem caminho, nao 500
+  }
 }
 
 /**
@@ -109,7 +114,7 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
           .from("produto")
           .select("foto_url, fotos")
           .eq("company_id", msg.company_id)
-          .ilike("nome", matchName[1].trim())
+          .ilike("nome", matchName[1].trim().replace(/[\\%_]/g, (m: string) => `\\${m}`))
           .maybeSingle();
         const prodImg = prod?.foto_url || (prod?.fotos && prod?.fotos[0]);
         if (prodImg && typeof prodImg === "string" && (prodImg.startsWith("http") || prodImg.includes("/api/public/catalog-media"))) {

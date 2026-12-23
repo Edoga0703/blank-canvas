@@ -26,6 +26,8 @@ export function FormulariosTab() {
     setLoading(true);
     try {
       setRows(((await list()) as LeadFormRow[]) ?? []);
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al cargar los formularios", "Erro ao carregar os formulários", "Failed to load forms"));
     } finally {
       setLoading(false);
     }
@@ -37,9 +39,14 @@ export function FormulariosTab() {
   const origin = "https://capiconversa.com";
 
   function copyLink(slug: string) {
+    if (!navigator.clipboard?.writeText) {
+      toast.error(tr("No se pudo copiar el enlace", "Não foi possível copiar o link", "Could not copy link"));
+      return;
+    }
     navigator.clipboard
       .writeText(`${origin}/f/${slug}`)
-      .then(() => toast.success(tr("Enlace copiado", "Link copiado", "Link copied")));
+      .then(() => toast.success(tr("Enlace copiado", "Link copiado", "Link copied")))
+      .catch(() => toast.error(tr("No se pudo copiar el enlace", "Não foi possível copiar o link", "Could not copy link")));
   }
 
   async function remove(id: string) {
@@ -75,6 +82,7 @@ export function FormulariosTab() {
           </p>
         </div>
         <Button
+          type="button"
           onClick={() => {
             setEditing(null);
             setOpen(true);
@@ -85,7 +93,7 @@ export function FormulariosTab() {
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> {tr("Cargando...", "Carregando...", "Loading...")}
         </div>
       ) : rows.length === 0 ? (
@@ -114,7 +122,7 @@ export function FormulariosTab() {
                       <a
                         href={`/f/${f.slug}`}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="text-xs text-muted-foreground hover:underline truncate block"
                       >
                         {origin}/f/{f.slug}
@@ -139,19 +147,33 @@ export function FormulariosTab() {
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    <Button size="sm" variant="outline" onClick={() => { setEditing(f); setOpen(true); }}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => { setEditing(f); setOpen(true); }}>
                       <Pencil className="size-3.5 mr-1" /> {tr("Editar", "Editar", "Edit")}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => copyLink(f.slug)}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => copyLink(f.slug)}>
                       <Copy className="size-3.5 mr-1" /> {tr("Copiar enlace", "Copiar link", "Copy link")}
-                    </Button>
-                    <Button size="sm" variant="ghost" asChild title={tr("Abrir enlace público", "Abrir link público", "Open public link")}>
-                      <a href={`/f/${f.slug}`} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /></a>
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
+                      asChild
+                      title={tr("Abrir enlace público", "Abrir link público", "Open public link")}
+                    >
+                      <a
+                        href={`/f/${f.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={tr("Abrir enlace público", "Abrir link público", "Open public link")}
+                      >
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
                       title={tr("Duplicar formulario", "Duplicar formulário", "Duplicate form")}
+                      aria-label={tr("Duplicar formulario", "Duplicar formulário", "Duplicate form")}
                       onClick={async () => {
                         try {
                           await dup({ data: { id: f.id } });
@@ -165,9 +187,11 @@ export function FormulariosTab() {
                       <Files className="size-3.5" />
                     </Button>
                     <Button
+                      type="button"
                       size="sm"
                       variant="ghost"
                       title={tr("Eliminar formulario", "Excluir formulário", "Delete form")}
+                      aria-label={tr("Eliminar formulario", "Excluir formulário", "Delete form")}
                       onClick={() => remove(f.id)}
                     >
                       <Trash2 className="size-3.5 text-red-600" />

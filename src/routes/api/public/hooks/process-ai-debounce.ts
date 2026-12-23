@@ -177,7 +177,7 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
           });
         } catch (error: any) {
           console.error("[process-ai-debounce]", error?.message);
-          return Response.json({ ok: false, error: error?.message }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno procesando cola IA." }, { status: 500 });
         }
       },
     },

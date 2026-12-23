@@ -41,7 +41,7 @@ export const saveDepartment = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await cid(supabase, userId);
-    const nome = data.nome.trim();
+    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Nome obrigatório.");
     const payload: any = {
       nome,
@@ -106,7 +106,7 @@ export const setDepartmentMembers = createServerFn({ method: "POST" })
     const { data: dept } = await supabase.from("department").select("id").eq("id", data.department_id).eq("company_id", companyId).maybeSingle();
     if (!dept) throw new Error("Departamento inválido.");
     await supabase.from("department_member").delete().eq("department_id", data.department_id);
-    if (data.user_ids.length) {
+    if (Array.isArray(data.user_ids) && data.user_ids.length) {
       const rows = data.user_ids.map((u) => ({ department_id: data.department_id, user_id: u }));
       const { error } = await supabase.from("department_member").insert(rows);
       if (error) throw new Error(error.message);

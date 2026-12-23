@@ -592,9 +592,6 @@ try {
   "src/lib/hsm-templates.functions.ts:syncHsmTemplatesFromMeta",
   "src/lib/invoices.functions.ts:setEmissor",
   "src/lib/lead-coach.functions.ts:analyzeLeadConversation",
-  // Falsos positivos verificados: escriben vía context.supabase (RLS user-scoped) y solo usan supabaseAdmin para SELECT id de colisión de slug global
-  "src/lib/lead-forms.functions.ts:saveLeadForm",
-  "src/lib/lead-forms.functions.ts:duplicateLeadForm",
   "src/lib/lead-photos.functions.ts:backfillLeadPhotos",
   "src/lib/lead-photos.functions.ts:resignLeadPhotoUrls",
   "src/lib/meta.functions.ts:backfillMetaProfiles",
@@ -629,7 +626,12 @@ try {
   "src/lib/whatsapp.functions.ts:sendWhatsappAudio",
   "src/lib/whatsapp.functions.ts:testAiReply",
   "src/lib/whatsapp.functions.ts:enqueueAgentPlaygroundJob",
-  "src/lib/whatsapp.functions.ts:notifyDisconnectedInstance"
+  "src/lib/whatsapp.functions.ts:notifyDisconnectedInstance",
+  // Justificados 2026-12-22 (tanda49, gate completo 12-48): supabaseAdmin solo
+  // hace SELECT de slug para unicidad global; la escritura va por
+  // context.supabase (RLS) acotada a company_id, con requireSupabaseAuth.
+  "src/lib/lead-forms.functions.ts:saveLeadForm",
+  "src/lib/lead-forms.functions.ts:duplicateLeadForm"
 ]);
   const guardRe = /assertPermission|assertSuper|requireAdminCompany|assertCompanyAdmin|assertCanManageTeam|assertCanEdit|requireCapacidade|requireAgentManager|assertAdmin|assertCompanyAdminOrOwner|requireSuperAdmin/;
   const adminViolations = [];

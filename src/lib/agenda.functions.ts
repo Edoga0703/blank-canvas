@@ -403,7 +403,7 @@ export const saveCompromisso = createServerFn({ method: "POST" })
       tipo: "compromisso",
       titulo: data.titulo ?? null,
       card_id: cardId,
-      numero: (data.numero || "").replace(/\D/g, ""),
+      numero: String(data.numero ?? "").replace(/\D/g, ""),
       nome_lead: data.nome_lead ?? null,
       empresa_nome: data.empresa_nome ?? null,
       tipo_id: data.tipo_id ?? null,
@@ -486,7 +486,7 @@ export const saveCompromisso = createServerFn({ method: "POST" })
     }
 
     // Participantes internos
-    if (row && data.participantes) {
+    if (row && Array.isArray(data.participantes)) {
       await supabase
         .from("agenda_participante")
         .delete()
@@ -534,7 +534,7 @@ export const saveCompromisso = createServerFn({ method: "POST" })
       if (data.titulo) partes.push(`Asunto: ${data.titulo}`);
       if (data.local) partes.push(`Lugar: ${data.local}`);
       if (data.link_reuniao) partes.push(`Enlace: ${data.link_reuniao}`);
-      const textoLembrete = (data.lembrete_mensagem || "").trim() || partes.join("\n");
+      const textoLembrete = (typeof data.lembrete_mensagem === "string" ? data.lembrete_mensagem : "").trim() || partes.join("\n");
       await supabase.from("mensagem_agendada").insert({
         company_id: c.companyId,
         tipo: "mensagem",
@@ -774,7 +774,7 @@ export const acaoEmMassa = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
     if (!c.isManager) throw new Error("Apenas administradores podem executar ações em massa.");
-    if (!data.ids.length) return { ok: true, afetados: 0 };
+    if (!Array.isArray(data.ids) || !data.ids.length) return { ok: true, afetados: 0 };
 
     if (data.acao === "cancelar") {
       const nowIso = new Date().toISOString();
@@ -966,7 +966,7 @@ export const saveMensagemProgramada = createServerFn({ method: "POST" })
       company_id: c.companyId,
       tipo: "mensagem",
       card_id: cardId,
-      numero: (data.numero || "").replace(/\D/g, ""),
+      numero: String(data.numero ?? "").replace(/\D/g, ""),
       nome_lead: data.nome_lead ?? null,
       titulo: data.titulo ?? null,
       mensagem: data.mensagem,
@@ -1166,7 +1166,7 @@ export const saveTipoAgendamento = createServerFn({ method: "POST" })
     if (!c.isManager) throw new Error("Sem permissão para alterar tipos de agendamento.");
     const payload = {
       company_id: c.companyId,
-      nome: data.nome.trim(),
+      nome: (typeof data.nome === "string" ? data.nome : "").trim(),
       cor: data.cor || "#0B22FE",
       duracao_padrao_min: data.duracao_padrao_min || 30,
       ativo: data.ativo ?? true,
@@ -1241,7 +1241,7 @@ export const saveDisponibilidade = createServerFn({ method: "POST" })
     let q = supabase.from("agenda_disponibilidade").delete().eq("company_id", c.companyId);
     q = data.user_id ? q.eq("user_id", data.user_id) : q.is("user_id", null);
     await q;
-    const rows = data.regras.map((r) => ({
+    const rows = (Array.isArray(data.regras) ? data.regras : []).map((r) => ({
       company_id: c.companyId,
       user_id: data.user_id,
       weekday: r.weekday,
@@ -1274,8 +1274,8 @@ export const saveLocal = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
     if (!c.isManager) throw new Error("Sem permissão para alterar locais de atendimento.");
-    const nome = (data.nome || "").trim();
-    const endereco = (data.endereco || "").trim();
+    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
+    const endereco = (typeof data.endereco === "string" ? data.endereco : "").trim();
     if (!nome || !endereco) throw new Error("Informe o nome e o endereço do local.");
     if (data.padrao) {
       await supabase.from("agenda_local").update({ padrao: false }).eq("company_id", c.companyId);

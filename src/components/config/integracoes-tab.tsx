@@ -126,7 +126,7 @@ export function IntegracoesTab() {
       numero: (data.get("numero")||"").toString(),
       nome: (data.get("nome")||"").toString(),
       mensagem: (data.get("mensagem")||"").toString()
-    }, JSON.parse(sessionStorage.getItem("capiversa_track")||"{}"));
+    }, (function(){ try { return JSON.parse(sessionStorage.getItem("capiversa_track")||"{}"); } catch(e){ return {}; } })());
     fetch(ENDPOINT, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body) })
       .then(function(r){ if(r.ok){ f.reset(); (f.dataset.capiversaRedirect ? location.href = f.dataset.capiversaRedirect : alert("Recebemos seu contato!")); } else { alert("Erro ao enviar."); } });
   });

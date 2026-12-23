@@ -88,7 +88,7 @@ export const updateTag = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cidv = await resolveCompanyId(supabase, userId);
-    const nome = data.nome.trim();
+    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Nome vazio.");
 
     const { data: currentTag } = await supabase
@@ -103,7 +103,7 @@ export const updateTag = createServerFn({ method: "POST" })
       .from("company_tag")
       .select("id")
       .eq("company_id", cidv)
-      .ilike("nome", nome)
+      .ilike("nome", nome.replace(/[\\%_]/g, (m: string) => `\\${m}`))
       .neq("id", data.id)
       .maybeSingle();
     if (clash) throw new Error("Já existe outra etiqueta com esse nome.");
@@ -159,9 +159,9 @@ export const createTag = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<CompanyTag> => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const nome = data.nome.trim();
+    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Nome vazio.");
-    const { data: existing } = await supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).ilike("nome", nome).maybeSingle();
+    const { data: existing } = await supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).ilike("nome", nome.replace(/[\\%_]/g, (m: string) => `\\${m}`)).maybeSingle();
     if (existing) return existing as CompanyTag;
     const { data: row, error } = await supabase.from("company_tag").insert({ company_id: cid, nome, cor: data.cor ?? "#8AA89A" }).select("id,nome,cor").maybeSingle();
     if (error || !row) throw new Error(error?.message ?? "Falha ao criar tag.");

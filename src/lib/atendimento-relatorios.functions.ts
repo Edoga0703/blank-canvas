@@ -253,8 +253,8 @@ export const analisarAtendimentosAtivos = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (role !== "owner" && role !== "admin") throw new Error("Acesso restrito à gestão.");
-    const limite = Math.min(Math.max(Number(data?.limite ?? 10), 1), 20);
-    const offset = Math.max(Number(data?.offset ?? 0), 0);
+    const limite = Number.isFinite(Number(data?.limite ?? 10)) ? Math.min(Math.max(Math.floor(Number(data?.limite ?? 10)), 1), 20) : 10;
+    const offset = Number.isFinite(Number(data?.offset ?? 0)) ? Math.max(Math.floor(Number(data?.offset ?? 0)), 0) : 0;
     const inicio = data.de ? `${data.de}T00:00:00.000Z` : null;
     const fim = data.ate ? `${data.ate}T23:59:59.999Z` : null;
 

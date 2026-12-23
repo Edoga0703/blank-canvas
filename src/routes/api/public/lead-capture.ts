@@ -187,7 +187,10 @@ export const Route = createFileRoute("/api/public/lead-capture")({
             .insert(payload)
             .select("id")
             .maybeSingle();
-          if (error) return cors(new Response(error.message, { status: 500 }));
+          if (error) {
+            console.error("[lead-capture] Error insertando crm_card:", error.message);
+            return cors(new Response("Internal error", { status: 500 }));
+          }
 
           await salvarExtras(inserted.id);
 

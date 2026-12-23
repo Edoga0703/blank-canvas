@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/public/hooks/process-meta-leads")({
           return Response.json({ ok: true, processed });
         } catch (error: any) {
           console.error("[process-meta-leads]", error?.message);
-          return Response.json({ ok: false, error: error?.message }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno procesando leads Meta." }, { status: 500 });
         }
       },
     },

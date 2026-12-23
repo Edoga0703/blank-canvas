@@ -1,5 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { resolveCompanyIdCached } from "./company-cache";
+
+const RESERVED_QUICK_REPLY_CATEGORIES = new Set(["__comment_templates__", "__chat_assist_config__"]);
 
 export type QuickReplyTipo = "texto" | "imagem" | "video" | "audio" | "documento";
 
@@ -19,23 +22,7 @@ export type QuickReply = {
 };
 
 async function currentCompanyId(supabase: any, userId: string): Promise<string> {
-  const { data } = await supabase
-    .from("company_user")
-    .select("company_id")
-    .eq("user_id", userId)
-    .eq("ativo", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (data?.company_id) return data.company_id as string;
-  const { data: isSuper } = await supabase.rpc("is_super_admin");
-  if (isSuper) {
-    const { data: firstCo } = await supabase
-      .from("company").select("id")
-      .order("created_at", { ascending: true }).limit(1).maybeSingle();
-    if (firstCo?.id) return firstCo.id as string;
-  }
-  throw new Error("Sem empresa ativa");
+  return resolveCompanyIdCached(supabase, userId);
 }
 
 export const listQuickReplies = createServerFn({ method: "GET" })
@@ -85,11 +72,13 @@ export const saveQuickReply = createServerFn({ method: "POST" })
     const texto = (d.texto || "").slice(0, 4000) || null;
     if (tipo === "texto" && !texto) throw new Error("Texto obrigatório");
     if (tipo !== "texto" && !d.media_url) throw new Error("Mídia obrigatória");
+    const categoriaRaw = (d.categoria || "Geral").trim().slice(0, 60) || "Geral";
+    const categoria = RESERVED_QUICK_REPLY_CATEGORIES.has(categoriaRaw) ? "Geral" : categoriaRaw;
     return {
       id: d.id,
       atalho,
       titulo: (d.titulo || "").trim().slice(0, 120) || null,
-      categoria: (d.categoria || "Geral").trim().slice(0, 60) || "Geral",
+      categoria,
       tipo,
       texto,
       media_url: d.media_url || null,
@@ -100,18 +89,24 @@ export const saveQuickReply = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
+    const { getUserScope } = await import("./user-scope");
+    const scope = await getUserScope(context.supabase, context.userId, cid);
     if (data.favorito) {
-      const { count, error: countError } = await context.supabase
+      let countQuery = context.supabase
         .from("quick_reply")
         .select("id", { count: "exact", head: true })
         .eq("company_id", cid)
         .eq("favorito", true)
+        .neq("categoria", "__comment_templates__")
+        .neq("categoria", "__chat_assist_config__")
         .neq("id", data.id ?? "00000000-0000-0000-0000-000000000000");
+      if (scope.onlyMine) countQuery = countQuery.eq("user_id", context.userId);
+      const { count, error: countError } = await countQuery;
       if (countError) throw new Error(countError.message);
       if ((count ?? 0) >= 5) throw new Error("Você pode favoritar no máximo 5 mensagens rápidas");
     }
     if (data.id) {
-      const { error } = await context.supabase
+      let updQuery = context.supabase
         .from("quick_reply")
         .update({
           atalho: data.atalho, titulo: data.titulo, categoria: data.categoria,
@@ -119,8 +114,14 @@ export const saveQuickReply = createServerFn({ method: "POST" })
           media_url: data.media_url, media_mime: data.media_mime, media_nome: data.media_nome,
           favorito: data.favorito,
         })
-        .eq("id", data.id).eq("company_id", cid);
+        .eq("id", data.id)
+        .eq("company_id", cid)
+        .neq("categoria", "__comment_templates__")
+        .neq("categoria", "__chat_assist_config__");
+      if (scope.onlyMine) updQuery = updQuery.eq("user_id", context.userId);
+      const { data: updated, error } = await updQuery.select("id").maybeSingle();
       if (error) throw new Error(error.message);
+      if (!updated) throw new Error("Resposta rápida não encontrada ou sem permissão.");
       return { ok: true };
     }
     const { error } = await context.supabase.from("quick_reply").insert({
@@ -142,9 +143,17 @@ export const deleteQuickReply = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
-    const { error } = await context.supabase
-      .from("quick_reply").delete()
-      .eq("id", data.id).eq("company_id", cid);
+    const { getUserScope } = await import("./user-scope");
+    const scope = await getUserScope(context.supabase, context.userId, cid);
+    let delQuery = context.supabase
+      .from("quick_reply")
+      .delete()
+      .eq("id", data.id)
+      .eq("company_id", cid)
+      .neq("categoria", "__comment_templates__")
+      .neq("categoria", "__chat_assist_config__");
+    if (scope.onlyMine) delQuery = delQuery.eq("user_id", context.userId);
+    const { error } = await delQuery;
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -157,20 +166,32 @@ export const toggleQuickReplyFavorito = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
+    const { getUserScope } = await import("./user-scope");
+    const scope = await getUserScope(context.supabase, context.userId, cid);
     if (data.favorito) {
-      const { count, error: countError } = await context.supabase
+      let countQuery = context.supabase
         .from("quick_reply")
         .select("id", { count: "exact", head: true })
         .eq("company_id", cid)
         .eq("favorito", true)
+        .neq("categoria", "__comment_templates__")
+        .neq("categoria", "__chat_assist_config__")
         .neq("id", data.id);
+      if (scope.onlyMine) countQuery = countQuery.eq("user_id", context.userId);
+      const { count, error: countError } = await countQuery;
       if (countError) throw new Error(countError.message);
       if ((count ?? 0) >= 5) throw new Error("Você pode favoritar no máximo 5 mensagens rápidas");
     }
-    const { error } = await context.supabase
+    let updQuery = context.supabase
       .from("quick_reply")
       .update({ favorito: data.favorito })
-      .eq("id", data.id).eq("company_id", cid);
+      .eq("id", data.id)
+      .eq("company_id", cid)
+      .neq("categoria", "__comment_templates__")
+      .neq("categoria", "__chat_assist_config__");
+    if (scope.onlyMine) updQuery = updQuery.eq("user_id", context.userId);
+    const { data: updated, error } = await updQuery.select("id").maybeSingle();
     if (error) throw new Error(error.message);
+    if (!updated) throw new Error("Resposta rápida não encontrada ou sem permissão.");
     return { ok: true };
   });

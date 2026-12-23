@@ -879,8 +879,8 @@ function ConversasPage() {
     if (!companyId || !numero) return;
     markConvUnread(companyId, numero, userId);
     setReadMap((p) => ({ ...p, [numero]: CONV_FORCE_UNREAD }));
-    toast.success("Conversa marcada como não lida");
-  }, [companyId, userId]);
+    toast.success(t("chat.marked_unread", undefined, "Conversación marcada como no leída"));
+  }, [companyId, userId, t]);
 
   // Não lidas no padrão WhatsApp: mensagens de entrada posteriores à última
   // leitura OU à última resposta enviada pela equipe naquela conversa.
@@ -4181,20 +4181,20 @@ function ConversasPage() {
                                   type="button"
                                   onClick={(e) => e.stopPropagation()}
                                   className="size-5 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground transition-colors"
-                                  aria-label="Opções"
+                                  aria-label={t("chat.options", undefined, "Opciones")}
                                 >
                                   <ChevronDown className="size-3.5" />
                                 </button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" sideOffset={8} className="w-40 rounded-xl shadow-lg border-[color:var(--hairline)]">
                                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); markUnread(c.numero); }}>
-                                  <MessageSquareText className="size-3.5 mr-2" /> Marcar como não lida
+                                  <MessageSquareText className="size-3.5 mr-2" /> {t("chat.mark_unread", undefined, "Marcar como no leída")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); runAction(c.numero, "arquivar"); }}>
-                                  <Package className="size-3.5 mr-2" /> Arquivar
+                                  <Package className="size-3.5 mr-2" /> {t("chat.archive", undefined, "Archivar")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); runAction(c.numero, pauses[c.numero] === false ? "bloquear" : "desbloquear"); }}>
-                                  <Ban className="size-3.5 mr-2" /> {pauses[c.numero] === false ? "Bloquear" : "Desbloquear"}
+                                  <Ban className="size-3.5 mr-2" /> {pauses[c.numero] === false ? t("chat.block", undefined, "Bloquear") : t("chat.unblock", undefined, "Desbloquear")}
                                 </DropdownMenuItem>
                                 {canDeleteChats && (
                                   <>
@@ -4203,23 +4203,23 @@ function ConversasPage() {
                                       className="text-red-500 focus:text-red-500 focus:bg-red-50"
                                       onClick={(e) => { 
                                         e.stopPropagation(); 
-                                        if(confirm(`Deseja apagar a conversa de "${c.nome || c.numero}" apenas no sistema Capiconversa?`)) {
+                                        if(confirm(t("chat.confirm_remove_local", { name: c.nome || c.numero }, `¿Quitar la conversación de "${c.nome || c.numero}" solo en el sistema Capiconversa?`))) {
                                           runAction(c.numero, "excluir_local"); 
                                         }
                                       }}
                                     >
-                                      <Trash2 className="size-3.5 mr-2" /> Remover do sistema
+                                      <Trash2 className="size-3.5 mr-2" /> {t("chat.remove_from_system", undefined, "Quitar del sistema")}
                                     </DropdownMenuItem>
                                     <DropdownMenuItem 
                                       className="text-red-500 focus:text-red-500 focus:bg-red-50 font-semibold"
                                       onClick={(e) => { 
                                         e.stopPropagation(); 
-                                        if(confirm(`ATENÇÃO: Ação IRREVERSÍVEL.\n\nExcluir conversa de "${c.nome || c.numero}" no WhatsApp (celular) e no sistema?`)) {
+                                        if(confirm(t("chat.confirm_delete_wa", { name: c.nome || c.numero }, `ATENCIÓN: Acción IRREVERSIBLE.\n\n¿Eliminar la conversación de "${c.nome || c.numero}" en WhatsApp (teléfono) y en el sistema?`))) {
                                           runAction(c.numero, "excluir"); 
                                         }
                                       }}
                                     >
-                                      <Trash className="size-3.5 mr-2" /> Excluir no WhatsApp
+                                      <Trash className="size-3.5 mr-2" /> {t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp")}
                                     </DropdownMenuItem>
                                   </>
                                 )}
@@ -8013,7 +8013,7 @@ function ContactPickerDialog({
     const t = setTimeout(async () => {
       let query = supabase.from("crm_cards").select("numero,nome").eq("company_id", companyId)
         .order("ultima_em", { ascending: false, nullsFirst: false }).limit(50);
-      const term = q.trim();
+      const term = q.trim().replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (term) query = query.or(`nome.ilike.%${term}%,numero.ilike.%${term}%`);
       const { data } = await query;
       if (!cancel) { setRows((data ?? []) as any); setLoading(false); }

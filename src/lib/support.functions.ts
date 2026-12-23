@@ -484,12 +484,12 @@ export const saveSupportConfig = createServerFn({ method: "POST" })
       auto_reply_message: String(data.auto_reply_message || "").slice(0, 2000),
       offhours_enabled: !!data.offhours_enabled,
       offhours_message: String(data.offhours_message || "").slice(0, 2000),
-      horario_inicio: Math.min(23, Math.max(0, Number(data.horario_inicio ?? 9))),
-      horario_fim: Math.min(24, Math.max(1, Number(data.horario_fim ?? 18))),
+      horario_inicio: Number.isFinite(Number(data.horario_inicio ?? 9)) ? Math.min(23, Math.max(0, Math.floor(Number(data.horario_inicio ?? 9)))) : 9,
+      horario_fim: Number.isFinite(Number(data.horario_fim ?? 18)) ? Math.min(24, Math.max(1, Math.floor(Number(data.horario_fim ?? 18)))) : 18,
       dias_semana: Array.isArray(data.dias_semana) ? data.dias_semana.map(Number) : [1, 2, 3, 4, 5],
       csat_enabled: !!data.csat_enabled,
       csat_message: String(data.csat_message || "").slice(0, 500),
-      auto_resolve_dias: Math.min(30, Math.max(0, Number(data.auto_resolve_dias ?? 0))),
+      auto_resolve_dias: Number.isFinite(Number(data.auto_resolve_dias ?? 0)) ? Math.min(30, Math.max(0, Math.floor(Number(data.auto_resolve_dias ?? 0)))) : 0,
       updated_at: new Date().toISOString(),
     };
     const { error } = await supabaseAdmin.from("support_config").update(patch).eq("id", true);

@@ -7,30 +7,35 @@ type Opcoes = {
   profissionais: Profissional[];
   filtrosResumo: string[];
   titulo?: string;
+  locale?: string;
+  lang?: string;
 };
 
 const AZUL: [number, number, number] = [11, 34, 254];
 const CINZA: [number, number, number] = [110, 116, 134];
 const LINHA: [number, number, number] = [226, 229, 238];
 
-export function exportarCompromissosPdf({ itens, servicos, profissionais, filtrosResumo, titulo = "Relatório de Compromissos" }: Opcoes) {
+export function exportarCompromissosPdf({ itens, servicos, profissionais, filtrosResumo, titulo, locale, lang }: Opcoes) {
+  const pick = (es: string, pt: string, en: string) => (lang === "pt" ? pt : lang === "en" ? en : es);
+  const safeLocale = locale || undefined;
+  const reportTitle = titulo || pick("Reporte de Citas", "Relatório de Compromissos", "Appointments Report");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const larg = doc.internal.pageSize.getWidth();
   const alt = doc.internal.pageSize.getHeight();
   const M = 28;
-  const geradoEm = new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  const geradoEm = new Date().toLocaleString(safeLocale, { dateStyle: "short", timeStyle: "short" });
 
   const ordenados = itens.slice().sort((a, b) => a.agendado_para.localeCompare(b.agendado_para));
 
   const util = larg - M * 2;
   const pesos = [
-    { k: "data", label: "Data", p: 0.085 },
-    { k: "hora", label: "Hora", p: 0.055 },
-    { k: "contato", label: "Contato", p: 0.215 },
-    { k: "telefone", label: "Telefone", p: 0.145 },
-    { k: "tipo", label: "Serviço / Título", p: 0.215 },
-    { k: "resp", label: "Responsável", p: 0.145 },
-    { k: "status", label: "Status", p: 0.14 },
+    { k: "data", label: pick("Fecha", "Data", "Date"), p: 0.085 },
+    { k: "hora", label: pick("Hora", "Hora", "Time"), p: 0.055 },
+    { k: "contato", label: pick("Contacto", "Contato", "Contact"), p: 0.215 },
+    { k: "telefone", label: pick("Teléfono", "Telefone", "Phone"), p: 0.145 },
+    { k: "tipo", label: pick("Servicio / Título", "Serviço / Título", "Service / Title"), p: 0.215 },
+    { k: "resp", label: pick("Responsable", "Responsável", "Owner"), p: 0.145 },
+    { k: "status", label: pick("Estado", "Status", "Status"), p: 0.14 },
   ] as const;
   const cols = pesos.map((c) => ({ ...c, w: util * c.p }));
   const PAD = 4;
@@ -53,15 +58,15 @@ export function exportarCompromissosPdf({ itens, servicos, profissionais, filtro
       doc.setTextColor(255, 255, 255);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(18);
-      doc.text(titulo, M, 38);
+      doc.text(reportTitle, M, 38);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(`Gerado em ${geradoEm} · ${ordenados.length} compromisso(s)`, M, 56);
+      doc.text(`${pick("Generado el", "Gerado em", "Generated on")} ${geradoEm} · ${ordenados.length} ${pick("cita(s)", "compromisso(s)", "appointment(s)")}`, M, 56);
       y = 100;
       if (filtrosResumo.length) {
         doc.setTextColor(...CINZA);
         doc.setFontSize(9);
-        const txt = doc.splitTextToSize(`Filtros: ${filtrosResumo.join(" · ")}`, larg - M * 2);
+        const txt = doc.splitTextToSize(`${pick("Filtros", "Filtros", "Filters")}: ${filtrosResumo.join(" · ")}`, larg - M * 2);
         doc.text(txt, M, y);
         y += txt.length * 12 + 8;
       }
@@ -102,13 +107,13 @@ export function exportarCompromissosPdf({ itens, servicos, profissionais, filtro
   let diaAtual = "";
   for (const i of ordenados) {
     const d = new Date(i.agendado_para);
-    const dia = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+    const dia = d.toLocaleDateString(safeLocale, { day: "2-digit", month: "2-digit", year: "2-digit" });
     garantirEspaco(20);
     const st = STATUS_COMPROMISSO[i.status];
     const valores: Record<string, string> = {
       data: dia === diaAtual ? "" : dia,
       hora: fmtHora(i.agendado_para),
-      contato: i.nome_lead || "Sem nome",
+      contato: i.nome_lead || pick("Sin nombre", "Sem nome", "Unnamed"),
       telefone: i.numero || "—",
       tipo: servicos.find((s) => s.id === i.servico_id)?.nome || i.titulo || "—",
       resp: profissionais.find((p) => p.user_id === i.profissional_id)?.nome || "—",
@@ -137,7 +142,15 @@ export function exportarCompromissosPdf({ itens, servicos, profissionais, filtro
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     doc.setTextColor(...CINZA);
-    doc.text("Nenhum compromisso encontrado para os filtros selecionados.", M, y + 10);
+    doc.text(
+      pick(
+        "No se encontraron citas para los filtros seleccionados.",
+        "Nenhum compromisso encontrado para os filtros selecionados.",
+        "No appointments found for the selected filters.",
+      ),
+      M,
+      y + 10,
+    );
   }
 
   const total = doc.getNumberOfPages();
@@ -148,9 +161,9 @@ export function exportarCompromissosPdf({ itens, servicos, profissionais, filtro
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...CINZA);
-    doc.text("Capiconversa · Central de Agendamentos", M, alt - 24);
-    doc.text(`Página ${p} de ${total}`, larg - M, alt - 24, { align: "right" });
+    doc.text(pick("Capiconversa · Agenda", "Capiconversa · Central de Agendamentos", "Capiconversa · Appointments"), M, alt - 24);
+    doc.text(`${pick("Página", "Página", "Page")} ${p} ${pick("de", "de", "of")} ${total}`, larg - M, alt - 24, { align: "right" });
   }
 
-  doc.save(`compromissos-${new Date().toISOString().slice(0, 10)}.pdf`);
+  doc.save(`${pick("citas", "compromissos", "appointments")}-${new Date().toISOString().slice(0, 10)}.pdf`);
 }

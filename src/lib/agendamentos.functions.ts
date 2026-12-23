@@ -138,7 +138,7 @@ export const saveAgendamento = createServerFn({ method: "POST" })
       company_id: companyId,
       tipo,
       card_id: data.card_id ?? null,
-      numero: (data.numero || "").replace(/\D/g, ""),
+      numero: String(data.numero ?? "").replace(/\D/g, ""),
       nome_lead: data.nome_lead ?? null,
       titulo: data.titulo ?? null,
       mensagem: data.mensagem,

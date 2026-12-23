@@ -71,24 +71,40 @@ export const saveProduto = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
+    const nomeClean = (typeof data.nome === "string" ? data.nome : "").trim();
+    if (!nomeClean) throw new Error("Nome do item é obrigatório.");
+    const sanitizePhotoUrl = (raw: unknown): string | null => {
+      if (typeof raw !== "string") return null;
+      const u = raw.trim();
+      if (!u) return null;
+      if (u.startsWith("/") && !u.startsWith("//")) return u;
+      try {
+        const parsed = new URL(u);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") return u;
+      } catch {}
+      return null;
+    };
     const tipo: CatalogoTipo = data.tipo === "servico" ? "servico" : "produto";
+    const rawFotoUrl = sanitizePhotoUrl(data.foto_url);
     const fotosClean = Array.isArray(data.fotos)
-      ? data.fotos.map((u) => String(u || "").trim()).filter(Boolean)
-      : (data.foto_url ? [data.foto_url.trim()] : []);
-    const fotoPrincipal = fotosClean[0] || data.foto_url?.trim() || null;
+      ? data.fotos.map((u) => sanitizePhotoUrl(u)).filter((u): u is string => Boolean(u))
+      : (rawFotoUrl ? [rawFotoUrl] : []);
+    const fotoPrincipal = fotosClean[0] || rawFotoUrl || null;
+    const precoNum = Number(data.preco);
+    const duracaoNum = Number(data.duracao_min);
 
     const payload: any = {
       company_id: companyId,
-      nome: data.nome.trim(),
-      preco: Math.max(0, Number(data.preco) || 0),
-      descricao: data.descricao?.trim() || null,
+      nome: nomeClean,
+      preco: Number.isFinite(precoNum) ? Math.max(0, precoNum) : 0,
+      descricao: (typeof data.descricao === "string" ? data.descricao.trim() : "") || null,
       foto_url: fotoPrincipal,
       fotos: fotosClean,
-      sku: data.sku?.trim() || null,
-      categoria: data.categoria?.trim() || null,
+      sku: (typeof data.sku === "string" ? data.sku.trim() : "") || null,
+      categoria: (typeof data.categoria === "string" ? data.categoria.trim() : "") || null,
       ativo: data.ativo ?? true,
       tipo,
-      duracao_min: tipo === "servico" ? Math.max(5, Math.round(Number(data.duracao_min) || 30)) : null,
+      duracao_min: tipo === "servico" ? (Number.isFinite(duracaoNum) ? Math.min(1440, Math.max(5, Math.round(duracaoNum))) : 30) : null,
       agendavel: tipo === "servico" ? (data.agendavel ?? true) : false,
     };
     if (data.cor !== undefined) {
@@ -113,10 +129,12 @@ export const deleteProduto = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("ID do item inválido.");
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
-    const { error } = await supabase.from("produto").delete().eq("id", data.id).eq("company_id", companyId);
+    const { error } = await supabase.from("produto").delete().eq("id", id).eq("company_id", companyId);
     if (error) throw error;
     return { ok: true };
   });
@@ -277,14 +295,22 @@ export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
         ? await migrateUrl(p.foto_url, p.nome, 0)
         : nextFotos[0] || null;
 
-      await (supabaseAdmin as any)
+      const finalFotos = nextFotos.length > 0 ? nextFotos : (nextFotoUrl ? [nextFotoUrl] : []);
+      const changed =
+        nextFotoUrl !== (p.foto_url ?? null) ||
+        finalFotos.length !== rawFotos.length ||
+        finalFotos.some((u, idx) => u !== rawFotos[idx]);
+      if (!changed) continue;
+
+      const { error: updErr } = await (supabaseAdmin as any)
         .from("produto")
         .update({
           foto_url: nextFotoUrl,
-          fotos: nextFotos.length > 0 ? nextFotos : (nextFotoUrl ? [nextFotoUrl] : []),
+          fotos: finalFotos,
         } as any)
         .eq("id", p.id)
         .eq("company_id", companyId);
+      if (updErr) throw updErr;
 
       migratedProducts += 1;
     }

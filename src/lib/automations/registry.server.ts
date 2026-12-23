@@ -447,7 +447,7 @@ export async function resolveMessagingTarget(
         .from("whatsapp_instances")
         .select("id, instance_name")
         .eq("company_id", ctx.companyId)
-        .ilike("provider", `%${provPattern}%`)
+        .ilike("provider", `%${provPattern.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`)
         .in("status", ["connected", "ativo", "open", "ready"])
         .limit(1)
         .maybeSingle();

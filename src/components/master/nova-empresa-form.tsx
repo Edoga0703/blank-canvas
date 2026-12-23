@@ -11,7 +11,13 @@ import { useMasterT } from "@/lib/i18n/master-translations";
 type Plan = { id: string; nome: string; preco_cents: number; moeda: string; intervalo: string; trial_days: number };
 
 function fmt(cents: number, moeda?: string | null) {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda || "BRL" }).format(cents / 100);
+  const code = moeda || "BRL";
+  const value = Number.isFinite(cents) ? cents / 100 : 0;
+  try {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: code }).format(value);
+  } catch {
+    return `${code} ${value.toFixed(2)}`;
+  }
 }
 
 export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {

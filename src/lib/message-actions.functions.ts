@@ -59,7 +59,7 @@ export const editMessage = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const novo = data.texto.trim();
+    const novo = (typeof data.texto === "string" ? data.texto : "").trim();
     if (!novo) throw new Error("Texto vazio.");
 
     const { data: cur } = await supabase

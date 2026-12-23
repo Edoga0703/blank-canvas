@@ -109,7 +109,13 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 
 
 export function formatBRL(cents: number, moeda?: string | null) {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda || "BRL" }).format((cents ?? 0) / 100);
+  const code = moeda || "BRL";
+  const value = Number.isFinite(cents) ? cents / 100 : 0;
+  try {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: code }).format(value);
+  } catch {
+    return `${code} ${value.toFixed(2)}`;
+  }
 }
 function intervalLabel(ciclo: string | null | undefined) {
   switch (ciclo) {

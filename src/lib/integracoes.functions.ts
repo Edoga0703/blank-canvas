@@ -147,7 +147,7 @@ export const importarClientesIntegracao = createServerFn({ method: "POST" })
     if (!adapter.importarClientes) throw new Error("Esta integração não importa clientes.");
 
     const meta = INTEGRACOES[data.servico]!;
-    const paginas = Math.min(Math.max(Number(data.paginas ?? 2), 1), 10);
+    const paginas = Number.isFinite(Number(data.paginas ?? 2)) ? Math.min(Math.max(Math.floor(Number(data.paginas ?? 2)), 1), 10) : 2;
 
     // primeira etapa do funil comercial
     const { data: pipe } = await (context.supabase as any)
@@ -245,7 +245,7 @@ export const importarPedidosIntegracao = createServerFn({ method: "POST" })
     if (!adapter.importarPedidos) throw new Error("Esta integração não importa pedidos.");
     const { emitWebhook } = await import("@/lib/webhooks.server");
     const meta = INTEGRACOES[data.servico]!;
-    const paginas = Math.min(Math.max(Number(data.paginas ?? 2), 1), 10);
+    const paginas = Number.isFinite(Number(data.paginas ?? 2)) ? Math.min(Math.max(Math.floor(Number(data.paginas ?? 2)), 1), 10) : 2;
 
     let criados = 0;
     let ignorados = 0;
@@ -333,7 +333,7 @@ export const enviarContatosIntegracao = createServerFn({ method: "POST" })
     const adapter = getAdapter(data.servico);
     if (!adapter.enviarContato) throw new Error("Esta integração não recebe contatos.");
 
-    const limite = Math.min(Math.max(Number(data.limite ?? 100), 1), 300);
+    const limite = Number.isFinite(Number(data.limite ?? 100)) ? Math.min(Math.max(Math.floor(Number(data.limite ?? 100)), 1), 300) : 100;
     const { data: cards } = await (context.supabase as any)
       .from("crm_cards")
       .select("nome, numero, email, status, tipo_contato")

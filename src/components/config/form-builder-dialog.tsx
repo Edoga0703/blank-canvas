@@ -109,9 +109,51 @@ export function FormBuilderDialog({
       );
       return;
     }
+    if (d.pos_envio === "redirect") {
+      const target = (d.redirect_url ?? "").trim();
+      let validRedirect = false;
+      try {
+        const parsed = new URL(target);
+        validRedirect = parsed.protocol === "https:" || parsed.protocol === "http:";
+      } catch {
+        validRedirect = false;
+      }
+      if (!validRedirect) {
+        toast.error(
+          tr(
+            "Ingresa una URL de destino válida que comience con https:// o http://.",
+            "Informe uma URL de destino válida começando com https:// ou http://.",
+            "Enter a valid destination URL starting with https:// or http://.",
+          ),
+        );
+        return;
+      }
+    }
+    const cleanCampos = campos.map((c) =>
+      c.tipo === "select"
+        ? { ...c, opcoes: (c.opcoes ?? []).map((s) => s.trim()).filter(Boolean) }
+        : c,
+    );
+    const cleanTheme: FormTheme = {
+      ...theme,
+      bullets: (theme.bullets ?? []).map((s) => s.trim()).filter(Boolean),
+    };
+    const cleanTags = (d.tags ?? []).map((s) => s.trim()).filter(Boolean);
+    const cleanValor =
+      typeof d.valor_padrao === "number" && Number.isFinite(d.valor_padrao) && d.valor_padrao >= 0
+        ? d.valor_padrao
+        : null;
+    const payload: Draft = {
+      ...d,
+      campos: cleanCampos,
+      theme: cleanTheme,
+      tags: cleanTags,
+      valor_padrao: cleanValor,
+      redirect_url: d.pos_envio === "redirect" ? (d.redirect_url ?? "").trim() : d.redirect_url,
+    };
     setSaving(true);
     try {
-      await save({ data: d as any });
+      await save({ data: payload as any });
       toast.success(tr("Formulario guardado", "Formulário salvo", "Form saved"));
       onOpenChange(false);
       onSaved();
@@ -172,13 +214,39 @@ export function FormBuilderDialog({
                         value={c.label}
                         onChange={(e) => setCampos(campos.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
                       />
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title={tr("Subir campo", "Mover para cima", "Move up")} onClick={() => move(i, -1)}>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        disabled={i === 0}
+                        title={tr("Subir campo", "Mover para cima", "Move up")}
+                        aria-label={tr("Subir campo", "Mover para cima", "Move up")}
+                        onClick={() => move(i, -1)}
+                      >
                         <ArrowUp className="size-3.5" />
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title={tr("Bajar campo", "Mover para baixo", "Move down")} onClick={() => move(i, 1)}>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        disabled={i === campos.length - 1}
+                        title={tr("Bajar campo", "Mover para baixo", "Move down")}
+                        aria-label={tr("Bajar campo", "Mover para baixo", "Move down")}
+                        onClick={() => move(i, 1)}
+                      >
                         <ArrowDown className="size-3.5" />
                       </Button>
-                      <Button size="icon" variant="ghost" className="h-8 w-8" title={tr("Eliminar campo", "Remover campo", "Remove field")} onClick={() => setCampos(campos.filter((_, j) => j !== i))}>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        title={tr("Eliminar campo", "Remover campo", "Remove field")}
+                        aria-label={tr("Eliminar campo", "Remover campo", "Remove field")}
+                        onClick={() => setCampos(campos.filter((_, j) => j !== i))}
+                      >
                         <Trash2 className="size-3.5 text-red-600" />
                       </Button>
                     </div>
@@ -214,15 +282,15 @@ export function FormBuilderDialog({
                       <Input
                         className="h-8"
                         placeholder={tr("Opciones separadas por coma", "Opções separadas por vírgula", "Comma-separated options")}
-                        value={(c.opcoes ?? []).join(", ")}
+                        value={(c.opcoes ?? []).join(",")}
                         onChange={(e) =>
-                          setCampos(campos.map((x, j) => (j === i ? { ...x, opcoes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) } : x)))
+                          setCampos(campos.map((x, j) => (j === i ? { ...x, opcoes: e.target.value.split(",") } : x)))
                         }
                       />
                     )}
                   </div>
                 ))}
-                <Button variant="outline" size="sm" onClick={addCampo}>
+                <Button type="button" variant="outline" size="sm" onClick={addCampo}>
                   <Plus className="size-4 mr-1" /> {tr("Agregar campo", "Adicionar campo", "Add field")}
                 </Button>
               </TabsContent>
@@ -280,7 +348,7 @@ export function FormBuilderDialog({
                   <Textarea
                     rows={3}
                     value={(theme.bullets ?? []).join("\n")}
-                    onChange={(e) => setTheme({ bullets: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })}
+                    onChange={(e) => setTheme({ bullets: e.target.value.split("\n") })}
                   />
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
@@ -334,15 +402,20 @@ export function FormBuilderDialog({
                     <Label>{tr("Valor predeterminado de la oportunidad", "Valor padrão da oportunidade", "Default deal value")}</Label>
                     <Input
                       type="number"
+                      min={0}
                       value={d.valor_padrao ?? ""}
-                      onChange={(e) => setD((p) => ({ ...p, valor_padrao: e.target.value ? Number(e.target.value) : null }))}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const num = Number(raw);
+                        setD((p) => ({ ...p, valor_padrao: raw !== "" && Number.isFinite(num) && num >= 0 ? num : null }));
+                      }}
                     />
                   </div>
                   <div>
                     <Label>{tr("Etiquetas (separadas por coma)", "Tags (separadas por vírgula)", "Tags (comma-separated)")}</Label>
                     <Input
-                      value={(d.tags ?? []).join(", ")}
-                      onChange={(e) => setD((p) => ({ ...p, tags: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) }))}
+                      value={(d.tags ?? []).join(",")}
+                      onChange={(e) => setD((p) => ({ ...p, tags: e.target.value.split(",") }))}
                     />
                   </div>
                 </div>
@@ -409,8 +482,8 @@ export function FormBuilderDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
-          <Button onClick={handleSave} disabled={saving}>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
+          <Button type="button" onClick={handleSave} disabled={saving}>
             {saving && <Loader2 className="size-4 mr-1.5 animate-spin" />} {tr("Guardar formulario", "Salvar formulário", "Save form")}
           </Button>
         </DialogFooter>

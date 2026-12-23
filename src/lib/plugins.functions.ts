@@ -80,7 +80,7 @@ export const savePlugin = createServerFn({ method: "POST" })
       banner_subtitulo: data.banner_subtitulo ?? null,
       tipo_efeito: data.tipo_efeito ?? "capacidade",
       gratuito: data.gratuito !== false,
-      preco_mensal: Number(data.preco_mensal ?? 0),
+      preco_mensal: Number.isFinite(Number(data.preco_mensal ?? 0)) ? Math.max(0, Number(data.preco_mensal ?? 0)) : 0,
       capacidade_slug: data.capacidade_slug ?? data.slug,
       modulo_rota: data.modulo_rota ?? null,
       checkout_url: data.checkout_url ?? null,

@@ -115,7 +115,7 @@ export const crmTools: ToolDefinition[] = [
         query = query.contains("tags", [args.tag.trim()]);
       }
       if (typeof args.query === "string" && args.query.trim()) {
-        const clean = args.query.trim().replace(/[,()*%]/g, "");
+        const clean = args.query.trim().replace(/[,()*]/g, "").replace(/[\\%_]/g, (m: string) => `\\${m}`);
         if (clean) {
           query = query.or(`nome.ilike.%${clean}%,numero.ilike.%${clean}%`);
         }

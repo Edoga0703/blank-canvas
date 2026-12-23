@@ -56,9 +56,17 @@ export function SettingsArea({
   const _saveDisp = useServerFn(saveDisponibilidade);
   const _delBloq = useServerFn(deleteBloqueio);
 
+  const defaultTz = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Caracas";
+    } catch {
+      return "America/Caracas";
+    }
+  }, []);
+
   const [alvo, setAlvo] = useState<string>("empresa");
   const [regras, setRegras] = useState<Regra[]>(regrasPadrao());
-  const [extras, setExtras] = useState({ duracao: 30, folga: 0, antecedencia: 0, maxDias: 60, tz: "America/Sao_Paulo" });
+  const [extras, setExtras] = useState({ duracao: 30, folga: 0, antecedencia: 0, maxDias: 60, tz: defaultTz });
   const [todas, setTodas] = useState<any[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
@@ -99,12 +107,35 @@ export function SettingsArea({
       folga: p?.folga_min ?? 0,
       antecedencia: p?.antecedencia_min_min ?? 0,
       maxDias: p?.antecedencia_max_dias ?? 60,
-      tz: p?.timezone || "America/Sao_Paulo",
+      tz: p?.timezone || defaultTz,
     });
     setRegras(base);
   }, [alvo, todas]);
 
   async function salvarDisponibilidade() {
+    for (const r of regras) {
+      if (!r.ativo) continue;
+      if (!r.start_time || !r.end_time || r.end_time <= r.start_time) {
+        toast.error(
+          tr(
+            `Horario inválido en ${dias[r.weekday]}: la hora de fin debe ser posterior al inicio.`,
+            `Horário inválido em ${dias[r.weekday]}: o fim deve ser depois do início.`,
+            `Invalid hours on ${dias[r.weekday]}: end time must be after start time.`,
+          ),
+        );
+        return;
+      }
+      if ((r.interval_start || r.interval_end) && (!r.interval_start || !r.interval_end || r.interval_end <= r.interval_start)) {
+        toast.error(
+          tr(
+            `Descanso inválido en ${dias[r.weekday]}: completa inicio y fin válidos.`,
+            `Intervalo inválido em ${dias[r.weekday]}: informe início e fim válidos.`,
+            `Invalid break on ${dias[r.weekday]}: enter valid start and end times.`,
+          ),
+        );
+        return;
+      }
+    }
     setSalvando(true);
     try {
       await _saveDisp({
@@ -156,7 +187,7 @@ export function SettingsArea({
           </div>
 
           {carregando ? (
-            <div className="space-y-2">
+            <div role="status" aria-live="polite" aria-label={tr("Cargando disponibilidad...", "Carregando disponibilidade...", "Loading availability...")} className="space-y-2">
               {[0, 1, 2, 3].map((i) => <div key={i} className="h-10 rounded-md bg-muted animate-pulse" />)}
             </div>
           ) : (
@@ -197,7 +228,7 @@ export function SettingsArea({
             <Campo label={tr("Plazo máximo (días)", "Prazo máximo (dias)", "Max booking window (days)")} value={extras.maxDias} onChange={(v) => setExtras({ ...extras, maxDias: v })} />
           </div>
 
-          <Button size="sm" onClick={salvarDisponibilidade} disabled={salvando || !podeEditarAlvo}>
+          <Button type="button" size="sm" onClick={salvarDisponibilidade} disabled={salvando || !podeEditarAlvo}>
             {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />} {tr("Guardar disponibilidad", "Salvar disponibilidade", "Save availability")}
           </Button>
           {!podeEditarAlvo && (
@@ -233,7 +264,7 @@ export function SettingsArea({
 
       <Secao valor="bloqueios" titulo={tr("Feriados y bloqueos", "Feriados e bloqueios", "Holidays & blocks")}>
         <div className="space-y-2">
-          <Button size="sm" onClick={onNovoBloqueio}><Plus className="w-4 h-4 mr-1" /> {tr("Nuevo bloqueo", "Novo bloqueio", "New block")}</Button>
+          <Button type="button" size="sm" onClick={onNovoBloqueio}><Plus className="w-4 h-4 mr-1" /> {tr("Nuevo bloqueo", "Novo bloqueio", "New block")}</Button>
           {bloqueios.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {tr("No hay bloqueos registrados en el período visible.", "Nenhum bloqueio cadastrado no período visível.", "No blocks registered in the visible range.")}
@@ -252,6 +283,7 @@ export function SettingsArea({
                     </p>
                   </div>
                   <Button
+                    type="button"
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
@@ -313,7 +345,17 @@ function Campo({ label, value, onChange }: { label: string; value: number; onCha
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id} className="text-xs">{label}</Label>
-      <Input id={id} type="number" min={0} className="h-8" value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <Input
+        id={id}
+        type="number"
+        min={0}
+        className="h-8"
+        value={value}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          onChange(Number.isFinite(n) && n >= 0 ? n : 0);
+        }}
+      />
     </div>
   );
 }

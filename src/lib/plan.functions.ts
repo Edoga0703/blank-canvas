@@ -74,7 +74,7 @@ export const importContacts = createServerFn({ method: "POST" })
   .inputValidator((d: { contatos: Array<{ numero: string; nome?: string | null }> }) => {
     const list = Array.isArray(d.contatos) ? d.contatos : [];
     const clean = list
-      .map((c) => ({ numero: String(c.numero || "").replace(/\D/g, ""), nome: (c.nome ?? "")?.toString().trim() || null }))
+      .map((c) => ({ numero: String(c?.numero || "").replace(/\D/g, ""), nome: (c?.nome ?? "")?.toString().trim() || null }))
       .filter((c) => c.numero.length >= 8);
     return { contatos: clean };
   })

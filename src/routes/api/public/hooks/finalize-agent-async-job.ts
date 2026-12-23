@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/public/hooks/finalize-agent-async-job
           return Response.json({ ok: result.ok, status: result.status, alreadyFinalized: result.alreadyFinalized ?? false });
         } catch (e: any) {
           console.error("[finalize-agent-async-job]", e?.message || e);
-          return Response.json({ ok: false, error: e?.message || "Error interno" }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno finalizando job." }, { status: 500 });
         }
       },
     },

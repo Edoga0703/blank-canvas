@@ -327,7 +327,7 @@ export const fetchKanbanStageMore = createServerFn({ method: "POST" })
     }
 
     if (data.search) {
-      const safe = data.search.replace(/[%_,()]/g, "");
+      const safe = data.search.replace(/[,()*]/g, "").replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (safe) {
         q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
       }

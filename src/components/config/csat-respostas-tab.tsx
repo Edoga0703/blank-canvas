@@ -9,20 +9,26 @@ import { toast } from "sonner";
 import { useLanguage } from "@/lib/i18n/context";
 import { getCsatReport } from "@/lib/csat-reports.functions";
 
-function fmtMedia(n: number | null, locale: string) {
+function fmtMedia(n: number | null, locale?: string) {
   if (n == null) return "—";
-  return locale.startsWith("en") ? n.toFixed(2) : n.toFixed(2).replace(".", ",");
+  return (locale ?? "").startsWith("en") ? n.toFixed(2) : n.toFixed(2).replace(".", ",");
 }
 function fmtPct(n: number) {
   return `${Math.round(n * 100)}%`;
 }
-function fmtData(iso: string | null, locale: string) {
-  return iso ? new Date(iso).toLocaleString(locale || "es-ES", { dateStyle: "short", timeStyle: "short" }) : "—";
+function csvCell(v: unknown): string {
+  const raw = String(v ?? "").replace(/[\r\n]+/g, " ").trim();
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function fmtData(iso: string | null, locale?: string) {
+  return iso ? new Date(iso).toLocaleString(locale || undefined, { dateStyle: "short", timeStyle: "short" }) : "—";
 }
 
 export function CsatRespostasTab() {
   const { tr, localeCode } = useLanguage();
-  const locale = localeCode || "es-ES";
+  const locale = localeCode || undefined;
   const fetchFn = useServerFn(getCsatReport);
   const [dias, setDias] = useState(30);
   const [atendenteId, setAtendenteId] = useState<string>("todos");
@@ -54,21 +60,36 @@ export function CsatRespostasTab() {
       "Contact;Number;Score;Comment;Agent;Sent at;Answered at",
     );
     const linhas = respostas.map((r: any) =>
-      [r.contato_nome ?? "", r.numero, r.score ?? "", (r.comentario ?? "").replace(/[;\n]/g, " "), r.atendente_nome, fmtData(r.enviado_em, locale), fmtData(r.respondido_em, locale)].join(";")
+      [
+        csvCell(r.contato_nome ?? ""),
+        csvCell(r.numero),
+        csvCell(r.score ?? ""),
+        csvCell(r.comentario ?? ""),
+        csvCell(r.atendente_nome),
+        csvCell(fmtData(r.enviado_em, locale)),
+        csvCell(fmtData(r.respondido_em, locale)),
+      ].join(";"),
     );
     return [head, ...linhas].join("\n");
   }, [respostas, locale]);
 
   function exportar() {
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `${tr("satisfaccion", "satisfacao", "satisfaction")}-${dias}d.csv`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  if (loading && !data) return <Card className="p-6"><Loader2 className="size-4 animate-spin" /></Card>;
+  if (loading && !data) {
+    return (
+      <Card role="status" aria-live="polite" aria-label={tr("Cargando respuestas...", "Carregando respostas...", "Loading responses...")} className="p-6">
+        <Loader2 className="size-4 animate-spin" />
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -95,7 +116,15 @@ export function CsatRespostasTab() {
             </SelectContent>
           </Select>
         )}
-        <Button variant="outline" size="sm" className="ml-auto h-9" onClick={exportar} disabled={!respostas.length}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ml-auto h-9"
+          onClick={exportar}
+          disabled={!respostas.length}
+          aria-label={tr("Exportar respuestas en CSV", "Exportar respostas em CSV", "Export responses as CSV")}
+        >
           <Download className="size-4 mr-1.5" /> CSV
         </Button>
       </div>

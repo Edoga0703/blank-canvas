@@ -17,7 +17,14 @@ function safeMetaMediaUrl(value: string) {
 
 function fileNameFor(row: any, url: URL) {
   if (row.file_name) return String(row.file_name).slice(0, 180);
-  const fromPath = decodeURIComponent(url.pathname.split("/").pop() ?? "").replace(/[^a-zA-Z0-9._-]/g, "-");
+  const rawName = url.pathname.split("/").pop() ?? "";
+  let decodedName = rawName;
+  try {
+    decodedName = decodeURIComponent(rawName);
+  } catch {
+    // % malformado no path da Meta: usa o nome cru sanitizado abaixo
+  }
+  const fromPath = decodedName.replace(/[^a-zA-Z0-9._-]/g, "-");
   if (fromPath && /\.[a-z0-9]{2,6}$/i.test(fromPath)) return fromPath.slice(-180);
   const ext = String(row.mime_type ?? "").split("/")[1]?.split(";")[0] || (row.kind === "video" ? "mp4" : row.kind === "audio" ? "ogg" : "jpg");
   return `meta-${row.id}.${ext}`;

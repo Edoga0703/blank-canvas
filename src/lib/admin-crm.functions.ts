@@ -117,7 +117,7 @@ export const sendAdminBroadcastNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }) => {
     await assertSuper(context as never);
-    if (!data.texto.trim()) throw new Error("Mensagem vazia");
+    if (!(typeof data.texto === "string" ? data.texto : "").trim()) throw new Error("Mensagem vazia");
     const { sendAdminBroadcast } = await import("@/lib/admin-crm.server");
     return sendAdminBroadcast(data.segmento as never, data.texto);
   });

@@ -37,8 +37,14 @@ export function BlockDialog({
   const [salvando, setSalvando] = useState(false);
 
   async function salvar() {
+    if (!dia || !inicio || !fim) {
+      return toast.error(tr("Completa la fecha y el horario de inicio y fin.", "Preencha a data e os horários de início e fim.", "Fill in the date, start time and end time."));
+    }
     const ini = new Date(`${dia}T${inicio}`);
     const f = new Date(`${dia}T${fim}`);
+    if (Number.isNaN(ini.getTime()) || Number.isNaN(f.getTime())) {
+      return toast.error(tr("Fecha u horario inválido.", "Data ou horário inválido.", "Invalid date or time."));
+    }
     if (f <= ini) {
       return toast.error(tr("La hora de fin debe ser posterior al inicio.", "O fim deve ser depois do início.", "End time must be after start time."));
     }
@@ -104,8 +110,8 @@ export function BlockDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
-          <Button onClick={salvar} disabled={salvando}>{tr("Bloquear", "Bloquear", "Block")}</Button>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
+          <Button type="button" onClick={salvar} disabled={salvando}>{tr("Bloquear", "Bloquear", "Block")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

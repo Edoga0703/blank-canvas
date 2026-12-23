@@ -40,7 +40,12 @@ export const transcribeAudio = createServerFn({ method: "POST" })
       throw new Error("Áudio excede o limite máximo de 15 MB.");
     }
 
-    const bin = Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0));
+    let bin: Uint8Array<ArrayBuffer>;
+    try {
+      bin = Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0));
+    } catch {
+      throw new Error("Áudio inválido. Grave novamente.");
+    }
     if (bin.byteLength < 1024) {
       throw new Error("Gravação muito curta. Tente novamente.");
     }

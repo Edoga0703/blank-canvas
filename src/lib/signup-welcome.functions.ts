@@ -14,7 +14,7 @@ export const DEFAULT_WELCOME_MESSAGE =
 function renderMessage(tpl: string, vars: { nome: string; email: string; telefone: string }) {
   let out = tpl || DEFAULT_WELCOME_MESSAGE;
   for (const [k, v] of Object.entries(vars)) {
-    out = out.replaceAll(`{{${k}}}`, v || "").replaceAll(`{${k}}`, v || "");
+    out = out.replaceAll(`{{${k}}}`, () => v || "").replaceAll(`{${k}}`, () => v || "");
   }
   // variáveis das réguas que não se aplicam no cadastro
   return out.replace(/\{\{?\s*(plano|dias|empresa)\s*\}?\}/g, "").trim();
@@ -57,9 +57,9 @@ export const sendSignupWelcome = createServerFn({ method: "POST" })
     }
     const effectiveUserId = context.userId;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const nome = (data.nome || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
-    const email = (data.email || "").replace(/[\r\n]+/g, " ").trim().slice(0, 160);
-    const parsed = parseBrPhone(data.telefone || "");
+    const nome = (typeof data.nome === "string" ? data.nome : "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+    const email = (typeof data.email === "string" ? data.email : "").replace(/[\r\n]+/g, " ").trim().slice(0, 160);
+    const parsed = parseBrPhone(typeof data.telefone === "string" ? data.telefone : String(data.telefone ?? ""));
     const telefone = parsed.numero;
     const log = async (status: string, erro?: string) => {
       await (supabaseAdmin as any).from("signup_welcome_log").insert({
@@ -214,7 +214,7 @@ export const testSignupWelcome = createServerFn({ method: "POST" })
     await assertSuper(context.supabase, context.userId);
     const cfg = await loadConfig();
     if (!cfg.company_id) throw new Error("Escolha a conexão de WhatsApp que fará o envio.");
-    const parsed = parseBrPhone(data.telefone || "");
+    const parsed = parseBrPhone(typeof data.telefone === "string" ? data.telefone : String(data.telefone ?? ""));
     if (!parsed.valid) throw new Error(parsed.reason || "Número inválido");
     const { getActiveInstance, waSendText } = await import("@/lib/wa-dispatch.server");
     const inst = await getActiveInstance(cfg.company_id);

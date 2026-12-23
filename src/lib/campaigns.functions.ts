@@ -200,8 +200,8 @@ export const searchCampaignContacts = createServerFn({ method: "POST" })
       .order("ultima_em", { ascending: false, nullsFirst: false })
       .limit(data.limit);
     if (data.q) {
-      const safe = data.q.replace(/[,()]/g, " ").trim();
-      q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
+      const safe = data.q.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
+      if (safe) q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
     }
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
@@ -273,7 +273,10 @@ type CampaignInput = {
 
 export const saveCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: CampaignInput) => d)
+  .inputValidator((d: CampaignInput) => {
+    const n = (v?: number) => (v === undefined || !Number.isFinite(v) ? undefined : Math.floor(v));
+    return { ...d, intervalo_min_seg: n(d.intervalo_min_seg), intervalo_max_seg: n(d.intervalo_max_seg), pausa_apos_envios: n(d.pausa_apos_envios), pausa_duracao_min: n(d.pausa_duracao_min), limite_diario: n(d.limite_diario), pular_ativos_dias: n(d.pular_ativos_dias), velocidade_msg_seg: n(d.velocidade_msg_seg) };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);

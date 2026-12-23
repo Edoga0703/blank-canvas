@@ -60,8 +60,8 @@ export const listHsmTemplates = createServerFn({ method: "GET" })
     status: d?.status ?? "all",
     instanceId: d?.instanceId ?? "all",
     categoria: d?.categoria ?? "all",
-    page: Math.max(1, Number(d?.page) || 1),
-    pageSize: Math.min(100, Math.max(5, Number(d?.pageSize) || 10)),
+    page: Math.max(1, Math.trunc(Number(d?.page) || 1)),
+    pageSize: Math.min(100, Math.max(5, Math.trunc(Number(d?.pageSize) || 10))),
   }))
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
@@ -77,7 +77,7 @@ export const listHsmTemplates = createServerFn({ method: "GET" })
       .eq("company_id", companyId)
       .order("created_at", { ascending: false });
 
-    if (data.search) q = q.ilike("nome", `%${data.search}%`);
+    if (data.search) q = q.ilike("nome", `%${data.search.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
     if (data.status !== "all") q = q.eq("status", data.status);
     if (data.categoria !== "all") q = q.eq("categoria", data.categoria);
     if (data.instanceId !== "all") q = q.eq("instance_id", data.instanceId);
@@ -156,6 +156,24 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "campanhas.manage");
+
+    // Validar botones URL/PHONE antes de guardar o enviar a Meta
+    for (const b of data.botoes as HsmButton[]) {
+      if (b.type === "URL") {
+        const u = String(b.valor || "").trim();
+        if (!/^https?:\/\/.+/i.test(u)) {
+          throw new Error("Botón URL inválido: debe iniciar con http:// o https://.");
+        }
+      } else if (b.type === "PHONE") {
+        const digits = String(b.valor || "").replace(/\D/g, "");
+        if (digits.length < 8 || digits.length > 15) {
+          throw new Error("Botón de teléfono inválido: indica un número E.164 válido.");
+        }
+      }
+    }
+
     let status: HsmStatus = data.submitToMeta ? "pendente" : "rascunho";
     let metaTemplateId: string | null = null;
     let metaUltimoErro: string | null = null;
@@ -184,8 +202,8 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
           components.push({
             type: "BUTTONS",
             buttons: data.botoes.map((b: HsmButton) => {
-              if (b.type === "URL") return { type: "URL", text: b.texto, url: b.valor || "https://example.com" };
-              if (b.type === "PHONE") return { type: "PHONE_NUMBER", text: b.texto, phone_number: b.valor || "+5511999999999" };
+              if (b.type === "URL") return { type: "URL", text: b.texto, url: String(b.valor || "").trim() };
+              if (b.type === "PHONE") return { type: "PHONE_NUMBER", text: b.texto, phone_number: String(b.valor || "").trim() };
               return { type: "QUICK_REPLY", text: b.texto };
             }),
           });
@@ -276,15 +294,18 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
       variaveis: data.variaveis,
       status,
       ...(metaTemplateId ? { meta_template_id: metaTemplateId } : {}),
-      ...(metaUltimoErro ? { meta_ultimo_erro: metaUltimoErro } : {}),
+      meta_ultimo_erro: metaUltimoErro,
     };
     if (data.id) {
-      const { error } = await context.supabase
+      const { data: updated, error } = await context.supabase
         .from("message_hsm_template")
         .update(payload)
         .eq("id", data.id)
-        .eq("company_id", companyId);
+        .eq("company_id", companyId)
+        .select("id")
+        .maybeSingle();
       if (error) throw new Error(error.message);
+      if (!updated) throw new Error("Template não encontrado");
       return { ok: true, id: data.id, status, metaTemplateId };
     }
     const { data: ins, error } = await context.supabase
@@ -304,6 +325,8 @@ export const deleteHsmTemplate = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "campanhas.manage");
     const { error } = await context.supabase
       .from("message_hsm_template")
       .delete()
@@ -318,6 +341,8 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
   .inputValidator((d: { instanceId?: string }) => ({ instanceId: d?.instanceId && d.instanceId !== "all" ? d.instanceId : null }))
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "campanhas.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     let instancesToSync: any[] = [];
@@ -413,6 +438,7 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
           variaveis: {},
           status,
           meta_template_id: t.id ?? null,
+          ...(status === "aprovado" ? { meta_ultimo_erro: null } : {}),
         };
         const { data: existing } = await (supabaseAdmin as any)
           .from("message_hsm_template")
@@ -422,7 +448,11 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
           .eq("nome", nome)
           .maybeSingle();
         const op = existing?.id
-          ? (supabaseAdmin as any).from("message_hsm_template").update(payload).eq("id", existing.id)
+          ? (supabaseAdmin as any)
+              .from("message_hsm_template")
+              .update(payload)
+              .eq("id", existing.id)
+              .eq("company_id", companyId)
           : (supabaseAdmin as any).from("message_hsm_template").insert(payload);
         const { error } = await op;
         if (!error) imported++;

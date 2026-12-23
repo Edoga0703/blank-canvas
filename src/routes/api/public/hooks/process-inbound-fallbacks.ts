@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/public/hooks/process-inbound-fallback
           return Response.json({ ok: true, processed });
         } catch (error: any) {
           console.error("[process-inbound-fallbacks]", error?.message);
-          return Response.json({ ok: false, error: error?.message }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno procesando fallbacks." }, { status: 500 });
         }
       },
     },

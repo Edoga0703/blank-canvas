@@ -152,10 +152,12 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
       hasPermission(resolvedPerms.permissions, "relatorios.view");
     const scopedOwnerId = canViewAllMetrics ? null : userId;
 
-    const desde = startFrom(data.range);
+    const customRange = parseCustom(data.range);
+    const desde = customRange ? customRange.from : startFrom(data.range);
     const desdeIso = desde.toISOString();
+    const hastaIso = customRange ? customRange.to.toISOString() : null;
 
-    const [pipelines, stages, departments, cards, historico, members] = await Promise.all([
+    const [pipelines, stages, departments, cards, historicoRaw, members] = await Promise.all([
       fetchAll(supabase, "crm_pipeline", "id, nome, tipo, entrada, ativo", (q: any) => q.eq("company_id", companyId)),
       fetchAll(supabase, "crm_stage", "id, nome, ordem, tipo, pipeline_id, department_id, sla_horas", (q: any) => q.eq("company_id", companyId)),
       fetchAll(supabase, "department", "id, nome, pipeline_id, ativo", (q: any) => q.eq("company_id", companyId)),
@@ -173,11 +175,17 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
         supabase,
         "crm_card_stage_history",
         "card_id, pipeline_id, stage_from, stage_to, stage_from_nome, stage_to_nome, tempo_na_etapa_seg, created_at",
-        (q: any) => q.eq("company_id", companyId).gte("created_at", desdeIso).order("created_at", { ascending: true }).order("id", { ascending: true }),
+        (q: any) => {
+          let x = q.eq("company_id", companyId).gte("created_at", desdeIso);
+          if (hastaIso) x = x.lte("created_at", hastaIso);
+          return x.order("created_at", { ascending: true }).order("id", { ascending: true });
+        },
       ),
       fetchAll(supabase, "company_user", "user_id, role", (q: any) => q.eq("company_id", companyId).eq("ativo", true)),
     ]);
 
+    const cardById = new Map<string, any>(cards.map((c: any) => [c.id, c]));
+    const historico = scopedOwnerId ? historicoRaw.filter((h: any) => cardById.has(h.card_id)) : historicoRaw;
     const stageById = new Map<string, any>(stages.map((s: any) => [s.id, s]));
     const depById = new Map<string, any>(departments.map((d: any) => [d.id, d]));
     const pipeById = new Map<string, any>(pipelines.map((p: any) => [p.id, p]));
@@ -252,7 +260,7 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
     // entrada por hora / dia da semana
     const porHora = new Map<string, number>();
     const porDia = new Map<string, number>();
-    const novos = cards.filter((c: any) => c.created_at && c.created_at >= desdeIso);
+    const novos = cards.filter((c: any) => c.created_at && c.created_at >= desdeIso && (!hastaIso || c.created_at <= hastaIso));
     for (const c of novos) {
       const d = new Date(c.created_at);
       const hh = `${String(d.getHours()).padStart(2, "0")}h`;
@@ -274,7 +282,11 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
           supabase,
           "mensagens",
           "numero, direcao, autor, created_at",
-          (q: any) => q.eq("company_id", companyId).gte("created_at", desdeIso).in("numero", numeros).order("created_at", { ascending: true }).order("id", { ascending: true }),
+          (q: any) => {
+            let x = q.eq("company_id", companyId).gte("created_at", desdeIso);
+            if (hastaIso) x = x.lte("created_at", hastaIso);
+            return x.in("numero", numeros).order("created_at", { ascending: true }).order("id", { ascending: true });
+          },
         );
         const primeiraEntrada = new Map<string, number>();
         const primeiraSaida = new Map<string, number>();
@@ -283,7 +295,10 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
           if (m.direcao === "entrada") {
             if (!primeiraEntrada.has(m.numero)) primeiraEntrada.set(m.numero, t);
           } else if (m.autor !== "ia" && m.autor !== "automacao") {
-            if (!primeiraSaida.has(m.numero)) primeiraSaida.set(m.numero, t);
+            const tIn = primeiraEntrada.get(m.numero);
+            if (tIn !== undefined && t > tIn && !primeiraSaida.has(m.numero)) {
+              primeiraSaida.set(m.numero, t);
+            }
           }
         }
         for (const [num, tIn] of primeiraEntrada) {
@@ -367,7 +382,6 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
     let concluidasTotal = 0;
     const mConcAtend = new Map<string, number>();
     const mConcSetor = new Map<string, number>();
-    const cardById = new Map<string, any>(cards.map((c: any) => [c.id, c]));
     for (const h of historico) {
       const to = stageById.get(h.stage_to ?? "");
       if (to?.tipo !== "ganho") continue;
@@ -417,7 +431,12 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
         supabase,
         "csat_response",
         "score, numero, enviado_por, enviado_em",
-        (q: any) => q.eq("company_id", companyId).gte("enviado_em", desdeIso).not("score", "is", null),
+        (q: any) => {
+          let x = q.eq("company_id", companyId).gte("enviado_em", desdeIso);
+          if (hastaIso) x = x.lte("enviado_em", hastaIso);
+          if (scopedOwnerId) x = x.eq("enviado_por", scopedOwnerId);
+          return x.not("score", "is", null);
+        },
       );
       const setorPorNumero = new Map<string, string>();
       for (const c of cards) if (c.numero) setorPorNumero.set(c.numero, setorDoCard(c) ?? "Sem setor");
@@ -425,7 +444,7 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
       const agrAtend = new Map<string, { soma: number; n: number }>();
       for (const r of respostas) {
         const s = Number(r.score);
-        if (!s) continue;
+        if (!(s >= 1 && s <= 5)) continue;
         const setor = setorPorNumero.get(r.numero) ?? "Sem setor";
         const a = agrSetor.get(setor) ?? { soma: 0, n: 0 };
         a.soma += s; a.n++; agrSetor.set(setor, a);

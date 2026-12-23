@@ -41,7 +41,7 @@ export const listAuditLog = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId?: string | null; limit?: number }) => ({
     companyId: d.companyId ?? null,
-    limit: Math.max(20, Math.min(500, Math.floor(d.limit ?? 100))),
+    limit: Math.max(20, Math.min(500, Number.isFinite(d.limit) ? Math.floor(d.limit as number) : 100)),
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -202,7 +202,7 @@ export const listBillingEvents = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { onlyFailed?: boolean; limit?: number }) => ({
     onlyFailed: !!d.onlyFailed,
-    limit: Math.max(20, Math.min(500, Math.floor(d.limit ?? 100))),
+    limit: Math.max(20, Math.min(500, Number.isFinite(d.limit) ? Math.floor(d.limit as number) : 100)),
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);

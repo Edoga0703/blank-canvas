@@ -24,26 +24,20 @@ export type CsatAgentStat = {
   detratores: number;
 };
 
-async function loadRole(supabase: any, userId: string, companyId: string): Promise<string> {
-  const { data } = await supabase
-    .from("company_user")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("company_id", companyId)
-    .maybeSingle();
-  return (data?.role as string) ?? "atendente";
-}
-
 export const getCsatReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { dias?: number; atendenteId?: string | null }) => d ?? {})
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const role = await loadRole(supabase, userId, companyId);
-    const isAdmin = role === "owner" || role === "admin";
+    const { getUserEffectivePermissions } = await import("./permissions.server");
+    const { hasPermission } = await import("./permissions");
+    const resolvedPerms = await getUserEffectivePermissions(supabase, companyId, userId);
+    const isAdmin =
+      resolvedPerms.isSuperAdmin ||
+      hasPermission(resolvedPerms.permissions, "relatorios.view");
 
-    const dias = Math.min(Math.max(data?.dias ?? 30, 1), 365);
+    const dias = Math.min(Math.max(Number.isFinite(data?.dias) ? Math.floor(data.dias as number) : 30, 1), 365);
     const desde = new Date(Date.now() - dias * 86400_000).toISOString();
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -108,7 +102,7 @@ export const getCsatReport = createServerFn({ method: "POST" })
     }).sort((a, b) => (b.media ?? -1) - (a.media ?? -1));
 
     const enviados = respostas.length;
-    const respondidas = respostas.filter((r) => r.score != null);
+    const respondidas = respostas.filter((r) => r.score != null && r.score >= 1 && r.score <= 5);
     const media = respondidas.length
       ? respondidas.reduce((a, r) => a + (r.score as number), 0) / respondidas.length
       : null;

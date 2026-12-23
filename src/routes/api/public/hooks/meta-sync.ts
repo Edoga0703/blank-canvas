@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/public/hooks/meta-sync")({
           return Response.json({ ok: true, full, results });
         } catch (error) {
           console.error("[meta-sync]", error);
-          return Response.json({ ok: false, error: error instanceof Error ? error.message : "Falha na sincronização Meta" }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno sincronizando Meta." }, { status: 500 });
         }
       },
     },

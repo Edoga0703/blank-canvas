@@ -1205,7 +1205,7 @@ export const buscarContatosParaGrupo = createServerFn({ method: "POST" })
       .limit(80);
 
     if (q) {
-      const safe = q.replace(/[%_,()]/g, " ").trim();
+      const safe = q.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (safe) {
         query = query.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
       }

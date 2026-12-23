@@ -23,7 +23,9 @@ export const saveLeadForm = createServerFn({ method: "POST" })
   .inputValidator((d: Partial<LeadFormRow> & { id?: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const nome = (data.nome || "").trim();
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "crm.edit_stages");
+    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
     if (!nome) throw new Error("Dê um nome ao formulário.");
     const rawRedirect = data.redirect_url ? String(data.redirect_url).trim() : null;
     if (rawRedirect && !/^https?:\/\//i.test(rawRedirect)) {
@@ -31,7 +33,7 @@ export const saveLeadForm = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    let slug = slugifyForm(data.slug || nome);
+    let slug = slugifyForm(typeof data.slug === "string" && data.slug ? data.slug : nome);
 
     // garante slug único globalmente (RLS do usuário oculta slugs de outras empresas)
     for (let i = 0; i < 20; i++) {
@@ -41,7 +43,7 @@ export const saveLeadForm = createServerFn({ method: "POST" })
         .eq("slug", slug)
         .maybeSingle();
       if (!clash || (clash.id === data.id && clash.company_id === cid)) break;
-      slug = `${slugifyForm(data.slug || nome)}-${Math.random().toString(36).slice(2, 6)}`;
+      slug = `${slugifyForm(typeof data.slug === "string" && data.slug ? data.slug : nome)}-${Math.random().toString(36).slice(2, 6)}`;
     }
 
     let safePipelineId: string | null = data.pipeline_id ?? null;
@@ -122,6 +124,8 @@ export const deleteLeadForm = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "crm.edit_stages");
     const { error } = await (context.supabase as any)
       .from("lead_form")
       .delete()
@@ -136,6 +140,8 @@ export const duplicateLeadForm = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "crm.edit_stages");
     const { data: src } = await (context.supabase as any)
       .from("lead_form")
       .select("*")

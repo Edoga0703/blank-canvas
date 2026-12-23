@@ -14,6 +14,7 @@ export const getWorkspaceBaseLayout = createServerFn({ method: "GET" })
       .select("role")
       .eq("company_id", data.workspaceId)
       .eq("user_id", context.userId)
+      .eq("ativo", true)
       .maybeSingle();
     if (!me) return null;
 
@@ -23,6 +24,7 @@ export const getWorkspaceBaseLayout = createServerFn({ method: "GET" })
       .from("company_user")
       .select("user_id, role")
       .eq("company_id", data.workspaceId)
+      .eq("ativo", true)
       .in("role", ["owner", "admin"]);
     if (!leaders?.length) return null;
 

@@ -813,7 +813,12 @@ function StyledTab({ value, icon, children }: { value: string; icon: React.React
 function fmtBRL(cents: number, moeda = "USD") {
   const code = moeda || "USD";
   const locale = code === "BRL" ? "pt-BR" : code === "USD" ? "en-US" : "es-ES";
-  return new Intl.NumberFormat(locale, { style: "currency", currency: code }).format(cents / 100);
+  const value = Number.isFinite(cents) ? cents / 100 : 0;
+  try {
+    return new Intl.NumberFormat(locale, { style: "currency", currency: code }).format(value);
+  } catch {
+    return `${code} ${value.toFixed(2)}`;
+  }
 }
 
 const UNLIMITED_THRESHOLD = 1_000_000;

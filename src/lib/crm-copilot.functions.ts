@@ -87,7 +87,7 @@ export async function executeCrmCopilotActionInternal(
         .from("crm_stage")
         .select("id, nome, company_id, mensagem_prompt")
         .eq("company_id", companyId)
-        .ilike("nome", queryName)
+        .ilike("nome", queryName.replace(/[\\%_]/g, (m: string) => `\\${m}`))
         .order("ordem", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -205,7 +205,7 @@ export async function executeCrmCopilotActionInternal(
       .select("id, nome, mensagem_prompt")
       .eq("company_id", companyId)
       .eq("pipeline_id", pipelineId)
-      .ilike("nome", nome)
+      .ilike("nome", nome.replace(/[\\%_]/g, (m: string) => `\\${m}`))
       .order("ordem", { ascending: true })
       .limit(1)
       .maybeSingle();
@@ -410,7 +410,7 @@ export async function executeCrmCopilotActionInternal(
         .from("crm_stage")
         .select("id, nome")
         .eq("company_id", companyId)
-        .ilike("nome", queryName)
+        .ilike("nome", queryName.replace(/[\\%_]/g, (m: string) => `\\${m}`))
         .order("ordem", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -470,7 +470,7 @@ export async function executeCrmCopilotActionInternal(
         .from("crm_stage")
         .select("id, nome, modo_atendimento")
         .eq("company_id", companyId)
-        .ilike("nome", targetStageName)
+        .ilike("nome", targetStageName.replace(/[\\%_]/g, (m: string) => `\\${m}`))
         .order("ordem", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -524,7 +524,7 @@ export async function executeCrmCopilotActionInternal(
         .from("crm_stage")
         .select("id, nome")
         .eq("company_id", companyId)
-        .ilike("nome", oldName)
+        .ilike("nome", oldName.replace(/[\\%_]/g, (m: string) => `\\${m}`))
         .order("ordem", { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -577,7 +577,7 @@ export async function executeCrmCopilotActionInternal(
         .from("crm_stage")
         .select("id, nome, pipeline_id")
         .eq("company_id", companyId)
-        .ilike("nome", stageName)
+        .ilike("nome", stageName.replace(/[\\%_]/g, (m: string) => `\\${m}`))
         .order("ordem", { ascending: true })
         .limit(1)
         .maybeSingle();

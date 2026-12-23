@@ -9,7 +9,7 @@ async function findCompanyByEmail(supabase: any, email: string): Promise<string 
   const { data: prof } = await supabase
     .from("profiles")
     .select("user_id")
-    .ilike("email", email)
+    .ilike("email", email.replace(/[\\%_]/g, (m: string) => `\\${m}`))
     .maybeSingle();
   if (prof?.user_id) {
     const { data: cu } = await supabase
@@ -35,7 +35,7 @@ async function findPlanByRef(supabase: any, ref: string | null): Promise<string 
   const { data: byCheckout } = await supabase
     .from("plan")
     .select("id")
-    .ilike("checkout_url", `%${ref}%`)
+    .ilike("checkout_url", `%${ref.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`)
     .maybeSingle();
   return byCheckout?.id ?? null;
 }
@@ -61,7 +61,7 @@ async function findPluginByRef(
   const { data: byCheckout } = await supabase
     .from("plugin")
     .select("id, slug, preco_mensal")
-    .ilike("checkout_url", `%${ref}%`)
+    .ilike("checkout_url", `%${ref.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`)
     .maybeSingle();
   return byCheckout ?? null;
 }

@@ -437,7 +437,7 @@ export const chatTools: ToolDefinition[] = [
         .select("id, numero, contato_nome, direcao, autor, texto, midia_tipo, created_at")
         .eq("company_id", ctx.companyId)
         .gte("created_at", sinceIso)
-        .ilike("texto", `%${cleanQuery}%`)
+        .ilike("texto", `%${cleanQuery.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`)
         .order("created_at", { ascending: false })
         .limit(limit);
 

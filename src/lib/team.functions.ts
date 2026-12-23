@@ -1039,8 +1039,8 @@ export const listAuditLogs = createServerFn({ method: "POST" })
     const { companyId, role } = await getOwnedCompanyId(supabase, userId);
     assertAdmin(role);
 
-    const page = Math.max(0, data.page ?? 0);
-    const pageSize = Math.min(200, Math.max(20, data.pageSize ?? 50));
+    const page = Number.isFinite(data.page) ? Math.max(0, Math.floor(data.page as number)) : 0;
+    const pageSize = Number.isFinite(data.pageSize) ? Math.min(200, Math.max(20, Math.floor(data.pageSize as number))) : 50;
     const fromIdx = page * pageSize;
     const toIdx = fromIdx + pageSize - 1;
 
@@ -1054,7 +1054,7 @@ export const listAuditLogs = createServerFn({ method: "POST" })
       .range(fromIdx, toIdx);
 
     if (data.userId?.trim()) q = q.eq("user_id", data.userId.trim());
-    if (data.acao?.trim()) q = q.ilike("acao", `%${data.acao.trim()}%`);
+    if (data.acao?.trim()) q = q.ilike("acao", `%${data.acao.trim().replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
     if (data.from?.trim()) q = q.gte("created_at", `${data.from.trim()}T00:00:00.000Z`);
     if (data.to?.trim()) q = q.lte("created_at", `${data.to.trim()}T23:59:59.999Z`);
 

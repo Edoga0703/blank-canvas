@@ -335,7 +335,7 @@ export const listMasterInvoices = createServerFn({ method: "POST" })
   .inputValidator((d: { status?: string; q?: string; limit?: number }) => ({
     status: typeof d?.status === "string" ? d.status : "todos",
     q: typeof d?.q === "string" ? d.q.trim().slice(0, 120) : "",
-    limit: Math.max(20, Math.min(500, Math.floor(d?.limit ?? 200))),
+    limit: Number.isFinite(d?.limit) ? Math.max(20, Math.min(500, Math.floor(d.limit as number))) : 200,
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -346,7 +346,7 @@ export const listMasterInvoices = createServerFn({ method: "POST" })
       .select("id, provider, event_type, buyer_email, external_id, matched_company_id, payload, created_at")
       .order("created_at", { ascending: false })
       .limit(data.limit);
-    if (data.q) q = q.ilike("buyer_email", `%${data.q}%`);
+    if (data.q) q = q.ilike("buyer_email", `%${data.q.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
 

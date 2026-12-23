@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { resolveCompanyIdCached } from "./company-cache";
 
 export type MessageTemplate = {
   id: string;
@@ -9,28 +10,7 @@ export type MessageTemplate = {
 };
 
 async function currentCompanyId(supabase: any, userId: string): Promise<string> {
-  const { data } = await supabase
-    .from("company_user")
-    .select("company_id")
-    .eq("user_id", userId)
-    .eq("ativo", true)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (data?.company_id) return data.company_id as string;
-
-  // Super admin fallback: use first company
-  const { data: isSuper } = await supabase.rpc("is_super_admin");
-  if (isSuper) {
-    const { data: firstCo } = await supabase
-      .from("company")
-      .select("id")
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-    if (firstCo?.id) return firstCo.id as string;
-  }
-  throw new Error("Sem empresa ativa");
+  return resolveCompanyIdCached(supabase, userId);
 }
 
 export const listTemplates = createServerFn({ method: "GET" })
@@ -103,6 +83,8 @@ export const saveBusinessHours = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "agente.manage");
     const { error } = await context.supabase
       .from("agent_config")
       .update({ horarios_atendimento: data.horarios, mensagem_fora_horario: data.mensagem })

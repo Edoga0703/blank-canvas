@@ -792,7 +792,17 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "message_edit_failed": "Error al editar",
       "reply": "Responder",
       "forward": "Reenviar",
-      "go_to_quoted": "Ir al mensaje citado"
+      "go_to_quoted": "Ir al mensaje citado",
+      "mark_unread": "Marcar como no leída",
+      "marked_unread": "Conversación marcada como no leída",
+      "archive": "Archivar",
+      "block": "Bloquear",
+      "unblock": "Desbloquear",
+      "options": "Opciones",
+      "remove_from_system": "Quitar del sistema",
+      "delete_on_whatsapp": "Eliminar en WhatsApp",
+      "confirm_remove_local": "¿Quitar la conversación de \"{name}\" solo en el sistema Capiconversa?",
+      "confirm_delete_wa": "ATENCIÓN: Acción IRREVERSIBLE.\n\n¿Eliminar la conversación de \"{name}\" en WhatsApp (teléfono) y en el sistema?"
     },
     "config": {
       "title": "Configuraciones",
@@ -2650,7 +2660,17 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "message_edit_failed": "Failed to edit",
       "reply": "Reply",
       "forward": "Forward",
-      "go_to_quoted": "Go to quoted message"
+      "go_to_quoted": "Go to quoted message",
+      "mark_unread": "Mark as unread",
+      "marked_unread": "Conversation marked as unread",
+      "archive": "Archive",
+      "block": "Block",
+      "unblock": "Unblock",
+      "options": "Options",
+      "remove_from_system": "Remove from system",
+      "delete_on_whatsapp": "Delete on WhatsApp",
+      "confirm_remove_local": "Remove the conversation with \"{name}\" only in the Capiconversa system?",
+      "confirm_delete_wa": "WARNING: IRREVERSIBLE action.\n\nDelete the conversation with \"{name}\" on WhatsApp (phone) and in the system?"
     },
     "config": {
       "title": "Settings",
@@ -4508,7 +4528,17 @@ export const translations: Record<SupportedLanguage, Record<string, any>> = {
       "message_edit_failed": "Falha ao editar",
       "reply": "Responder",
       "forward": "Encaminhar",
-      "go_to_quoted": "Ir para a mensagem citada"
+      "go_to_quoted": "Ir para a mensagem citada",
+      "mark_unread": "Marcar como não lida",
+      "marked_unread": "Conversa marcada como não lida",
+      "archive": "Arquivar",
+      "block": "Bloquear",
+      "unblock": "Desbloquear",
+      "options": "Opções",
+      "remove_from_system": "Remover do sistema",
+      "delete_on_whatsapp": "Excluir no WhatsApp",
+      "confirm_remove_local": "Deseja apagar a conversa de \"{name}\" apenas no sistema Capiconversa?",
+      "confirm_delete_wa": "ATENÇÃO: Ação IRREVERSÍVEL.\n\nExcluir conversa de \"{name}\" no WhatsApp (celular) e no sistema?"
     },
     "config": {
       "title": "Configurações",

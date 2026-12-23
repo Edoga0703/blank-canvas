@@ -57,7 +57,7 @@ async function fetchAllCards(supabase: any, companyId: string, ownerId?: string 
 
 export const getDashboardMetrics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { range: string; companyId?: string | null }) => ({ range: d.range || "30d", companyId: d.companyId ?? null }))
+  .inputValidator((d: { range?: string; companyId?: string | null }) => ({ range: d?.range || "30d", companyId: d?.companyId ?? null }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     // Se o cliente informar a empresa ativa, usamos ela (RLS garante o acesso).
@@ -130,7 +130,10 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
 
 
     const cards = await fetchAllCards(supabase, companyId, scopedOwnerId);
-    // Números atendidos pelo usuário — usados para recortar mensagens/CSAT/agenda.
+    // Números e cards atendidos pelo usuário — usados para recortar mensagens/CSAT/agenda/perdas.
+    const myCardIds = scopedOwnerId
+      ? new Set((cards ?? []).map((c: any) => String(c.id || "")).filter(Boolean))
+      : null;
     const myNumbers = scopedOwnerId
       ? new Set((cards ?? []).map((c: any) => String(c.numero || "")).filter(Boolean))
       : null;
@@ -233,7 +236,7 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
           cap(
             supabase
               .from("lead_evento")
-              .select("descricao, created_at", withCount ? { count: "exact" } : undefined)
+              .select("card_id, descricao, created_at", withCount ? { count: "exact" } : undefined)
               .eq("company_id", companyId)
               .eq("tipo", "perda")
               .gte("created_at", startIso),
@@ -364,8 +367,13 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
       const val = Number(v.valor_cents || 0) / 100;
       revenueWon += val;
       salesCount++;
-      const dayKey = toIsoDay(new Date(v.vendido_em));
-      revenueByDay.set(dayKey, (revenueByDay.get(dayKey) ?? 0) + val);
+      if (v.vendido_em) {
+        const vd = new Date(v.vendido_em);
+        if (!isNaN(vd.getTime())) {
+          const dayKey = toIsoDay(vd);
+          revenueByDay.set(dayKey, (revenueByDay.get(dayKey) ?? 0) + val);
+        }
+      }
       if (v.owner_id) ownerWins.set(v.owner_id, (ownerWins.get(v.owner_id) ?? 0) + 1);
       
       const item = v.item_nome || "Outros";
@@ -492,19 +500,25 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
       }
     }
 
-    const leadsPerUser = (usersInCompany ?? []).map((u: any) => {
-      const profile = Array.isArray(u.profiles) ? u.profiles[0] : u.profiles;
-      return {
-        name: profile?.nome || "Atendente",
-        avatar_url: profile?.avatar_url || null,
-        value: activeLeadsByUser.get(u.user_id) ?? 0
-      };
-    }).sort((a: any, b: any) => b.value - a.value);
+    const leadsPerUser = (usersInCompany ?? [])
+      .filter((u: any) => !scopedOwnerId || u.user_id === scopedOwnerId)
+      .map((u: any) => {
+        const profile = Array.isArray(u.profiles) ? u.profiles[0] : u.profiles;
+        return {
+          name: profile?.nome || "Atendente",
+          avatar_url: profile?.avatar_url || null,
+          value: activeLeadsByUser.get(u.user_id) ?? 0
+        };
+      })
+      .sort((a: any, b: any) => b.value - a.value);
 
     // CSAT metrics for the range
 
     const csatSent = (csatRows ?? []).length;
-    const answered = (csatRows ?? []).filter((r: any) => r.score != null);
+    const answered = (csatRows ?? []).filter((r: any) => {
+      const s = Number(r.score);
+      return r.score != null && s >= 1 && s <= 5;
+    });
     const csatCount = answered.length;
     const sumScore = answered.reduce((s: number, r: any) => s + Number(r.score || 0), 0);
     const csatAvg = csatCount > 0 ? Number((sumScore / csatCount).toFixed(2)) : 0;
@@ -574,6 +588,7 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
         } else {
           details = log.detalhes;
         }
+        if (scopedOwnerId && !mine(details?.number)) continue;
         if (details?.number) aiHandledNumbers.add(details.number);
         
         const response = (details?.response || "").toUpperCase();
@@ -620,9 +635,13 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
 
       ranking,
       leadsPerUser,
-      generalGoalCents: (goalRows ?? []).reduce((sum: number, r: any) => sum + (Number(r.value_cents) || 0), 0),
+      generalGoalCents: scopedOwnerId
+        ? Number(((goalRows ?? []) as any[]).find((r: any) => r.user_id === scopedOwnerId)?.value_cents || 0)
+        : Number(((goalRows ?? []) as any[]).find((r: any) => !r.user_id)?.value_cents || 0),
       totalRevenueCents: Math.round(revenueWon * 100),
-      lossValueCents: (lossEvents ?? []).reduce((sum: number, r: any) => {
+      lossValueCents: (lossEvents ?? [])
+        .filter((r: any) => !myCardIds || myCardIds.has(String(r.card_id || "")))
+        .reduce((sum: number, r: any) => {
         const m = r.descricao?.match(/(?:R\$|\$|US\$|USD|MXN|COP|ARS|CLP|PEN|EUR|Bs\.?)\s*([0-9][0-9.,]*)/i);
         if (m) {
           const raw = m[1];

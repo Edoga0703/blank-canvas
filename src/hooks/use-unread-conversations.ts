@@ -71,18 +71,22 @@ export function useUnreadConversations(
         return;
       }
 
-      const { data } = await supabase
-        .from("mensagens")
-        .select("numero,direcao,created_at")
-        .eq("company_id", cid)
-        .order("created_at", { ascending: false })
-        .limit(250);
-      if (cancelled || !data) return;
+      const MSG_PAGE = 1000;
       const latest = new Map<string, { direcao: string; created_at: string }>();
-      for (const m of data as any[]) {
-        // Grupos têm aba própria e não contam como atendimento aberto.
-        if (String(m.numero).includes("@g.us")) continue;
-        if (!latest.has(m.numero)) latest.set(m.numero, { direcao: m.direcao, created_at: m.created_at });
+      for (let from = 0; from < 5000; from += MSG_PAGE) {
+        const { data, error } = await supabase
+          .from("mensagens")
+          .select("numero,direcao,created_at")
+          .eq("company_id", cid)
+          .order("created_at", { ascending: false })
+          .range(from, from + MSG_PAGE - 1);
+        if (cancelled || error || !data) return;
+        for (const m of data as any[]) {
+          // Grupos têm aba própria e não contam como atendimento aberto.
+          if (String(m.numero).includes("@g.us")) continue;
+          if (!latest.has(m.numero)) latest.set(m.numero, { direcao: m.direcao, created_at: m.created_at });
+        }
+        if (data.length < MSG_PAGE) break;
       }
       // Quando o usuário só enxerga o que é dele, filtra direto no PostgREST e evita truncamento em tenants grandes.
       let permitidos: Set<string> | null = null;
@@ -114,6 +118,12 @@ export function useUnreadConversations(
         if (info.direcao !== "entrada") continue;
         const readAt = readMap[numero];
         if (!readAt || new Date(readAt).getTime() < new Date(info.created_at).getTime()) c++;
+      }
+      for (const [numero, mark] of Object.entries(readMap)) {
+        if (mark !== CONV_FORCE_UNREAD) continue;
+        if (latest.has(numero) || numero.includes("@g.us")) continue;
+        if (permitidos && !permitidos.has(numero)) continue;
+        c++;
       }
       unreadCache = { cid, onlyOwnerId, userId, count: c, at: Date.now() };
       setCount(c);

@@ -27,8 +27,8 @@ export const buscarContatosAgenda = createServerFn({ method: "POST" })
       .limit(60);
 
     if (q) {
-      const safe = q.replace(/[%_,]/g, "");
-      query = query.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
+      const safe = q.replace(/[,()*]/g, "").replace(/[\\%_]/g, (m: string) => `\\${m}`);
+      if (safe) query = query.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
     }
 
     const { data: rows } = await query;

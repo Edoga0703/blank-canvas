@@ -49,14 +49,14 @@ export function aplicarVariaveis(
   ctx: { nome?: string; responsavel?: string; data?: string; horario?: string; servico?: string; empresa?: string; endereco?: string; link?: string },
 ) {
   return texto
-    .replace(/\{\{nome\}\}/g, ctx.nome || "")
-    .replace(/\{\{responsavel\}\}/g, ctx.responsavel || "")
-    .replace(/\{\{data\}\}/g, ctx.data || "")
-    .replace(/\{\{horario\}\}/g, ctx.horario || "")
-    .replace(/\{\{servico\}\}/g, ctx.servico || "")
-    .replace(/\{\{empresa\}\}/g, ctx.empresa || "")
-    .replace(/\{\{endereco\}\}/g, ctx.endereco || "")
-    .replace(/\{\{link\}\}/g, ctx.link || "");
+    .replace(/\{\{nome\}\}/g, () => ctx.nome || "")
+    .replace(/\{\{responsavel\}\}/g, () => ctx.responsavel || "")
+    .replace(/\{\{data\}\}/g, () => ctx.data || "")
+    .replace(/\{\{horario\}\}/g, () => ctx.horario || "")
+    .replace(/\{\{servico\}\}/g, () => ctx.servico || "")
+    .replace(/\{\{empresa\}\}/g, () => ctx.empresa || "")
+    .replace(/\{\{endereco\}\}/g, () => ctx.endereco || "")
+    .replace(/\{\{link\}\}/g, () => ctx.link || "");
 }
 
 export function variaveisInvalidas(texto: string) {

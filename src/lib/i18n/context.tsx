@@ -520,7 +520,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       // Interpolar parámetros tipo {name} o {count}
       if (params && typeof params === "object") {
         for (const [pKey, pVal] of Object.entries(params)) {
-          res = res.replace(new RegExp(`\\{${pKey}\\}`, "g"), String(pVal));
+          res = res.split(`{${pKey}}`).join(String(pVal));
         }
       }
 
@@ -648,7 +648,7 @@ export function useLanguage(): LanguageContextType {
       let res = typeof cur === "string" ? cur : defaultStr;
       if (params && typeof params === "object") {
         for (const [pKey, pVal] of Object.entries(params)) {
-          res = res.replace(new RegExp(`\\{${pKey}\\}`, "g"), String(pVal));
+          res = res.split(`{${pKey}}`).join(String(pVal));
         }
       }
       return res;

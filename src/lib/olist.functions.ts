@@ -94,7 +94,7 @@ export const importarClientesOlist = createServerFn({ method: "POST" })
     await gate(context.supabase, cid);
     const token = await getToken(context.supabase, cid);
     const { olistCall, normalizaNumero } = await srv();
-    const paginas = Math.min(Math.max(Number(data?.paginas ?? 1), 1), 10);
+    const paginas = Number.isFinite(Number(data?.paginas ?? 1)) ? Math.min(Math.max(Math.floor(Number(data?.paginas ?? 1)), 1), 10) : 1;
 
     const { data: pipe } = await (context.supabase as any)
       .from("crm_pipeline")
@@ -196,7 +196,7 @@ export const sincronizarProdutosOlist = createServerFn({ method: "POST" })
     await gate(context.supabase, cid);
     const token = await getToken(context.supabase, cid);
     const { olistCall } = await srv();
-    const paginas = Math.min(Math.max(Number(data?.paginas ?? 3), 1), 10);
+    const paginas = Number.isFinite(Number(data?.paginas ?? 3)) ? Math.min(Math.max(Math.floor(Number(data?.paginas ?? 3)), 1), 10) : 3;
 
     let criados = 0;
     let atualizados = 0;
@@ -316,7 +316,7 @@ export const importarPedidosOlist = createServerFn({ method: "POST" })
     const token = await getToken(context.supabase, cid);
     const { olistCall, normalizaNumero } = await srv();
     const { emitWebhook } = await import("@/lib/webhooks.server");
-    const paginas = Math.min(Math.max(Number(data?.paginas ?? 2), 1), 10);
+    const paginas = Number.isFinite(Number(data?.paginas ?? 2)) ? Math.min(Math.max(Math.floor(Number(data?.paginas ?? 2)), 1), 10) : 2;
 
     let criados = 0;
     let atualizados = 0;

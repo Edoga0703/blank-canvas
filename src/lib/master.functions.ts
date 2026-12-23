@@ -243,17 +243,17 @@ export const updateSubscriberSubscription = createServerFn({ method: "POST" })
       valor_customizado_cents:
         d.valor_customizado_cents === null || d.valor_customizado_cents === undefined
           ? null
-          : Math.max(0, Math.round(Number(d.valor_customizado_cents))),
-      extend_trial_days: Math.max(0, Math.min(3650, Math.floor(d.extend_trial_days ?? 0))),
-      extend_access_days: Math.max(0, Math.min(3650, Math.floor(d.extend_access_days ?? 0))),
+          : Number.isFinite(Number(d.valor_customizado_cents)) ? Math.max(0, Math.round(Number(d.valor_customizado_cents))) : null,
+      extend_trial_days: Math.max(0, Math.min(3650, Number.isFinite(d.extend_trial_days) ? Math.floor(d.extend_trial_days as number) : 0)),
+      extend_access_days: Math.max(0, Math.min(3650, Number.isFinite(d.extend_access_days) ? Math.floor(d.extend_access_days as number) : 0)),
       cortesia: !!d.cortesia,
       notas_internas: d.notas_internas ?? null,
-      extra_usuarios: Math.max(0, Math.floor(d.extra_usuarios ?? 0)),
-      extra_conexoes: Math.max(0, Math.floor(d.extra_conexoes ?? 0)),
+      extra_usuarios: Math.max(0, Number.isFinite(d.extra_usuarios) ? Math.floor(d.extra_usuarios as number) : 0),
+      extra_conexoes: Math.max(0, Number.isFinite(d.extra_conexoes) ? Math.floor(d.extra_conexoes as number) : 0),
       creditos_saldo:
         d.creditos_saldo === null || d.creditos_saldo === undefined
           ? null
-          : Math.max(0, Math.floor(Number(d.creditos_saldo))),
+          : Number.isFinite(Number(d.creditos_saldo)) ? Math.max(0, Math.floor(Number(d.creditos_saldo))) : null,
     };
   })
   .handler(async ({ context, data }) => {
@@ -452,7 +452,7 @@ export const listCompanies = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { search?: string; page?: number }) => ({
     search: (d.search ?? "").trim().toLowerCase(),
-    page: Math.max(0, d.page ?? 0),
+    page: Number.isFinite(d.page) ? Math.max(0, Math.floor(d.page as number)) : 0,
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -463,7 +463,7 @@ export const listCompanies = createServerFn({ method: "POST" })
       .select("*", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(data.page * pageSize, data.page * pageSize + pageSize - 1);
-    if (data.search) q = q.ilike("nome", `%${data.search}%`);
+    if (data.search) q = q.ilike("nome", `%${data.search.replace(/[\\%_]/g, (m: string) => `\\${m}`)}%`);
     const { data: rows, count, error } = await q;
     if (error) throw error;
     const ids = (rows ?? []).map((c: any) => c.id);
@@ -514,7 +514,7 @@ export const extendTrial = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string; days: number }) => ({
     companyId: d.companyId,
-    days: Math.max(1, Math.min(365, Math.floor(d.days))),
+    days: Math.max(1, Math.min(365, Number.isFinite(d.days) ? Math.floor(d.days) : 1)),
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -573,7 +573,7 @@ export const createCompanyWithOwner = createServerFn({ method: "POST" })
     return {
       nome, ownerEmail,
       planId: d.planId || null,
-      trialDays: Math.max(0, Math.min(90, Math.floor(d.trialDays ?? 3))),
+      trialDays: Math.max(0, Math.min(90, Number.isFinite(d.trialDays) ? Math.floor(d.trialDays as number) : 3)),
       password,
     };
   })
@@ -686,7 +686,7 @@ export const getSuperAdminEmails = createServerFn({ method: "POST" })
 export const setSuperAdminEmails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { emails: string[] }) => {
-    const clean = Array.from(new Set((d.emails ?? []).map((e) => String(e).trim().toLowerCase()).filter(Boolean)));
+    const clean = Array.from(new Set((Array.isArray(d.emails) ? d.emails : []).map((e) => String(e).trim().toLowerCase()).filter(Boolean)));
     for (const e of clean) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error(`Email inválido: ${e}`);
     }
@@ -831,7 +831,7 @@ export const listSignups = createServerFn({ method: "POST" })
   .inputValidator((d: { search?: string; filter?: "todos" | "pendentes" | "confirmados" | "sem_empresa"; page?: number }) => ({
     search: (d.search ?? "").trim().toLowerCase(),
     filter: d.filter ?? "todos",
-    page: Math.max(0, d.page ?? 0),
+    page: Number.isFinite(d.page) ? Math.max(0, Math.floor(d.page as number)) : 0,
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);

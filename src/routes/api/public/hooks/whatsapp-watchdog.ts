@@ -122,7 +122,7 @@ export const Route = createFileRoute("/api/public/hooks/whatsapp-watchdog")({
           return Response.json({ ok: true, checked: results.length, results });
         } catch (e: any) {
           console.error("[whatsapp-watchdog]", e?.message);
-          return Response.json({ ok: false, error: e?.message }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno en watchdog de WhatsApp." }, { status: 500 });
         }
       },
       GET: async () => Response.json({ ok: true, hint: "POST para executar" }),

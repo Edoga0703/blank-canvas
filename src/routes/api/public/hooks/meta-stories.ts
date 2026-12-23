@@ -19,7 +19,7 @@ export const Route = createFileRoute("/api/public/hooks/meta-stories")({
           return Response.json(await runStoriesCron(supabaseAdmin, { batchSize }));
         } catch (error) {
           console.error("[meta-stories]", error);
-          return Response.json({ ok: false, error: error instanceof Error ? error.message : "Falha na captura de Stories" }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno capturando Stories." }, { status: 500 });
         }
       },
     },

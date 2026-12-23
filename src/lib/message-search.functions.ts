@@ -272,7 +272,7 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
     const isOperational = company?.atendimento_operacional === true;
 
     // Sanitizar termo para evitar conflitos na sintaxe PostgREST
-    const sanitized = query.replace(/[%,()]/g, " ").trim();
+    const sanitized = query.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
     if (!sanitized) return { contacts: [], hasMore: false };
 
     let cardQuery = supabaseAdmin

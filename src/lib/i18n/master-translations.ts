@@ -935,7 +935,7 @@ export function translateMaster(
   }
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      raw = raw.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
+      raw = raw.split(`{${k}}`).join(String(v));
     }
   }
   return raw;

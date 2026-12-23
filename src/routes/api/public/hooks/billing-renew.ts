@@ -12,8 +12,9 @@ export const Route = createFileRoute("/api/public/hooks/billing-renew")({
           const { runBillingRenewals } = await import("@/lib/billing/charges.server");
           const res = await runBillingRenewals({ diasAntes: 3 });
           return Response.json({ ok: true, ...res });
-        } catch (e) {
-          return Response.json({ ok: false, error: (e as Error)?.message }, { status: 500 });
+        } catch (e: any) {
+          console.error("[billing-renew]", e?.message || e);
+          return Response.json({ ok: false, error: "Error interno renovando cobros." }, { status: 500 });
         }
       },
     },

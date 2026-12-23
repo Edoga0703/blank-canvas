@@ -34,7 +34,7 @@ export function parseLocationText(texto?: string | null): ParsedLocation | null 
   if (!texto || !texto.includes("📍")) return null;
 
   const urlMatch = texto.match(
-    /maps(?:\.google\.com)?(?:\/dir\/)?\?(?:[^ \n]*?&)?(?:q|query|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i,
+    /maps(?:\.google\.com)?(?:\/dir)?\/?\?(?:[^ \n]*?&)?(?:q|query|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i,
   );
   if (urlMatch) {
     const lat = Number(urlMatch[1]);

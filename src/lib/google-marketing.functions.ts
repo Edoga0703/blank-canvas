@@ -115,7 +115,7 @@ export const relatorioGoogleMarketing = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
-    const dias = Math.min(Math.max(Number(data.dias ?? 7), 1), 30);
+    const dias = Number.isFinite(Number(data.dias ?? 7)) ? Math.min(Math.max(Math.floor(Number(data.dias ?? 7)), 1), 30) : 7;
     const { tokenValido, lerConta, ga4Relatorio, adsResumo } = await import("@/lib/google-marketing.server");
     const auth = await tokenValido(admin, companyId, servico);
     if (!auth) throw new Error("Conecte a conta Google primeiro.");

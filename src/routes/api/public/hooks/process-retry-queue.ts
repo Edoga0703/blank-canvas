@@ -360,7 +360,7 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
           return Response.json({ ok: true, staleRequeued, processed: claimedCount, sent, requeued, failed });
         } catch (e: any) {
           console.error("[process-retry-queue]", e?.message);
-          return Response.json({ ok: false, error: e?.message }, { status: 500 });
+          return Response.json({ ok: false, error: "Error interno procesando reintentos." }, { status: 500 });
         }
       },
       GET: async () => Response.json({ ok: true, hint: "POST para executar" }),
