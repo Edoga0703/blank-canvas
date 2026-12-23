@@ -85,6 +85,7 @@ const migrationPairs = [
   "20261223010000_sec037_revoke_automation_rpcs.sql",
   "20261223020000_be010a_campaign_counters_rpc.sql",
   "20261223030000_sec034_crm_venda_rls.sql",
+  "20261223040000_be011_db001_003_indices_y_rpcs.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
