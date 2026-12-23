@@ -82,6 +82,7 @@ const migrationPairs = [
   "20261222020000_security_rls_and_partner_withdrawal_atomic.sql",
   "20261222190000_ola1_seguridad_aditiva.sql",
   "20261222190100_ola1_seguridad_restrictiva.sql",
+  "20261223010000_sec037_revoke_automation_rpcs.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
