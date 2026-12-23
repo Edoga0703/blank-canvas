@@ -3,6 +3,7 @@ import { HelpTip } from "@/components/help-tip";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { localIsoDate } from "@/lib/local-date";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1205,7 +1206,7 @@ function InvoicesCard() {
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `faturas-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `faturas-${localIsoDate()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

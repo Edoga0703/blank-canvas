@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { localIsoDate } from "@/lib/local-date";
 
 type Metrics = Partial<Record<"likes" | "comments" | "shares" | "saves" | "reach" | "impressions" | "views" | "total_interactions", number | null>>;
 
@@ -144,7 +145,7 @@ export function MetaSocialIntelligence({ posts }: { posts: SocialIntelligencePos
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `meta-conteudo-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `meta-conteudo-${localIsoDate()}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };

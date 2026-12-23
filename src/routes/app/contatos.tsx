@@ -3,6 +3,7 @@ import { HelpTip } from "@/components/help-tip";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { localIsoDate } from "@/lib/local-date";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -310,7 +311,7 @@ function ContatosPage() {
       await assertExport({ data: { formato } });
       const rows = await fetchAllForExport();
       if (!rows.length) { toast.error("Nenhum contato para exportar", { id: t }); return; }
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = localIsoDate();
 
       const ExcelJS = (await import("exceljs")).default;
       const wb = new ExcelJS.Workbook();

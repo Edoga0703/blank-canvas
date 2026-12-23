@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { brand } from "@/config/brand";
+import { localIsoDate } from "@/lib/local-date";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -300,7 +301,7 @@ function ComercialPage() {
   function handleExportVendas() {
     if (!filteredVendas.length) return toast.error("Nenhuma venda para exportar");
     exportCSV(
-      `vendas-${new Date().toISOString().slice(0, 10)}`,
+      `vendas-${localIsoDate()}`,
       ["Data", "Cliente", "Item", "Canal", "Vendedor", "Pagamento", "Valor"],
       filteredVendas.map((v) => [fmtDate(v.vendido_em), v.contato_nome, v.item_nome || "—", v.canal || "—", sellerName(v.owner_id), v.metodo_pagamento || "—", fmtBRL(v.valor_cents)]),
     );
@@ -309,7 +310,7 @@ function ComercialPage() {
 
   function handleExport() {
     if (!reportMeta.rows.length) return toast.error("Sem dados no período selecionado");
-    exportCSV(`${reportMeta.titulo.toLowerCase().replace(/\s+/g, "-")}-${new Date().toISOString().slice(0, 10)}`, reportMeta.headers, reportMeta.rows as any);
+    exportCSV(`${reportMeta.titulo.toLowerCase().replace(/\s+/g, "-")}-${localIsoDate()}`, reportMeta.headers, reportMeta.rows as any);
     toast.success("Planilha exportada");
   }
   async function handlePDF() {
