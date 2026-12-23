@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-23T01:55:36.824501+00:00
+Generated: 2026-12-23T17:30:35.854056+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -377,7 +377,6 @@ Generated: 2026-12-23T01:55:36.824501+00:00
 - src/components/crm/lead-ad-referral-card.tsx
 - src/components/crm/lead-ai-analyzer-dialog.tsx
 - src/components/crm/lead-drawer.tsx
-- src/components/crm/olist-pedidos-tab.tsx
 - src/components/dashboard-v2/DashboardGrid.tsx
 - src/components/dashboard-v2/PeriodFilterButton.tsx
 - src/components/dashboard-v2/WidgetPicker.tsx
@@ -430,8 +429,6 @@ Generated: 2026-12-23T01:55:36.824501+00:00
 - src/components/plugins/ia-resumo-panel.tsx
 - src/components/plugins/ia-sentimento-panel.tsx
 - src/components/plugins/ia-voz-panel.tsx
-- src/components/plugins/integracao-panel.tsx
-- src/components/plugins/olist-panel.tsx
 - src/components/plugins/plugin-banners.tsx
 - src/components/plugins/plugin-detail-dialog.tsx
 - src/components/plugins/plugin-gate.tsx
@@ -444,10 +441,6 @@ Generated: 2026-12-23T01:55:36.824501+00:00
 - src/components/templates/template-detail-dialog.tsx
 - src/components/templates/template-form-dialog.tsx
 - src/components/theme-toggle.tsx
-- src/components/training/academy-home.tsx
-- src/components/training/banner-carousel.tsx
-- src/components/training/course-shelf.tsx
-- src/components/training/training-layout.tsx
 - src/components/trial-banner.tsx
 - src/components/ui/accordion.tsx
 - src/components/ui/alert-dialog.tsx
