@@ -161,21 +161,33 @@ export const submitFeedback = createServerFn({ method: "POST" })
       }
     }
     const attachments = Array.isArray(d.attachments)
-      ? d.attachments.slice(0, 10).map((a) => ({
-          url: String(a.url).slice(0, 1000),
-          name: String(a.name || "arquivo").slice(0, 200),
-        }))
+      ? d.attachments.slice(0, 10).map((a) => {
+          const rawUrl = String(a?.url || "").trim().slice(0, 1000);
+          let safeUrl: string;
+          try {
+            const parsed = new URL(rawUrl);
+            if (!/^https?:$/.test(parsed.protocol)) throw new Error("invalid");
+            safeUrl = parsed.toString();
+          } catch {
+            throw new Error("URL de anexo inválida");
+          }
+          return {
+            url: safeUrl,
+            name: String(a?.name || "arquivo").slice(0, 200),
+          };
+        })
       : [];
     return {
       category: (d.category || "geral").slice(0, 40),
       title, message, link, attachments,
-      company_id: d.company_id ?? null,
     };
   })
   .handler(async ({ context, data }) => {
+    const { resolveCompanyIdCached } = await import("./company-cache");
+    const serverCompanyId = await resolveCompanyIdCached(context.supabase, context.userId).catch(() => null);
     const { error } = await context.supabase.from("user_feedback").insert({
       user_id: context.userId,
-      company_id: data.company_id,
+      company_id: serverCompanyId,
       category: data.category,
       title: data.title,
       message: data.message,

@@ -14,6 +14,8 @@ export const prepareR2Upload = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { createR2UploadTarget } = await import("@/lib/storage/r2.server");
     return await createR2UploadTarget({ companyId, ...data });
   });
@@ -30,6 +32,10 @@ export const prepareCatalogR2Upload = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "catalogo.manage");
     const { createR2UploadTarget, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
     const target = await createR2UploadTarget({ companyId, ...data, prefix: "catalog" });
     const catalogUrl = buildCatalogMediaUrl(target.storageKey, target.storageAccountId, target.publicBaseUrl);
@@ -60,6 +66,12 @@ export const uploadR2Direct = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
+    if (data.prefix === "catalog") {
+      const { assertPermission } = await import("@/lib/permissions.server");
+      await assertPermission(context.supabase, companyId, context.userId, "catalogo.manage");
+    }
     const { storeMediaObject, resolveR2DownloadUrlAsync, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
     const commaIdx = data.base64.indexOf(",");
     const rawB64 = commaIdx !== -1 ? data.base64.slice(commaIdx + 1) : data.base64;
