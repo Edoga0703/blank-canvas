@@ -20,17 +20,25 @@ const ALLOWED_META_MESSAGING_EVENTS = new Set<string>([
 
 async function assertCompanyAdminOrOwner(companyId: string, userId: string): Promise<void> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: cu } = await (supabaseAdmin as any)
-    .from("company_user")
-    .select("role")
-    .eq("company_id", companyId)
-    .eq("user_id", userId)
-    .eq("ativo", true)
-    .limit(1)
-    .maybeSingle();
-
+  const [{ data: su }, { data: cu }] = await Promise.all([
+    (supabaseAdmin as any)
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId)
+      .eq("role", "super_admin")
+      .maybeSingle(),
+    (supabaseAdmin as any)
+      .from("company_user")
+      .select("role")
+      .eq("company_id", companyId)
+      .eq("user_id", userId)
+      .eq("ativo", true)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (su) return;
   const role = String(cu?.role || "").toLowerCase();
-  if (role && !["owner", "admin", "super_admin", "gestor"].includes(role)) {
+  if (!role || !["owner", "admin", "super_admin", "gestor"].includes(role)) {
     throw new Error("Permissão insuficiente: apenas administradores podem alterar a configuração Meta CAPI.");
   }
 }

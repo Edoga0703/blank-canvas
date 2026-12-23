@@ -35,6 +35,8 @@ export const iniciarGoogleMarketing = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId } = await ctx(context, servico);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
     const { googleClient, ESCOPOS, stateMarketing } = await import("@/lib/google-marketing.server");
     const { id } = googleClient();
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -74,6 +76,8 @@ export const desconectarGoogleMarketing = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
     await admin.from("integracao_chave").delete().eq("company_id", companyId).eq("servico", servico);
     return { ok: true };
   });
@@ -97,6 +101,8 @@ export const definirContaGoogleMarketing = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
     const { atualizarSelecao } = await import("@/lib/google-marketing.server");
     await atualizarSelecao(
       admin,

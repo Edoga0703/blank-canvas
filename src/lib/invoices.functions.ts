@@ -145,6 +145,8 @@ export const listMyInvoices = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<InvoiceRow[]> => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId).catch(() => null);
     if (!companyId) return [];
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "configuracoes.billing");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const [{ data, error }, { data: charges }] = await Promise.all([
@@ -209,6 +211,8 @@ export const getReceiptData = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<ReceiptData> => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId).catch(() => null);
     if (!companyId) throw new Error("Empresa não encontrada.");
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "configuracoes.billing");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await (supabaseAdmin as any)

@@ -118,6 +118,24 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!msg) throw new Error("Mensagem não encontrada.");
 
+    // SEC-019: impedir exfiltração de mensagens de conversas sem acesso (conversas.view_all)
+    if (!perfil.gerente && msg.numero && !String(msg.numero).includes("@g.us")) {
+      const { getUserEffectivePermissions } = await import("./permissions.server");
+      const { hasPermission } = await import("./permissions");
+      const perms = await getUserEffectivePermissions(supabase, perfil.companyId, userId);
+      if (!hasPermission(perms.permissions, "conversas.view_all")) {
+        const { data: srcCard } = await supabaseAdmin
+          .from("crm_cards")
+          .select("owner_id")
+          .eq("company_id", perfil.companyId)
+          .eq("numero", msg.numero)
+          .maybeSingle();
+        if (!srcCard || srcCard.owner_id !== userId) {
+          throw new Error("Sem permissão para encaminhar mensagens desta conversa.");
+        }
+      }
+    }
+
     // Resolve a mídia (reassina a URL do storage quando necessário)
     let midiaUrl: string | null = (msg as any).midia_url ?? null;
     const midiaTipo: string | null = (msg as any).midia_tipo ?? null;

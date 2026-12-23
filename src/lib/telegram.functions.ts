@@ -33,6 +33,14 @@ export const connectTelegram = createServerFn({ method: "POST" })
     const webhookToken = crypto.randomUUID().replace(/-/g, "");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existingTg } = await (supabaseAdmin as any)
+      .from("whatsapp_instances")
+      .select("id, company_id")
+      .eq("instance_name", instanceName)
+      .maybeSingle();
+    if (existingTg && existingTg.company_id !== companyId) {
+      throw new Error("Este bot do Telegram já está conectado em outra empresa.");
+    }
     const { error } = await (supabaseAdmin as any).from("whatsapp_instances").upsert(
       {
         company_id: companyId,

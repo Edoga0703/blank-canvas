@@ -703,6 +703,8 @@ export const criarGrupoWhatsapp = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: company } = await supabaseAdmin
@@ -756,6 +758,8 @@ export const gerenciarParticipanteGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: grpRow } = await (supabaseAdmin as any)
@@ -786,6 +790,8 @@ export const linkConviteGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: grpRow } = await (supabaseAdmin as any)
@@ -823,6 +829,8 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: grpRow } = await (supabaseAdmin as any)
@@ -883,6 +891,8 @@ export const atualizarFotoGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: grpRow } = await (supabaseAdmin as any)
@@ -932,6 +942,8 @@ export const gerenciarSolicitacoesGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: grpRow } = await (supabaseAdmin as any)
@@ -1159,6 +1171,8 @@ export const sairDoGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: grpRow } = await (supabaseAdmin as any)

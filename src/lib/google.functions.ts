@@ -32,6 +32,8 @@ export const startGoogleOAuth = createServerFn({ method: "POST" })
       .from("company_user").select("company_id").eq("user_id", userId).eq("ativo", true)
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (!cu) return { ok: false as const, error: "Sem empresa." };
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, cu.company_id, userId, "integracoes.manage");
 
     const isContacts = data?.intent === "contacts";
     if (!isContacts) {
@@ -203,6 +205,8 @@ export const setGoogleCalendar = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { resolveCompanyIdCached } = await import("./company-cache");
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin
       .from("google_integration")
@@ -298,6 +302,8 @@ export const gerarLinkMeet = createServerFn({ method: "POST" })
       .from("company_user").select("company_id").eq("user_id", userId).eq("ativo", true)
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (!cu) return { ok: false as const, error: "Sem empresa." };
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, cu.company_id, userId, "integracoes.manage");
 
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(supabase, cu.company_id, "google-meet"))) {

@@ -54,6 +54,8 @@ export const transferToSector = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.transfer", "Você não tem permissão para transferir atendimentos.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (!data.department_id) {
       const { error } = await supabaseAdmin

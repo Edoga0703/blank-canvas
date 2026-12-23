@@ -19,6 +19,8 @@ export const startTelegramQrSession = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
 
     const { requireCapacidade } = await import("./plugin-gate.server");
     await requireCapacidade(supabase, companyId, "telegram");
@@ -140,6 +142,8 @@ export const submitTelegram2faPassword = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
 
     const { submit2FaPassword } = await import("./telegram/mtproto-client.server");
     const result = await submit2FaPassword(companyId, data.sessionId, data.password);
@@ -227,6 +231,8 @@ export const linkTelegramChannels = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // 0. Validação estrita de posse da conexão na empresa (P1.7)
@@ -410,6 +416,8 @@ export const disconnectTelegramQrAccount = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { logoutGatewaySession } = await import("./telegram/mtproto-client.server");

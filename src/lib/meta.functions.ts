@@ -78,12 +78,15 @@ export const connectMetaChannel = createServerFn({ method: "POST" })
     const displayName = data.displayName || (data.canal === "instagram" ? page.instagramName || "Instagram Direct" : page.name || "Messenger");
 
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
-    const { data: existing } = await (sbAdminTok as any)
+    const { data: globalExisting } = await (sbAdminTok as any)
       .from("whatsapp_instances")
-      .select("id, webhook_token")
-      .eq("company_id", companyId)
+      .select("id, company_id, webhook_token")
       .eq("instance_name", instanceName)
       .maybeSingle();
+    if (globalExisting && globalExisting.company_id !== companyId) {
+      return { ok: false as const, error: "Este canal Meta já está conectado a outra empresa." };
+    }
+    const existing = globalExisting?.company_id === companyId ? globalExisting : null;
 
     const payload: any = {
       company_id: companyId,
@@ -176,6 +179,8 @@ export const backfillMetaProfiles = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { metaFetchProfile } = await import("./meta.server");
 
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
