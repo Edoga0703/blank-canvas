@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T20:10:48.613972+00:00",
+  "generated_at": "2026-12-23T20:24:00.532509+00:00",
   "files": [
     {
       "path": "package.json",
@@ -234,6 +234,10 @@
       "bytes": 7324
     },
     {
+      "path": "docs/sql/20261223060000_db007_cleanup_telemetry_batch.sql",
+      "bytes": 3836
+    },
+    {
       "path": "docs/sql/20261222190100_ola1_seguridad_restrictiva.sql",
       "bytes": 1979
     },
@@ -260,6 +264,10 @@
     {
       "path": "docs/sql/20261222190000_ola1_seguridad_aditiva.sql",
       "bytes": 3310
+    },
+    {
+      "path": "docs/sql/20261223050000_ola3_p7_revoke_internal_rpcs.sql",
+      "bytes": 2151
     },
     {
       "path": "docs/sql/20261219030000_fix_email_rpcs_search_path.sql",
@@ -1199,7 +1207,7 @@
     },
     {
       "path": "src/lib/team.functions.ts",
-      "bytes": 44171
+      "bytes": 44082
     },
     {
       "path": "src/lib/lead-forms-types.ts",
@@ -1339,7 +1347,7 @@
     },
     {
       "path": "src/lib/grupos.functions.ts",
-      "bytes": 48468
+      "bytes": 48667
     },
     {
       "path": "src/lib/dashboard-team.functions.ts",
@@ -1367,7 +1375,7 @@
     },
     {
       "path": "src/lib/google.functions.ts",
-      "bytes": 16587
+      "bytes": 17082
     },
     {
       "path": "src/lib/presence.ts",
@@ -1559,7 +1567,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 95584
+      "bytes": 97497
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1959,7 +1967,7 @@
     },
     {
       "path": "src/lib/plan-checkout.functions.ts",
-      "bytes": 3710
+      "bytes": 3796
     },
     {
       "path": "src/lib/master-alerts.server.ts",
@@ -2007,7 +2015,7 @@
     },
     {
       "path": "src/lib/support.functions.ts",
-      "bytes": 26363
+      "bytes": 26327
     },
     {
       "path": "src/lib/ai-prompt.ts",
@@ -3802,6 +3810,10 @@
       "bytes": 344509
     },
     {
+      "path": "supabase/migrations/20261223060000_db007_cleanup_telemetry_batch.sql",
+      "bytes": 3836
+    },
+    {
       "path": "supabase/migrations/20261028190000_enable_rls_meta_capi_tables.sql",
       "bytes": 552
     },
@@ -3836,6 +3848,10 @@
     {
       "path": "supabase/migrations/20261215020000_crm_kanban_date_filters.sql",
       "bytes": 8651
+    },
+    {
+      "path": "supabase/migrations/20261223050000_ola3_p7_revoke_internal_rpcs.sql",
+      "bytes": 2151
     },
     {
       "path": "supabase/migrations/20261219030000_fix_email_rpcs_search_path.sql",
@@ -7381,6 +7397,10 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -7829,7 +7849,19 @@
     },
     {
       "source": "src/lib/google.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/google.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/google.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/google.functions.ts",
+      "target": "./billing/access.server"
     },
     {
       "source": "src/lib/google.functions.ts",
@@ -8861,6 +8893,10 @@
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
       "target": "./billing/access.server"
     },
     {
@@ -8893,6 +8929,10 @@
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
       "target": "./billing/access.server"
     },
     {
@@ -8914,6 +8954,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -8954,6 +8998,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./crm-lead-analyzer.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -9001,6 +9049,14 @@
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -9030,6 +9086,14 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./plan-features"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./billing/access.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -9094,6 +9158,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./dapi-history-backfill.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
