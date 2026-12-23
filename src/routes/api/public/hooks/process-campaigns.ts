@@ -305,6 +305,25 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             for (const t of pending as any[]) {
               if (Date.now() - startedAt >= maxTimeMs - 1_000) break;
 
+              // BE-010A: reclamo atômico CAS por destinatário via lease em proxima_em (90s)
+              // Impede disparo duplicado caso dois ticks do cron se solapem no mesmo target.
+              const targetClaimNow = new Date().toISOString();
+              const targetLeaseIso = new Date(Date.now() + 90_000).toISOString();
+              const { data: claimedTarget, error: claimTargetErr } = await supabaseAdmin
+                .from("campaign_target")
+                .update({ proxima_em: targetLeaseIso })
+                .eq("id", t.id)
+                .eq("campaign_id", c.id)
+                .eq("status", "pendente")
+                .or(`proxima_em.is.null,proxima_em.lte.${targetClaimNow}`)
+                .select("id")
+                .maybeSingle();
+              if (claimTargetErr) {
+                console.warn("[process-campaigns] target claim error:", claimTargetErr.message);
+                continue;
+              }
+              if (!claimedTarget) continue;
+
               const numero = normalizeBrNumber(t.contato_numero);
               const targetVariants = Array.from(
                 new Set([String(t.contato_numero || ""), numero, ...phoneVariants(t.contato_numero)].filter(Boolean)),
@@ -313,7 +332,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               if (targetVariants.some((v) => bloqueados.has(v))) {
                 await supabaseAdmin.from("campaign_target").update({
                   status: "pulado", erro: "opt-out ou bloqueio",
-                }).eq("id", t.id);
+                }).eq("id", t.id).eq("campaign_id", c.id);
                 pulados++;
                 continue;
               }
@@ -322,7 +341,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               if (activeTargetIds.has(t.id)) {
                 await supabaseAdmin.from("campaign_target").update({
                   status: "pulado", erro: `ativo nos últimos ${pularAtivosDias}d`,
-                }).eq("id", t.id);
+                }).eq("id", t.id).eq("campaign_id", c.id);
                 pulados++;
                 continue;
               }
@@ -377,7 +396,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                 await supabaseAdmin.from("campaign_target").update({
                   status: "enviado",
                   enviado_em: new Date().toISOString(),
-                }).eq("id", t.id);
+                }).eq("id", t.id).eq("campaign_id", c.id);
 
                 // Registra no histórico do chat
                 if (c.created_by) {
@@ -447,13 +466,26 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               nextDelaySeg = pausaDurMin * 60;
             }
 
-            await supabaseAdmin.from("campaign").update({
-              total_enviados: totalEnviados,
-              total_falhas: (c.total_falhas ?? 0) + falhas,
-              enviados_hoje: enviadosHoje + enviados,
-              enviados_hoje_data: hojeLocal,
-              proximo_envio_em: new Date(Date.now() + nextDelaySeg * 1000).toISOString(),
-            }).eq("id", c.id).eq("company_id", c.company_id);
+            const nextSendIso = new Date(Date.now() + nextDelaySeg * 1000).toISOString();
+            const { error: incErr } = await (supabaseAdmin as any).rpc("increment_campaign_counters", {
+              p_campaign_id: c.id,
+              p_company_id: c.company_id,
+              p_delta_enviados: enviados,
+              p_delta_falhas: falhas,
+              p_hoje_local: hojeLocal,
+              p_proximo_envio_em: nextSendIso,
+            });
+            if (incErr) {
+              // Fallback compatível antes da janela SQL da migração #49
+              console.warn("[process-campaigns] increment_campaign_counters fallback:", incErr.message);
+              await supabaseAdmin.from("campaign").update({
+                total_enviados: totalEnviados,
+                total_falhas: (c.total_falhas ?? 0) + falhas,
+                enviados_hoje: enviadosHoje + enviados,
+                enviados_hoje_data: hojeLocal,
+                proximo_envio_em: nextSendIso,
+              }).eq("id", c.id).eq("company_id", c.company_id);
+            }
 
             processed.push({ id: c.id, enviados, falhas, pulados });
           }
