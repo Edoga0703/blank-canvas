@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T17:30:35.854056+00:00",
+  "generated_at": "2026-12-23T20:10:48.613972+00:00",
   "files": [
     {
       "path": "package.json",
@@ -103,7 +103,7 @@
     },
     {
       "path": "src/routeTree.gen.ts",
-      "bytes": 121898
+      "bytes": 123117
     },
     {
       "path": ".lovable/project.json",
@@ -1151,7 +1151,7 @@
     },
     {
       "path": "src/lib/meta-capi.functions.ts",
-      "bytes": 9807
+      "bytes": 10516
     },
     {
       "path": "src/lib/agent-async-jobs-poll.ts",
@@ -1159,7 +1159,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 80189
+      "bytes": 84581
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1199,7 +1199,7 @@
     },
     {
       "path": "src/lib/team.functions.ts",
-      "bytes": 43863
+      "bytes": 44171
     },
     {
       "path": "src/lib/lead-forms-types.ts",
@@ -1211,11 +1211,11 @@
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
-      "bytes": 19540
+      "bytes": 20303
     },
     {
       "path": "src/lib/agendamentos.functions.ts",
-      "bytes": 22671
+      "bytes": 23406
     },
     {
       "path": "src/lib/meta.server.ts",
@@ -1227,7 +1227,7 @@
     },
     {
       "path": "src/lib/transcribe.functions.ts",
-      "bytes": 11802
+      "bytes": 11848
     },
     {
       "path": "src/lib/sentimento.functions.ts",
@@ -1235,7 +1235,7 @@
     },
     {
       "path": "src/lib/lead-coach.functions.ts",
-      "bytes": 3711
+      "bytes": 4537
     },
     {
       "path": "src/lib/comercial-stats.functions.ts",
@@ -1295,15 +1295,15 @@
     },
     {
       "path": "src/lib/subscription.functions.ts",
-      "bytes": 4212
+      "bytes": 3958
     },
     {
       "path": "src/lib/crm-kanban.functions.ts",
-      "bytes": 15110
+      "bytes": 16413
     },
     {
       "path": "src/lib/forward.functions.ts",
-      "bytes": 12537
+      "bytes": 13042
     },
     {
       "path": "src/lib/lead-photo.server.ts",
@@ -1315,7 +1315,7 @@
     },
     {
       "path": "src/lib/invoices.functions.ts",
-      "bytes": 11334
+      "bytes": 10219
     },
     {
       "path": "src/lib/crm-copilot.server.ts",
@@ -1339,7 +1339,7 @@
     },
     {
       "path": "src/lib/grupos.functions.ts",
-      "bytes": 46088
+      "bytes": 48468
     },
     {
       "path": "src/lib/dashboard-team.functions.ts",
@@ -1375,7 +1375,7 @@
     },
     {
       "path": "src/lib/distribution.functions.ts",
-      "bytes": 8144
+      "bytes": 8587
     },
     {
       "path": "src/lib/dashboard-ops.functions.ts",
@@ -1559,7 +1559,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 94218
+      "bytes": 95584
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1587,7 +1587,7 @@
     },
     {
       "path": "src/lib/omnichannel-content.functions.ts",
-      "bytes": 54700
+      "bytes": 54935
     },
     {
       "path": "src/lib/lead-intake.server.ts",
@@ -1639,7 +1639,7 @@
     },
     {
       "path": "src/lib/webhooks-entrada.functions.ts",
-      "bytes": 3022
+      "bytes": 3836
     },
     {
       "path": "src/lib/campaigns.functions.ts",
@@ -1664,6 +1664,10 @@
     {
       "path": "src/lib/quick-replies.functions.ts",
       "bytes": 8436
+    },
+    {
+      "path": "src/lib/telemetry-retention.server.ts",
+      "bytes": 3585
     },
     {
       "path": "src/lib/plugin-banners.functions.ts",
@@ -1703,7 +1707,7 @@
     },
     {
       "path": "src/lib/crm-copilot.functions.ts",
-      "bytes": 33931
+      "bytes": 34653
     },
     {
       "path": "src/lib/google.server.ts",
@@ -1843,7 +1847,7 @@
     },
     {
       "path": "src/lib/telegram-comments.functions.ts",
-      "bytes": 8073
+      "bytes": 8910
     },
     {
       "path": "src/lib/ai-admin.server.ts",
@@ -1907,7 +1911,7 @@
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
-      "bytes": 15550
+      "bytes": 16882
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
@@ -1979,7 +1983,7 @@
     },
     {
       "path": "src/lib/meta-publish.functions.ts",
-      "bytes": 7949
+      "bytes": 8000
     },
     {
       "path": "src/lib/meta-response-window.server.ts",
@@ -2007,11 +2011,11 @@
     },
     {
       "path": "src/lib/ai-prompt.ts",
-      "bytes": 73360
+      "bytes": 79692
     },
     {
       "path": "src/lib/message-actions.functions.ts",
-      "bytes": 6939
+      "bytes": 7725
     },
     {
       "path": "src/lib/meta-whatsapp.functions.ts",
@@ -2171,7 +2175,7 @@
     },
     {
       "path": "src/lib/automations/queue.server.ts",
-      "bytes": 28467
+      "bytes": 28775
     },
     {
       "path": "src/lib/automations/secrets.server.ts",
@@ -2179,7 +2183,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 108422
+      "bytes": 110503
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2203,7 +2207,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 94435
+      "bytes": 94762
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2288,6 +2292,10 @@
     {
       "path": "src/lib/__tests__/cron-auth.test.ts",
       "bytes": 1871
+    },
+    {
+      "path": "src/lib/__tests__/cleanup-telemetry.test.ts",
+      "bytes": 5228
     },
     {
       "path": "src/lib/telegram/contracts.ts",
@@ -2455,7 +2463,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 374578
+      "bytes": 383100
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2671,7 +2679,7 @@
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
-      "bytes": 8539
+      "bytes": 8931
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
@@ -2679,7 +2687,7 @@
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
-      "bytes": 10111
+      "bytes": 10164
     },
     {
       "path": "src/routes/api/public/meta-deauthorize.ts",
@@ -2691,7 +2699,7 @@
     },
     {
       "path": "src/routes/api/public/track-click.ts",
-      "bytes": 9469
+      "bytes": 9483
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
@@ -2719,7 +2727,11 @@
     },
     {
       "path": "src/routes/api/public/hooks/$token.ts",
-      "bytes": 7776
+      "bytes": 7829
+    },
+    {
+      "path": "src/routes/api/public/hooks/cleanup-telemetry.ts",
+      "bytes": 918
     },
     {
       "path": "src/routes/api/public/hooks/process-content-posts.ts",
@@ -2747,7 +2759,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/maintenance-cleanup.ts",
-      "bytes": 795
+      "bytes": 963
     },
     {
       "path": "src/routes/api/public/hooks/billing-renew.ts",
@@ -2819,7 +2831,7 @@
     },
     {
       "path": "src/routes/api/public/v1/$.ts",
-      "bytes": 6223
+      "bytes": 6284
     },
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
@@ -3023,11 +3035,11 @@
     },
     {
       "path": "src/components/dashboard-v2/PeriodFilterButton.tsx",
-      "bytes": 5157
+      "bytes": 5917
     },
     {
       "path": "src/components/dashboard-v2/widgets-registry.tsx",
-      "bytes": 37157
+      "bytes": 38959
     },
     {
       "path": "src/components/dashboard-v2/ops-widgets.tsx",
@@ -3083,7 +3095,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 59107
+      "bytes": 59162
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3523,15 +3535,15 @@
     },
     {
       "path": "src/components/dashboard/agent-status-card.tsx",
-      "bytes": 2646
+      "bytes": 3346
     },
     {
       "path": "src/components/dashboard/message-timeline.tsx",
-      "bytes": 1754
+      "bytes": 2417
     },
     {
       "path": "src/components/dashboard/mini-area-chart.tsx",
-      "bytes": 2262
+      "bytes": 3307
     },
     {
       "path": "src/components/dashboard/kpi-card.tsx",
@@ -4546,6 +4558,10 @@
     {
       "source": "src/routeTree.gen.ts",
       "target": "./routes/api/public/hooks/billing-renew"
+    },
+    {
+      "source": "src/routeTree.gen.ts",
+      "target": "./routes/api/public/hooks/cleanup-telemetry"
     },
     {
       "source": "src/routeTree.gen.ts",
@@ -5961,6 +5977,10 @@
     },
     {
       "source": "src/lib/meta-capi.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/meta-capi.functions.ts",
       "target": "./meta-capi.server"
     },
     {
@@ -5990,6 +6010,10 @@
     {
       "source": "src/lib/ai-engine.server.ts",
       "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/ai-engine.server.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/ai-engine.server.ts",
@@ -6389,7 +6413,15 @@
     },
     {
       "source": "src/lib/chat-notes.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/chat-notes.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/chat-notes.functions.ts",
@@ -6421,6 +6453,14 @@
     },
     {
       "source": "src/lib/agendamentos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6445,6 +6485,14 @@
     },
     {
       "source": "src/lib/agendamentos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -6462,6 +6510,14 @@
     {
       "source": "src/lib/agendamentos.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/agendamentos.functions.ts",
+      "target": "./billing/access.server"
     },
     {
       "source": "src/lib/agendamentos.functions.ts",
@@ -6606,6 +6662,14 @@
     {
       "source": "src/lib/lead-coach.functions.ts",
       "target": "@/integrations/supabase/auth-middleware"
+    },
+    {
+      "source": "src/lib/lead-coach.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/lead-coach.functions.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/lead-coach.functions.ts",
@@ -7025,7 +7089,15 @@
     },
     {
       "source": "src/lib/subscription.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/subscription.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/subscription.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/subscription.functions.ts",
@@ -7176,10 +7248,6 @@
       "target": "@/integrations/supabase/client.server"
     },
     {
-      "source": "src/lib/invoices.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
       "source": "src/lib/crm-copilot.server.ts",
       "target": "@/lib/lovable-ai.server"
     },
@@ -7245,11 +7313,19 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
       "target": "./dapi.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "./group-prefs"
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7261,7 +7337,27 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7273,11 +7369,11 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./group-prefs.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7289,19 +7385,11 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "./permissions.server"
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/grupos.functions.ts",
-      "target": "./permissions.server"
-    },
-    {
-      "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./group-prefs.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7313,11 +7401,7 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "./permissions.server"
-    },
-    {
-      "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7329,19 +7413,7 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "./permissions.server"
-    },
-    {
-      "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7353,7 +7425,7 @@
     },
     {
       "source": "src/lib/grupos.functions.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./dapi.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7362,6 +7434,106 @@
     {
       "source": "src/lib/grupos.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./dapi.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./group-prefs.server"
+    },
+    {
+      "source": "src/lib/grupos.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/grupos.functions.ts",
@@ -7774,6 +7946,10 @@
     {
       "source": "src/lib/distribution.functions.ts",
       "target": "zod"
+    },
+    {
+      "source": "src/lib/distribution.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/distribution.functions.ts",
@@ -9581,6 +9757,14 @@
     },
     {
       "source": "src/lib/webhooks-entrada.functions.ts",
+      "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/webhooks-entrada.functions.ts",
+      "target": "@/lib/billing/access.server"
+    },
+    {
+      "source": "src/lib/webhooks-entrada.functions.ts",
       "target": "@/lib/plugin-gate.server"
     },
     {
@@ -9894,6 +10078,10 @@
     {
       "source": "src/lib/crm-copilot.functions.ts",
       "target": "./crm-stage-meta"
+    },
+    {
+      "source": "src/lib/crm-copilot.functions.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/crm-copilot.functions.ts",
@@ -10777,6 +10965,10 @@
     },
     {
       "source": "src/lib/telegram-comments.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/telegram-comments.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -10793,11 +10985,19 @@
     },
     {
       "source": "src/lib/telegram-comments.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/telegram-comments.functions.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/telegram-comments.functions.ts",
       "target": "./telegram-comments.server"
+    },
+    {
+      "source": "src/lib/telegram-comments.functions.ts",
+      "target": "./permissions.server"
     },
     {
       "source": "src/lib/telegram-comments.functions.ts",
@@ -12425,6 +12625,10 @@
     },
     {
       "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/billing/access.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/lovable-ai.server"
     },
     {
@@ -12966,6 +13170,18 @@
     {
       "source": "src/lib/__tests__/cron-auth.test.ts",
       "target": "../cron-auth.server"
+    },
+    {
+      "source": "src/lib/__tests__/cleanup-telemetry.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/cleanup-telemetry.test.ts",
+      "target": "@/lib/cron-auth.server"
+    },
+    {
+      "source": "src/lib/__tests__/cleanup-telemetry.test.ts",
+      "target": "@/lib/telemetry-retention.server"
     },
     {
       "source": "src/lib/telegram/mtproto-client.server.ts",
@@ -17474,6 +17690,22 @@
     {
       "source": "src/routes/api/public/hooks/$token.ts",
       "target": "@/lib/crm-lead-analyzer.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/cleanup-telemetry.ts",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/routes/api/public/hooks/cleanup-telemetry.ts",
+      "target": "@/lib/cron-auth.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/cleanup-telemetry.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/cleanup-telemetry.ts",
+      "target": "@/lib/telemetry-retention.server"
     },
     {
       "source": "src/routes/api/public/hooks/process-content-posts.ts",
@@ -23492,12 +23724,24 @@
       "target": "@/components/agente/agent-avatar"
     },
     {
+      "source": "src/components/dashboard/agent-status-card.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/dashboard/message-timeline.tsx",
       "target": "@/components/ui/initials-avatar"
     },
     {
+      "source": "src/components/dashboard/message-timeline.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/dashboard/mini-area-chart.tsx",
       "target": "react"
+    },
+    {
+      "source": "src/components/dashboard/mini-area-chart.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/dashboard/kpi-card.tsx",
