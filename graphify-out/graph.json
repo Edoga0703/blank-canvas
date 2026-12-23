@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T20:24:00.532509+00:00",
+  "generated_at": "2026-12-23T23:21:39.126511+00:00",
   "files": [
     {
       "path": "package.json",
@@ -388,6 +388,10 @@
     {
       "path": "docs/sql/20261127040000_agent_verified_tools_and_outbox.sql",
       "bytes": 4405
+    },
+    {
+      "path": "docs/sql/20261223070000_db007_cleanup_telemetry_7d_skip_locked.sql",
+      "bytes": 3871
     },
     {
       "path": "docs/sql/20261029140000_automations_remediation.sql",
@@ -3988,6 +3992,10 @@
     {
       "path": "supabase/migrations/20261127040000_agent_verified_tools_and_outbox.sql",
       "bytes": 4405
+    },
+    {
+      "path": "supabase/migrations/20261223070000_db007_cleanup_telemetry_7d_skip_locked.sql",
+      "bytes": 3871
     },
     {
       "path": "supabase/migrations/20261029140000_automations_remediation.sql",
