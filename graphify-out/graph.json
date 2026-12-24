@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T08:53:53.528417+00:00",
+  "generated_at": "2026-12-24T09:55:57.553353+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1171,7 +1171,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 84581
+      "bytes": 84580
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1243,7 +1243,7 @@
     },
     {
       "path": "src/lib/conversas-helpers.ts",
-      "bytes": 5807
+      "bytes": 5838
     },
     {
       "path": "src/lib/sentimento.functions.ts",
@@ -1359,7 +1359,7 @@
     },
     {
       "path": "src/lib/dashboard-team.functions.ts",
-      "bytes": 16032
+      "bytes": 16395
     },
     {
       "path": "src/lib/lead-photos.functions.ts",
@@ -1395,7 +1395,7 @@
     },
     {
       "path": "src/lib/dashboard-ops.functions.ts",
-      "bytes": 22124
+      "bytes": 22381
     },
     {
       "path": "src/lib/audit.server.ts",
@@ -2327,7 +2327,7 @@
     },
     {
       "path": "src/lib/__tests__/conversas-helpers.test.ts",
-      "bytes": 4827
+      "bytes": 5229
     },
     {
       "path": "src/lib/__tests__/cleanup-telemetry.test.ts",
@@ -2507,7 +2507,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 246447
+      "bytes": 246788
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2527,7 +2527,7 @@
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
-      "bytes": 28621
+      "bytes": 29034
     },
     {
       "path": "src/routes/app/automacoes.tsx",
@@ -2571,7 +2571,7 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 95445
+      "bytes": 95953
     },
     {
       "path": "src/routes/app/comercial.tsx",
@@ -2651,7 +2651,7 @@
     },
     {
       "path": "src/routes/master/planos.tsx",
-      "bytes": 29346
+      "bytes": 29660
     },
     {
       "path": "src/routes/master/empresas.tsx",
@@ -3051,7 +3051,7 @@
     },
     {
       "path": "src/components/crm/crm-copilot-sheet.tsx",
-      "bytes": 29005
+      "bytes": 29443
     },
     {
       "path": "src/components/dashboard-v2/DashboardGrid.tsx",
@@ -3531,7 +3531,7 @@
     },
     {
       "path": "src/components/ui/confirm-dialog.tsx",
-      "bytes": 2877
+      "bytes": 2897
     },
     {
       "path": "src/components/ui/table.tsx",
@@ -3551,7 +3551,7 @@
     },
     {
       "path": "src/components/conversas/chat-bubbles.tsx",
-      "bytes": 34986
+      "bytes": 35398
     },
     {
       "path": "src/components/plugins/ia-resumo-panel.tsx",
@@ -14809,6 +14809,10 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/ui/confirm-dialog"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/conversas-helpers"
     },
     {
@@ -16018,6 +16022,10 @@
     {
       "source": "src/routes/app/configuracoes.tsx",
       "target": "@/components/ui/tabs"
+    },
+    {
+      "source": "src/routes/app/configuracoes.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/routes/app/configuracoes.tsx",
@@ -17378,6 +17386,10 @@
     {
       "source": "src/routes/master/planos.tsx",
       "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/routes/master/planos.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/routes/master/planos.tsx",
@@ -20550,6 +20562,10 @@
     {
       "source": "src/components/crm/crm-copilot-sheet.tsx",
       "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/crm/crm-copilot-sheet.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/components/crm/crm-copilot-sheet.tsx",
@@ -24242,6 +24258,10 @@
     {
       "source": "src/components/conversas/chat-bubbles.tsx",
       "target": "@/components/ui/popover"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/components/conversas/chat-bubbles.tsx",
