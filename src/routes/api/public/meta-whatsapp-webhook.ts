@@ -64,7 +64,7 @@ async function handleTemplateStatusUpdate(wabaId: string, value: any) {
       .from("message_hsm_template")
       .update({
         status,
-        ...(reason ? { meta_ultimo_erro: reason } : {}),
+        ...(status === "aprovado" ? { meta_ultimo_erro: null } : reason ? { meta_ultimo_erro: reason } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("company_id", inst.company_id)

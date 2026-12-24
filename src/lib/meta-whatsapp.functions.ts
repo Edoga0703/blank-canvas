@@ -34,6 +34,7 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
     const [
       { supabaseAdmin },
       { assertPermission },
+      { assertCompanyCanWrite },
       { assertWithinLimit },
       {
         metaWaExchangeCode,
@@ -45,11 +46,13 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
     ] = await Promise.all([
       import("@/integrations/supabase/client.server"),
       import("@/lib/permissions.server"),
+      import("@/lib/billing/access.server"),
       import("@/lib/plan-limits.server"),
       import("@/lib/meta-whatsapp.server"),
     ]);
 
     await assertPermission(context.supabase, companyId, context.userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
 
     const { accessToken } = await metaWaExchangeCode(data.code);
     await metaWaSubscribeWaba(data.wabaId, accessToken);
@@ -147,7 +150,8 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       const { error } = await (supabaseAdmin as any)
         .from("whatsapp_instances")
         .update(rowPayload)
-        .eq("id", globalExisting.id);
+        .eq("id", globalExisting.id)
+        .eq("company_id", companyId);
       if (error) throw new Error(error.message);
       instanceId = globalExisting.id;
     } else {
@@ -162,7 +166,7 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
 
     const syncResult = isCoex
       ? await metaWaTriggerCoexistenceSync(resolvedPhoneNumberId, accessToken)
-      : { contacts: { ok: false, error: "not_coexistence" }, history: { ok: false, error: "not_coexistence" } };
+      : { smb_app_state_sync: { ok: false, error: "not_coexistence" }, history: { ok: false, error: "not_coexistence" } };
 
     return {
       ok: true,

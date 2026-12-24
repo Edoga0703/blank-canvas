@@ -44,7 +44,15 @@ export const Route = createFileRoute("/api/public/form-submit")({
             "0.0.0.0";
           if (rateLimited(ip)) return cors(new Response("muitas tentativas", { status: 429 }));
 
-          const body = bodySchema.parse(await request.json());
+          const contentLen = Number(request.headers.get("content-length") || 0);
+          if (contentLen > 128 * 1024) {
+            return cors(new Response("payload muito grande", { status: 413 }));
+          }
+          const rawText = await request.text();
+          if (new TextEncoder().encode(rawText).byteLength > 128 * 1024) {
+            return cors(new Response("payload muito grande", { status: 413 }));
+          }
+          const body = bodySchema.parse(JSON.parse(rawText || "{}"));
           if (body.hp) return cors(Response.json({ ok: true })); // bot
 
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -55,6 +63,11 @@ export const Route = createFileRoute("/api/public/form-submit")({
             .eq("ativo", true)
             .maybeSingle();
           if (!form) return cors(new Response("formulário indisponível", { status: 404 }));
+
+          const { companyCanWrite } = await import("@/lib/billing/access.server");
+          if (!(await companyCanWrite(form.company_id))) {
+            return cors(new Response("formulário temporariamente indisponível", { status: 402 }));
+          }
 
           const campos = body.campos ?? {};
           const defs: any[] = Array.isArray(form.campos) ? form.campos : [];

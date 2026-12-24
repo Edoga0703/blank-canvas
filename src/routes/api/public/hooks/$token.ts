@@ -19,6 +19,31 @@ const bodySchema = z.object({
   origem: z.string().max(120).optional().nullable(),
 }).passthrough();
 
+const INBOUND_HOOK_RATE_WINDOW_MS = 60_000;
+const INBOUND_HOOK_RATE_MAX_REQ = 60;
+const INBOUND_HOOK_MAX_BYTES = 256 * 1024;
+const inboundHookRateHits = new Map<string, number[]>();
+
+function isInboundHookRateLimited(key: string): boolean {
+  const now = Date.now();
+  const prev = inboundHookRateHits.get(key) ?? [];
+  const recent = prev.filter((ts) => now - ts < INBOUND_HOOK_RATE_WINDOW_MS);
+  if (recent.length >= INBOUND_HOOK_RATE_MAX_REQ) {
+    inboundHookRateHits.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  inboundHookRateHits.set(key, recent);
+  if (inboundHookRateHits.size > 2000) {
+    for (const [k, v] of inboundHookRateHits.entries()) {
+      if (v.length === 0 || now - v[v.length - 1] >= INBOUND_HOOK_RATE_WINDOW_MS) {
+        inboundHookRateHits.delete(k);
+      }
+    }
+  }
+  return false;
+}
+
 function cors(res: Response) {
   res.headers.set("Access-Control-Allow-Origin", "*");
   res.headers.set("Access-Control-Allow-Headers", "content-type");
@@ -35,6 +60,24 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
           const token = String(params.token ?? "").trim();
           if (!/^[a-f0-9]{20,}$/.test(token)) return cors(new Response("invalid token", { status: 401 }));
 
+          const clientIp =
+            request.headers.get("cf-connecting-ip") ||
+            request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+            "unknown";
+          if (isInboundHookRateLimited(`${token}:${clientIp}`)) {
+            return cors(
+              new Response("Too many requests", {
+                status: 429,
+                headers: { "Retry-After": "60" },
+              }),
+            );
+          }
+
+          const contentLen = Number(request.headers.get("content-length") || 0);
+          if (contentLen > INBOUND_HOOK_MAX_BYTES) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
+
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { data: hook } = await (supabaseAdmin as any)
             .from("inbound_webhook")
@@ -43,7 +86,16 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
             .maybeSingle();
           if (!hook || !hook.ativo) return cors(new Response("invalid token", { status: 401 }));
 
-          const body = bodySchema.parse(await request.json());
+          const { companyCanWrite } = await import("@/lib/billing/access.server");
+          if (!(await companyCanWrite(hook.company_id))) {
+            return cors(new Response("Company billing inactive (read-only)", { status: 402 }));
+          }
+
+          const rawText = await request.text();
+          if (new TextEncoder().encode(rawText).byteLength > INBOUND_HOOK_MAX_BYTES) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
+          const body = bodySchema.parse(JSON.parse(rawText || "{}"));
           const raw = String(body.numero ?? body.telefone ?? body.phone ?? body.whatsapp ?? "");
           let numero = normalizePhone(raw);
           if (!numero || numero.length < 9) {

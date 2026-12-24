@@ -8,11 +8,13 @@ const PRIVATE_HOST_PATTERNS = [
   /^192\.168\./,
   /^172\.(1[6-9]|2\d|3[0-1])\./,
   /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
+  /^\[?::\]?$/,
   /^\[?::1\]?$/,
+  /^\[?(?:0:){5}ffff:/i,
   /^\[?::ffff:/i,
-  /^\[?fe80:/i,
-  /^\[?fc00:/i,
-  /^\[?fd[0-9a-f]{2}:/i,
+  /^\[?64:ff9b:/i,
+  /^\[?fe[89ab][0-9a-f]:/i,
+  /^\[?f[cd][0-9a-f]{2}:/i,
   /\.local$/i,
   /\.internal$/i,
   /^metadata\.google\.internal$/i,
@@ -31,9 +33,9 @@ export function assertSafeWebhookUrl(rawUrl: string): URL {
   if (parsed.username || parsed.password) {
     throw new Error("Credenciais embutidas na URL não são permitidas; use cabeçalhos.");
   }
-  const host = parsed.hostname.toLowerCase();
-  if (PRIVATE_HOST_PATTERNS.some((rx) => rx.test(host))) {
-    throw new Error(`Destino bloqueado por política anti-SSRF: ${host}`);
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!host || PRIVATE_HOST_PATTERNS.some((rx) => rx.test(host))) {
+    throw new Error(`Destino bloqueado por política anti-SSRF: ${host || parsed.hostname}`);
   }
   return parsed;
 }
@@ -42,10 +44,11 @@ export function isPrivateIpAddress(ip: string): boolean {
   const cleaned = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!cleaned) return true;
 
-  // IPv6 privadas / reservadas / IPv4-mapped
+  // IPv6 privadas / reservadas / IPv4-mapped / NAT64
   if (cleaned.includes(":")) {
-    if (cleaned === "::" || cleaned === "::1") return true;
-    if (cleaned.startsWith("::ffff:")) return true;
+    if (cleaned === "::" || cleaned === "::1" || /^(?:0+:){7}0+$/.test(cleaned)) return true;
+    if (cleaned.startsWith("::ffff:") || /^(?:0+:){5}ffff:/.test(cleaned)) return true;
+    if (cleaned.startsWith("64:ff9b:")) return true;
     if (cleaned.startsWith("fe80:") || /^fe[89ab][0-9a-f]:/.test(cleaned)) return true;
     if (cleaned.startsWith("fc") || cleaned.startsWith("fd")) return true;
     return false;
@@ -73,7 +76,7 @@ export async function assertSafeWebhookUrlWithDns(
   dohFetch: typeof fetch = fetch
 ): Promise<URL> {
   const parsed = assertSafeWebhookUrl(rawUrl);
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
 
   if (isIpLiteral(host)) {
     if (isPrivateIpAddress(host)) {

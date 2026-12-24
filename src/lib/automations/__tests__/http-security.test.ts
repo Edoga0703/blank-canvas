@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  assertSafeWebhookUrl,
   isPrivateIpAddress,
   assertSafeWebhookUrlWithDns,
 } from "../http-security.server";
@@ -17,6 +18,15 @@ describe("http-security.server (V22A)", () => {
     expect(isPrivateIpAddress("fc00::1")).toBe(true);
     expect(isPrivateIpAddress("fe80::1")).toBe(true);
     expect(isPrivateIpAddress("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateIpAddress("::")).toBe(true);
+    expect(isPrivateIpAddress("0:0:0:0:0:0:0:0")).toBe(true);
+    expect(isPrivateIpAddress("0:0:0:0:0:ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateIpAddress("64:ff9b::127.0.0.1")).toBe(true);
+
+    expect(() => assertSafeWebhookUrl("https://localhost./hook")).toThrow(/anti-SSRF/i);
+    expect(() => assertSafeWebhookUrl("https://metadata.google.internal./")).toThrow(/anti-SSRF/i);
+    expect(() => assertSafeWebhookUrl("https://[::]/hook")).toThrow(/anti-SSRF/i);
+    expect(() => assertSafeWebhookUrl("https://[64:ff9b::1]/hook")).toThrow(/anti-SSRF/i);
 
     expect(isPrivateIpAddress("93.184.216.34")).toBe(false);
     expect(isPrivateIpAddress("1.1.1.1")).toBe(false);

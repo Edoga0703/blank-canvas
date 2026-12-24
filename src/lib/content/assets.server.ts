@@ -29,18 +29,34 @@ export interface PreparedAssetResult {
  * Prepara o upload de um ativo de mídia no Cloudflare R2 com rastreamento persistente de ciclo de vida.
  * Registra o ativo no banco com estado 'prepared'.
  */
+const ALLOWED_CONTENT_ASSET_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+]);
+const MAX_CONTENT_ASSET_BYTES = 100 * 1024 * 1024; // 100 MB
+
 export async function prepareContentAsset(params: PrepareAssetParams): Promise<PreparedAssetResult> {
   const { companyId, originalName, mimeType, sizeBytes, width, height, durationSeconds, storageAccountId } = params;
 
-  if (!sizeBytes || sizeBytes <= 0) {
-    throw new Error("Tamanho de arquivo inválido para upload.");
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_CONTENT_ASSET_BYTES) {
+    throw new Error("Tamanho de arquivo inválido para upload (máximo 100 MB).");
+  }
+  const normalizedMime = String(mimeType || "").trim().toLowerCase();
+  if (!ALLOWED_CONTENT_ASSET_MIMES.has(normalizedMime)) {
+    throw new Error(`Tipo de mídia não permitido para publicação (${normalizedMime || "desconhecido"}).`);
   }
 
   // Gera o destino de upload assinado no R2 (respeitando pool de contas)
   const target = await createR2UploadTarget({
     companyId,
     fileName: originalName,
-    mimeType,
+    mimeType: normalizedMime,
     sizeBytes,
     storageAccountId,
   });

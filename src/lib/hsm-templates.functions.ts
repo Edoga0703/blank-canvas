@@ -327,6 +327,31 @@ export const deleteHsmTemplate = createServerFn({ method: "POST" })
     const companyId = await cid(context.supabase, context.userId);
     const { assertPermission } = await import("@/lib/permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "campanhas.manage");
+    const { data: tpl } = await context.supabase
+      .from("message_hsm_template")
+      .select("id, nome, instance_id")
+      .eq("id", data.id)
+      .eq("company_id", companyId)
+      .maybeSingle();
+
+    if (tpl?.instance_id && tpl?.nome) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: inst } = await (supabaseAdmin as any)
+        .from("whatsapp_instances")
+        .select("provider, waba_id, instance_token")
+        .eq("id", tpl.instance_id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+      if (inst?.provider === "oficial_meta" && inst?.waba_id && inst?.instance_token) {
+        try {
+          const { metaWaDeleteTemplate } = await import("@/lib/meta-whatsapp.server");
+          await metaWaDeleteTemplate(String(inst.waba_id), String(inst.instance_token), String(tpl.nome));
+        } catch (e: any) {
+          console.warn("[deleteHsmTemplate] metaWaDeleteTemplate warning:", e?.message);
+        }
+      }
+    }
+
     const { error } = await context.supabase
       .from("message_hsm_template")
       .delete()
