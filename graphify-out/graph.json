@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T05:00:40.928432+00:00",
+  "generated_at": "2026-12-24T05:28:31.166977+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1227,7 +1227,7 @@
     },
     {
       "path": "src/lib/agendamentos.functions.ts",
-      "bytes": 23368
+      "bytes": 27260
     },
     {
       "path": "src/lib/meta.server.ts",
@@ -1283,7 +1283,7 @@
     },
     {
       "path": "src/lib/produtos.functions.ts",
-      "bytes": 12650
+      "bytes": 12874
     },
     {
       "path": "src/lib/ai-secretary.server.ts",
@@ -1379,7 +1379,7 @@
     },
     {
       "path": "src/lib/google.functions.ts",
-      "bytes": 18298
+      "bytes": 19899
     },
     {
       "path": "src/lib/presence.ts",
@@ -1667,7 +1667,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 53172
+      "bytes": 57323
     },
     {
       "path": "src/lib/department-menu.server.ts",
@@ -1907,7 +1907,7 @@
     },
     {
       "path": "src/lib/google-marketing.functions.ts",
-      "bytes": 6778
+      "bytes": 7535
     },
     {
       "path": "src/lib/plugin-gate.server.ts",
@@ -1923,7 +1923,7 @@
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
-      "bytes": 16882
+      "bytes": 18451
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
