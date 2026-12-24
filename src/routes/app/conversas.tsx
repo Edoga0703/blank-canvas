@@ -878,7 +878,7 @@ function ConversasPage() {
       if (!activeSub) return;
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       const healthy = getCompanyHubStatus(companyId) === "SUBSCRIBED";
-      const baseMs = healthy ? 90_000 : 15_000;
+      const baseMs = healthy ? 25_000 : 12_000;
       pollTimer = setTimeout(() => {
         if (!activeSub) return;
         if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
@@ -1864,58 +1864,6 @@ function ConversasPage() {
       });
     }
   }, [active, newestActiveMsg?.id, newestActiveMsg?.direcao]);
-
-  // ---- Presença em vivo por chat (100% efêmera, apenas conversa aberta) ----
-  const [chatViewers, setChatViewers] = useState<Array<{ user_id: string; name: string; typing?: boolean }>>([]);
-  const presenceChRef = useRef<any>(null);
-  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    setChatViewers([]);
-    if (!companyId || !active || !userId) return;
-    const ch = supabase.channel(`presence:chat:${companyId}:${active}`, {
-      config: { presence: { key: userId } },
-    });
-    presenceChRef.current = ch;
-    const syncViewers = () => {
-      const state = ch.presenceState() as Record<string, Array<{ user_id?: string; name?: string; typing?: boolean }>>;
-      const list: Array<{ user_id: string; name: string; typing?: boolean }> = [];
-      for (const [key, metas] of Object.entries(state)) {
-        if (key === userId) continue;
-        const m = metas?.[0];
-        if (m) list.push({ user_id: m.user_id || key, name: m.name || t("chat.agentFallback", "Agente"), typing: Boolean(m.typing) });
-      }
-      setChatViewers(list);
-    };
-    ch.on("presence", { event: "sync" }, syncViewers)
-      .on("presence", { event: "join" }, syncViewers)
-      .on("presence", { event: "leave" }, syncViewers)
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await ch.track({ user_id: userId, name: currentUserName || t("chat.agentFallback", "Agente"), typing: false });
-        }
-      });
-    return () => {
-      if (typingTimeoutRef.current) {
-        clearTimeout(typingTimeoutRef.current);
-        typingTimeoutRef.current = null;
-      }
-      presenceChRef.current = null;
-      void supabase.removeChannel(ch);
-    };
-  }, [companyId, active, userId, currentUserName]);
-
-  const signalComposerTyping = useCallback((isTyping: boolean) => {
-    const ch = presenceChRef.current;
-    if (!ch || !userId) return;
-    void ch.track({ user_id: userId, name: currentUserName || t("chat.agentFallback", "Agente"), typing: isTyping });
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    if (isTyping) {
-      typingTimeoutRef.current = setTimeout(() => {
-        void ch.track({ user_id: userId, name: currentUserName || t("chat.agentFallback", "Agente"), typing: false });
-      }, 3000);
-    }
-  }, [userId, currentUserName]);
 
   // ---- Notas internas aisladas (chat_internal_notes) ----
   const [internalNotes, setInternalNotes] = useState<ChatInternalNote[]>([]);
@@ -4723,18 +4671,6 @@ function ConversasPage() {
                     {t("chat.conversation_start", undefined, "Inicio de la conversación")}
                   </div>
                 )}
-                {chatViewers.length > 0 && (
-                  <div className="sticky top-0 z-10 flex justify-center pointer-events-none">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-background/90 border border-border/70 shadow-sm text-[11px] text-muted-foreground backdrop-blur">
-                      <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>
-                        {chatViewers.map((v) => v.typing ? `${v.name} (${t("chat.presenceTyping", "escribiendo...")})` : v.name).join(", ")}
-                        {" · "}
-                        {t("chat.presenceViewing", "viendo este chat")}
-                      </span>
-                    </div>
-                  </div>
-                )}
                 {timelineItems.map((item) => {
                   if (item.kind === "note") {
                     const sysEvt = parseChatSystemEvent(item.note.body);
@@ -4858,7 +4794,6 @@ function ConversasPage() {
                 onSendText={(t) => void sendMsg(t)}
                 members={members}
                 onSendInternalNote={handleSendInternalNote}
-                onTypingChange={signalComposerTyping}
                 onRefreshRecent={companyId ? () => void refreshRecent(companyId) : undefined}
                 companyId={companyId ?? ""}
                 iaAtiva={activeIsGrupo ? false : iaRespondeAqui}

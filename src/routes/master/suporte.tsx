@@ -117,7 +117,6 @@ function SuportePage() {
   const macroMgr = viewParam === "macros";
   const setMacroMgr = (open: boolean) => setView(open ? "macros" : undefined);
 
-  const [clientTyping, setClientTyping] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [prioFilter, setPrioFilter] = useState<string>("todas");
   const [catFilter, setCatFilter] = useState<string>("todas");
@@ -130,8 +129,6 @@ function SuportePage() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const presenceRef = useRef<any>(null);
-  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const listFn = useServerFn(listAllTickets);
   const msgsFn = useServerFn(listMessages);
@@ -219,29 +216,6 @@ function SuportePage() {
     return () => { supabase.removeChannel(ch); };
   }, [activeId, qc]);
 
-  // Presence "digitando…"
-  useEffect(() => {
-    if (!activeId) { presenceRef.current = null; setClientTyping(false); return; }
-    const ch = supabase.channel(`support-typing:${activeId}`, { config: { presence: { key: "admin" } } });
-    ch.on("presence", { event: "sync" }, () => {
-      const state: any = ch.presenceState();
-      const others = Object.entries(state).filter(([k]) => k !== "admin");
-      setClientTyping(others.some(([, v]: any) => v?.some?.((x: any) => x.typing)));
-    }).subscribe(async (s) => {
-      if (s === "SUBSCRIBED") await ch.track({ typing: false });
-    });
-    presenceRef.current = ch;
-    return () => { supabase.removeChannel(ch); presenceRef.current = null; };
-  }, [activeId]);
-
-  const signalTyping = useCallback(() => {
-    const ch = presenceRef.current;
-    if (!ch) return;
-    ch.track({ typing: true });
-    if (typingTimer.current) clearTimeout(typingTimer.current);
-    typingTimer.current = setTimeout(() => ch.track({ typing: false }), 2500);
-  }, []);
-
   useEffect(() => {
     if (activeId) readFn({ data: { ticket_id: activeId } }).then(() => qc.invalidateQueries({ queryKey: ["master", "support", "tickets"] }));
   }, [activeId, messages.length, readFn, qc]);
@@ -272,7 +246,6 @@ function SuportePage() {
     },
     onSuccess: () => {
       setDraft(""); setFiles([]);
-      presenceRef.current?.track({ typing: false });
       qc.invalidateQueries({ queryKey: ["master", "support", "messages", activeId] });
       taRef.current?.focus();
     },
@@ -324,7 +297,6 @@ function SuportePage() {
 
   function onDraftChange(v: string) {
     setDraft(v);
-    signalTyping();
     const m = v.match(/(?:^|\s)\/([\w-]*)$/);
     if (m) { setMacroOpen(true); setMacroQuery(m[1]); }
     else if (macroOpen) { setMacroOpen(false); setMacroQuery(""); }
@@ -628,13 +600,6 @@ function SuportePage() {
                     </div>
                   </div>
                 ))}
-                {clientTyping && (
-                  <div className="flex justify-start">
-                    <div className="bg-card border rounded-2xl rounded-bl-sm px-3 py-2 text-xs text-muted-foreground">
-                      {mt("cliente digitando…")}
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="p-2 sm:p-3 border-t bg-card space-y-2 relative">
