@@ -519,6 +519,12 @@ export const setWhatsappProvider = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para alterar o provedor WhatsApp.");
+    await assertCompanyCanWrite(companyId);
     await (supabase as any).from("company").update({ wa_provider: "dapi" }).eq("id", companyId);
     const { invalidateCompanyCache } = await import("./company-cache");
     try { invalidateCompanyCache?.(companyId); } catch {}
@@ -2070,6 +2076,12 @@ export const syncDapiCoexistenceHistory = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para sincronizar histórico de coexistência.");
+    await assertCompanyCanWrite(companyId);
     const { runOfficialCoexistenceSync } = await import("./dapi-history-backfill.server");
     return await runOfficialCoexistenceSync({
       companyId,
