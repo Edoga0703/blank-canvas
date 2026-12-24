@@ -18,6 +18,11 @@ function cors(res: Response) {
 const hits = new Map<string, { n: number; t: number }>();
 function rateLimited(ip: string) {
   const now = Date.now();
+  if (hits.size > 5_000) {
+    for (const [k, v] of hits) {
+      if (now - v.t > 60_000) hits.delete(k);
+    }
+  }
   const cur = hits.get(ip);
   if (!cur || now - cur.t > 60_000) {
     hits.set(ip, { n: 1, t: now });
@@ -210,10 +215,15 @@ export const Route = createFileRoute("/api/public/form-submit")({
             }
           }
 
+          const safeRedirect =
+            form.pos_envio === "redirect" && typeof form.redirect_url === "string" && /^https?:\/\//i.test(form.redirect_url.trim())
+              ? form.redirect_url.trim()
+              : null;
+
           return cors(
             Response.json({
               ok: true,
-              redirect: form.pos_envio === "redirect" ? form.redirect_url : null,
+              redirect: safeRedirect,
               mensagem: form.mensagem_sucesso,
             }),
           );

@@ -335,6 +335,8 @@ export const inviteMember = createServerFn({ method: "POST" })
       throw new Error("Apenas administradores podem convidar outros administradores.");
     }
     const { companyId } = memberInfo;
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     let targetUserId: string | null = null;
@@ -973,6 +975,8 @@ export const saveCompanyRole = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { companyId, role } = await getOwnedCompanyId(supabase, userId);
     assertAdmin(role);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const nome = data.nome.trim();
     if (!nome) throw new Error("Nome obrigatório");
     const payload: any = {

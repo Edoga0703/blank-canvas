@@ -57,6 +57,11 @@ export const Route = createFileRoute("/api/public/lead-capture")({
             return cors(new Response("forbidden: token missing scope leads:capture", { status: 403 }));
           }
 
+          const { companyCanWrite, READ_ONLY_MSG } = await import("@/lib/billing/access.server");
+          if (!(await companyCanWrite(tok.company_id))) {
+            return cors(new Response(READ_ONLY_MSG, { status: 402 }));
+          }
+
           const rl = await consumeRateLimit(tok.id, "general", tok.rpm_limit);
           if (!rl.allowed) {
             return cors(

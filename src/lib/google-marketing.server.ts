@@ -1,5 +1,9 @@
 /** Server-only: conexão Google para Analytics (GA4) e Google Ads. */
+import { timingSafeEqual } from "node:crypto";
 import { signState } from "@/lib/google.server";
+
+const MARKETING_OAUTH_STATE_TTL_MS = 15 * 60_000;
+const MARKETING_OAUTH_STATE_FUTURE_SKEW_MS = 60_000;
 
 export type ServicoGoogle = "google-analytics" | "google-ads";
 
@@ -22,12 +26,26 @@ export function stateMarketing(companyId: string, servico: ServicoGoogle) {
 }
 
 export function lerStateMarketing(state: string): { companyId: string; servico: ServicoGoogle } | null {
-  const [payload, sig] = state.split(".");
+  const parts = state.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
   if (!payload || !sig) return null;
-  if (stateMarketingSig(payload) !== sig) return null;
+  const expected = stateMarketingSig(payload);
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expBuf = Buffer.from(expected, "utf8");
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
   try {
     const obj = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (!obj?.companyId || !obj?.servico) return null;
+    if (!obj?.companyId || (obj.servico !== "google-analytics" && obj.servico !== "google-ads")) return null;
+    const issuedAt = Number(obj.t);
+    const now = Date.now();
+    if (
+      !Number.isFinite(issuedAt) ||
+      now - issuedAt > MARKETING_OAUTH_STATE_TTL_MS ||
+      issuedAt - now > MARKETING_OAUTH_STATE_FUTURE_SKEW_MS
+    ) {
+      return null;
+    }
     return { companyId: String(obj.companyId), servico: obj.servico as ServicoGoogle };
   } catch {
     return null;

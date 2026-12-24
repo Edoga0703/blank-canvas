@@ -30,6 +30,9 @@ export const transcribeAudio = createServerFn({ method: "POST" })
       throw new Error("Empresa não identificada.");
     }
 
+    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+    await assertCompanyCanUseAi(companyId);
+
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(context.supabase, companyId, "ia-voz"))) {
       throw new Error("Instale o plugin Transcrição de Áudio na Loja de Plugins.");
@@ -121,6 +124,9 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { resolveCompanyIdCached } = await import("./company-cache");
     const companyId = await resolveCompanyIdCached(supabase, userId);
+
+    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+    await assertCompanyCanUseAi(companyId);
 
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(supabase, companyId, "ia-voz"))) {

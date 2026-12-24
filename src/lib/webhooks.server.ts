@@ -30,14 +30,14 @@ export async function emitWebhook(companyId: string, event: OutboundEvent | stri
       : (endpoints ?? []).filter((e: any) => !e.eventos?.length || e.eventos.includes(event));
     if (!list.length) return;
 
-    const { assertSafeWebhookUrl } = await import("@/lib/automations/http-security.server");
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
     const body = JSON.stringify({ event, company_id: companyId, data: payload, timestamp: new Date().toISOString() });
     await Promise.all(list.map(async (ep: any) => {
       const sig = await hmacSha256Hex(ep.secret, body);
       let status: number | null = null;
       let erro: string | null = null;
       try {
-        const safeUrl = assertSafeWebhookUrl(String(ep.url || ""));
+        const safeUrl = await assertSafeWebhookUrlWithDns(String(ep.url || ""));
         const r = await fetch(safeUrl.toString(), {
           method: "POST",
           redirect: "manual",

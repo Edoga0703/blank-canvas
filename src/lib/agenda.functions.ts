@@ -408,6 +408,8 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(c.companyId);
     if (data.id) await assertCanEdit(supabase, c, data.id);
     if (!c.isManager && data.profissional_id && data.profissional_id !== c.userId) {
       throw new Error("Você só pode agendar na sua própria agenda.");
@@ -783,6 +785,8 @@ export const excluirItem = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(c.companyId);
     await assertCanEdit(supabase, c, data.id);
     const { data: atual } = await supabase
       .from("mensagem_agendada")
@@ -1072,6 +1076,8 @@ export const acaoMensagem = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(c.companyId);
     await assertCanEdit(supabase, c, data.id);
     const { data: row } = await supabase
       .from("mensagem_agendada")
@@ -1400,6 +1406,8 @@ export const gerarMensagemIA = createServerFn({ method: "POST" })
     try {
       const { supabase, userId } = context;
       const c = await ctx(supabase, userId);
+      const { assertCompanyCanUseAi } = await import("./billing/access.server");
+      await assertCompanyCanUseAi(c.companyId);
 
       const [{ data: empresa }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
         supabase.from("company").select("nome").eq("id", c.companyId).maybeSingle(),

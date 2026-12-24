@@ -24,10 +24,17 @@ export const saveWebhook = createServerFn({ method: "POST" })
   .inputValidator((d: { id?: string; nome: string; url: string; eventos: string[]; ativo: boolean }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }, { assertSafeWebhookUrl }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+      import("@/lib/automations/http-security.server"),
+    ]);
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(cid);
     const nome = (typeof data?.nome === "string" ? data.nome : "").trim().slice(0, 120);
     if (!nome) throw new Error("Nome obrigatório.");
     const url = (typeof data?.url === "string" ? data.url : "").trim().slice(0, 2048);
-    if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error("URL deve começar com http(s)://");
+    const safeUrl = assertSafeWebhookUrl(url).toString();
     const EVENTOS_OK = new Set(["message.received", "message.sent", "lead.created", "lead.won", "lead.lost", "csat.responded"]);
     const eventos = Array.isArray(data?.eventos)
       ? Array.from(new Set(data.eventos.filter((e): e is string => typeof e === "string" && EVENTOS_OK.has(e))))
@@ -36,7 +43,7 @@ export const saveWebhook = createServerFn({ method: "POST" })
     if (!(await capacidadeAtiva(context.supabase, cid, "webhooks-out"))) {
       throw new Error("Instale o plugin Webhooks na Loja de Plugins para configurar webhooks.");
     }
-    const payload = { company_id: cid, nome, url, eventos, ativo: data?.ativo === true };
+    const payload = { company_id: cid, nome, url: safeUrl, eventos, ativo: data?.ativo === true };
     const id = typeof data?.id === "string" ? data.id.trim() : "";
     if (id) {
       const { error } = await context.supabase.from("webhook_endpoint").update(payload).eq("id", id).eq("company_id", cid);
@@ -53,6 +60,12 @@ export const deleteWebhook = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(cid);
     const id = typeof data?.id === "string" ? data.id.trim() : "";
     if (!id) throw new Error("Webhook inválido.");
     const { error } = await context.supabase.from("webhook_endpoint").delete().eq("id", id).eq("company_id", cid);
@@ -319,6 +332,12 @@ export const testWebhook = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(cid);
     const id = typeof data?.id === "string" ? data.id.trim() : "";
     if (!id) throw new Error("Webhook inválido.");
     const { emitWebhook } = await import("./webhooks.server");

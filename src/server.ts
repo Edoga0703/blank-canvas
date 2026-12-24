@@ -59,6 +59,16 @@ function applyHtmlSecurityHeaders(response: Response, request?: Request): Respon
   const headers = new Headers(response.headers);
   const existingCsp = headers.get("Content-Security-Policy");
 
+  if (!headers.has("X-Content-Type-Options")) {
+    headers.set("X-Content-Type-Options", "nosniff");
+  }
+  if (!headers.has("Referrer-Policy")) {
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
+  if (!headers.has("Permissions-Policy")) {
+    headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+  }
+
   if (isPreviewOrLocalHost(request)) {
     headers.delete("X-Frame-Options");
     const previewDirective = "frame-ancestors 'self' https://lovable.dev https://*.lovable.dev";
@@ -70,6 +80,9 @@ function applyHtmlSecurityHeaders(response: Response, request?: Request): Respon
   } else {
     if (!headers.has("X-Frame-Options")) {
       headers.set("X-Frame-Options", "SAMEORIGIN");
+    }
+    if (!headers.has("Strict-Transport-Security")) {
+      headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
     if (!existingCsp) {
       headers.set("Content-Security-Policy", "frame-ancestors 'self'");

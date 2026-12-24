@@ -22,30 +22,24 @@ export const createCheckoutCompany = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Trial days e créditos iniciais do plano escolhido (ou starter como fallback).
+    // Trial days do plano escolhido (ou starter como fallback).
+    // Os créditos iniciais de trial são atribuídos exclusivamente pelo trigger SQL `company_trial_credits` no INSERT.
     let trialDays = 7;
-    let creditosTrial = 300;
     let planSlug = data.plano_slug;
     if (planSlug) {
       const { data: plan } = await supabaseAdmin
         .from("plan")
-        .select("trial_days, slug, creditos_trial")
+        .select("trial_days, slug")
         .eq("slug", planSlug)
         .maybeSingle();
       if (plan?.trial_days != null) trialDays = Number(plan.trial_days) || trialDays;
-      if ((plan as any)?.creditos_trial != null && Number((plan as any).creditos_trial) > 0) {
-        creditosTrial = Number((plan as any).creditos_trial);
-      }
     } else {
       const { data: starter } = await supabaseAdmin
         .from("plan")
-        .select("trial_days, slug, creditos_trial")
+        .select("trial_days, slug")
         .eq("slug", "starter")
         .maybeSingle();
       if (starter?.trial_days != null) trialDays = Number(starter.trial_days) || trialDays;
-      if ((starter as any)?.creditos_trial != null && Number((starter as any).creditos_trial) > 0) {
-        creditosTrial = Number((starter as any).creditos_trial);
-      }
       planSlug = starter?.slug ?? null;
     }
 
@@ -69,17 +63,14 @@ export const createCheckoutCompany = createServerFn({ method: "POST" })
       throw new Error(provisionError?.message || "Falha ao criar empresa");
     }
 
-    // Garantir saldo inicial de créditos de IA e metadados iniciais caso provision_company_atomic tenha deixado em branco
+    // Preencher apenas metadados iniciais em branco (nunca recarregar creditos_saldo em empresa já existente)
     try {
       const { data: compRow } = await (supabaseAdmin as any)
         .from("company")
-        .select("creditos_saldo, moeda, pais, telefone")
+        .select("moeda, pais, telefone")
         .eq("id", companyId)
         .maybeSingle();
       const patch: Record<string, any> = {};
-      if (Number(compRow?.creditos_saldo ?? 0) <= 0 && creditosTrial > 0) {
-        patch.creditos_saldo = creditosTrial;
-      }
       if (!compRow?.moeda && data.moeda) patch.moeda = data.moeda;
       if (!compRow?.pais && data.pais) patch.pais = data.pais;
       if (!compRow?.telefone && data.telefone) patch.telefone = data.telefone;

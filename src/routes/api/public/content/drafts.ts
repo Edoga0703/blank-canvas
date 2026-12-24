@@ -41,6 +41,13 @@ export const Route = createFileRoute("/api/public/content/drafts")({
         }
 
         const { companyId, userId } = auth;
+        const { companyCanWrite, READ_ONLY_MSG } = await import("@/lib/billing/access.server");
+        if (!(await companyCanWrite(companyId))) {
+          return new Response(JSON.stringify({ ok: false, error: READ_ONLY_MSG, code: "PAYMENT_REQUIRED" }), {
+            status: 402,
+            headers: jsonHeaders,
+          });
+        }
         const idempotencyKey = request.headers.get("Idempotency-Key") || request.headers.get("idempotency-key") || null;
 
         try {

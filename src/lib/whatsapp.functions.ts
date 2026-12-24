@@ -527,7 +527,7 @@ export const setWhatsappProvider = createServerFn({ method: "POST" })
     await assertCompanyCanWrite(companyId);
     await (supabase as any).from("company").update({ wa_provider: "dapi" }).eq("id", companyId);
     const { invalidateCompanyCache } = await import("./company-cache");
-    try { invalidateCompanyCache?.(companyId); } catch {}
+    try { invalidateCompanyCache?.(userId); } catch {}
     return { ok: true, provider: "dapi" as const };
   });
 

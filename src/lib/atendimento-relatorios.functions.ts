@@ -49,6 +49,8 @@ export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
     const numero = String(data.numero ?? "").trim();
     if (!numero) throw new Error("Conversación inválida.");
     const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+    await assertCompanyCanUseAi(companyId);
     const { data: mensagens } = await context.supabase
       .from("mensagens")
       .select("texto,direcao,autor,created_at")

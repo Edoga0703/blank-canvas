@@ -25,6 +25,8 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** Baixa a mídia diretamente da URL contida na mensagem. Retorna null se não houver URL/falhar. */
+const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
+
 export async function mediaFromDirectUrl(
   msg: any,
   timeoutMs = 12_000,
@@ -32,15 +34,25 @@ export async function mediaFromDirectUrl(
   const url = pickUrl(msg);
   if (!url) return null;
   try {
+    const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
+    if (!isSafeUrl(url)) {
+      console.warn("[media-direct-url] blocked SSRF url:", url.slice(0, 120));
+      return null;
+    }
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(url, { signal: controller.signal }).finally(() => clearTimeout(t));
+    const res = await fetch(url, { redirect: "manual", signal: controller.signal }).finally(() => clearTimeout(t));
     if (!res.ok) {
       console.warn("[media-direct-url] http", res.status, url.slice(0, 120));
       return null;
     }
+    const cl = Number(res.headers.get("content-length") || 0);
+    if (Number.isFinite(cl) && cl > MAX_MEDIA_BYTES) {
+      console.warn("[media-direct-url] payload too large:", cl);
+      return null;
+    }
     const buf = new Uint8Array(await res.arrayBuffer());
-    if (!buf.length) return null;
+    if (!buf.length || buf.byteLength > MAX_MEDIA_BYTES) return null;
     const meta = pickMeta(msg);
     return {
       base64: toBase64(buf),

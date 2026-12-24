@@ -15,6 +15,12 @@ async function assertAutomationEditor(companyId: string, userId: string, fallbac
   await assertPermission(fallbackClient, companyId, userId, "automacoes.manage", "Acceso denegado: permisos insuficientes para modificar automatizaciones.");
 }
 
+async function assertAutomationWritable(companyId: string, userId: string, fallbackClient?: any) {
+  await assertAutomationEditor(companyId, userId, fallbackClient);
+  const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+  await assertCompanyCanWrite(companyId);
+}
+
 export const listWorkflowsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -292,7 +298,7 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const uiMode = data.ui_mode || "canvas";
     const graphToUse: WorkflowGraph = data.initialGraph
@@ -435,7 +441,7 @@ export const renameWorkflowFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const nowIso = new Date().toISOString();
     const { data: updated, error } = await (supabaseAdmin as any)
@@ -462,7 +468,7 @@ export const saveWorkflowDraftFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
     const parsedGraph = WorkflowGraphSchema.parse(data.graph);
 
     // Verificar que el flujo pertenezca a la empresa
@@ -575,7 +581,7 @@ export const publishWorkflowFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
     const parsedGraph = WorkflowGraphSchema.parse(data.graph);
 
     // 1. Validar que el flujo pertenece a la empresa
@@ -737,7 +743,7 @@ export const toggleWorkflowStatusFn = createServerFn({ method: "POST" })
   .inputValidator((d: { workflowId: string; status: "published" | "paused" | "draft" }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { data: wf, error: wfErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
@@ -795,7 +801,7 @@ export const deleteWorkflowFn = createServerFn({ method: "POST" })
   .inputValidator((d: { workflowId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { error: delErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
@@ -929,7 +935,7 @@ export const duplicateWorkflowFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { data: srcWf, error: srcErr } = await (supabaseAdmin as any)
       .from("automation_workflows")
@@ -1061,7 +1067,7 @@ export const uploadAutomationMediaFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) throw new Error("Empresa não identificada.");
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     if (!data.base64) throw new Error("Nenhum arquivo enviado.");
     const cleanBase64 = data.base64.replace(/^data:[^;]+;base64,/, "");
@@ -1157,7 +1163,7 @@ export const retryExecutionFn = createServerFn({ method: "POST" })
   .inputValidator((d: { executionId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { data: exec, error: execErr } = await (supabaseAdmin as any)
       .from("automation_executions")
@@ -2009,7 +2015,7 @@ export const upsertAutomationSecretFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { encryptSecretValue } = await import("./secrets.server");
     const { ciphertext, iv } = await encryptSecretValue(data.value);
@@ -2101,7 +2107,7 @@ export const addTestNumberFn = createServerFn({ method: "POST" })
   .inputValidator((d: { phone: string; label?: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { MAX_TEST_NUMBERS_PER_COMPANY, normalizeTestPhone } = await import("./test-runner.server");
     const phone = normalizeTestPhone(data.phone);
@@ -2193,7 +2199,7 @@ export const runLiveTestOnAuthorizedNumberFn = createServerFn({ method: "POST" }
   }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const {
       MAX_LIVE_TESTS_PER_HOUR,
@@ -2304,7 +2310,9 @@ export const generateWorkflowDraftWithAiFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    const { assertCompanyCanUseAi } = await import("@/lib/billing/access.server");
+    await assertCompanyCanUseAi(companyId);
 
     const { generateWorkflowWithAi } = await import("./ai-generator.server");
     const generated = await generateWorkflowWithAi({

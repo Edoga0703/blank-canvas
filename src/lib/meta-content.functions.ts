@@ -180,6 +180,8 @@ export const updateMetaCampaignStatus = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaUpdateCampaignStatus } = await import("./meta.server");
@@ -219,6 +221,8 @@ export const replyMetaComment = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -320,6 +324,8 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -489,6 +495,8 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -580,6 +588,8 @@ export const publishMetaContent = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaPublishPagePost, metaPublishInstagramImage } = await import("./meta.server");

@@ -10,6 +10,8 @@ export const resumirConversa = createServerFn({ method: "POST" })
     const numero = String(data.numero ?? "").trim();
     if (!numero) throw new Error("Número inválido.");
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+    await assertCompanyCanUseAi(cid);
 
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(context.supabase, cid, "ia-resumo"))) {

@@ -1137,18 +1137,24 @@ export const suggestCommentReplyFn = createServerFn({ method: "POST" })
     postCaption?: string | null;
     mode?: "public" | "dm";
   }) => {
-    const commentText = String(d?.commentText ?? "").trim();
+    const commentText = String(d?.commentText ?? "").trim().slice(0, 2000);
     if (!commentText) throw new Error("El comentario no tiene texto para analizar.");
     return {
       commentText,
-      authorName: String(d?.authorName ?? "").trim(),
-      platform: String(d?.platform ?? "instagram").trim(),
+      authorName: String(d?.authorName ?? "").trim().slice(0, 120),
+      platform: String(d?.platform ?? "instagram").trim().slice(0, 32),
       postCaption: d?.postCaption ? String(d.postCaption).trim().slice(0, 500) : "",
       mode: d?.mode === "dm" ? ("dm" as const) : ("public" as const),
     };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanUseAi }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanUseAi(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
