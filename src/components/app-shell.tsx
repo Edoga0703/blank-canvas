@@ -33,9 +33,9 @@ import logoFull from "@/assets/capi-conversa-logo-horizontal-black.png.asset.jso
 import { MobileBottomNav, type MobileNavItem } from "@/components/mobile-bottom-nav";
 import { toast } from "sonner";
 import type { CompanyRow, Membership } from "@/lib/tenant";
-import { useWhatsappStatus } from "@/hooks/use-whatsapp-status";
 import { useUnreadConversations } from "@/hooks/use-unread-conversations";
 import { useRealtimeSounds, useSoundsMuted } from "@/hooks/use-realtime-sounds";
+import { resetTenantClientCaches } from "@/lib/tenant-cache-reset";
 import { TrialBanner } from "@/components/trial-banner";
 const OnboardingTour = lazy(() =>
   import("@/components/onboarding-tour").then((m) => ({ default: m.OnboardingTour }))
@@ -205,6 +205,7 @@ export function AppShell({
   }, [loc.pathname, optimisticPath]);
 
   async function signOut() {
+    resetTenantClientCaches();
     await supabase.auth.signOut();
     toast.success(t("auth.session_ended", undefined, "Sessão encerrada"));
     navigate({ to: "/entrar", replace: true });
@@ -275,7 +276,7 @@ export function AppShell({
     !key || Boolean(isSuperAdmin) || hasPermission(effectivePerms, key);
 
   const [moreOpen, setMoreOpen] = useState(false);
-  const { capacidades: capsAtivas, carregando: capsCarregando } = useCapacidades();
+  const { capacidades: capsAtivas, carregando: capsCarregando } = useCapacidades(company?.id);
   const capOk = (slug?: string) => !slug || capsCarregando || capsAtivas.includes(slug);
   const rawMoreItems: { to: string; label: string; icon: any; adminOnly?: boolean; permission?: GranularPermissionKey; capacidade?: string; mobileHidden?: boolean; search?: Record<string, any> }[] = [
     { to: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -563,7 +564,7 @@ function Sidebar({
 }: any) {
   const loc = useLocation();
   const { t, language, setLanguage, languages } = useLanguage();
-  const flags = useFeatureFlags();
+  const flags = useFeatureFlags(company?.id);
   const { muted: soundsMuted, toggle: toggleSounds } = useSoundsMuted();
   const [activeAgent, setActiveAgent] = useState<any>(null);
 
@@ -592,7 +593,7 @@ function Sidebar({
     if (!f) return true;
     return f.enabled;
   };
-  const { capacidades: capsSidebar, carregando: capsSidebarCarregando } = useCapacidades();
+  const { capacidades: capsSidebar, carregando: capsSidebarCarregando } = useCapacidades(company?.id);
   const isCapacidadeVisible = (slug?: string) => {
     if (!slug) return true;
     return capsSidebarCarregando || capsSidebar.includes(slug);
@@ -878,42 +879,6 @@ function NavGroup({ item, activePath, primary, collapsed, isAdmin, onNavigateSta
 }
 
 
-
-function WhatsappStatusPill() {
-  const { t } = useLanguage();
-  const status = useWhatsappStatus();
-  const connected = status === "connected";
-  const connecting = status === "connecting";
-  const label = connected ? t("connection.connected", undefined, "WhatsApp conectado") : connecting ? t("connection.connecting", undefined, "Conectando…") : t("connection.disconnected", undefined, "WhatsApp desconectado");
-  const color = connected ? "#16a34a" : connecting ? "#f59e0b" : "#dc2626";
-  return (
-    <div
-      className="flex items-center gap-2 text-[13.5px] font-medium px-3 py-1.5 rounded-full bg-[color:var(--panel)] border border-[color:var(--hairline)]"
-      style={{ color }}
-    >
-      <span className="size-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 10px ${color}` }} />
-      {label}
-    </div>
-  );
-}
-
-function WhatsappDisconnectedBanner() {
-  const { t } = useLanguage();
-  const status = useWhatsappStatus();
-  if (status !== "disconnected") return null;
-  return (
-    <div className="flex items-center justify-between gap-3 px-4 lg:px-6 py-2 bg-red-50 border-b border-red-200 text-red-700 text-[13px]">
-      <div className="flex items-center gap-2">
-        <span className="size-2 rounded-full bg-red-600 animate-pulse" />
-        <span className="font-medium">{t("connection.disconnected", undefined, "WhatsApp desconectado.")} </span>
-        <span className="hidden sm:inline text-red-600/80">{t("connection.check_battery", undefined, "Verifique internet/bateria do celular e reconecte.")}</span>
-      </div>
-      <Link to="/app/conexao" search={{ tab: undefined }} className="text-[12.5px] font-semibold underline underline-offset-2 hover:text-red-800">
-        {t("connection.go_to_connection", undefined, "Ir para Conexão")}
-      </Link>
-    </div>
-  );
-}
 
 function LazyOnboardingTour({ userId }: { userId?: string | null }) {
   const [mountTour, setMountTour] = useState(() => {

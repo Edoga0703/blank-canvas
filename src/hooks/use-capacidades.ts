@@ -1,57 +1,108 @@
 import { useEffect, useState } from "react";
 import { listCapacidadesAtivas } from "@/lib/plugin-store.functions";
+import { registerTenantCacheReset } from "@/lib/tenant-cache-reset";
 
 /**
  * Capacidades liberadas pelos plugins instalados da empresa.
- * Cache em módulo (um fetch por sessão) — o menu e os guards de rota usam isso.
+ * Cache em módulo isolado por companyId — evita vazamento em impersonação master.
  */
-let cache: string[] | null = null;
-let inflight: Promise<string[]> | null = null;
-const listeners = new Set<(c: string[]) => void>();
+const DEFAULT_SCOPE = "__default__";
+const cacheByCompany = new Map<string, string[]>();
+const inflightByCompany = new Map<string, Promise<string[]>>();
+const listenersByCompany = new Map<string, Set<(c: string[]) => void>>();
 
-async function fetchCapacidades(): Promise<string[]> {
-  if (cache) return cache;
-  if (inflight) return inflight;
-  inflight = (async () => {
+function scopeKey(companyId?: string | null): string {
+  return companyId || DEFAULT_SCOPE;
+}
+
+function getListeners(key: string): Set<(c: string[]) => void> {
+  let set = listenersByCompany.get(key);
+  if (!set) {
+    set = new Set();
+    listenersByCompany.set(key, set);
+  }
+  return set;
+}
+
+async function fetchCapacidades(companyId?: string | null): Promise<string[]> {
+  const key = scopeKey(companyId);
+  const hit = cacheByCompany.get(key);
+  if (hit) return hit;
+  const pending = inflightByCompany.get(key);
+  if (pending) return pending;
+
+  const p = (async () => {
     try {
       const rows = await listCapacidadesAtivas();
-      cache = Array.isArray(rows) ? rows.map(String) : [];
+      const parsed = Array.isArray(rows) ? rows.map(String) : [];
+      cacheByCompany.set(key, parsed);
+      getListeners(key).forEach((l) => l(parsed));
+      return parsed;
     } catch {
-      cache = null;
-      inflight = null;
+      cacheByCompany.delete(key);
       return [];
+    } finally {
+      inflightByCompany.delete(key);
     }
-    listeners.forEach((l) => l(cache!));
-    inflight = null;
-    return cache;
   })();
-  return inflight;
+
+  inflightByCompany.set(key, p);
+  return p;
 }
 
-export function invalidateCapacidades() {
-  cache = null;
-  inflight = null;
-  fetchCapacidades();
+export function invalidateCapacidades(companyId?: string | null) {
+  if (companyId) {
+    const key = scopeKey(companyId);
+    cacheByCompany.delete(key);
+    inflightByCompany.delete(key);
+    void fetchCapacidades(companyId);
+    return;
+  }
+  cacheByCompany.clear();
+  inflightByCompany.clear();
+  for (const key of listenersByCompany.keys()) {
+    void fetchCapacidades(key === DEFAULT_SCOPE ? null : key);
+  }
 }
 
-export function useCapacidades() {
-  const [caps, setCaps] = useState<string[] | null>(cache);
+export function resetCapacidadesCache(companyId?: string) {
+  if (companyId) {
+    const key = scopeKey(companyId);
+    cacheByCompany.delete(key);
+    inflightByCompany.delete(key);
+    return;
+  }
+  cacheByCompany.clear();
+  inflightByCompany.clear();
+}
+
+registerTenantCacheReset(resetCapacidadesCache);
+
+export function useCapacidades(companyId?: string | null) {
+  const key = scopeKey(companyId);
+  const [caps, setCaps] = useState<string[] | null>(() => cacheByCompany.get(key) ?? null);
   useEffect(() => {
     let mounted = true;
-    fetchCapacidades().then((c) => mounted && setCaps(c));
-    const l = (c: string[]) => mounted && setCaps(c);
-    listeners.add(l);
+    setCaps(cacheByCompany.get(key) ?? null);
+    void fetchCapacidades(companyId).then((c) => {
+      if (mounted) setCaps(c);
+    });
+    const set = getListeners(key);
+    const l = (c: string[]) => {
+      if (mounted) setCaps(c);
+    };
+    set.add(l);
     return () => {
       mounted = false;
-      listeners.delete(l);
+      set.delete(l);
     };
-  }, []);
+  }, [companyId, key]);
   return { capacidades: caps ?? [], carregando: caps === null };
 }
 
 /** true enquanto carrega (evita piscar o menu) e depois só se a capacidade existir. */
-export function useCapacidadeAtiva(slug?: string) {
-  const { capacidades, carregando } = useCapacidades();
+export function useCapacidadeAtiva(slug?: string, companyId?: string | null) {
+  const { capacidades, carregando } = useCapacidades(companyId);
   if (!slug) return true;
   if (carregando) return true;
   return capacidades.includes(slug);

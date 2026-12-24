@@ -108,6 +108,7 @@ import {
   NewConversationDialog,
   ContactPickerDialog,
 } from "@/components/conversas/chat-dialogs";
+import { insertMessageSorted, reconcileOptimisticMessage } from "@/lib/conversas-helpers";
 
 export const Route = createFileRoute("/app/conversas")({
   beforeLoad: ({ context }) => requirePermission(context, "conversas.view"),
@@ -738,7 +739,7 @@ function ConversasPage() {
   useEffect(() => { notifMutedRef.current = notifMuted; }, [notifMuted]);
   const [encaminharOpen, setEncaminharOpen] = useState(false);
   const [grupos, setGrupos] = useState<{ jid: string; nome: string | null; foto_url: string | null; participantes: number | null; ultima_em: string | null; instance_id?: string | null; instance_ids?: string[] }[]>([]);
-  const wppStatus = useWhatsappStatus(30000); // Frequência aumentada para 30s
+  const wppStatus = useWhatsappStatus(60000); // Realtime whatsapp_instances cobre mudanças instantâneas; polling 60s + jitter como respaldo
   const threadRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -769,29 +770,7 @@ function ConversasPage() {
         { event: "INSERT", schema: "public", table: "mensagens", filter: `company_id=eq.${companyId}` },
         (payload) => {
           const m = payload.new as Msg;
-          setMsgs((p) => {
-            // dedupe (evita duplicar o otimista quando o realtime chegar)
-            if (p.some((x) => x.id === m.id)) return p;
-            
-            // Remove otimistas correspondentes (texto ou mídia) e libera blob: URLs
-            const filtered = p.filter((x) => {
-              if (!x.id.startsWith("tmp-")) return true;
-              if (x.numero !== m.numero || x.direcao !== m.direcao) return true;
-              const drop =
-                (x.texto && m.texto && x.texto === m.texto) ||
-                (x.midia_tipo && m.midia_tipo && x.midia_tipo === m.midia_tipo) ||
-                (!x.texto && !m.texto) ||
-                true;
-              if (drop && x.midia_url?.startsWith("blob:")) {
-                try { URL.revokeObjectURL(x.midia_url); } catch {}
-              }
-              return !drop;
-            });
-            
-            // Adiciona a nova mensagem e re-ordena por created_at descendente para garantir o topo
-            const updated = [m, ...filtered];
-            return updated.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
-          });
+          setMsgs((p) => reconcileOptimisticMessage(p, m));
           if (m.direcao === "entrada" && m.numero !== activeRef.current) {
             try {
               if (
@@ -2739,7 +2718,7 @@ function ConversasPage() {
       reply_to_id: currentReply?.id ?? null,
       instance_id: targetInstId,
     };
-    setMsgs((p) => [optimistic, ...p].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)));
+    setMsgs((p) => insertMessageSorted(p, optimistic));
     setComposer("");
     setReplyTo(null);
     try {
@@ -2876,7 +2855,7 @@ function ConversasPage() {
       midia_url: url, midia_tipo: tipo, midia_mime: mime ?? null,
       instance_id: activeSendInstance?.id ?? null,
     } as unknown as Msg;
-    setMsgs((p) => [optimistic, ...p].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)));
+    setMsgs((p) => insertMessageSorted(p, optimistic));
     return tmpId;
   }
 

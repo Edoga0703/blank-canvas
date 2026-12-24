@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import type { CompanyRow, Membership } from "@/lib/tenant";
 import { getAccessInfo } from "@/lib/tenant";
 import { resolveEffectivePermissions } from "@/lib/permissions";
+import { registerTenantCacheReset, resetTenantClientCaches } from "@/lib/tenant-cache-reset";
+import { withJitter } from "@/lib/conversas-helpers";
 
 type Ctx = {
   user: { id: string; email?: string | null };
@@ -25,6 +27,10 @@ let appContextCache: { userId: string; ctx: Ctx; expiresAt: number } | null = nu
 export function invalidateAppContextCache() {
   appContextCache = null;
 }
+
+registerTenantCacheReset(() => {
+  appContextCache = null;
+});
 
 function applyAppGuards(ctx: Ctx, pathname: string) {
   if (!ctx.company) {
@@ -285,21 +291,35 @@ function AppLayout() {
       });
     }
 
-    // Presence heartbeat (pausado en segundo plano)
-    const sendHeartbeat = () => {
+    // Presence heartbeat (pausado en segundo plano, con jitter ±15% y cooldown en visibilitychange)
+    let alive = true;
+    let lastHeartbeatAt = 0;
+    const sendHeartbeat = (respectCooldown = false) => {
       if (typeof document !== "undefined" && document.hidden) return;
+      const now = Date.now();
+      if (respectCooldown && now - lastHeartbeatAt < 15_000) return;
+      lastHeartbeatAt = now;
       recordHeartbeatClient().catch(() => {});
     };
 
-    sendHeartbeat();
-    heartbeatInterval.current = setInterval(sendHeartbeat, 60 * 1000); // 1 min
+    const scheduleHeartbeat = () => {
+      if (!alive) return;
+      heartbeatInterval.current = setTimeout(() => {
+        sendHeartbeat(false);
+        scheduleHeartbeat();
+      }, withJitter(60 * 1000));
+    };
+
+    sendHeartbeat(false);
+    scheduleHeartbeat();
     const onVisibility = () => {
-      if (!document.hidden) sendHeartbeat();
+      if (!document.hidden) sendHeartbeat(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      if (heartbeatInterval.current) clearInterval(heartbeatInterval.current);
+      alive = false;
+      if (heartbeatInterval.current) clearTimeout(heartbeatInterval.current);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [ctx.user.id]);
@@ -314,7 +334,7 @@ function AppLayout() {
               ? `Sua conta foi bloqueada pela administração${(ctx.company as any)?.admin_bloqueado_motivo ? `: ${(ctx.company as any).admin_bloqueado_motivo}` : ""}. Entre em contato com o suporte.`
               : `Sua conta foi suspensa por inadimplência. Regularize o pagamento para voltar a usar o ${ctx.company?.nome}.`}
           </p>
-          <Button onClick={async () => { await supabase.auth.signOut(); window.location.href = "/entrar"; }} variant="outline">
+          <Button onClick={async () => { resetTenantClientCaches(); await supabase.auth.signOut(); window.location.href = "/entrar"; }} variant="outline">
             Sair
           </Button>
         </div>
@@ -327,7 +347,7 @@ function AppLayout() {
         <div className="bg-destructive text-destructive-foreground text-sm px-4 py-2 flex items-center justify-between">
           <span>🛡️ Você está visualizando como <b>{ctx.company?.nome}</b> (impersonação).</span>
           <Button size="sm" variant="outline" className="h-7 bg-transparent border-white/30 text-white hover:bg-white/10"
-            onClick={() => { sessionStorage.removeItem("master_impersonate_company"); window.location.href = "/master/clientes"; }}>
+            onClick={() => { resetTenantClientCaches(); sessionStorage.removeItem("master_impersonate_company"); window.location.href = "/master/clientes"; }}>
             Sair da impersonação
           </Button>
         </div>

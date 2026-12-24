@@ -18,6 +18,7 @@ import {
   analisarAtendimentosAtivos, listarContatosEnvioRelatorio, panoramaAtendimentos,
 } from "@/lib/atendimento-relatorios.functions";
 import { sendWhatsappMedia } from "@/lib/whatsapp.functions";
+import { withJitter } from "@/lib/conversas-helpers";
 import { brand } from "@/config/brand";
 import { requirePermission } from "@/lib/route-guards";
 
@@ -125,16 +126,31 @@ function RelatoriosPage() {
 
   useEffect(() => { void load(); }, []);
   useEffect(() => {
-    const timer = setInterval(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastRefreshAt = Date.now();
+    const runRefresh = (respectCooldown = false) => {
       if (typeof document !== "undefined" && document.hidden) return;
+      const now = Date.now();
+      if (respectCooldown && now - lastRefreshAt < 15_000) return;
+      lastRefreshAt = now;
       void load(true);
-    }, 30000);
+    };
+    const schedule = () => {
+      if (!alive) return;
+      timer = setTimeout(() => {
+        runRefresh(false);
+        schedule();
+      }, withJitter(30_000));
+    };
+    schedule();
     const onVis = () => {
-      if (typeof document !== "undefined" && !document.hidden) void load(true);
+      if (typeof document !== "undefined" && !document.hidden) runRefresh(true);
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
-      clearInterval(timer);
+      alive = false;
+      if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
