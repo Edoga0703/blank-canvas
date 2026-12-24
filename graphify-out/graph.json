@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T08:44:54.630292+00:00",
+  "generated_at": "2026-12-24T08:53:53.528417+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1575,7 +1575,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 99880
+      "bytes": 100044
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -2327,7 +2327,7 @@
     },
     {
       "path": "src/lib/__tests__/conversas-helpers.test.ts",
-      "bytes": 4375
+      "bytes": 4827
     },
     {
       "path": "src/lib/__tests__/cleanup-telemetry.test.ts",
@@ -2507,7 +2507,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 246023
+      "bytes": 246447
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
