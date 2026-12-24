@@ -410,8 +410,12 @@ export const enviarMensagemGrupo = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conversas.view");
+    await assertCompanyCanWrite(companyId);
     const [{ supabaseAdmin }, { loadGroupPreferencesServer }, { dapiSendText }] = await Promise.all([
       import("@/integrations/supabase/client.server"),
       import("./group-prefs.server"),

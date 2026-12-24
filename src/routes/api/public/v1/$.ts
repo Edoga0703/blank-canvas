@@ -69,6 +69,13 @@ async function handle(request: Request) {
     const body = (await request.json().catch(() => ({}))) as any;
     if (resource === "messages") {
       if (!hasScope("chats:send")) return forbidden("chats:send");
+      const { companyCanWrite } = await import("@/lib/billing/access.server");
+      if (!(await companyCanWrite(companyId))) {
+        return new Response(JSON.stringify({ error: "Conta em modo somente leitura (assinatura pendente ou expirada)." }), {
+          status: 402,
+          headers: jsonHeaders,
+        });
+      }
       const rawNumero = String(body.numero || "").trim();
       if (rawNumero.startsWith("manual:")) {
         return new Response(JSON.stringify({ error: "Contato sem número WhatsApp válido (ID manual)." }), { status: 400, headers: jsonHeaders });

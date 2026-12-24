@@ -151,6 +151,17 @@ export async function executeGatewayTool(
     );
   }
 
+  if (tool.risk !== "read") {
+    const { companyCanWrite } = await import("@/lib/billing/access.server");
+    if (!(await companyCanWrite(auth.companyId))) {
+      throw new GatewayHttpError(
+        402,
+        "billing_read_only",
+        "La cuenta está en modo solo lectura por suscripción vencida o bloqueada.",
+      );
+    }
+  }
+
   if (tool.rateBucket === "ai_test") {
     const aiRl = await consumeRateLimit(auth.tokenId, "ai_test", 10);
     if (!aiRl.allowed) {
