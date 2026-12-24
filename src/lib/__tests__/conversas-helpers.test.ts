@@ -117,5 +117,14 @@ describe("conversas-helpers", () => {
     expect(res.pruned.filter((m) => m.numero === "584149999999")).toHaveLength(1);
     expect(res.pruned.find((m) => m.numero === "584149999999")?.id).toBe("b-0");
     expect(res.droppedNumeros).toContain("584149999999");
+
+    // With maxPerInactive = 10 & higher threshold, multi-message unread bursts stay intact
+    const noPrune = pruneMessagesMemory(msgs, "584121234586", 300, 10, 3500);
+    expect(noPrune.didPrune).toBe(false);
+    expect(noPrune.pruned).toBe(msgs);
+
+    const keep10 = pruneMessagesMemory(msgs, "584121234586", 20, 5, 25);
+    expect(keep10.didPrune).toBe(true);
+    expect(keep10.pruned.filter((m) => m.numero === "584149999999")).toHaveLength(5);
   });
 });

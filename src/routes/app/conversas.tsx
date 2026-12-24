@@ -1011,10 +1011,11 @@ function ConversasPage() {
     setReplyTo(null);
     setInChatSearchOpen(false);
     setInChatQuery("");
-    // Janela deslizante de memória (PERF-010): em sessões longas (8h+), poda threads inativos
-    // mantendo até 250 msgs da conversa ativa e a última msg de cada conversa inativa.
+    // Janela deslizante de memória (PERF-010): em sessões longas (8h+, >3500 msgs), poda threads inativos
+    // mantendo até 300 msgs da conversa ativa e até 10 msgs recentes de cada conversa inativa
+    // (preservando badges de múltiplas não lidas, lastOut e detecção de linha/canal).
     setMsgs((prev) => {
-      const { pruned, droppedNumeros, didPrune } = pruneMessagesMemory(prev, active, 250, 1, 600);
+      const { pruned, droppedNumeros, didPrune } = pruneMessagesMemory(prev, active, 300, 10, 3500);
       if (!didPrune) return prev;
       for (const num of droppedNumeros) {
         if (num !== active) loadedThreads.current.delete(num);
@@ -1454,13 +1455,23 @@ function ConversasPage() {
       }
       if (!data || data.length === 0) return;
       setMsgs((prev) => {
-        const prevIds = new Set(prev.map((m) => m.id));
-        const hasNew = (data as unknown as Msg[]).some((m) => !prevIds.has(m.id));
-        const hasTmp = prev.some((m) => m.id.startsWith("tmp-"));
-        if (!hasNew && !hasTmp) return prev; // Sem novas mensagens: preserva a referência original e pula re-renders
-
         const prevById = new Map<string, Msg>();
         for (const m of prev) prevById.set(m.id, m);
+
+        const incomingList = data as unknown as Msg[];
+        const hasNewOrUpdated = incomingList.some((m) => {
+          const old = prevById.get(m.id);
+          if (!old) return true;
+          return (
+            old.status_envio !== m.status_envio ||
+            old.texto !== m.texto ||
+            old.reacao !== m.reacao ||
+            old.deletado_em !== m.deletado_em ||
+            old.editado_em !== m.editado_em
+          );
+        });
+        const hasTmp = prev.some((m) => m.id.startsWith("tmp-"));
+        if (!hasNewOrUpdated && !hasTmp) return prev; // Sem mudanças reais: preserva referência e pula re-renders
 
         const byId = new Map<string, Msg>();
         // mantém otimistas (tmp-)

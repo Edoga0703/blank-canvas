@@ -389,6 +389,7 @@ export const setWhatsappPaused = createServerFn({ method: "POST" })
       .eq("company_id", companyId)
       .eq("instance_name", row.instance_name);
     if (pausedErr) throw new Error(pausedErr.message);
+    statusCheckCache.delete(companyId);
     return { ok: true, paused: data.paused, instanceName: row.instance_name };
   });
 
@@ -473,6 +474,7 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
         } catch (e) {
           console.warn("[oficial_meta.disconnect.update]", e);
         }
+        statusCheckCache.delete(companyId);
         return {
           ok: true,
           warning: "Conexão marcada como desconectada. Para desvincular totalmente, remova a integração no app WhatsApp Business do celular.",
@@ -492,6 +494,7 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
         console.warn("[dapi.disconnect.update]", e);
       }
     }
+    statusCheckCache.delete(companyId);
     return { ok: true };
   });
 
@@ -546,6 +549,7 @@ export const deleteWhatsapp = createServerFn({ method: "POST" })
         console.warn("[delete.whatsapp_instances]", e);
       }
     }
+    statusCheckCache.delete(companyId);
     return { ok: true };
   });
 
