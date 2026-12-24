@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
-} from "recharts";
+const PainelGrowthChart = lazy(() =>
+  import("@/components/master/painel-growth-chart").then((m) => ({ default: m.PainelGrowthChart })),
+);
 import { brand } from "@/config/brand";
 import {
   DollarSign, Building2, Sparkles, AlertTriangle, Loader2, MessageSquare, PlugZap, ChevronRight, RefreshCw,
@@ -173,20 +173,15 @@ function Painel() {
           <p className="text-xs text-muted-foreground mb-4">
             {mt("Novos cadastros e ativos pagantes nos últimos 6 meses")}
           </p>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={series} barCategoryGap="30%" barGap={6}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,.08)" vertical={false} />
-              <XAxis dataKey="mes" fontSize={11} stroke="#94a3b8" tickLine={false} axisLine={false} />
-              <YAxis fontSize={11} allowDecimals={false} stroke="#94a3b8" tickLine={false} axisLine={false} />
-              <Tooltip
-                cursor={{ fill: "rgba(96,165,250,.08)" }}
-                contentStyle={{ background: "var(--popover)", color: "var(--popover-foreground)", border: "1px solid var(--border)", borderRadius: 12, fontSize: 12 }}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
-              <Bar dataKey="novos" name={mt("Novos")} fill={BRAND_BLUE} radius={[6, 6, 0, 0]} maxBarSize={36} />
-              <Bar dataKey="ativos" name={mt("Ativos pagantes")} fill={GREEN} radius={[6, 6, 0, 0]} maxBarSize={36} />
-            </BarChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<div className="h-[280px] w-full animate-pulse rounded-xl bg-muted/40" />}>
+            <PainelGrowthChart
+              series={series}
+              novosLabel={mt("Novos")}
+              ativosLabel={mt("Ativos pagantes")}
+              brandBlue={BRAND_BLUE}
+              green={GREEN}
+            />
+          </Suspense>
         </Card>
 
         <Card className="p-6 rounded-2xl border-[color:var(--hairline)]">

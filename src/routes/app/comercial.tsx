@@ -1,6 +1,6 @@
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, useEffect, useCallback } from "react";
+import { lazy, Suspense, useMemo, useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { brand } from "@/config/brand";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,9 @@ import { getComercialStats, getTeamPerformance, getProductStats, getProductsPerf
 import { exportCSV, printReport } from "@/lib/comercial-export";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+const SalesSummaryChart = lazy(() =>
+  import("@/components/comercial/sales-summary-chart").then((m) => ({ default: m.SalesSummaryChart })),
+);
 import { HelpTip } from "@/components/help-tip";
 import {
   DollarSign, Receipt, TrendingUp, Target, Users, BarChart3, Search, Plus,
@@ -745,15 +747,9 @@ function ComercialPage() {
 
               {activeReport === "resumo-vendas" && (
                 <div className="h-64 rounded-xl border border-[color:var(--hairline)] p-4">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={reportsData.chart}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                      <XAxis dataKey="name" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
-                      <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${Math.round(Number(v) / 100)}`} />
-                      <Tooltip formatter={(v: any) => fmtBRL(Number(v))} />
-                      <Line type="monotone" dataKey="value" stroke="var(--brand)" strokeWidth={2.5} dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <Suspense fallback={<div className="h-full w-full animate-pulse rounded-lg bg-muted/40" />}>
+                    <SalesSummaryChart data={reportsData.chart} formatValue={fmtBRL} />
+                  </Suspense>
                 </div>
               )}
 
