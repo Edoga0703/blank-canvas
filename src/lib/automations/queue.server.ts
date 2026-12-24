@@ -70,6 +70,35 @@ async function executeClaimedAutomationJob(
     return true;
   }
 
+  const { companyCanWrite } = await import("@/lib/billing/access.server");
+  if (!(await companyCanWrite(job.company_id))) {
+    await (supabaseAdmin as any)
+      .from("automation_executions")
+      .update({
+        status: "cancelled",
+        error_code: "BILLING_WRITE_BLOCKED",
+        error_summary: "Cuenta en modo solo lectura o suspendida.",
+        finished_at: nowIso,
+      })
+      .eq("id", exec.id)
+      .eq("company_id", job.company_id);
+
+    await (supabaseAdmin as any)
+      .from("automation_jobs")
+      .update({ status: "dead", last_error: "BILLING_WRITE_BLOCKED" })
+      .eq("id", job.id);
+
+    if (exec.external_conversation_id) {
+      await releaseWorkflowControl({
+        companyId: job.company_id,
+        externalConversationId: exec.external_conversation_id,
+        executionId: exec.id,
+        instanceId: exec.source_instance_id,
+      });
+    }
+    return true;
+  }
+
   const { data: versionRow } = await (supabaseAdmin as any)
     .from("automation_workflow_versions")
     .select("graph")
@@ -795,10 +824,35 @@ export async function drainAutomationJobsFair(params?: {
 
   let processed = 0;
   const nowIso = new Date().toISOString();
-  for (const job of claimedJobs) {
-    if (Date.now() - startedAt >= maxTimeMs) break;
-    const didWork = await executeClaimedAutomationJob(job, workerId, nowIso);
+  let stoppedAtIdx = claimedJobs.length;
+  for (let i = 0; i < claimedJobs.length; i++) {
+    if (Date.now() - startedAt >= maxTimeMs) {
+      stoppedAtIdx = i;
+      break;
+    }
+    const didWork = await executeClaimedAutomationJob(claimedJobs[i], workerId, nowIso);
     if (didWork) processed++;
+  }
+  if (stoppedAtIdx < claimedJobs.length) {
+    const remainingIds = claimedJobs
+      .slice(stoppedAtIdx)
+      .map((j: any) => j?.id)
+      .filter(Boolean);
+    if (remainingIds.length > 0) {
+      try {
+        const { error: relErr } = await (supabaseAdmin as any)
+          .from("automation_jobs")
+          .update({ status: "pending", lease_owner: null, lease_until: null })
+          .in("id", remainingIds)
+          .eq("status", "leased")
+          .eq("lease_owner", workerId);
+        if (relErr) {
+          console.warn("[drainAutomationJobsFair] Error SQL al liberar jobs sobrantes:", relErr.message || relErr);
+        }
+      } catch (relErr: any) {
+        console.warn("[drainAutomationJobsFair] No se pudieron liberar jobs sobrantes:", relErr?.message || relErr);
+      }
+    }
   }
   return processed;
 }

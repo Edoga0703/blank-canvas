@@ -86,6 +86,11 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
             }
           }
 
+          const { companyCanWrite } = await import("@/lib/billing/access.server");
+          if (!(await companyCanWrite(endpoint.company_id))) {
+            return cors(new Response("Company billing inactive (read-only)", { status: 402 }));
+          }
+
           // Actualizar last_called_at sin bloquear
           try {
             await (supabaseAdmin as any)

@@ -789,6 +789,11 @@ export const toggleWorkflowStatusFn = createServerFn({ method: "POST" })
         activeGraph,
         data.status === "published"
       );
+      await (supabaseAdmin as any)
+        .from("automation_webhook_endpoints")
+        .update({ active: data.status === "published", updated_at: new Date().toISOString() })
+        .eq("company_id", companyId)
+        .eq("workflow_id", data.workflowId);
     } catch (err) {
       console.error("Error sincronizando trigger index al cambiar estado:", err);
     }
@@ -814,6 +819,11 @@ export const deleteWorkflowFn = createServerFn({ method: "POST" })
     try {
       const { syncWorkflowTriggerIndex } = await import("./events.server");
       await syncWorkflowTriggerIndex(companyId, data.workflowId, null, null, false);
+      await (supabaseAdmin as any)
+        .from("automation_webhook_endpoints")
+        .update({ active: false, updated_at: new Date().toISOString() })
+        .eq("company_id", companyId)
+        .eq("workflow_id", data.workflowId);
     } catch (err) {
       console.error("Error limpiando trigger index al archivar flujo:", err);
     }
@@ -1218,7 +1228,7 @@ export const cancelExecutionFn = createServerFn({ method: "POST" })
   .inputValidator((d: { executionId: string }) => d)
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { data: exec, error: execErr } = await (supabaseAdmin as any)
       .from("automation_executions")
@@ -1773,7 +1783,7 @@ export const upsertCommentAutomationFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
     const admin = supabaseAdmin as any;
 
     const nodes: any[] = [
@@ -2056,7 +2066,7 @@ export const deleteAutomationSecretFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { error } = await (supabaseAdmin as any)
       .from("automation_secrets")
@@ -2147,7 +2157,7 @@ export const removeTestNumberFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId, context.supabase);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     const { error } = await (supabaseAdmin as any)
       .from("automation_test_numbers")

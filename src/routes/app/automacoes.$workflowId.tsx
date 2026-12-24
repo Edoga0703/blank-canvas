@@ -29,6 +29,7 @@ import {
   AutomationSecretsDialog,
   type AutomationSecretSummary,
 } from "@/components/automations/secrets/AutomationSecretsDialog";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   ExtendedNodeInspectors,
   EXTENDED_INSPECTOR_TYPES,
@@ -1473,6 +1474,7 @@ function AutomacaoCanvasInner() {
   const simulateDryRun = useServerFn(simulateWorkflowDryRunFn);
   const renameWf = useServerFn(renameWorkflowFn);
   const navigate = useNavigate();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
 
   const [lastKnownUpdatedAt, setLastKnownUpdatedAt] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -2739,18 +2741,20 @@ function AutomacaoCanvasInner() {
           <Link
             to="/app/automacoes"
             onClick={(e) => {
-              if (
-                isDirty &&
-                !window.confirm(
-                  tr(
-                    "Tienes cambios sin guardar. ¿Salir del editor y perderlos?",
-                    "Você tem alterações não salvas. Sair do editor e perdê-las?",
-                    "You have unsaved changes. Leave the editor and lose them?",
-                  ),
-                )
-              ) {
-                e.preventDefault();
-              }
+              if (!isDirty) return;
+              e.preventDefault();
+              void confirmDialog({
+                title: tr("Cambios sin guardar", "Alterações não salvas", "Unsaved changes"),
+                description: tr(
+                  "Tienes cambios sin guardar. ¿Salir del editor y perderlos?",
+                  "Você tem alterações não salvas. Sair do editor e perdê-las?",
+                  "You have unsaved changes. Leave the editor and lose them?",
+                ),
+                confirmLabel: tr("Salir sin guardar", "Sair sem salvar", "Leave without saving"),
+                destructive: true,
+              }).then((ok) => {
+                if (ok) navigate({ to: "/app/automacoes" });
+              });
             }}
             className="p-2 hover:bg-muted rounded-xl transition-colors text-muted-foreground hover:text-foreground"
           >
@@ -6331,6 +6335,7 @@ function AutomacaoCanvasInner() {
           />
         </SheetContent>
       </Sheet>
+      {ConfirmModal}
     </div>
   );
 }

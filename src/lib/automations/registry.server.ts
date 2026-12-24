@@ -716,14 +716,24 @@ registerNode({
   async execute(ctx, config) {
     const target = await resolveMessagingTarget(ctx, config);
     const caption = config.caption ? interpolateVariables(config.caption, ctx.context) : "";
+    const resolvedMediaUrl = interpolateVariables(config.mediaUrl, ctx.context).trim();
+    if (!resolvedMediaUrl) {
+      throw new Error("PERMANENT_ERROR: URL de mídia vazia após interpolação.");
+    }
+    if (/^https?:\/\//i.test(resolvedMediaUrl)) {
+      const { assertSafeWebhookUrlWithDns } = await import("./http-security.server");
+      await assertSafeWebhookUrlWithDns(resolvedMediaUrl);
+    } else if (!resolvedMediaUrl.startsWith("/")) {
+      throw new Error("PERMANENT_ERROR: URL de mídia deve usar http(s):// ou rota relativa válida.");
+    }
 
     const { waSendMedia, waSendAudio } = await import("@/lib/wa-dispatch.server");
     let result: any = null;
     if (config.mediaType === "audio") {
-      result = await waSendAudio(target.instanceRow, target.destination, config.mediaUrl);
+      result = await waSendAudio(target.instanceRow, target.destination, resolvedMediaUrl);
     } else {
       result = await waSendMedia(target.instanceRow, target.destination, {
-        url: config.mediaUrl,
+        url: resolvedMediaUrl,
         type: config.mediaType,
         caption: caption || undefined,
         fileName: config.fileName || undefined,
@@ -1081,6 +1091,18 @@ registerNode({
   async execute(ctx, config) {
     const cardId = resolveValidCardId(ctx);
     if (!cardId) throw new Error("No hay tarjeta de lead vinculada.");
+
+    const { data: member } = await (supabaseAdmin as any)
+      .from("company_user")
+      .select("user_id")
+      .eq("company_id", ctx.companyId)
+      .eq("user_id", config.ownerId)
+      .eq("ativo", true)
+      .maybeSingle();
+
+    if (!member) {
+      throw new Error(`PERMANENT_ERROR: El responsable (${config.ownerId}) no es un miembro activo de esta empresa.`);
+    }
 
     const { error: upErr } = await (supabaseAdmin as any)
       .from("crm_cards")
@@ -2400,10 +2422,19 @@ registerNode({
         ctx.context.card.origem = val;
       } else if (config.field === "custom") {
         const key = (config.customKey || "custom").trim();
-        const curExtras = (ctx.context.card.campos_extras && typeof ctx.context.card.campos_extras === "object")
-          ? { ...ctx.context.card.campos_extras }
-          : {};
-        curExtras[key] = val;
+        const { data: freshCard } = await (supabaseAdmin as any)
+          .from("crm_cards")
+          .select("campos_extras")
+          .eq("id", cardId)
+          .eq("company_id", ctx.companyId)
+          .maybeSingle();
+        const dbExtras =
+          freshCard?.campos_extras && typeof freshCard.campos_extras === "object"
+            ? freshCard.campos_extras
+            : ctx.context.card.campos_extras && typeof ctx.context.card.campos_extras === "object"
+              ? ctx.context.card.campos_extras
+              : {};
+        const curExtras = { ...dbExtras, [key]: val };
         updates.campos_extras = curExtras;
         ctx.context.card.campos_extras = curExtras;
       }

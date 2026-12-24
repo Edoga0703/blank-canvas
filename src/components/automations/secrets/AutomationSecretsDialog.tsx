@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -44,6 +45,7 @@ export function AutomationSecretsDialog({
   lang,
   onSecretsChanged,
 }: AutomationSecretsDialogProps) {
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const listSecrets = useServerFn(listAutomationSecretsFn);
   const upsertSecret = useServerFn(upsertAutomationSecretFn);
   const deleteSecret = useServerFn(deleteAutomationSecretFn);
@@ -104,14 +106,16 @@ export function AutomationSecretsDialog({
   };
 
   const handleDelete = async (secret: AutomationSecretSummary) => {
-    const ok = window.confirm(
-      tr(
+    const ok = await confirmDialog({
+      title: tr(lang, "Excluir segredo?", "¿Eliminar secreto?", "Delete secret?"),
+      description: tr(
         lang,
         `Excluir o segredo "${secret.name}"? Fluxos que usam {{secret.${secret.name}}} deixarão de encontrá-lo.`,
         `¿Eliminar el secreto "${secret.name}"? Los flujos que usan {{secret.${secret.name}}} dejarán de encontrarlo.`,
         `Delete secret "${secret.name}"? Flows referencing {{secret.${secret.name}}} will fail to resolve it.`
-      )
-    );
+      ),
+      destructive: true,
+    });
     if (!ok) return;
     try {
       await deleteSecret({ data: { secretId: secret.id } });
@@ -133,6 +137,7 @@ export function AutomationSecretsDialog({
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
@@ -231,5 +236,7 @@ export function AutomationSecretsDialog({
         </div>
       </DialogContent>
     </Dialog>
+    {ConfirmModal}
+    </>
   );
 }

@@ -227,10 +227,12 @@ export async function generateWorkflowWithAi(params: {
   channel?: "whatsapp" | "instagram_dm" | "facebook_messenger" | "telegram";
   language?: string | null;
 }): Promise<{ name: string; description: string; graph: WorkflowGraph }> {
-  const [{ lovableAiChat }, { resolveCompanyAiLanguage }] = await Promise.all([
+  const [{ assertCompanyCanUseAi }, { lovableAiChat }, { resolveCompanyAiLanguage }] = await Promise.all([
+    import("@/lib/billing/access.server"),
     import("@/lib/lovable-ai.server"),
     import("@/lib/ai-language.server"),
   ]);
+  await assertCompanyCanUseAi(params.companyId);
 
   const lang = await resolveCompanyAiLanguage(params.supabase, params.companyId, params.language || null);
   const targetChannel = params.channel || "whatsapp";

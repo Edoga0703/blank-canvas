@@ -101,7 +101,8 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
   // P1-1: Garantizar persistencia duradera del evento en automation_events para que
   // automation_start_execution siempre encuentre un p_event_id válido y no aborte la ejecución.
   let validEventId = event.id;
-  const idempotencyKey = event.idempotencyKey || `ev_${name}_${event.entity?.id || ""}_${Date.now()}`;
+  const fallbackBucket = event.occurredAt || String(Math.floor(Date.now() / 5000));
+  const idempotencyKey = event.idempotencyKey || `ev_${name}_${event.entity?.id || "none"}_${fallbackBucket}`;
 
   try {
     const { data: storedEvent } = await (supabaseAdmin as any)
@@ -500,11 +501,16 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
         triggeredCount += wokeCount;
         if (validEventId) {
           try {
-            await (supabaseAdmin as any)
+            const { error: markErr } = await (supabaseAdmin as any)
               .from("automation_events")
               .update({ processing_state: "processed" })
               .eq("id", validEventId);
-          } catch {}
+            if (markErr) {
+              console.warn("[dispatchDomainEvent] Error SQL al marcar evento como processed (wake):", markErr.message || markErr);
+            }
+          } catch (markErr: any) {
+            console.warn("[dispatchDomainEvent] No se pudo marcar evento como processed (wake):", markErr?.message || markErr);
+          }
         }
         return { triggered: triggeredCount };
       }
@@ -834,11 +840,16 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
 
   if (validEventId) {
     try {
-      await (supabaseAdmin as any)
+      const { error: markErr } = await (supabaseAdmin as any)
         .from("automation_events")
         .update({ processing_state: "processed" })
         .eq("id", validEventId);
-    } catch {}
+      if (markErr) {
+        console.warn("[dispatchDomainEvent] Error SQL al marcar evento como processed:", markErr.message || markErr);
+      }
+    } catch (markErr: any) {
+      console.warn("[dispatchDomainEvent] No se pudo marcar evento como processed:", markErr?.message || markErr);
+    }
   }
 
   return { triggered: triggeredCount };
