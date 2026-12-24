@@ -293,16 +293,17 @@ export function assertSendableNumber(numero: string, provider?: WaProvider): str
     if (!clean) throw new Error("Destinatário Meta/Telegram inválido.");
     return clean;
   }
+  const isOfficialWa = provider === "oficial_meta" || provider === "dapi_official";
   // Permitir grupos WhatsApp (@g.us) apenas em provedores não oficiais (Coexistência/Cloud API não suporta grupos)
   if (raw.includes("@g.us")) {
-    if (provider === "oficial_meta") {
+    if (isOfficialWa) {
       throw new Error("Grupos de WhatsApp no están soportados en WhatsApp Oficial (Meta Cloud API / Coexistencia).");
     }
     return raw;
   }
   const base = raw.includes("@") ? raw.split("@")[0] : raw;
   // Permite BSUID alfanumérico em WhatsApp Oficial (Meta Cloud API)
-  if (provider === "oficial_meta" && /[a-zA-Z]/.test(base) && !raw.includes("@")) {
+  if (isOfficialWa && /[a-zA-Z]/.test(base) && !raw.includes("@")) {
     return base;
   }
   if (/[a-zA-Z]/.test(base)) {
@@ -311,7 +312,7 @@ export function assertSendableNumber(numero: string, provider?: WaProvider): str
   const normalized = normalizeBrPhone(base);
   const digits = (normalized || base).replace(/\D/g, "");
   if (!/^[1-9]\d{7,14}$/.test(digits)) {
-    const providerLabel = provider === "oficial_meta" ? "WhatsApp Oficial (Meta)" : "WhatsApp (D-API)";
+    const providerLabel = isOfficialWa ? "WhatsApp Oficial (Meta)" : "WhatsApp (D-API)";
     throw new Error(`Número inválido para ${providerLabel}: ${raw}. Use DDI + número, somente dígitos.`);
   }
   return digits;

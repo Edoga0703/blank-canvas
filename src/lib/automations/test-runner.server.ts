@@ -179,7 +179,12 @@ export function simulateWorkflowInteractive(params: {
     }
 
     if (current.type === "condition.if_else") {
-      const ok = evalRuleGroup(cfg.logic, cfg.rules, ctx);
+      const normalizedRules = Array.isArray(cfg.rules) && cfg.rules.length > 0
+        ? cfg.rules
+        : (cfg.variable || cfg.field || cfg.operator || cfg.value !== undefined)
+          ? [{ variable: cfg.variable || cfg.field || "trigger.text", operator: cfg.operator || "contains", value: cfg.value ?? "" }]
+          : [];
+      const ok = evalRuleGroup(cfg.logic, normalizedRules, ctx);
       portTaken = overridePort || (ok ? "true" : "false");
       summary = `Condición → ${portTaken}`;
     } else if (current.type === "condition.router") {
@@ -188,7 +193,8 @@ export function simulateWorkflowInteractive(params: {
         portTaken = overridePort;
       } else {
         const matched = branches.find((b: any) => evalRuleGroup(b.logic, b.rules, ctx));
-        portTaken = matched ? String(matched.id) : "fallback";
+        const defaultPort = availablePorts.includes("else") ? "else" : (availablePorts.includes("fallback") ? "fallback" : "else");
+        portTaken = matched ? String(matched.id) : defaultPort;
       }
       summary = `Router → ${portTaken}`;
     } else if (current.type === "control.business_hours") {

@@ -6,6 +6,24 @@ import { DEFAULT_FIELDS, DEFAULT_THEME, slugifyForm, type LeadFormRow } from "./
 const SAFE_PUBLIC =
   "id, slug, nome, ativo, theme, campos, pos_envio, redirect_url, mensagem_sucesso";
 
+// Sufixo de slug com RNG criptografico (Math.random e previsivel e 4 chars
+// colidem facil em slug publico). 8 chars [a-z0-9] sem sesgo de modulo.
+function randomSlugSuffix(): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const limit = 256 - (256 % alphabet.length);
+  let out = "";
+  while (out.length < 8) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b >= limit) continue;
+      out += alphabet[b % alphabet.length];
+      if (out.length === 8) break;
+    }
+  }
+  return out;
+}
+
 export const listLeadForms = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -14,7 +32,8 @@ export const listLeadForms = createServerFn({ method: "GET" })
       .from("lead_form")
       .select("*")
       .eq("company_id", cid)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(500);
     return (data ?? []) as LeadFormRow[];
   });
 
@@ -25,10 +44,10 @@ export const saveLeadForm = createServerFn({ method: "POST" })
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, cid, context.userId, "crm.edit_stages");
-    const nome = (typeof data.nome === "string" ? data.nome : "").trim();
+    const nome = (typeof data.nome === "string" ? data.nome : "").trim().slice(0, 200);
     if (!nome) throw new Error("Dê um nome ao formulário.");
-    const rawRedirect = data.redirect_url ? String(data.redirect_url).trim() : null;
-    if (rawRedirect && !/^https?:\/\//i.test(rawRedirect)) {
+    const rawRedirect = typeof data.redirect_url === "string" && data.redirect_url.trim() ? data.redirect_url.trim().slice(0, 2048) : null;
+    if (rawRedirect && !/^https?:\/\/[^\s]+$/i.test(rawRedirect)) {
       throw new Error("A URL de redirecionamento deve começar com https:// ou http://.");
     }
 
@@ -43,7 +62,7 @@ export const saveLeadForm = createServerFn({ method: "POST" })
         .eq("slug", slug)
         .maybeSingle();
       if (!clash || (clash.id === data.id && clash.company_id === cid)) break;
-      slug = `${slugifyForm(typeof data.slug === "string" && data.slug ? data.slug : nome)}-${Math.random().toString(36).slice(2, 6)}`;
+      slug = `${slugifyForm(typeof data.slug === "string" && data.slug ? data.slug : nome)}-${randomSlugSuffix()}`;
     }
 
     let safePipelineId: string | null = data.pipeline_id ?? null;
@@ -80,25 +99,37 @@ export const saveLeadForm = createServerFn({ method: "POST" })
       if (!oRow) safeOwnerId = null;
     }
 
+    let safeQueueId: string | null = typeof data.distribution_queue_id === "string" && data.distribution_queue_id.trim() ? data.distribution_queue_id.trim().slice(0, 64) : null;
+    if (safeQueueId) {
+      const { data: qRow } = await (context.supabase as any)
+        .from("crm_distribution_queues")
+        .select("id")
+        .eq("id", safeQueueId)
+        .eq("company_id", cid)
+        .maybeSingle();
+      if (!qRow) safeQueueId = null;
+    }
+    const safeTheme = data.theme && typeof data.theme === "object" && !Array.isArray(data.theme) && JSON.stringify(data.theme).length <= 32768 ? data.theme : DEFAULT_THEME;
+    const safeCampos = Array.isArray(data.campos) && data.campos.length <= 50 && JSON.stringify(data.campos).length <= 65536 ? data.campos : DEFAULT_FIELDS;
     const payload: any = {
       company_id: cid,
       slug,
       nome,
-      ativo: data.ativo ?? true,
+      ativo: data.ativo !== false,
       pipeline_id: safePipelineId,
       stage_id: safeStageId,
-      owner_mode: data.owner_mode ?? "fila",
+      owner_mode: data.owner_mode === "fixo" ? "fixo" : "fila",
       owner_id: safeOwnerId,
-      distribution_queue_id: data.distribution_queue_id ?? null,
-      tags: data.tags ?? [],
-      valor_padrao: data.valor_padrao ?? null,
-      pos_envio: data.pos_envio ?? "mensagem",
+      distribution_queue_id: safeQueueId,
+      tags: Array.isArray(data.tags) ? Array.from(new Set(data.tags.filter((t: any) => typeof t === "string" && t.trim()).map((t: string) => t.trim().slice(0, 80)))).slice(0, 50) : [],
+      valor_padrao: Number.isFinite(Number(data.valor_padrao)) && data.valor_padrao != null ? Math.min(1e11, Math.max(0, Number(data.valor_padrao))) : null,
+      pos_envio: data.pos_envio === "redirect" ? "redirect" : "mensagem",
       redirect_url: rawRedirect,
-      mensagem_sucesso: data.mensagem_sucesso || "Recebemos seus dados!",
-      wa_auto_enviar: data.wa_auto_enviar ?? false,
-      wa_mensagem: data.wa_mensagem ?? null,
-      theme: data.theme ?? DEFAULT_THEME,
-      campos: data.campos ?? DEFAULT_FIELDS,
+      mensagem_sucesso: typeof data.mensagem_sucesso === "string" && data.mensagem_sucesso.trim() ? data.mensagem_sucesso.trim().slice(0, 1000) : "Recebemos seus dados!",
+      wa_auto_enviar: data.wa_auto_enviar === true,
+      wa_mensagem: typeof data.wa_mensagem === "string" && data.wa_mensagem.trim() ? data.wa_mensagem.trim().slice(0, 2000) : null,
+      theme: safeTheme,
+      campos: safeCampos,
     };
 
     if (data.id) {
@@ -121,7 +152,7 @@ export const saveLeadForm = createServerFn({ method: "POST" })
 
 export const deleteLeadForm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -137,7 +168,7 @@ export const deleteLeadForm = createServerFn({ method: "POST" })
 
 export const duplicateLeadForm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -155,7 +186,7 @@ export const duplicateLeadForm = createServerFn({ method: "POST" })
     delete copy.updated_at;
     copy.nome = `${src.nome} (cópia)`;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    let nextSlug = `${src.slug}-${Math.random().toString(36).slice(2, 6)}`;
+    let nextSlug = `${src.slug}-${randomSlugSuffix()}`;
     for (let i = 0; i < 10; i++) {
       const { data: clash } = await (supabaseAdmin as any)
         .from("lead_form")
@@ -163,7 +194,7 @@ export const duplicateLeadForm = createServerFn({ method: "POST" })
         .eq("slug", nextSlug)
         .maybeSingle();
       if (!clash) break;
-      nextSlug = `${src.slug}-${Math.random().toString(36).slice(2, 6)}`;
+      nextSlug = `${src.slug}-${randomSlugSuffix()}`;
     }
     copy.slug = nextSlug;
     copy.views = 0;
@@ -175,7 +206,7 @@ export const duplicateLeadForm = createServerFn({ method: "POST" })
 
 export const listLeadFormSubmissions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { formId: string }) => d)
+  .inputValidator((d: { formId: string }) => ({ formId: typeof d?.formId === "string" ? d.formId.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const { data: rows } = await (context.supabase as any)
@@ -194,9 +225,9 @@ export const leadFormOptions = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const [pipes, stages, team] = await Promise.all([
-      (context.supabase as any).from("crm_pipeline").select("id, nome, tipo, ordem").eq("company_id", cid).order("ordem"),
-      (context.supabase as any).from("crm_stage").select("id, nome, pipeline_id, ordem").eq("company_id", cid).order("ordem"),
-      (context.supabase as any).from("company_user").select("user_id, ativo, profiles(nome)").eq("company_id", cid).eq("ativo", true),
+      (context.supabase as any).from("crm_pipeline").select("id, nome, tipo, ordem").eq("company_id", cid).order("ordem").limit(500),
+      (context.supabase as any).from("crm_stage").select("id, nome, pipeline_id, ordem").eq("company_id", cid).order("ordem").limit(500),
+      (context.supabase as any).from("company_user").select("user_id, ativo, profiles(nome)").eq("company_id", cid).eq("ativo", true).limit(500),
     ]);
     return {
       pipelines: pipes.data ?? [],
@@ -211,7 +242,7 @@ export const leadFormOptions = createServerFn({ method: "GET" })
 
 /** Leitura pública (sem login) do formulário por slug — só campos seguros. */
 export const getPublicLeadForm = createServerFn({ method: "GET" })
-  .inputValidator((d: { slug: string }) => d)
+  .inputValidator((d: { slug: string }) => ({ slug: typeof d?.slug === "string" ? d.slug.trim().slice(0, 128) : "" }))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row } = await (supabaseAdmin as any)

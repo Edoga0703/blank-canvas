@@ -4,7 +4,11 @@ import { resolveCompanyIdCached as resolveCompanyId } from "./company-cache";
 
 const MISSING = /does not exist|schema cache|Could not find the table/i;
 function tableError(message: string) {
-  return MISSING.test(message) ? "As tabelas do histórico Meta ainda não existem no banco. Aplique o SQL da fase 1 (docs/sql)." : message;
+  if (MISSING.test(message)) {
+    return "As tabelas do histórico Meta ainda não existem no banco. Aplique o SQL da fase 1 (docs/sql).";
+  }
+  console.error("[meta-history] Erro DB:", message);
+  return "Erro ao consultar histórico Meta.";
 }
 
 /** Contas sociais Meta da empresa (sem tokens). */
@@ -17,10 +21,12 @@ export const listMetaSocialAccounts = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await (supabaseAdmin as any).from("meta_social_accounts")
       .select("id,network,provider,external_id,page_id,ig_user_id,username,display_name,picture_url,status,last_synced_at,last_error,capabilities,instance_id")
-      .eq("company_id", companyId).order("network");
+      .eq("company_id", companyId).order("network").limit(200);
     if (error) return { accounts: [], error: tableError(error.message) };
     const ids = (data ?? []).map((a: any) => a.instance_id).filter(Boolean);
-    const { data: inst } = ids.length ? await (supabaseAdmin as any).from("whatsapp_instances").select("id,instance_name").in("id", ids) : { data: [] };
+    const { data: inst } = ids.length
+      ? await (supabaseAdmin as any).from("whatsapp_instances").select("id,instance_name").eq("company_id", companyId).in("id", ids).limit(200)
+      : { data: [] };
     const names = new Map((inst ?? []).map((i: any) => [i.id, i.instance_name]));
     return { accounts: (data ?? []).map((a: any) => ({ ...a, instance_name: names.get(a.instance_id) ?? null })), error: null as string | null };
   });
@@ -47,7 +53,10 @@ export const reconcileMetaAssets = createServerFn({ method: "POST" })
 /** Sincroniza histórico (posts, comentários, métricas, perfil, Stories) para uma ou todas as contas. */
 export const syncMetaContentHistory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { accountId?: string; full?: boolean }) => ({ accountId: d?.accountId ? String(d.accountId) : undefined, full: Boolean(d?.full) }))
+  .inputValidator((d: { accountId?: string; full?: boolean }) => ({
+    accountId: d?.accountId ? String(d.accountId).trim().slice(0, 64) || undefined : undefined,
+    full: Boolean(d?.full),
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -117,10 +126,10 @@ export const listStoredMetaPosts = createServerFn({ method: "POST" })
     offset?: number;
   }) => ({
     network: ["facebook", "instagram", "tiktok", "youtube", "telegram"].includes(String(d?.network)) ? String(d!.network) : undefined,
-    accountId: d?.accountId || undefined,
+    accountId: typeof d?.accountId === "string" ? d.accountId.trim().slice(0, 64) || undefined : undefined,
     format: ["photo", "video", "reel", "story", "carousel", "text", "link", "other"].includes(String(d?.format)) ? String(d!.format) : undefined,
-    since: d?.since || undefined,
-    until: d?.until || undefined,
+    since: typeof d?.since === "string" ? d.since.trim().slice(0, 64) || undefined : undefined,
+    until: typeof d?.until === "string" ? d.until.trim().slice(0, 64) || undefined : undefined,
     limit: Math.min(Math.max(Number(d?.limit) || 100, 1), 300),
     offset: Math.max(Number(d?.offset) || 0, 0),
   }))
@@ -138,8 +147,11 @@ export const listStoredMetaPosts = createServerFn({ method: "POST" })
     if (data.network) q = q.eq("network", data.network);
     if (data.accountId) q = q.eq("social_account_id", data.accountId);
     if (data.format) q = q.eq("format", data.format);
-    if (data.since) q = q.gte("published_at", data.since);
-    if (data.until) q = q.lte("published_at", `${data.until}T23:59:59Z`);
+if (data.since) q = q.gte("published_at", data.since);
+    if (data.until) {
+      const untilIso = /^\d{4}-\d{2}-\d{2}$/.test(data.until) ? `${data.until}T23:59:59Z` : data.until;
+      q = q.lte("published_at", untilIso);
+    }
 
     const { data: rows, count, error } = await q;
     if (error) return { posts: [], totalCount: 0, hasMore: false, nextOffset: data.offset, error: tableError(error.message) };
@@ -168,9 +180,10 @@ export const listStoredMetaPosts = createServerFn({ method: "POST" })
 export const getStoredMetaPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { postId?: string; commentsLimit?: number; commentsOffset?: number }) => {
-    if (!d?.postId) throw new Error("Publicação obrigatória.");
+    const postId = String(d?.postId ?? "").trim();
+    if (!postId || postId.length > 128) throw new Error("Publicação obrigatória.");
     return {
-      postId: String(d.postId),
+      postId,
       commentsLimit: Math.min(Math.max(Number(d?.commentsLimit) || 100, 1), 500),
       commentsOffset: Math.max(Number(d?.commentsOffset) || 0, 0),
     };
@@ -182,8 +195,8 @@ export const getStoredMetaPost = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
     const [snap, media, comments] = await Promise.all([
-      admin.from("meta_content_metric_snapshots").select("collected_date,likes,comments,shares,saves,reach,impressions,views,total_interactions,replies,avg_watch_time_ms,total_watch_time_ms,unavailable").eq("company_id", companyId).eq("post_id", data.postId).order("collected_date"),
-      admin.from("meta_content_media").select("position,media_type,media_url,thumbnail_url,storage_key").eq("company_id", companyId).eq("post_id", data.postId).order("position"),
+      admin.from("meta_content_metric_snapshots").select("collected_date,likes,comments,shares,saves,reach,impressions,views,total_interactions,replies,avg_watch_time_ms,total_watch_time_ms,unavailable").eq("company_id", companyId).eq("post_id", data.postId).order("collected_date").limit(365),
+      admin.from("meta_content_media").select("position,media_type,media_url,thumbnail_url,storage_key").eq("company_id", companyId).eq("post_id", data.postId).order("position").limit(50),
       admin.from("meta_content_comments").select("id,external_comment_id,parent_external_id,author_name,author_username,text,like_count,is_own,status,commented_at", { count: "exact" })
         .eq("company_id", companyId)
         .eq("post_id", data.postId)
@@ -212,7 +225,11 @@ export const getStoredMetaPost = createServerFn({ method: "POST" })
 /** Gera URLs assinadas frescas sob demanda para reprodução durável (> 1 hora). */
 export const refreshPostMediaUrls = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { postId: string }) => ({ postId: String(d.postId) }))
+  .inputValidator((d: { postId?: string }) => {
+    const postId = String(d?.postId ?? "").trim();
+    if (!postId || postId.length > 128) throw new Error("Publicação obrigatória.");
+    return { postId };
+  })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -239,7 +256,8 @@ export const refreshPostMediaUrls = createServerFn({ method: "POST" })
       .select("position,storage_key,media_url,thumbnail_url")
       .eq("company_id", companyId)
       .eq("post_id", data.postId)
-      .order("position");
+      .order("position")
+      .limit(50);
 
     return {
       archived_media_url: r2 && post.archived_media_key ? createR2DownloadUrl(post.archived_media_key, 7200) : post.media_url,
@@ -254,7 +272,9 @@ export const refreshPostMediaUrls = createServerFn({ method: "POST" })
 /** Crescimento do perfil e últimas execuções. */
 export const getMetaProfileGrowth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { accountId?: string }) => ({ accountId: d?.accountId || undefined }))
+  .inputValidator((d: { accountId?: string }) => ({
+    accountId: typeof d?.accountId === "string" ? d.accountId.trim().slice(0, 64) || undefined : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -273,7 +293,7 @@ export const getMetaProfileGrowth = createServerFn({ method: "POST" })
 export const runMetaChannelDiagnostics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string }) => {
-    const instanceName = String(d?.instanceName ?? "").trim();
+    const instanceName = String(d?.instanceName ?? "").trim().slice(0, 128);
     if (!instanceName) throw new Error("Canal obrigatório.");
     return { instanceName };
   })
@@ -329,9 +349,9 @@ export const getMetaOperationalHealth = createServerFn({ method: "POST" })
       latestMessenger,
       latestSync,
     ] = await Promise.all([
-      admin.from("whatsapp_instances")
+admin.from("whatsapp_instances")
         .select("id,instance_name,provider,status,last_state_at,updated_at")
-        .eq("company_id", companyId).in("provider", providers).order("updated_at", { ascending: false }),
+        .eq("company_id", companyId).in("provider", providers).order("updated_at", { ascending: false }).limit(200),
       countInbox("processed"),
       countInbox("failed"),
       countInbox("received"),
@@ -364,7 +384,7 @@ export const getMetaOperationalHealth = createServerFn({ method: "POST" })
         .eq("company_id", companyId).order("started_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
 
-    const errors = [
+const rawErrors = [
       connections.error?.message,
       processed.error,
       failed.error,
@@ -375,6 +395,10 @@ export const getMetaOperationalHealth = createServerFn({ method: "POST" })
       pendingAttachments.error?.message,
       orphanStatuses.error?.message,
     ].filter(Boolean) as string[];
+    if (rawErrors.length) {
+      console.error("[getMetaOperationalHealth] Erros DB:", rawErrors);
+    }
+    const errors = rawErrors.length ? ["Falha parcial ao consultar métricas operacionais Meta."] : [];
 
     const rows = connections.data ?? [];
     const connected = rows.filter((row: any) => ["connected", "open"].includes(String(row.status))).length;

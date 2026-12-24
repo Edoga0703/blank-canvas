@@ -21,14 +21,14 @@ export const listCampaigns = createServerFn({ method: "GET" })
       .from("campaign")
       .select("*")
       .eq("company_id", companyId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }).limit(500);
     if (error) throw new Error(error.message);
     return data ?? [];
   });
 
 export const getCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id || "").slice(0, 64) }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -84,7 +84,10 @@ function maskPhone(num: string): string {
 
 export const previewAudience = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { tags: string[]; pularAtivosDias?: number }) => d)
+  .inputValidator((d: { tags: string[]; pularAtivosDias?: number }) => ({
+    tags: Array.isArray(d?.tags) ? Array.from(new Set(d.tags.map((t) => String(t).trim().slice(0, 80)).filter(Boolean))).slice(0, 50) : [],
+    pularAtivosDias: Number.isFinite(Number(d?.pularAtivosDias)) ? Math.min(365, Math.max(0, Math.floor(Number(d.pularAtivosDias)))) : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -250,7 +253,7 @@ export const listCampaignTemplates = createServerFn({ method: "GET" })
       .from("message_template")
       .select("id,atalho,texto")
       .eq("company_id", companyId)
-      .order("atalho", { ascending: true });
+      .order("atalho", { ascending: true }).limit(500);
     return data ?? [];
   });
 
@@ -288,7 +291,32 @@ export const saveCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: CampaignInput) => {
     const n = (v?: number) => (v === undefined || !Number.isFinite(v) ? undefined : Math.floor(v));
-    return { ...d, intervalo_min_seg: n(d.intervalo_min_seg), intervalo_max_seg: n(d.intervalo_max_seg), pausa_apos_envios: n(d.pausa_apos_envios), pausa_duracao_min: n(d.pausa_duracao_min), limite_diario: n(d.limite_diario), pular_ativos_dias: n(d.pular_ativos_dias), velocidade_msg_seg: n(d.velocidade_msg_seg) };
+    const s = (v: unknown, max: number) => (v === undefined || v === null ? v : String(v).slice(0, max)) as any;
+    const hora = (v?: string) => (v === undefined ? undefined : (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v)) ? String(v) : undefined));
+    const midia = s(d.midia_url_v2, 2048);
+    return {
+      ...d,
+      id: d.id ? String(d.id).slice(0, 64) : d.id,
+      nome: String(d.nome || "").trim().slice(0, 200),
+      descricao: s(d.descricao, 1000),
+      mensagem: String(d.mensagem || "").slice(0, 4096),
+      agendado_para: s(d.agendado_para, 64),
+      filtro_tags: d.filtro_tags === undefined ? undefined : (Array.isArray(d.filtro_tags) ? Array.from(new Set(d.filtro_tags.map((t) => String(t).trim().slice(0, 80)).filter(Boolean))).slice(0, 50) : []),
+      janela_dias: d.janela_dias === undefined ? undefined : (Array.isArray(d.janela_dias) ? Array.from(new Set(d.janela_dias.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))).slice(0, 7) : []),
+      janela_hora_ini: hora(d.janela_hora_ini),
+      janela_hora_fim: hora(d.janela_hora_fim),
+      timezone: s(d.timezone, 64),
+      aquecimento_ativo: d.aquecimento_ativo === undefined ? undefined : d.aquecimento_ativo === true,
+      aquecimento_dia_inicio: s(d.aquecimento_dia_inicio, 64),
+      simular_digitacao: d.simular_digitacao === undefined ? undefined : d.simular_digitacao === true,
+      midia_url_v2: midia && !String(midia).startsWith("https://") ? null : midia,
+      midia_tipo: s(d.midia_tipo, 64),
+      midia_nome: s(d.midia_nome, 255),
+      origem_destinatarios: d.origem_destinatarios === undefined ? undefined : (d.origem_destinatarios === "csv" ? "csv" : "crm"),
+      custom_targets: d.custom_targets === undefined ? undefined : (Array.isArray(d.custom_targets) ? d.custom_targets.slice(0, 20000).map((r) => ({ numero: String(r?.numero || "").slice(0, 32), nome: r?.nome ? String(r.nome).trim().slice(0, 200) : null })) : []),
+      whatsapp_instance_id: d.whatsapp_instance_id ? String(d.whatsapp_instance_id).slice(0, 64) : (d.whatsapp_instance_id ?? undefined),
+      intervalo_min_seg: n(d.intervalo_min_seg), intervalo_max_seg: n(d.intervalo_max_seg), pausa_apos_envios: n(d.pausa_apos_envios), pausa_duracao_min: n(d.pausa_duracao_min), limite_diario: n(d.limite_diario), pular_ativos_dias: n(d.pular_ativos_dias), velocidade_msg_seg: n(d.velocidade_msg_seg),
+    };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -405,7 +433,10 @@ const ALLOWED_CAMPAIGN_MEDIA_MIMES = new Set([
 // Upload de mídia para o bucket `campaign-media`, retorna URL assinada válida por 1 ano.
 export const uploadCampaignMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { fileName: string; mime: string; base64: string }) => d)
+  .inputValidator((d: { fileName: string; mime: string; base64: string }) => {
+    if (String(d?.base64 || "").length > 36000000) throw new Error("Arquivo excede o limite máximo de 25 MB.");
+    return { fileName: String(d?.fileName || "media").slice(0, 255), mime: String(d?.mime || "").slice(0, 128), base64: String(d?.base64 || "") };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -428,7 +459,7 @@ export const uploadCampaignMedia = createServerFn({ method: "POST" })
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const safe = String(data.fileName || "media").replace(/[^\w.\-]+/g, "_");
+    const safe = String(data.fileName || "media").replace(/[^\w.\-]+/g, "_").slice(0, 180);
     const path = `${companyId}/${Date.now()}_${safe}`;
     const { error: upErr } = await supabaseAdmin.storage
       .from("campaign-media")
@@ -442,7 +473,7 @@ export const uploadCampaignMedia = createServerFn({ method: "POST" })
 
 export const deleteCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id || "").slice(0, 64) }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -455,7 +486,7 @@ export const deleteCampaign = createServerFn({ method: "POST" })
 
 export const startCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id || "").slice(0, 64) }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -637,7 +668,7 @@ export const startCampaign = createServerFn({ method: "POST" })
 
 export const pauseCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; pause: boolean }) => d)
+  .inputValidator((d: { id: string; pause: boolean }) => ({ id: String(d?.id || "").slice(0, 64), pause: d?.pause === true }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -653,7 +684,7 @@ export const pauseCampaign = createServerFn({ method: "POST" })
 
 export const cancelCampaign = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id || "").slice(0, 64) }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -717,7 +748,7 @@ export const listBlocklist = createServerFn({ method: "GET" })
 
 export const addBlock = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; motivo?: string }) => d)
+  .inputValidator((d: { numero: string; motivo?: string }) => ({ numero: String(d?.numero || "").slice(0, 32), motivo: d?.motivo ? String(d.motivo).trim().slice(0, 500) : undefined }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -734,7 +765,7 @@ export const addBlock = createServerFn({ method: "POST" })
 
 export const removeBlock = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; tipo: "optout" | "blocklist" }) => d)
+  .inputValidator((d: { id: string; tipo: "optout" | "blocklist" }) => ({ id: String(d?.id || "").slice(0, 64), tipo: (d?.tipo === "optout" ? "optout" : "blocklist") as "optout" | "blocklist" }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);

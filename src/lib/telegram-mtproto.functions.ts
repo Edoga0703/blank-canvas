@@ -97,9 +97,10 @@ export const startTelegramQrSession = createServerFn({ method: "POST" })
  */
 export const checkTelegramQrStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (d: { sessionId: string; connectionId: string }) => d,
-  )
+  .inputValidator((d: { sessionId: string; connectionId: string }) => ({
+    sessionId: String(d?.sessionId ?? "").trim().slice(0, 128),
+    connectionId: String(d?.connectionId ?? "").trim().slice(0, 64),
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -154,7 +155,11 @@ export const checkTelegramQrStatus = createServerFn({ method: "POST" })
 export const submitTelegram2faPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
-    (d: { sessionId: string; connectionId: string; password: string }) => d,
+    (d: { sessionId: string; connectionId: string; password: string }) => ({
+      sessionId: String(d?.sessionId ?? "").trim().slice(0, 128),
+      connectionId: String(d?.connectionId ?? "").trim().slice(0, 64),
+      password: String(d?.password ?? "").slice(0, 256),
+    }),
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -200,7 +205,9 @@ export const submitTelegram2faPassword = createServerFn({ method: "POST" })
  */
 export const listTelegramAdminChannels = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { connectionId: string }) => d)
+  .inputValidator((d: { connectionId: string }) => ({
+    connectionId: String(d?.connectionId ?? "").trim().slice(0, 64),
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -272,7 +279,19 @@ export const linkTelegramChannels = createServerFn({ method: "POST" })
         discussionChatId?: string | null;
         memberCount: number;
       }>;
-    }) => d,
+    }) => ({
+      connectionId: String(d?.connectionId ?? "").trim().slice(0, 64),
+      channels: (Array.isArray(d?.channels) ? d.channels.slice(0, 100) : []).map((ch: any) => ({
+        telegramChannelId: String(ch?.telegramChannelId ?? "").trim().slice(0, 64),
+        title: String(ch?.title ?? "").trim().slice(0, 255),
+        username: ch?.username ? String(ch.username).trim().slice(0, 64) : null,
+        visibility: ch?.visibility === "private" ? ("private" as const) : ("public" as const),
+        discussionChatId: ch?.discussionChatId ? String(ch.discussionChatId).trim().slice(0, 64) : null,
+        memberCount: Number.isFinite(ch?.memberCount)
+          ? Math.max(0, Math.min(1_000_000_000, Math.floor(ch.memberCount)))
+          : 0,
+      })),
+    }),
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -462,7 +481,9 @@ export const listConnectedTelegramAccounts = createServerFn({ method: "POST" })
  */
 export const disconnectTelegramQrAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { connectionId: string }) => d)
+  .inputValidator((d: { connectionId: string }) => ({
+    connectionId: String(d?.connectionId ?? "").trim().slice(0, 64),
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -549,7 +570,10 @@ export const disconnectTelegramQrAccount = createServerFn({ method: "POST" })
  */
 export const syncTelegramChannelHistory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { socialAccountId: string; full?: boolean }) => d)
+  .inputValidator((d: { socialAccountId: string; full?: boolean }) => ({
+    socialAccountId: String(d?.socialAccountId ?? "").trim().slice(0, 64),
+    full: d?.full === true,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);

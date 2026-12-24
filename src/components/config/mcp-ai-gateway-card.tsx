@@ -166,6 +166,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
     try {
       if (revealedToken) {
         const res = await fetch(`${origin}/mcp`, {
+          signal: AbortSignal.timeout(15_000),
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -196,7 +197,7 @@ curl ${origin}/api/public/v1/tools/list_agents \\
           ),
         );
       } else {
-        const res = await fetch(`${origin}/mcp`, { headers: { Accept: "application/json" } });
+        const res = await fetch(`${origin}/mcp`, { signal: AbortSignal.timeout(10_000), headers: { Accept: "application/json" } });
         const ms = Math.round(performance.now() - t0);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json: any = await res.json();

@@ -15,7 +15,13 @@ import type {
  */
 export const previewContactsImportFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { rawList: RawContactInput[]; defaultCountryDdi?: string }) => d)
+  .inputValidator((d: { rawList: RawContactInput[]; defaultCountryDdi?: string }) => ({
+    rawList: (Array.isArray(d?.rawList) ? d.rawList.slice(0, 20000) : []).flatMap((r) =>
+      r && typeof r === "object" && !Array.isArray(r)
+        ? [{ nome: r.nome ? String(r.nome).trim().slice(0, 200) : null, numero: r.numero === null || r.numero === undefined ? null : String(r.numero).trim().slice(0, 32), email: r.email ? String(r.email).trim().slice(0, 254) : null }]
+        : []),
+    defaultCountryDdi: String(d?.defaultCountryDdi || "58").replace(/\D/g, "").slice(0, 4) || "58",
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) throw new Error("Empresa no encontrada");
@@ -37,7 +43,12 @@ export const previewContactsImportFn = createServerFn({ method: "POST" })
  */
 export const executeContactsImportFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { normalizedContacts: NormalizedContactItem[] }) => d)
+  .inputValidator((d: { normalizedContacts: NormalizedContactItem[] }) => ({
+    normalizedContacts: (Array.isArray(d?.normalizedContacts) ? d.normalizedContacts.slice(0, 20000) : []).flatMap((c) =>
+      c && typeof c === "object" && !Array.isArray(c)
+        ? [{ nome: String(c.nome || "").trim().slice(0, 200), numero: String(c.numero || "").trim().slice(0, 32), email: c.email ? String(c.email).trim().slice(0, 254) : null, originalPhone: String(c.originalPhone || "").trim().slice(0, 32) }]
+        : []),
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) throw new Error("Empresa no encontrada");
@@ -86,7 +97,7 @@ export const getGoogleContactsStatusFn = createServerFn({ method: "POST" })
  */
 export const syncGoogleContactsNowFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { defaultCountryDdi?: string }) => d)
+  .inputValidator((d?: { defaultCountryDdi?: string }) => ({ defaultCountryDdi: String(d?.defaultCountryDdi || "58").replace(/\D/g, "").slice(0, 4) || "58" }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) throw new Error("Empresa no encontrada");

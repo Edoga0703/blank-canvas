@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Loader2, Send, MessageCircle } from "lucide-react";
 import { testSignupWelcome, listSignupWelcomeLogs } from "@/lib/signup-welcome.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Log = {
   id: string;
@@ -23,35 +24,45 @@ type Log = {
 /** Teste e histórico do disparo imediato de boas-vindas (config fica na régua acima). */
 export function SignupWelcomeCard() {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const test = useServerFn(testSignupWelcome);
   const getLogs = useServerFn(listSignupWelcomeLogs);
 
   const [testing, setTesting] = useState(false);
   const [testeFone, setTesteFone] = useState("");
   const [logs, setLogs] = useState<Log[]>([]);
+  const logsReqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   async function refreshLogs() {
+    const reqId = ++logsReqRef.current;
     try {
       const r = await getLogs();
-      setLogs(((r as { logs?: Log[] }).logs ?? []) as Log[]);
+      if (mountedRef.current && reqId === logsReqRef.current) {
+        setLogs(((r as { logs?: Log[] }).logs ?? []) as Log[]);
+      }
     } catch {
       /* silencioso */
     }
   }
 
   useEffect(() => {
+    mountedRef.current = true;
     void refreshLogs();
+    return () => { mountedRef.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function enviarTeste() {
+    const fone = testeFone.trim();
+    if (!fone) return;
     setTesting(true);
     try {
-      await test({ data: { telefone: testeFone } });
-      toast.success("Mensagem de teste enviada");
+      await test({ data: { telefone: fone } });
+      toast.success(tr("Mensaje de prueba enviado", "Mensagem de teste enviada", "Test message sent"));
       void refreshLogs();
     } catch (e) {
-      toast.error((e as Error)?.message || "Falha no envio");
+      toast.error((e as Error)?.message || tr("Error al enviar", "Falha no envio", "Failed to send"));
     } finally {
       setTesting(false);
     }
@@ -64,8 +75,11 @@ export function SignupWelcomeCard() {
           <MessageCircle className="size-4" /> {mt("Boas-vindas no cadastro")}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Usa a régua "Boas-vindas" acima: assim que alguém cria a conta, a mensagem sai na hora pelo
-          WhatsApp do workspace interno. Ligar/desligar e o texto ficam na régua.
+          {tr(
+            "Usa la secuencia 'Bienvenida' de arriba: apenas alguien crea su cuenta, el mensaje sale al instante por el WhatsApp del workspace interno. El encendido y el texto se configuran en la secuencia.",
+            "Usa a régua 'Boas-vindas' acima: assim que alguém cria a conta, a mensagem sai na hora pelo WhatsApp do workspace interno. Ligar/desligar e o texto ficam na régua.",
+            "Uses the 'Welcome' sequence above: as soon as someone signs up, the message is sent immediately via the internal workspace WhatsApp. Toggle and copy live in the sequence.",
+          )}
         </p>
       </div>
 
@@ -79,7 +93,7 @@ export function SignupWelcomeCard() {
             className="h-10 w-48"
           />
         </div>
-        <Button variant="outline" onClick={enviarTeste} disabled={testing || !testeFone}>
+        <Button variant="outline" onClick={enviarTeste} disabled={testing || !testeFone.trim()}>
           {testing ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Send className="size-4 mr-1.5" />}
           {mt("Enviar teste")}
         </Button>
@@ -101,7 +115,7 @@ export function SignupWelcomeCard() {
                 <div className="min-w-0">
                   <div className="truncate font-medium">{l.nome || l.email || "—"}</div>
                   <div className="text-xs text-muted-foreground truncate">
-                    {l.telefone} · {new Date(l.created_at).toLocaleString("pt-BR")}
+                    {l.telefone} · {new Date(l.created_at).toLocaleString(localeCode)}
                     {l.erro ? ` · ${l.erro}` : ""}
                   </div>
                 </div>

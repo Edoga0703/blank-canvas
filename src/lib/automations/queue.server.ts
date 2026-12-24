@@ -46,7 +46,11 @@ export async function runOneAutomationJob(params: {
 
   if (!claimed) return false; // Otro worker concurrente lo reclamó primero
 
-  return executeClaimedAutomationJob(job, workerId, nowIso);
+  return executeClaimedAutomationJob(
+    { ...job, attempts: (job.attempts || 0) + 1 },
+    workerId,
+    nowIso
+  );
 }
 
 async function executeClaimedAutomationJob(
@@ -114,16 +118,29 @@ async function executeClaimedAutomationJob(
       .from("automation_executions")
       .update({
         status: "failed",
+        wake_at: null,
         error_code: "NODE_NOT_FOUND",
         error_summary: `Nodo "${job.node_id}" no encontrado en el grafo`,
         finished_at: nowIso,
       })
-      .eq("id", exec.id);
+      .eq("id", exec.id)
+      .eq("company_id", job.company_id);
 
     await (supabaseAdmin as any)
       .from("automation_jobs")
-      .update({ status: "dead", last_error: `Node ${job.node_id} not found` })
-      .eq("id", job.id);
+      .update({ status: "dead", last_error: `Node ${job.node_id} not found`, lease_owner: null, lease_until: null })
+      .eq("id", job.id)
+      .eq("company_id", job.company_id)
+      .eq("lease_owner", workerId);
+
+    if (exec.external_conversation_id) {
+      await releaseWorkflowControl({
+        companyId: job.company_id,
+        externalConversationId: exec.external_conversation_id,
+        executionId: exec.id,
+        instanceId: exec.source_instance_id,
+      });
+    }
     return true;
   }
 
@@ -336,11 +353,12 @@ async function executeClaimedAutomationJob(
       const durationMs = Date.now() - startTime;
 
       // Registrar passo executado com verificação estrita de persistência (P1)
+      const currentAttempt = Math.max(1, Number(job.attempts || 1));
       const { error: stepErr } = await (supabaseAdmin as any).from("automation_step_runs").insert({
         company_id: job.company_id,
         execution_id: exec.id,
         node_id: node.id,
-        attempt: job.attempts + 1,
+        attempt: currentAttempt,
         status: result.kind === "wait" ? "waiting" : "succeeded",
         input_redacted: { configKeys: Object.keys(node.config || {}) },
         output_redacted: { outputKeys: Object.keys(result.output || {}) },
@@ -433,8 +451,9 @@ async function executeClaimedAutomationJob(
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
-        .update({ status: "done" })
-        .eq("id", job.id);
+        .update({ status: "done", lease_owner: null, lease_until: null })
+        .eq("id", job.id)
+        .eq("lease_owner", workerId);
     } else if (result.kind === "next") {
       const selectedPort = result.port || "next";
       const edge = graph?.edges.find(
@@ -468,7 +487,27 @@ async function executeClaimedAutomationJob(
           }
         }
 
-        // Encolar job primeiro
+        // Actualizar current_node_id primero para que ningún worker concurrente descarte el siguiente job
+        const { error: execAdvanceErr } = await (supabaseAdmin as any)
+          .from("automation_executions")
+          .update({
+            current_node_id: edge.target,
+            context: {
+              ...(execContext.context || {}),
+              stepCount: nextStepCount,
+              ...(result.output ? { [node.id]: result.output } : {}),
+            },
+          })
+          .eq("id", exec.id)
+          .eq("company_id", job.company_id)
+          .eq("status", "running")
+          .eq("current_node_id", node.id);
+
+        if (execAdvanceErr) {
+          throw new Error(`Fallo al avanzar ejecución al siguiente nodo: ${execAdvanceErr.message}`);
+        }
+
+        // Encolar job siguiente
         const { error: jobErr } = await (supabaseAdmin as any).from("automation_jobs").insert({
           company_id: job.company_id,
           execution_id: exec.id,
@@ -479,21 +518,16 @@ async function executeClaimedAutomationJob(
         });
 
         if (jobErr && !jobErr.message?.includes("duplicate") && !jobErr.message?.includes("unique")) {
+          // Revertir current_node_id para que el reintento del job actual pueda volver a encolar
+          await (supabaseAdmin as any)
+            .from("automation_executions")
+            .update({ current_node_id: node.id, context: execContext.context || {} })
+            .eq("id", exec.id)
+            .eq("company_id", job.company_id)
+            .eq("current_node_id", edge.target);
           console.error(`[runOneAutomationJob] Fallo al encolar job siguiente:`, jobErr.message);
           throw new Error(`Fallo al encolar job siguiente: ${jobErr.message}`);
         }
-
-        await (supabaseAdmin as any)
-          .from("automation_executions")
-          .update({
-            current_node_id: edge.target,
-            context: {
-              ...(execContext.context || {}),
-              stepCount: nextStepCount,
-              ...(result.output ? { [node.id]: result.output } : {}),
-            },
-          })
-          .eq("id", exec.id);
       } else {
         // Fin natural del flujo
         await (supabaseAdmin as any)
@@ -519,8 +553,9 @@ async function executeClaimedAutomationJob(
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
-        .update({ status: "done" })
-        .eq("id", job.id);
+        .update({ status: "done", lease_owner: null, lease_until: null })
+        .eq("id", job.id)
+        .eq("lease_owner", workerId);
     }
 
     return true;
@@ -532,11 +567,12 @@ async function executeClaimedAutomationJob(
     const isOptOutSuppressed = errMsg.trim().startsWith("OPT_OUT_SUPPRESSED:");
     const isTerminalErr = isTerminalAutomationError(errMsg);
 
+    const currentAttempt = Math.max(1, Number(job.attempts || 1));
     await (supabaseAdmin as any).from("automation_step_runs").insert({
       company_id: job.company_id,
       execution_id: exec.id,
       node_id: node.id,
-      attempt: job.attempts + 1,
+      attempt: currentAttempt,
       status: "failed",
       error_code: isOptOutSuppressed
         ? "OPT_OUT_SUPPRESSED"
@@ -549,7 +585,7 @@ async function executeClaimedAutomationJob(
       duration_ms: durationMs,
     });
 
-    if (isTerminalErr || job.attempts + 1 >= (job.max_attempts || 5)) {
+    if (isTerminalErr || currentAttempt >= (job.max_attempts || 5)) {
       await (supabaseAdmin as any)
         .from("automation_executions")
         .update({
@@ -568,9 +604,10 @@ async function executeClaimedAutomationJob(
 
       await (supabaseAdmin as any)
         .from("automation_jobs")
-        .update({ status: "dead", last_error: errMsg })
+        .update({ status: "dead", last_error: errMsg, lease_owner: null, lease_until: null })
         .eq("id", job.id)
-        .eq("company_id", job.company_id);
+        .eq("company_id", job.company_id)
+        .eq("lease_owner", workerId);
 
       const convIdToRelease = execContext.externalConversationId || exec.external_conversation_id;
       if (convIdToRelease) {
@@ -583,7 +620,7 @@ async function executeClaimedAutomationJob(
       }
     } else {
       // Reintentar con backoff exponencial
-      const delayMs = computeRetryBackoffSeconds(job.attempts) * 1000;
+      const delayMs = computeRetryBackoffSeconds(currentAttempt - 1) * 1000;
       const nextRunAfter = new Date(Date.now() + delayMs).toISOString();
 
       await (supabaseAdmin as any)
@@ -595,7 +632,9 @@ async function executeClaimedAutomationJob(
           lease_owner: null,
           lease_until: null,
         })
-        .eq("id", job.id);
+        .eq("id", job.id)
+        .eq("company_id", job.company_id)
+        .eq("lease_owner", workerId);
     }
 
     return true;

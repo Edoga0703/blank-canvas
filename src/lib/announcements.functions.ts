@@ -33,7 +33,8 @@ export const getActiveAnnouncements = createServerFn({ method: "GET" })
       .select("*")
       .eq("is_active", true)
       .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(100);
 
     if (error) throw error;
     return (data || []) as any[];
@@ -47,7 +48,8 @@ export const listAllAnnouncements = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("announcements")
       .select("*")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(500);
     if (error) throw new Error(error.message);
     return (data ?? []) as any[];
   });
@@ -69,7 +71,7 @@ export const createAnnouncement = createServerFn({ method: "POST" })
 export const updateAnnouncement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => annSchema.extend({
-    id: z.string(),
+    id: z.string().trim().min(1).max(64),
     is_active: z.boolean().optional().default(true),
   }).parse(data))
   .handler(async ({ context, data }) => {

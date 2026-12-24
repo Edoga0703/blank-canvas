@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Dialog,
@@ -39,7 +39,7 @@ export function AgentVersionsDialog({
   activeVersion,
   onRestored,
 }: AgentVersionsDialogProps) {
-  const { tr } = useLanguage();
+  const { tr, formatDate, formatTime } = useLanguage();
 
   const fetchVersions = useServerFn(listAgentVersions);
   const doRollback = useServerFn(rollbackAgentVersion);
@@ -48,17 +48,21 @@ export function AgentVersionsDialog({
   const [versions, setVersions] = useState<any[]>([]);
   const [confirmTarget, setConfirmTarget] = useState<any | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const requestIdRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!open || !agentId) return;
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     try {
       const res: any = await fetchVersions({ data: { agentId } });
+      if (reqId !== requestIdRef.current) return;
       setVersions(res?.versions ?? []);
     } catch (err: any) {
+      if (reqId !== requestIdRef.current) return;
       toast.error(err?.message || tr("Error cargando versiones", "Erro ao carregar versões", "Error loading versions"));
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) setLoading(false);
     }
   }, [open, agentId, fetchVersions, tr]);
 
@@ -141,7 +145,7 @@ export function AgentVersionsDialog({
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      {new Date(ver.created_at).toLocaleString()}
+                      {formatDate(ver.created_at)} {formatTime(ver.created_at, { hour: "2-digit", minute: "2-digit" })}
                     </p>
                   </div>
 
@@ -161,7 +165,7 @@ export function AgentVersionsDialog({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={Boolean(confirmTarget)} onOpenChange={(o) => !o && setConfirmTarget(null)}>
+      <AlertDialog open={Boolean(confirmTarget)} onOpenChange={(o) => !o && !restoring && setConfirmTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>

@@ -132,7 +132,7 @@ function Onboarding() {
     }
     setBuscandoCnpj(true);
     try {
-      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
+      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, { signal: AbortSignal.timeout(15_000) });
       if (!r.ok) {
         throw new Error(tr("CNPJ no encontrado", "CNPJ não encontrado", "CNPJ not found"));
       }
@@ -166,7 +166,7 @@ function Onboarding() {
     }
     setBuscandoCep(true);
     try {
-      const r = await fetch(`https://viacep.com.br/ws/${c}/json/`);
+      const r = await fetch(`https://viacep.com.br/ws/${c}/json/`, { signal: AbortSignal.timeout(10_000) });
       const d = await r.json();
       if (d.erro) {
         throw new Error(tr("CEP no encontrado", "CEP não encontrado", "Postal code not found"));

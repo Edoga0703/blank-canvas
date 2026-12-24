@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,7 @@ import {
 } from "@/lib/ai-admin.functions";
 import { getStoragePoolSummary, type StoragePoolSummary } from "@/lib/storage/storage-admin.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 type UsageRange = "24h" | "7d" | "30d" | "mes";
 
@@ -52,8 +53,6 @@ const RANGES: Array<{ v: UsageRange; label: string }> = [
   { v: "30d", label: "Últimos 30 dias" },
   { v: "mes", label: "Este mês" },
 ];
-
-const nf = new Intl.NumberFormat("pt-BR");
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -109,6 +108,9 @@ const EMPTY_FORM = {
 
 export function AiTelemetryPanel() {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
+  const nf = useMemo(() => new Intl.NumberFormat(localeCode), [localeCode]);
+  const summaryReqRef = useRef(0);
   const loadSummary = useServerFn(getMasterAiUsageSummaryFn);
   const loadPool = useServerFn(listAiPoolKeysFn);
   const savePoolKey = useServerFn(saveAiPoolKeyFn);
@@ -131,16 +133,19 @@ export function AiTelemetryPanel() {
   const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
 
   const refreshSummary = useCallback(async (selectedRange: UsageRange) => {
+    const reqId = ++summaryReqRef.current;
     setLoadingSummary(true);
     try {
       const res = await loadSummary({ data: { range: selectedRange } });
-      setSummary(res);
+      if (reqId === summaryReqRef.current) setSummary(res);
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao carregar telemetria de IA");
+      if (reqId === summaryReqRef.current) {
+        toast.error(e?.message || tr("Error al cargar la telemetría de IA", "Erro ao carregar telemetria de IA", "Failed to load AI telemetry"));
+      }
     } finally {
-      setLoadingSummary(false);
+      if (reqId === summaryReqRef.current) setLoadingSummary(false);
     }
-  }, [loadSummary]);
+  }, [loadSummary, tr]);
 
   const refreshPool = useCallback(async () => {
     setLoadingPool(true);
@@ -148,19 +153,30 @@ export function AiTelemetryPanel() {
       const rows = await loadPool();
       setPoolKeys(Array.isArray(rows) ? rows : []);
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao carregar pool de contas");
+      toast.error(e?.message || tr("Error al cargar el pool de cuentas", "Erro ao carregar pool de contas", "Failed to load account pool"));
     } finally {
       setLoadingPool(false);
     }
-  }, [loadPool]);
+  }, [loadPool, tr]);
 
   useEffect(() => {
     void refreshSummary(range);
+    return () => {
+      summaryReqRef.current += 1;
+    };
   }, [range, refreshSummary]);
 
   useEffect(() => {
+    let alive = true;
     void refreshPool();
-    void loadStorage().then(setStorageSummary).catch(() => null);
+    void loadStorage()
+      .then((res) => {
+        if (alive) setStorageSummary(res);
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
   }, [refreshPool, loadStorage]);
 
   function openNewDialog() {
@@ -187,11 +203,11 @@ export function AiTelemetryPanel() {
 
   async function handleSavePoolKey() {
     if (!form.alias.trim()) {
-      toast.error("Informe um apelido para a conta.");
+      toast.error(tr("Ingresa un alias para la cuenta.", "Informe um apelido para a conta.", "Enter an alias for the account."));
       return;
     }
     if (!form.id && !form.api_key.trim()) {
-      toast.error("Informe a API Key.");
+      toast.error(tr("Ingresa la API Key.", "Informe a API Key.", "Enter the API Key."));
       return;
     }
     setSavingKey(true);
@@ -202,16 +218,20 @@ export function AiTelemetryPanel() {
           provider: form.provider,
           alias: form.alias.trim(),
           api_key: form.api_key.trim() || undefined,
-          max_concurrency: Number(form.max_concurrency) || 4,
-          priority: Number(form.priority) || 1,
+          max_concurrency: Math.max(1, Number(form.max_concurrency) || 4),
+          priority: Math.max(1, Number(form.priority) || 1),
           active: form.active,
         },
       });
-      toast.success(form.id ? "Conta do pool atualizada" : "Conta adicionada ao pool");
+      toast.success(
+        form.id
+          ? tr("Cuenta del pool actualizada", "Conta do pool atualizada", "Pool account updated")
+          : tr("Cuenta agregada al pool", "Conta adicionada ao pool", "Account added to pool")
+      );
       setDialogOpen(false);
       void refreshPool();
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível salvar a conta");
+      toast.error(e?.message || tr("No se pudo guardar la cuenta", "Não foi possível salvar a conta", "Could not save account"));
     } finally {
       setSavingKey(false);
     }
@@ -225,29 +245,33 @@ export function AiTelemetryPanel() {
           id: k.id,
           provider: k.provider,
           alias: k.alias,
-          max_concurrency: Number(k.max_concurrency ?? 4),
-          priority: Number(k.priority ?? 1),
+          max_concurrency: Math.max(1, Number(k.max_concurrency ?? 4)),
+          priority: Math.max(1, Number(k.priority ?? 1)),
           active: !k.active,
         },
       });
-      toast.success(k.active ? "Conta pausada no pool" : "Conta ativada no pool");
+      toast.success(
+        k.active
+          ? tr("Cuenta pausada en el pool", "Conta pausada no pool", "Account paused in pool")
+          : tr("Cuenta activada en el pool", "Conta ativada no pool", "Account enabled in pool")
+      );
       void refreshPool();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao alterar status");
+      toast.error(e?.message || tr("Error al cambiar el estado", "Erro ao alterar status", "Failed to update status"));
     } finally {
       setBusyKeyId(null);
     }
   }
 
   async function handleDeleteKey(k: any) {
-    if (!confirm(`Remover "${k.alias}" do pool?`)) return;
+    if (!confirm(tr(`¿Eliminar "${k.alias}" del pool?`, `Remover "${k.alias}" do pool?`, `Remove "${k.alias}" from pool?`))) return;
     setBusyKeyId(k.id);
     try {
       await deletePoolKey({ data: { id: k.id } });
-      toast.success("Conta removida do pool");
+      toast.success(tr("Cuenta eliminada del pool", "Conta removida do pool", "Account removed from pool"));
       void refreshPool();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao remover conta");
+      toast.error(e?.message || tr("Error al eliminar la cuenta", "Erro ao remover conta", "Failed to remove account"));
     } finally {
       setBusyKeyId(null);
     }
@@ -257,10 +281,10 @@ export function AiTelemetryPanel() {
     setBusyKeyId(k.id);
     try {
       await resetCooldown({ data: { id: k.id } });
-      toast.success("Cooldown limpo");
+      toast.success(tr("Cooldown restablecido", "Cooldown limpo", "Cooldown cleared"));
       void refreshPool();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao resetar cooldown");
+      toast.error(e?.message || tr("Error al restablecer cooldown", "Erro ao resetar cooldown", "Failed to reset cooldown"));
     } finally {
       setBusyKeyId(null);
     }
@@ -273,11 +297,11 @@ export function AiTelemetryPanel() {
       if (res?.ok) {
         toast.success(`${k.alias}: OK (${res.ms}ms)`);
       } else {
-        toast.error(`${k.alias}: HTTP ${res?.status ?? 0} — ${res?.error || "Falha"}`);
+        toast.error(`${k.alias}: HTTP ${res?.status ?? 0} — ${res?.error || tr("Fallo", "Falha", "Failure")}`);
       }
       void refreshPool();
     } catch (e: any) {
-      toast.error(e?.message || "Erro no teste");
+      toast.error(e?.message || tr("Error en la prueba", "Erro no teste", "Test failed"));
     } finally {
       setTestingKeyId(null);
     }
@@ -353,23 +377,23 @@ export function AiTelemetryPanel() {
             icon={<DollarSign className="size-4 text-emerald-600" />}
             label={mt("Custo estimado (USD)")}
             value={usd.format(totals.cost_usd ?? 0)}
-            hint="Soma real + amortizado Drael"
+            hint={tr("Suma real + amortizado Drael", "Soma real + amortizado Drael", "Actual + amortized Drael")}
           />
           <KpiCard
             icon={<HardDrive className="size-4 text-amber-600" />}
-            label="Cloud R2 (Fatura est.)"
+            label={tr("Cloud R2 (Factura est.)", "Cloud R2 (Fatura est.)", "Cloud R2 (Est. bill)")}
             value={usd.format(storageSummary?.hotPool.estimatedMonthlyUsd ?? 0)}
             hint={
               storageSummary
-                ? `${(storageSummary.hotPool.totalUsageBytes / (1024 * 1024)).toFixed(1)} MB em R2 · ${storageSummary.hotPool.filesCount} obj.`
-                : "Carregando Cloudflare R2..."
+                ? `${(storageSummary.hotPool.totalUsageBytes / (1024 * 1024)).toFixed(1)} MB ${tr("en R2", "em R2", "in R2")} · ${nf.format(storageSummary.hotPool.filesCount)} obj.`
+                : tr("Cargando Cloudflare R2...", "Carregando Cloudflare R2...", "Loading Cloudflare R2...")
             }
           />
           <KpiCard
             icon={<Cpu className="size-4 text-violet-600" />}
             label={mt("Tokens (In / Out)")}
             value={`${nf.format(totals.input_tokens)} / ${nf.format(totals.output_tokens)}`}
-            hint="Captura direta das APIs"
+            hint={tr("Captura directa de las APIs", "Captura direta das APIs", "Captured directly from APIs")}
           />
           <KpiCard
             icon={<Sparkles className="size-4 text-amber-600" />}
@@ -546,17 +570,17 @@ export function AiTelemetryPanel() {
                         {k.api_key_masked}
                       </Badge>
                       <Badge variant="outline" className="text-[10px]">
-                        Prioridade {k.priority}
+                        {tr("Prioridad", "Prioridade", "Priority")} {k.priority}
                       </Badge>
                       {!k.active && (
                         <Badge variant="outline" className="text-[10px] bg-slate-100 text-slate-600">
-                          Pausada
+                          {tr("Pausada", "Pausada", "Paused")}
                         </Badge>
                       )}
                       {inCooldown && (
                         <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200 gap-1">
-                          <AlertTriangle className="size-3" />
-                          Cooldown até {new Date(k.cooldown_until).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                          <AlertTriangle className="size-3" aria-hidden="true" />
+                          {tr("Cooldown hasta", "Cooldown até", "Cooldown until")} {new Date(k.cooldown_until).toLocaleTimeString(localeCode, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                         </Badge>
                       )}
                     </div>
@@ -564,9 +588,9 @@ export function AiTelemetryPanel() {
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
                       <span className="flex items-center gap-2">
                         <span>
-                          <strong className="text-foreground tabular-nums">{activeLeases}/{maxConc}</strong> em uso
+                          <strong className="text-foreground tabular-nums">{activeLeases}/{maxConc}</strong> {tr("en uso", "em uso", "in use")}
                         </span>
-                        <span className="inline-block w-20 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <span className="inline-block w-20 h-1.5 rounded-full bg-muted overflow-hidden" aria-hidden="true">
                           <span
                             className={`block h-full rounded-full ${activeLeases >= maxConc ? "bg-amber-500" : "bg-emerald-500"}`}
                             style={{ width: `${pct}%` }}
@@ -574,7 +598,7 @@ export function AiTelemetryPanel() {
                         </span>
                       </span>
                       <span>
-                        Turnos 3h: <strong className="text-foreground tabular-nums">{nf.format(k.turns_last_3h ?? 0)}</strong>
+                        {tr("Turnos 3h:", "Turnos 3h:", "3h turns:")} <strong className="text-foreground tabular-nums">{nf.format(k.turns_last_3h ?? 0)}</strong>
                       </span>
                       <span>
                         Total: <strong className="text-foreground tabular-nums">{nf.format(k.total_requests ?? 0)}</strong>
@@ -586,7 +610,7 @@ export function AiTelemetryPanel() {
 
                     {k.last_error && (
                       <p className="text-[11px] text-amber-700 dark:text-amber-400 truncate">
-                        Último erro: {k.last_error}
+                        {tr("Último error:", "Último erro:", "Last error:")} {k.last_error}
                       </p>
                     )}
                   </div>
@@ -596,41 +620,54 @@ export function AiTelemetryPanel() {
                       checked={!!k.active}
                       disabled={busyKeyId === k.id}
                       onCheckedChange={() => void handleToggleActive(k)}
-                      title={k.active ? "Pausar conta" : "Ativar conta"}
+                      title={k.active ? tr("Pausar cuenta", "Pausar conta", "Pause account") : tr("Activar cuenta", "Ativar conta", "Enable account")}
+                      aria-label={k.active ? `${tr("Pausar cuenta", "Pausar conta", "Pause account")} ${k.alias}` : `${tr("Activar cuenta", "Ativar conta", "Enable account")} ${k.alias}`}
                     />
                     <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       className="h-8 gap-1 text-xs"
                       disabled={testingKeyId === k.id}
                       onClick={() => void handleTestKey(k)}
                     >
-                      {testingKeyId === k.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-                      Testar
+                      {testingKeyId === k.id ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
+                      {tr("Probar", "Testar", "Test")}
                     </Button>
                     {inCooldown && (
                       <Button
+                        type="button"
                         variant="outline"
                         size="sm"
                         className="h-8 gap-1 text-xs"
                         disabled={busyKeyId === k.id}
                         onClick={() => void handleResetCooldown(k)}
                       >
-                        <RotateCcw className="size-3.5" /> Liberar
+                        <RotateCcw className="size-3.5" aria-hidden="true" /> {tr("Liberar", "Liberar", "Release")}
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" className="size-8" onClick={() => openEditDialog(k)} title="Editar">
-                      <Edit3 className="size-4" />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      onClick={() => openEditDialog(k)}
+                      title={tr("Editar", "Editar", "Edit")}
+                      aria-label={`${tr("Editar", "Editar", "Edit")} ${k.alias}`}
+                    >
+                      <Edit3 className="size-4" aria-hidden="true" />
                     </Button>
                     <Button
+                      type="button"
                       variant="ghost"
                       size="icon"
                       className="size-8 text-red-500 hover:bg-red-50"
                       disabled={busyKeyId === k.id}
                       onClick={() => void handleDeleteKey(k)}
-                      title="Remover"
+                      title={tr("Eliminar", "Remover", "Remove")}
+                      aria-label={`${tr("Eliminar", "Remover", "Remove")} ${k.alias}`}
                     >
-                      <Trash2 className="size-4" />
+                      <Trash2 className="size-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -676,12 +713,16 @@ export function AiTelemetryPanel() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>{form.id ? "Nova API Key (opcional — deixe em branco para manter)" : "API Key"}</Label>
+              <Label>
+                {form.id
+                  ? tr("Nueva API Key (opcional — déjala en blanco para conservar la actual)", "Nova API Key (opcional — deixe em branco para manter)", "New API Key (optional — leave blank to keep current)")
+                  : "API Key"}
+              </Label>
               <Input
                 type="password"
                 value={form.api_key}
                 onChange={(e) => setForm({ ...form, api_key: e.target.value })}
-                placeholder={form.id ? "Manter chave atual ou colar nova..." : "dk-..."}
+                placeholder={form.id ? tr("Conservar clave actual o pegar una nueva...", "Manter chave atual ou colar nova...", "Keep current key or paste a new one...") : "dk-..."}
                 className="font-mono text-xs"
               />
             </div>

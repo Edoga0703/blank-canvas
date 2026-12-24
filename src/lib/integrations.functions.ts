@@ -10,18 +10,27 @@ export const listWebhooks = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
     // Nunca retornar a coluna `secret` (credencial de assinatura) para o cliente.
     const { data } = await context.supabase
       .from("webhook_endpoint")
       .select("id, company_id, nome, url, eventos, ativo, created_at")
       .eq("company_id", cid)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(500);
     return data ?? [];
   });
 
 export const saveWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id?: string; nome: string; url: string; eventos: string[]; ativo: boolean }) => d)
+  .inputValidator((d: { id?: string; nome: string; url: string; eventos: string[]; ativo: boolean }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : undefined,
+    nome: typeof d?.nome === "string" ? d.nome.slice(0, 500) : "",
+    url: typeof d?.url === "string" ? d.url.slice(0, 4096) : "",
+    eventos: Array.isArray(d?.eventos) ? d.eventos.filter((e) => typeof e === "string").slice(0, 20).map((e) => e.slice(0, 64)) : [],
+    ativo: d?.ativo === true,
+  }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
     const [{ assertPermission }, { assertCompanyCanWrite }, { assertSafeWebhookUrl }] = await Promise.all([
@@ -57,7 +66,7 @@ export const saveWebhook = createServerFn({ method: "POST" })
 
 export const deleteWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
     const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
@@ -77,6 +86,8 @@ export const listWebhookLogs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
     const { data } = await context.supabase.from("webhook_delivery_log").select("*").eq("company_id", cid).order("created_at", { ascending: false }).limit(50);
     return data ?? [];
   });
@@ -89,11 +100,14 @@ export const listApiTokens = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
     const { data, error } = await (context.supabase as any)
       .from("api_token")
       .select(SAFE_TOKEN_SELECT)
       .eq("company_id", cid)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(100);
     if (error) throw new Error(error.message);
     return data ?? [];
   });
@@ -108,16 +122,20 @@ export const createApiToken = createServerFn({ method: "POST" })
       rotateExisting?: boolean;
     }) => ({
       label: String(d?.label || "").trim().slice(0, 80),
-      scopes: Array.isArray(d?.scopes) ? d.scopes : undefined,
-      expiresAt: d?.expiresAt ? String(d.expiresAt).trim() : null,
-      rotateExisting: Boolean(d?.rotateExisting),
+      scopes: Array.isArray(d?.scopes) ? d.scopes.filter((s) => typeof s === "string").slice(0, 50).map((s) => s.slice(0, 64)) : undefined,
+      expiresAt: typeof d?.expiresAt === "string" && d.expiresAt.trim() ? d.expiresAt.trim().slice(0, 64) : null,
+      rotateExisting: d?.rotateExisting === true,
     }),
   )
   .handler(async ({ context, data }) => {
     if (!data.label) throw new Error("Debes indicar un nombre para el token.");
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(cid);
     const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
     const { sanitizeMcpScopes } = await import("@/lib/ai-gateway/scopes");
 
@@ -205,14 +223,18 @@ export const rotateApiToken = createServerFn({ method: "POST" })
       expiresAt?: string | null;
     }) => ({
       label: d?.label ? String(d.label).trim().slice(0, 80) : undefined,
-      scopes: Array.isArray(d?.scopes) ? d.scopes : undefined,
-      expiresAt: d?.expiresAt !== undefined ? (d.expiresAt ? String(d.expiresAt).trim() : null) : undefined,
+      scopes: Array.isArray(d?.scopes) ? d.scopes.filter((s) => typeof s === "string").slice(0, 50).map((s) => s.slice(0, 64)) : undefined,
+      expiresAt: d?.expiresAt !== undefined ? (typeof d.expiresAt === "string" && d.expiresAt.trim() ? d.expiresAt.trim().slice(0, 64) : null) : undefined,
     }),
   )
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(cid);
     const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
     const { sanitizeMcpScopes, MCP_DEFAULT_SCOPES } = await import("@/lib/ai-gateway/scopes");
 
@@ -298,7 +320,7 @@ export const rotateApiToken = createServerFn({ method: "POST" })
 
 export const revokeApiToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -329,7 +351,7 @@ export const revokeApiToken = createServerFn({ method: "POST" })
 // ---------- Teste de webhook ----------
 export const testWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
     const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([

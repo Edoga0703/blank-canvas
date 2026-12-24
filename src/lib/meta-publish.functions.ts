@@ -52,12 +52,15 @@ export const publishPostToMeta = createServerFn({ method: "POST" })
       mediaUrl: string;
       caption?: string;
       mediaType?: "image" | "video";
-    }) => ({
-      channelId: String(input.channelId),
-      mediaUrl: String(input?.mediaUrl ?? "").trim(),
-      caption: (typeof input?.caption === "string" ? input?.caption : "").trim() || "",
-      mediaType: input.mediaType || "image",
-    }),
+    }) => {
+      const rawUrl = typeof input?.mediaUrl === "string" ? input.mediaUrl.trim().slice(0, 2048) : "";
+      return {
+        channelId: typeof input?.channelId === "string" ? input.channelId.trim().slice(0, 64) : "",
+        mediaUrl: /^https:\/\//i.test(rawUrl) ? rawUrl : "",
+        caption: typeof input?.caption === "string" ? input.caption.trim().slice(0, 5000) : "",
+        mediaType: input?.mediaType === "video" ? ("video" as const) : ("image" as const),
+      };
+    },
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -66,6 +69,8 @@ export const publishPostToMeta = createServerFn({ method: "POST" })
     await assertPermission(supabase, companyId, userId, "conteudo.publish");
     const { assertCompanyCanWrite } = await import("./billing/access.server");
     await assertCompanyCanWrite(companyId);
+    if (!data.channelId) throw new Error("Canal inválido.");
+    if (!data.mediaUrl) throw new Error("URL de mídia inválida (use HTTPS).");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: inst } = await (supabaseAdmin as any)
@@ -120,15 +125,19 @@ export const publishPostToMeta = createServerFn({ method: "POST" })
 /** Obtém as publicações do feed para visualização no painel. */
 export const getChannelFeed = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { channelId: string; limit?: number }) => ({
-    channelId: String(input.channelId),
-    limit: Number(input.limit || 24),
-  }))
+  .inputValidator((input: { channelId: string; limit?: number }) => {
+    const n = Number(input?.limit);
+    return {
+      channelId: typeof input?.channelId === "string" ? input.channelId.trim().slice(0, 64) : "",
+      limit: Number.isFinite(n) ? Math.min(100, Math.max(1, Math.round(n))) : 24,
+    };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conteudo.publish");
+    if (!data.channelId) return { posts: [] };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: inst } = await (supabaseAdmin as any)
@@ -168,7 +177,11 @@ const MAX_PUBLIC_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export const uploadPublicMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { fileName: string; mimeType: string; base64Data: string }) => input)
+  .inputValidator((input: { fileName: string; mimeType: string; base64Data: string }) => ({
+    fileName: typeof input?.fileName === "string" ? input.fileName.trim().slice(0, 200) : "media",
+    mimeType: typeof input?.mimeType === "string" ? input.mimeType.trim().toLowerCase().slice(0, 100) : "image/jpeg",
+    base64Data: typeof input?.base64Data === "string" ? input.base64Data : "",
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -177,12 +190,16 @@ export const uploadPublicMedia = createServerFn({ method: "POST" })
     const { assertCompanyCanWrite } = await import("./billing/access.server");
     await assertCompanyCanWrite(companyId);
 
-    const mimeType = String(data.mimeType || "image/jpeg").trim().toLowerCase();
+    const mimeType = data.mimeType || "image/jpeg";
     if (!ALLOWED_PUBLIC_MEDIA_MIMES.has(mimeType)) {
       throw new Error(`Tipo de arquivo não suportado (${mimeType}). Envie JPG, PNG, WebP, GIF, MP4, MOV ou WebM.`);
     }
 
-    const rawBase64 = String(data.base64Data || "").replace(/^data:[^;]+;base64,/i, "").trim();
+    const rawBase64 = data.base64Data.replace(/^data:[^;]+;base64,/i, "").trim();
+    const maxBase64Chars = Math.ceil((MAX_PUBLIC_MEDIA_BYTES * 4) / 3) + 128;
+    if (rawBase64.length > maxBase64Chars) {
+      throw new Error("O arquivo excede o limite máximo de 25 MB.");
+    }
     const buffer = Buffer.from(rawBase64, "base64");
     if (!buffer.length) {
       throw new Error("Arquivo vazio ou base64 inválido.");
@@ -204,7 +221,7 @@ export const uploadPublicMedia = createServerFn({ method: "POST" })
 
     if (error) {
       console.error("[uploadPublicMedia] Erro upload:", error.message);
-      throw new Error("Falha ao salvar arquivo no servidor: " + error.message);
+      throw new Error("Falha ao salvar arquivo no servidor.");
     }
 
     const { data: pub } = supabaseAdmin.storage

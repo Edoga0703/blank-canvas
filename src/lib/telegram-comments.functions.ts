@@ -18,11 +18,11 @@ export const replySocialComment = createServerFn({ method: "POST" })
     network?: string;
     instanceName?: string;
   }) => {
-    const commentId = String(d?.commentId ?? "").trim();
+    const commentId = String(d?.commentId ?? "").trim().slice(0, 256);
     const message = String(d?.message ?? "").trim();
-    const postId = d?.postId ? String(d.postId).trim() : undefined;
-    const network = d?.network ? String(d.network).trim().toLowerCase() : undefined;
-    const instanceName = d?.instanceName ? String(d.instanceName).trim() : undefined;
+    const postId = d?.postId ? String(d.postId).trim().slice(0, 256) : undefined;
+    const network = d?.network ? String(d.network).trim().toLowerCase().slice(0, 32) : undefined;
+    const instanceName = d?.instanceName ? String(d.instanceName).trim().slice(0, 128) : undefined;
 
     if (!commentId || !message) {
       throw new Error("Comentário e mensagem são obrigatórios.");
@@ -125,7 +125,7 @@ export const replySocialComment = createServerFn({ method: "POST" })
 export const syncPostComments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { postId?: string }) => {
-    const postId = String(d?.postId ?? "").trim();
+    const postId = String(d?.postId ?? "").trim().slice(0, 256);
     if (!postId) throw new Error("Publicação obrigatória.");
     return { postId };
   })
@@ -167,13 +167,15 @@ export const createLeadFromComment = createServerFn({ method: "POST" })
     notes?: string;
     tags?: string[];
   }) => {
-    const commentId = String(d?.commentId ?? "").trim();
+    const commentId = String(d?.commentId ?? "").trim().slice(0, 256);
     if (!commentId) throw new Error("Comentário obrigatório.");
     return {
       commentId,
-      stageId: d?.stageId ? String(d.stageId).trim() : undefined,
-      notes: d?.notes ? String(d.notes).trim() : undefined,
-      tags: Array.isArray(d?.tags) ? d.tags.map(String) : undefined,
+      stageId: d?.stageId ? String(d.stageId).trim().slice(0, 64) : undefined,
+      notes: d?.notes ? String(d.notes).trim().slice(0, 2000) : undefined,
+      tags: Array.isArray(d?.tags)
+        ? d.tags.slice(0, 20).map((t) => String(t).trim().slice(0, 80)).filter(Boolean)
+        : undefined,
     };
   })
   .handler(async ({ context, data }) => {
@@ -200,14 +202,14 @@ export const generateTrackedUtmLink = createServerFn({ method: "POST" })
     campaign?: string;
     content?: string;
   }) => {
-    const baseUrl = String(d?.baseUrl ?? "").trim();
+    const baseUrl = String(d?.baseUrl ?? "").trim().slice(0, 2048);
     if (!baseUrl) throw new Error("URL base é obrigatória.");
     return {
       baseUrl,
-      source: d?.source ? String(d.source).trim() : "telegram",
-      medium: d?.medium ? String(d.medium).trim() : "channel_comment",
-      campaign: d?.campaign ? String(d.campaign).trim() : "crm_conversion",
-      content: d?.content ? String(d.content).trim() : undefined,
+      source: d?.source ? String(d.source).trim().slice(0, 128) : "telegram",
+      medium: d?.medium ? String(d.medium).trim().slice(0, 128) : "channel_comment",
+      campaign: d?.campaign ? String(d.campaign).trim().slice(0, 128) : "crm_conversion",
+      content: d?.content ? String(d.content).trim().slice(0, 128) : undefined,
     };
   })
   .handler(async ({ data }) => {

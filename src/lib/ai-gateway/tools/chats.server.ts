@@ -174,6 +174,7 @@ export const chatTools: ToolDefinition[] = [
         throw new Error("numero inválido: debe tener entre 8 y 15 dígitos en formato internacional.");
       }
       if (!texto) throw new Error("texto es obligatorio.");
+      if (texto.length > 4096) throw new Error("texto excede el límite máximo de 4096 caracteres.");
       if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar mensajes.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

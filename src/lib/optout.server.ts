@@ -15,7 +15,7 @@ function normalizeOptOutText(text: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[.,!?;:]+$/g, "")
+    .replace(/^[¡¿"'.,!?;:\s-]+|[.,!?;:"'\s-]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -48,24 +48,31 @@ export async function recordInboundOptOut(
   const origem = input.origem || "webhook_inbound";
 
   try {
+    const { normalizeBrPhone, phoneVariants } = await import("@/lib/br-phone");
+    const digitsOnly = cleanNumero.replace(/\D/g, "");
+    const normalizedNum = normalizeBrPhone(cleanNumero) || digitsOnly || cleanNumero;
+    const numeroVariants = Array.from(
+      new Set([cleanNumero, digitsOnly, normalizedNum, ...phoneVariants(cleanNumero), ...phoneVariants(normalizedNum)].filter(Boolean)),
+    );
+
     const { data: existing } = await admin
       .from("campaign_optout")
       .select("id")
       .eq("company_id", input.companyId)
-      .eq("numero", cleanNumero)
+      .in("numero", numeroVariants)
       .limit(1)
       .maybeSingle();
 
     if (!existing?.id) {
       await admin.from("campaign_optout").insert({
         company_id: input.companyId,
-        numero: cleanNumero,
+        numero: normalizedNum,
         motivo,
         origem,
       } as any);
     }
 
-    // Cancelar envíos pendientes en campaign_target para este número
+    // Cancelar envíos pendientes en campaign_target para este número (incluyendo variantes BR 12/13 dígitos)
     await admin
       .from("campaign_target")
       .update({
@@ -73,7 +80,7 @@ export async function recordInboundOptOut(
         erro: "Opt-out solicitado por el contacto",
       } as any)
       .eq("company_id", input.companyId)
-      .eq("contato_numero", cleanNumero)
+      .in("contato_numero", numeroVariants)
       .eq("status", "pendente");
 
     console.info(`[optout] Registrado opt-out para ${cleanNumero.slice(-4)} (company=${input.companyId})`);

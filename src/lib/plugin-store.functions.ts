@@ -170,11 +170,15 @@ export const listCapacidadesAtivas = createServerFn({ method: "GET" })
 
 export const installPlugin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { pluginId: string }) => d)
+  .inputValidator((d: { pluginId: string }) => ({ pluginId: typeof d?.pluginId === "string" ? d.pluginId.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
+    await assertCompanyCanWrite(cid);
     const { data: plugin, error: pErr } = await context.supabase
       .from("plugin")
       .select("id, slug, nome, gratuito, preco_mensal, status, visivel_para_clientes, checkout_url")
@@ -249,11 +253,15 @@ export const installPlugin = createServerFn({ method: "POST" })
 
 export const setPluginAtivo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { pluginId: string; ativo: boolean }) => d)
+  .inputValidator((d: { pluginId: string; ativo: boolean }) => ({ pluginId: typeof d?.pluginId === "string" ? d.pluginId.trim().slice(0, 64) : "", ativo: d?.ativo === true }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
+    await assertCompanyCanWrite(cid);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await (supabaseAdmin as any)
       .from("company_plugin")
@@ -266,11 +274,25 @@ export const setPluginAtivo = createServerFn({ method: "POST" })
 
 export const savePluginConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { pluginId: string; config: Record<string, any> }) => d)
+    .inputValidator((d: { pluginId: string; config: Record<string, any> }) => {
+    const pluginId = typeof d?.pluginId === "string" ? d.pluginId.trim().slice(0, 64) : "";
+    const config = d?.config;
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Configuração inválida");
+    const keys = Object.keys(config);
+    if (keys.length > 100 || keys.some((k) => k.length > 128)) throw new Error("Configuração inválida");
+    let serialized = "";
+    try { serialized = JSON.stringify(config); } catch { throw new Error("Configuração inválida"); }
+    if (!serialized || serialized.length > 32768) throw new Error("Configuração muito grande");
+    return { pluginId, config: JSON.parse(serialized) as Record<string, any> };
+  })
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage", "Sem permissão para gerenciar plugins.");
+    await assertCompanyCanWrite(cid);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await (supabaseAdmin as any)
       .from("company_plugin")
@@ -283,7 +305,7 @@ export const savePluginConfig = createServerFn({ method: "POST" })
 
 export const uninstallPlugin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { pluginId: string }) => d)
+  .inputValidator((d: { pluginId: string }) => ({ pluginId: typeof d?.pluginId === "string" ? d.pluginId.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");

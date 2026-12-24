@@ -107,6 +107,9 @@ async function handle(request: Request) {
       if (!numero || numero.length < 8 || numero.length > 15 || /^0+$/.test(numero) || !texto) {
         return new Response(JSON.stringify({ error: "numero inválido (8-15 dígitos) ou texto vazio." }), { status: 400, headers: jsonHeaders });
       }
+      if (texto.length > 4096) {
+        return new Response(JSON.stringify({ error: "texto excede o limite máximo de 4096 caracteres." }), { status: 400, headers: jsonHeaders });
+      }
       const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
       const [{ data: optedOut }, { data: blocked }] = await Promise.all([
         (supabaseAdmin as any)

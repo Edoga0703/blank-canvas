@@ -8,6 +8,7 @@ import { Loader2, Sparkles, Wand2, User, UserPlus, Palette, Shirt, GraduationCap
 import { useServerFn } from "@tanstack/react-start";
 import { updateAgentAvatar, generateAgentAvatar } from "@/lib/agent-ai.functions";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import { AgentAvatar } from "./agent-avatar";
 import { SKIN_TONES, CLOTHING_COLORS, HAIR_STYLES } from "./avatar-library";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ export function AvatarBuilder({
   currentAvatarUrl,
   onSuccess,
 }: AvatarBuilderProps) {
+  const { tr } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [traits, setTraits] = useState({
     name: currentTraits?.name || agentName || "",
@@ -64,14 +66,18 @@ export function AvatarBuilder({
     if (!generatedUrl) return;
     setLoading(true);
     try {
-      console.log("[AvatarBuilder] Saving:", { agentId, traits, avatarUrl: generatedUrl });
       await saveTraits({ data: { agentId, traits, avatarUrl: generatedUrl } });
       onSuccess(generatedUrl, traits);
-      toast.success("Avatar salvo com sucesso!");
+      toast.success(
+        tr("¡Avatar guardado con éxito!", "Avatar salvo com sucesso!", "Avatar saved successfully!")
+      );
       onOpenChange(false);
     } catch (e: any) {
       console.error("[AvatarBuilder] Save error:", e);
-      toast.error("Erro ao salvar: " + e.message);
+      toast.error(
+        tr("Error al guardar: ", "Erro ao salvar: ", "Failed to save: ") +
+          (e?.message || tr("Error inesperado", "Erro inesperado", "Unexpected error"))
+      );
     } finally {
       setLoading(false);
     }
@@ -88,9 +94,14 @@ export function AvatarBuilder({
         } 
       });
       setGeneratedUrl(res.avatarUrl);
-      toast.success("Avatar gerado com IA!");
+      toast.success(
+        tr("¡Avatar generado con IA!", "Avatar gerado com IA!", "AI avatar generated!")
+      );
     } catch (e: any) {
-      toast.error("Erro ao gerar: " + e.message);
+      toast.error(
+        tr("Error al generar: ", "Erro ao gerar: ", "Failed to generate: ") +
+          (e?.message || tr("Error inesperado", "Erro inesperado", "Unexpected error"))
+      );
     } finally {
       setLoading(false);
     }
@@ -121,8 +132,9 @@ export function AvatarBuilder({
                   size="icon"
                   variant="secondary"
                   className="absolute bottom-4 right-0 size-8 rounded-full shadow-lg scale-0 group-hover:scale-100 transition-transform bg-white text-[#0B22FE] hover:bg-white/90"
-                  onClick={() => window.open(generatedUrl || currentAvatarUrl || "", '_blank')}
-                  title="Ver em tamanho maior"
+                  onClick={() => window.open(generatedUrl || currentAvatarUrl || "", "_blank", "noopener,noreferrer")}
+                  title={tr("Ver en tamaño completo", "Ver em tamanho maior", "View full size")}
+                  aria-label={tr("Ver avatar en tamaño completo", "Ver avatar em tamanho maior", "View avatar full size")}
                 >
                   <Search className="size-4" />
                 </Button>
@@ -130,15 +142,25 @@ export function AvatarBuilder({
             </div>
             
             <div className="text-center">
-              <h3 className="text-lg font-bold text-slate-900">{traits.name || "Sem Nome"}</h3>
-              <p className="text-sm text-slate-500 capitalize">{traits.gender}</p>
+              <h3 className="text-lg font-bold text-slate-900">
+                {traits.name || tr("Sin nombre", "Sem Nome", "Unnamed")}
+              </h3>
+              <p className="text-sm text-slate-500 capitalize">
+                {traits.gender === "feminino"
+                  ? tr("Femenino", "Feminino", "Female")
+                  : tr("Masculino", "Masculino", "Male")}
+              </p>
             </div>
 
             <div className="mt-2 w-full max-w-[320px]">
               <div className="p-3 rounded-2xl bg-blue-50 border border-blue-100 flex gap-2">
                 <Sparkles className="size-4 text-[#0B22FE] shrink-0" />
                 <p className="text-[11px] text-blue-800 leading-tight">
-                  A IA gerará uma foto de perfil 3D profissional (estilo Pixar) sem gestos.
+                  {tr(
+                    "La IA generará una foto de perfil 3D profesional (estilo Pixar) sin gestos.",
+                    "A IA gerará uma foto de perfil 3D profissional (estilo Pixar) sem gestos.",
+                    "AI will generate a professional 3D profile photo (Pixar style) without hand gestures."
+                  )}
                 </p>
               </div>
             </div>
@@ -148,9 +170,15 @@ export function AvatarBuilder({
           <div className="flex-1 overflow-y-auto">
             <div className="p-6 space-y-6">
               <DialogHeader className="p-0 space-y-1">
-                <DialogTitle className="text-xl font-bold text-[#0F172A]">Personalizar Avatar</DialogTitle>
+                <DialogTitle className="text-xl font-bold text-[#0F172A]">
+                  {tr("Personalizar Avatar", "Personalizar Avatar", "Customize Avatar")}
+                </DialogTitle>
                 <DialogDescription className="text-sm text-slate-500">
-                  Defina as características para a geração por IA.
+                  {tr(
+                    "Define las características para la generación con IA.",
+                    "Defina as características para a geração por IA.",
+                    "Define the traits for AI avatar generation."
+                  )}
                 </DialogDescription>
               </DialogHeader>
 
@@ -158,10 +186,10 @@ export function AvatarBuilder({
                 {/* Nome */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <User className="size-3" /> Nome do Avatar
+                    <User className="size-3" /> {tr("Nombre del Avatar", "Nome do Avatar", "Avatar Name")}
                   </Label>
                   <Input 
-                    placeholder="Ex: Rafa, Bia, Max..."
+                    placeholder={tr("Ej: Rafa, Bia, Max...", "Ex: Rafa, Bia, Max...", "e.g., Rafa, Bia, Max...")}
                     value={traits.name}
                     onChange={(e) => setTraits({...traits, name: e.target.value})}
                     className="h-12 rounded-xl border-slate-200 focus-visible:ring-[#0B22FE]"
@@ -171,21 +199,24 @@ export function AvatarBuilder({
                 {/* Gênero */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <UserPlus className="size-3" /> Gênero
+                    <UserPlus className="size-3" /> {tr("Género", "Gênero", "Gender")}
                   </Label>
                   <div className="grid grid-cols-2 gap-3">
-                    {["masculino", "feminino"].map((g) => (
+                    {([
+                      { id: "masculino", label: tr("Masculino", "Masculino", "Male") },
+                      { id: "feminino", label: tr("Femenino", "Feminino", "Female") },
+                    ] as const).map((g) => (
                       <Button
-                        key={g}
+                        key={g.id}
                         variant="outline"
                         type="button"
-                        onClick={() => setTraits({...traits, gender: g as any})}
+                        onClick={() => setTraits({...traits, gender: g.id as any})}
                         className={cn(
-                          "h-12 rounded-xl border-slate-200 capitalize font-medium",
-                          traits.gender === g && "border-[#0B22FE] bg-blue-50 text-[#0B22FE]"
+                          "h-12 rounded-xl border-slate-200 font-medium",
+                          traits.gender === g.id && "border-[#0B22FE] bg-blue-50 text-[#0B22FE]"
                         )}
                       >
-                        {g}
+                        {g.label}
                       </Button>
                     ))}
                   </div>
@@ -194,7 +225,7 @@ export function AvatarBuilder({
                 {/* Tom de Pele */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <Palette className="size-3" /> Tom de Pele
+                    <Palette className="size-3" /> {tr("Tono de piel", "Tom de Pele", "Skin Tone")}
                   </Label>
                   <div className="flex flex-wrap gap-2">
                     {SKIN_TONES.map((s) => (
@@ -202,6 +233,8 @@ export function AvatarBuilder({
                         key={s.label}
                         type="button"
                         onClick={() => setTraits({...traits, skinTone: s.label})}
+                        aria-label={s.label}
+                        aria-pressed={traits.skinTone === s.label}
                         className={cn(
                           "size-8 rounded-full border-2 transition-all",
                           traits.skinTone === s.label ? "border-[#0B22FE] scale-110" : "border-transparent"
@@ -216,7 +249,7 @@ export function AvatarBuilder({
                 {/* Cor da Camisa */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <Shirt className="size-3" /> Cor da Camisa
+                    <Shirt className="size-3" /> {tr("Color de camisa", "Cor da Camisa", "Shirt Color")}
                   </Label>
                   <div className="flex flex-wrap gap-2">
                     {CLOTHING_COLORS.map((c) => (
@@ -224,6 +257,8 @@ export function AvatarBuilder({
                         key={c.label}
                         type="button"
                         onClick={() => setTraits({...traits, clothingColor: c.label})}
+                        aria-label={c.label}
+                        aria-pressed={traits.clothingColor === c.label}
                         className={cn(
                           "size-8 rounded-full border-2 transition-all",
                           traits.clothingColor === c.label ? "border-[#0B22FE] scale-110" : "border-transparent"
@@ -238,7 +273,7 @@ export function AvatarBuilder({
                 {/* Cabelo */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    <GraduationCap className="size-3" /> Estilo de Cabelo
+                    <GraduationCap className="size-3" /> {tr("Estilo de cabello", "Estilo de Cabelo", "Hair Style")}
                   </Label>
                   <div className="grid grid-cols-3 gap-2">
                     {HAIR_STYLES.map((h) => (
@@ -261,21 +296,27 @@ export function AvatarBuilder({
                 {/* Acessórios */}
                 <div className="space-y-3">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                    Acessórios
+                    {tr("Accesorios", "Acessórios", "Accessories")}
                   </Label>
                   <div className="flex flex-wrap gap-2">
-                    {["Óculos", "Fone de ouvido", "Boné", "Barba", "Gravata"].map((acc) => (
+                    {([
+                      { id: "Óculos", label: tr("Lentes", "Óculos", "Glasses") },
+                      { id: "Fone de ouvido", label: tr("Audífonos", "Fone de ouvido", "Headphones") },
+                      { id: "Boné", label: tr("Gorra", "Boné", "Cap") },
+                      { id: "Barba", label: tr("Barba", "Barba", "Beard") },
+                      { id: "Gravata", label: tr("Corbata", "Gravata", "Tie") },
+                    ] as const).map((acc) => (
                       <Button
-                        key={acc}
+                        key={acc.id}
                         variant="outline"
                         type="button"
-                        onClick={() => toggleAccessory(acc)}
+                        onClick={() => toggleAccessory(acc.id)}
                         className={cn(
                           "h-10 rounded-lg border-slate-200 text-xs",
-                          traits.accessories.includes(acc) && "border-[#0B22FE] bg-blue-50 text-[#0B22FE]"
+                          traits.accessories.includes(acc.id) && "border-[#0B22FE] bg-blue-50 text-[#0B22FE]"
                         )}
                       >
-                        {acc}
+                        {acc.label}
                       </Button>
                     ))}
                   </div>
@@ -283,9 +324,15 @@ export function AvatarBuilder({
 
                 {/* Prompt Extra */}
                 <div className="space-y-3">
-                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-400">Instruções Extras (Opcional)</Label>
+                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    {tr("Instrucciones adicionales (Opcional)", "Instruções Extras (Opcional)", "Extra Instructions (Optional)")}
+                  </Label>
                   <Textarea 
-                    placeholder="Ex: Segurando um café, com fundo de escritório..."
+                    placeholder={tr(
+                      "Ej: Sosteniendo un café, con fondo de oficina...",
+                      "Ex: Segurando um café, com fundo de escritório...",
+                      "e.g., Holding a coffee mug, with an office background..."
+                    )}
                     value={traits.extraPrompt}
                     onChange={(e) => setTraits({...traits, extraPrompt: e.target.value})}
                     className="min-h-[80px] rounded-xl border-slate-200 focus-visible:ring-[#0B22FE] resize-none"
@@ -300,7 +347,7 @@ export function AvatarBuilder({
                   className="w-full h-14 rounded-2xl bg-gradient-to-r from-[#0B22FE] to-[#4F46E5] hover:opacity-90 font-bold gap-3 text-white shadow-xl shadow-blue-100"
                 >
                   {loading ? <Loader2 className="size-5 animate-spin" /> : <Wand2 className="size-5" />}
-                  Gerar Avatar com IA
+                  {tr("Generar Avatar con IA", "Gerar Avatar com IA", "Generate AI Avatar")}
                 </Button>
                 
                 <div className="flex items-center justify-between pt-4">
@@ -309,7 +356,7 @@ export function AvatarBuilder({
                     className="rounded-xl h-12 px-6 font-bold text-slate-400 hover:bg-slate-50"
                     onClick={() => onOpenChange(false)}
                   >
-                    Cancelar
+                    {tr("Cancelar", "Cancelar", "Cancel")}
                   </Button>
                   <Button
                     className="rounded-xl h-12 px-10 font-bold bg-[#0B22FE] hover:bg-[#0B22FE]/90 text-white shadow-lg shadow-blue-200"
@@ -317,7 +364,7 @@ export function AvatarBuilder({
                     disabled={loading || !generatedUrl}
                   >
                     {loading && <Loader2 className="size-4 mr-2 animate-spin" />}
-                    Salvar Avatar
+                    {tr("Guardar Avatar", "Salvar Avatar", "Save Avatar")}
                   </Button>
                 </div>
               </div>

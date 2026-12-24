@@ -3,6 +3,24 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { slugify } from "@/lib/tenant";
 import { z } from "zod";
 
+// Senha temporaria com RNG criptografico (Math.random e previsivel).
+// 16 chars de alfabeto sem ambiguos (0/O/1/l/I) + sufixo de complexidade.
+function generateTempPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const limit = 256 - (256 % alphabet.length);
+  let out = "";
+  while (out.length < 16) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b >= limit) continue;
+      out += alphabet[b % alphabet.length];
+      if (out.length === 16) break;
+    }
+  }
+  return out + "A1!";
+}
+
 async function assertSuper(supabase: any, userId: string) {
   const { data, error } = await supabase
     .from("user_roles")
@@ -587,7 +605,7 @@ export const createCompanyWithOwner = createServerFn({ method: "POST" })
     if (prof) ownerId = prof.user_id;
     let tempPassword: string | null = null;
     if (!ownerId) {
-      tempPassword = data.password ?? (Math.random().toString(36).slice(2, 10) + "A1!");
+      tempPassword = data.password ?? generateTempPassword();
       const { data: c, error } = await supabaseAdmin.auth.admin.createUser({
         email: data.ownerEmail, password: tempPassword, email_confirm: true,
       });
@@ -735,7 +753,7 @@ export const resetCompanyOwnerPassword = createServerFn({ method: "POST" })
     const password =
       data.newPassword && data.newPassword.length >= 8
         ? data.newPassword
-        : Math.random().toString(36).slice(2, 10) + "A1!";
+        : generateTempPassword();
 
     const { error: uErr } = await supabaseAdmin.auth.admin.updateUserById(owner.user_id, {
       password,
@@ -996,10 +1014,10 @@ const GlobalAiConfigSchema = z.object({
   ai_model: z.string().trim().max(120).optional().default("drael-v1"),
   copilot_provider: z.enum(["", "drael", "gemini", "openai", "anthropic"]).optional().default(""),
   copilot_model: z.string().trim().max(120).optional().default(""),
-  drael_api_key: z.string().optional(),
-  openai_api_key: z.string().optional(),
-  gemini_api_key: z.string().optional(),
-  anthropic_api_key: z.string().optional(),
+  drael_api_key: z.string().trim().max(512).optional(),
+  openai_api_key: z.string().trim().max(512).optional(),
+  gemini_api_key: z.string().trim().max(512).optional(),
+  anthropic_api_key: z.string().trim().max(512).optional(),
   drael_base_url: z.string().trim().max(300).optional(),
   base_url: z.string().trim().max(300).optional(),
 });
@@ -1419,7 +1437,7 @@ export const masterAddCompanyUserFn = createServerFn({ method: "POST" })
     }
 
     if (!targetUserId) {
-      const generated = data.password || Math.random().toString(36).slice(2, 10) + "A1!";
+      const generated = data.password || generateTempPassword();
       const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
         email: data.email,
         password: generated,
@@ -1631,7 +1649,7 @@ export const masterResetAnyUserPasswordFn = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!member) throw new Error("Usuário não pertence a esta empresa.");
 
-    const password = data.newPassword || Math.random().toString(36).slice(2, 10) + "A1!";
+    const password = data.newPassword || generateTempPassword();
     const { error: uErr } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
       password,
       email_confirm: true,

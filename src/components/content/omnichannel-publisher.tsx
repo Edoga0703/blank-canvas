@@ -183,7 +183,20 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
   const [youtubeMadeForKids, setYoutubeMadeForKids] = useState(false);
   const [tiktokPrivacy, setTiktokPrivacy] = useState<"PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "SELF_ONLY">("PUBLIC_TO_EVERYONE");
   const [tiktokIsCommercial, setTiktokIsCommercial] = useState(true);
-  const [facebookLink, setFacebookLink] = useState("https://suaempresa.com.br/novidades");
+  const [facebookLink, setFacebookLink] = useState("");
+  const mediaUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mediaUrlRef.current = mediaUrl;
+  }, [mediaUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (mediaUrlRef.current && mediaUrlRef.current.startsWith("blob:")) {
+        URL.revokeObjectURL(mediaUrlRef.current);
+      }
+    };
+  }, []);
 
   // Programação
   const [isScheduled, setIsScheduled] = useState(false);
@@ -225,7 +238,13 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
     setSelectedPlatforms((prev) => {
       const exists = prev.includes(p);
       if (exists && prev.length === 1) {
-        toast.info("Mantenha ao menos uma rede social selecionada.");
+        toast.info(
+          tr(
+            "Mantén al menos una red social seleccionada.",
+            "Mantenha ao menos uma rede social selecionada.",
+            "Keep at least one social network selected.",
+          ),
+        );
         return prev;
       }
       const next = exists ? prev.filter((x) => x !== p) : [...prev, p];
@@ -247,9 +266,10 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
     // Extrai metadados do vídeo para auditoria de resolução
     if (isVid) {
       const vEl = document.createElement("video");
+      const metaBlobUrl = URL.createObjectURL(file);
       vEl.preload = "metadata";
       vEl.onloadedmetadata = () => {
-        window.URL.revokeObjectURL(vEl.src);
+        window.URL.revokeObjectURL(metaBlobUrl);
         setMediaMeta({
           width: vEl.videoWidth,
           height: vEl.videoHeight,
@@ -257,11 +277,15 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           sizeBytes: file.size,
         });
       };
-      vEl.src = URL.createObjectURL(file);
+      vEl.onerror = () => {
+        window.URL.revokeObjectURL(metaBlobUrl);
+      };
+      vEl.src = metaBlobUrl;
     } else {
       const imgEl = new window.Image();
+      const metaBlobUrl = URL.createObjectURL(file);
       imgEl.onload = () => {
-        window.URL.revokeObjectURL(imgEl.src);
+        window.URL.revokeObjectURL(metaBlobUrl);
         setMediaMeta({
           width: imgEl.naturalWidth,
           height: imgEl.naturalHeight,
@@ -269,7 +293,10 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           sizeBytes: file.size,
         });
       };
-      imgEl.src = URL.createObjectURL(file);
+      imgEl.onerror = () => {
+        window.URL.revokeObjectURL(metaBlobUrl);
+      };
+      imgEl.src = metaBlobUrl;
     }
 
     // 1. Registra ativo com ciclo de vida (state: 'prepared') e obtém URL assinada R2
@@ -574,8 +601,8 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           platform,
           socialAccountId: acc?.id ?? null,
           customTitle: platform === "youtube" ? youtubeTitle : undefined,
-          customCaption: platform === "facebook" && facebookLink
-            ? `${baseCaption}\n\n${visitPrefix} ${facebookLink}`
+          customCaption: platform === "facebook" && facebookLink.trim()
+            ? `${baseCaption}\n\n${visitPrefix} ${facebookLink.trim()}`
             : baseCaption,
           platformSettings: {
             privacy_level: platform === "tiktok" ? tiktokPrivacy : undefined,
@@ -1094,16 +1121,16 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
             <div className="p-3.5 rounded-xl bg-[#0084FF]/5 border border-[#0084FF]/20 space-y-2 animate-in fade-in duration-200">
               <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                 <FacebookGlyph className="size-3.5 text-[#0084FF]" />
-                <span>Link Clicável no Facebook (Opcional)</span>
+                <span>{tr("Enlace clicable en Facebook (Opcional)", "Link Clicável no Facebook (Opcional)", "Clickable Facebook Link (Optional)")}</span>
               </div>
               <Input
                 value={facebookLink}
                 onChange={(e) => setFacebookLink(e.target.value)}
-                placeholder="https://suaempresa.com.br/novidades"
+                placeholder={tr("https://tuempresa.com/novedades", "https://suaempresa.com.br/novidades", "https://yourcompany.com/news")}
                 className="h-8 text-xs bg-background"
               />
               <p className="text-[10px] text-muted-foreground">
-                No Facebook este link fica azul e clicável diretamente no post.
+                {tr("En Facebook este enlace aparece en azul y clicable directamente en la publicación.", "No Facebook este link fica azul e clicável diretamente no post.", "On Facebook this link appears blue and clickable directly in the post.")}
               </p>
             </div>
           )}
@@ -1345,21 +1372,21 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
               {/* Right Danger Zone (Botões laterais) */}
               <div className="absolute top-[15%] right-0 w-[20%] bottom-[25%] bg-amber-500/20 border-l border-amber-500/50 flex items-center justify-center">
                 <span className="text-[8px] font-bold text-amber-200 [writing-mode:vertical-rl] rotate-180 uppercase tracking-widest">
-                  Botões de Ação
+                  {tr("Botones de acción", "Botões de Ação", "Action Buttons")}
                 </span>
               </div>
 
               {/* Bottom Danger Zone (Legenda e Navegação) */}
               <div className="absolute bottom-0 inset-x-0 h-[28%] bg-red-500/20 border-t border-red-500/50 flex items-center justify-center">
                 <span className="text-[9px] font-bold text-red-200 tracking-wider uppercase px-2 py-0.5 rounded bg-black/50">
-                  Área Inferior (Legenda & Perfil)
+                  {tr("Área inferior (Descripción y perfil)", "Área Inferior (Legenda & Perfil)", "Bottom Area (Caption & Profile)")}
                 </span>
               </div>
 
               {/* Centro: Safe Zone 100% Livre */}
               <div className="absolute top-[13%] left-[4%] right-[22%] bottom-[29%] border-2 border-dashed border-emerald-400/80 rounded-lg flex items-center justify-center">
                 <span className="text-[9.5px] font-bold text-emerald-300 bg-black/60 px-2 py-1 rounded backdrop-blur-xs shadow-xs text-center">
-                  🎯 Safe Zone (Subtítulos e Rostos Aqui)
+                  {tr("🎯 Zona segura (Subtítulos y rostros aquí)", "🎯 Safe Zone (Subtítulos e Rostos Aqui)", "🎯 Safe Zone (Captions & Faces Here)")}
                 </span>
               </div>
             </div>

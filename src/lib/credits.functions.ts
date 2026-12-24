@@ -30,11 +30,15 @@ export const getMyCredits = createServerFn({ method: "GET" })
 // Admin: adiciona/remove créditos numa empresa
 export const adminGrantCredits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { companyId: string; qtd: number; motivo?: string }) => d)
+  .inputValidator((d: { companyId: string; qtd: number; motivo?: string }) => ({
+    companyId: typeof d?.companyId === "string" ? d.companyId.trim().slice(0, 64) : "",
+    qtd: Number.isFinite(Number(d?.qtd)) ? Math.max(-1e7, Math.min(1e7, Math.trunc(Number(d.qtd)))) : 0,
+    motivo: typeof d?.motivo === "string" ? d.motivo.trim().slice(0, 200) : undefined,
+  }))
   .handler(async ({ data, context }) => {
     const { data: isSuper } = await context.supabase.rpc("is_super_admin");
     if (!isSuper) throw new Error("Apenas super admin");
-    if (!data.qtd) throw new Error("Quantidade inválida");
+    if (!data.companyId || !data.qtd) throw new Error("Quantidade inválida");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: novo, error } = await (supabaseAdmin as any).rpc("admin_grant_credits_atomic", {
       _company_id: data.companyId,

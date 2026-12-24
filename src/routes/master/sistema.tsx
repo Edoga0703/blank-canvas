@@ -220,8 +220,8 @@ function SistemaPage() {
     if (!file) return;
     setUploading(true);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
+      const fileExt = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '') || 'bin';
+      const fileName = `${crypto.randomUUID()}.${fileExt}`;
       const filePath = `announcements/${fileName}`;
       const { error: uploadError } = await supabase.storage.from('public-assets').upload(filePath, file, { upsert: true });
       if (uploadError) throw uploadError;

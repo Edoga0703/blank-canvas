@@ -55,6 +55,22 @@ async function resolverUserId(admin: Admin, companyId: string, numero: string) {
 }
 
 async function enviar(admin: Admin, companyId: string, numero: string, texto: string) {
+  const { phoneVariants } = await import("@/lib/br-phone");
+  const rawNum = String(numero || "").trim();
+  const digitsNum = rawNum.replace(/\D/g, "");
+  const optCandidates = Array.from(
+    new Set([rawNum, digitsNum, ...phoneVariants(rawNum)].filter((v) => v.length >= 6)),
+  );
+  if (optCandidates.length > 0) {
+    const [{ data: optRow }, { data: blockRow }] = await Promise.all([
+      admin.from("campaign_optout").select("id").eq("company_id", companyId).in("numero", optCandidates).limit(1).maybeSingle(),
+      admin.from("campaign_blocklist").select("id").eq("company_id", companyId).in("numero", optCandidates).limit(1).maybeSingle(),
+    ]);
+    if (optRow?.id || blockRow?.id) {
+      console.info(`[csat-chat] Envío CSAT omitido por ${optRow?.id ? "opt-out" : "blocklist"} para ${rawNum.slice(-4)}`);
+      return;
+    }
+  }
   const instance =
     (await getActiveInstanceForContact(companyId, numero)) ||
     (await getActiveInstance(companyId));

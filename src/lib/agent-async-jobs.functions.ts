@@ -6,7 +6,7 @@ import { resolveCompanyIdCached } from "./company-cache";
 export const getAgentAsyncJobFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { jobId: string }) => {
-    const jobId = String(d?.jobId || "").trim();
+    const jobId = String(d?.jobId || "").trim().slice(0, 64);
     if (!jobId) throw new Error("jobId requerido.");
     return { jobId };
   })

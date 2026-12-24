@@ -613,6 +613,44 @@ export async function processAiResponse(
     }
 
 
+    // Compliance: bloquear respuesta automática de IA si el contacto pidió opt-out o está en blocklist
+    try {
+      const { phoneVariants } = await import("@/lib/br-phone");
+      const rawNum = String(number || "").trim();
+      const digitsNum = rawNum.replace(/\D/g, "");
+      const optCandidates = Array.from(
+        new Set([rawNum, digitsNum, ...phoneVariants(rawNum)].filter((v) => v.length >= 6)),
+      );
+      if (optCandidates.length > 0) {
+        const [{ data: optRow }, { data: blockRow }] = await Promise.all([
+          (supabaseAdmin as any)
+            .from("campaign_optout")
+            .select("id")
+            .eq("company_id", companyId)
+            .in("numero", optCandidates)
+            .limit(1)
+            .maybeSingle(),
+          (supabaseAdmin as any)
+            .from("campaign_blocklist")
+            .select("id")
+            .eq("company_id", companyId)
+            .in("numero", optCandidates)
+            .limit(1)
+            .maybeSingle(),
+        ]);
+        if (optRow?.id || blockRow?.id) {
+          console.log(`[ai-engine] Skipping AI reply for ${number}: contact in ${optRow?.id ? "campaign_optout" : "campaign_blocklist"}`);
+          await (supabaseAdmin as any)
+            .from("ai_message_processing")
+            .update({ status: "skipped", error_message: optRow?.id ? "opt_out" : "blocklist" })
+            .eq("id", processing.id);
+          return;
+        }
+      }
+    } catch (optErr: any) {
+      console.warn("[ai-engine] Error checking opt-out/blocklist:", optErr?.message || optErr);
+    }
+
     const { resolveStageAiMeta } = await import("./crm-stage-meta");
     const cleanStageCfgPrompt = resolveStageAiMeta(stageCfg).mensagem_prompt;
     const stageHasFixedRule = Boolean(

@@ -416,8 +416,8 @@ function UploadButton({ onDone }: { onDone: (url: string) => void }) {
     if (file.size > 5 * 1024 * 1024) { toast.error("Arquivo maior que 5MB"); return; }
     setBusy(true);
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const path = `banners/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "jpg";
+      const path = `banners/${Date.now()}-${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage
         .from("plugin-assets")
         .upload(path, file, { contentType: file.type || "image/jpeg" });

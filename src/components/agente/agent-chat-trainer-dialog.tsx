@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -121,7 +121,7 @@ export function AgentChatTrainerDialog({
   stages = [],
   onAppliedToDraft,
 }: AgentChatTrainerDialogProps) {
-  const { translateDefaultStageName } = useLanguage();
+  const { tr, translateDefaultStageName } = useLanguage();
   const fetchSample = useServerFn(getChatTrainingSampleFn);
   const analyzeBatch = useServerFn(analyzeChatTrainingBatchFn);
   const synthesizeTraining = useServerFn(synthesizeChatTrainingFn);
@@ -140,6 +140,15 @@ export function AgentChatTrainerDialog({
   const [applying, setApplying] = useState(false);
 
   const abortRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current = true;
+    };
+  }, []);
 
   function resetState() {
     abortRef.current = false;
@@ -152,13 +161,25 @@ export function AgentChatTrainerDialog({
 
   async function handleStart() {
     if (!agentId) {
-      toast.error("Primero guarda o selecciona un agente.");
+      toast.error(
+        tr(
+          "Primero guarda o selecciona un agente.",
+          "Primeiro salve ou selecione um agente.",
+          "First save or select an agent."
+        )
+      );
       return;
     }
 
     abortRef.current = false;
     setStep("running");
-    setStatusLabel("Buscando conversaciones de muestra...");
+    setStatusLabel(
+      tr(
+        "Buscando conversaciones de muestra...",
+        "Buscando conversas de amostra...",
+        "Fetching sample conversations..."
+      )
+    );
     setProgress({ done: 0, total: 0, analyzed: 0, patterns: 0 });
 
     try {
@@ -170,9 +191,19 @@ export function AgentChatTrainerDialog({
           limit: Number(limit) || 24,
         },
       });
+      if (!mountedRef.current || abortRef.current) {
+        if (mountedRef.current) setStep("config");
+        return;
+      }
       const contacts = (sampleRes?.contacts ?? []) as any[];
       if (contacts.length === 0) {
-        toast.info("No se encontraron conversaciones con ese filtro. Prueba ampliar los días o cambiar de modo.");
+        toast.info(
+          tr(
+            "No se encontraron conversaciones con ese filtro. Prueba ampliar los días o cambiar de modo.",
+            "Nenhuma conversa encontrada com esse filtro. Tente ampliar os dias ou mudar o modo.",
+            "No conversations matched that filter. Try expanding the days or changing the mode."
+          )
+        );
         setStep("config");
         return;
       }
@@ -186,9 +217,17 @@ export function AgentChatTrainerDialog({
       setProgress({ done: 0, total: contacts.length, analyzed: 0, patterns: 0 });
 
       for (let i = 0; i < contacts.length; i += CHUNK_SIZE) {
-        if (abortRef.current) break;
+        if (!mountedRef.current || abortRef.current) break;
         const chunk = contacts.slice(i, i + CHUNK_SIZE);
-        setStatusLabel(`Analizando lote ${Math.floor(i / CHUNK_SIZE) + 1} de ${Math.ceil(contacts.length / CHUNK_SIZE)}...`);
+        const batchNum = Math.floor(i / CHUNK_SIZE) + 1;
+        const batchTotal = Math.ceil(contacts.length / CHUNK_SIZE);
+        setStatusLabel(
+          tr(
+            `Analizando lote ${batchNum} de ${batchTotal}...`,
+            `Analisando lote ${batchNum} de ${batchTotal}...`,
+            `Analyzing batch ${batchNum} of ${batchTotal}...`
+          )
+        );
 
         try {
           const batchRes: ChatTrainingBatchOutput = await analyzeBatch({
@@ -202,6 +241,7 @@ export function AgentChatTrainerDialog({
           console.warn("[chat-trainer] lote omitido por timeout/error:", batchErr?.message);
         }
 
+        if (!mountedRef.current) return;
         setProgress({
           done: Math.min(i + CHUNK_SIZE, contacts.length),
           total: contacts.length,
@@ -210,20 +250,41 @@ export function AgentChatTrainerDialog({
         });
       }
 
+      if (!mountedRef.current) return;
+      if (abortRef.current) {
+        setStep("config");
+        return;
+      }
+
       if (analyzedTotal === 0) {
         toast.info(
           failedBatches > 0
-            ? "La IA tardó demasiado en responder los lotes. Prueba con una muestra de 16 chats."
-            : "Los chats encontrados no tenían suficiente intercambio de mensajes útiles.",
+            ? tr(
+                "La IA tardó demasiado en responder los lotes. Prueba con una muestra de 16 chats.",
+                "A IA demorou muito para responder os lotes. Tente com uma amostra de 16 chats.",
+                "The AI took too long to process the batches. Try a 16-chat sample."
+              )
+            : tr(
+                "Los chats encontrados no tenían suficiente intercambio de mensajes útiles.",
+                "Os chats encontrados não tinham troca suficiente de mensagens úteis.",
+                "The matched chats did not have enough useful message exchanges."
+              ),
         );
         setStep("config");
         return;
       }
 
-      setStatusLabel("Consolidando aprendizajes y preparando propuestas para el Borrador...");
+      setStatusLabel(
+        tr(
+          "Consolidando aprendizajes y preparando propuestas para el Borrador...",
+          "Consolidando aprendizados e preparando propostas para o Rascunho...",
+          "Consolidating insights and preparing Draft proposals..."
+        )
+      );
       const synthRes: ChatTrainingSynthesis = await synthesizeTraining({
         data: { agentId, mode, batches },
       });
+      if (!mountedRef.current || abortRef.current) return;
 
       setSynthesis(synthRes);
       const nextSel: Record<string, boolean> = {};
@@ -231,7 +292,15 @@ export function AgentChatTrainerDialog({
       setSelectedIds(nextSel);
       setStep("review");
     } catch (err: any) {
-      toast.error(err?.message || "Error al entrenar con conversaciones.");
+      if (!mountedRef.current) return;
+      toast.error(
+        err?.message ||
+          tr(
+            "Error al entrenar con conversaciones.",
+            "Erro ao treinar com conversas.",
+            "Error training from conversations."
+          )
+      );
       setStep("config");
     }
   }
@@ -240,7 +309,13 @@ export function AgentChatTrainerDialog({
     if (!agentId || !synthesis) return;
     const chosen = synthesis.proposals.filter((p) => selectedIds[p.id]);
     if (chosen.length === 0) {
-      toast.info("Selecciona al menos una propuesta para enviar al Borrador.");
+      toast.info(
+        tr(
+          "Selecciona al menos una propuesta para enviar al Borrador.",
+          "Selecione ao menos uma proposta para enviar ao Rascunho.",
+          "Select at least one proposal to send to the Draft."
+        )
+      );
       return;
     }
 
@@ -249,16 +324,30 @@ export function AgentChatTrainerDialog({
       const res: any = await applyToDraft({
         data: { agentId, proposals: chosen },
       });
-      toast.success(`${res?.appliedCount || chosen.length} mejoras aplicadas al Borrador. Pruébalas en "Probar agente" antes de publicar.`);
+      const count = res?.appliedCount || chosen.length;
+      toast.success(
+        tr(
+          `${count} mejoras aplicadas al Borrador. Pruébalas en 'Probar agente' antes de publicar.`,
+          `${count} melhorias aplicadas ao Rascunho. Teste em 'Testar agente' antes de publicar.`,
+          `${count} improvements applied to Draft. Test them in 'Test agent' before publishing.`
+        )
+      );
       if (res?.config && onAppliedToDraft) {
         onAppliedToDraft(res.config);
       }
       onOpenChange(false);
       resetState();
     } catch (err: any) {
-      toast.error(err?.message || "No se pudieron guardar las mejoras en el borrador.");
+      toast.error(
+        err?.message ||
+          tr(
+            "No se pudieron guardar las mejoras en el borrador.",
+            "Não foi possível salvar as melhorias no rascunho.",
+            "Could not save improvements to the draft."
+          )
+      );
     } finally {
-      setApplying(false);
+      if (mountedRef.current) setApplying(false);
     }
   }
 

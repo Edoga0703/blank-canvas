@@ -55,8 +55,8 @@ export const getTeamPerformance = createServerFn({ method: "POST" })
     z.object({
       companyId: z.string().uuid().optional(),
       preset: PresetSchema,
-      fromIso: z.string().optional(),
-      toIso: z.string().optional(),
+      fromIso: z.string().trim().max(64).optional(),
+      toIso: z.string().trim().max(64).optional(),
       departmentId: z.string().uuid().nullable().optional(),
       channel: z.string().trim().max(40).nullable().optional(),
     }),
@@ -85,8 +85,8 @@ export const getAgentScorecard = createServerFn({ method: "POST" })
       companyId: z.string().uuid().optional(),
       targetUserId: z.string().uuid(),
       preset: PresetSchema,
-      fromIso: z.string().optional(),
-      toIso: z.string().optional(),
+      fromIso: z.string().trim().max(64).optional(),
+      toIso: z.string().trim().max(64).optional(),
     }),
   )
   .handler(async ({ data, context }) => {

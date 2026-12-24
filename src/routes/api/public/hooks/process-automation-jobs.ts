@@ -1,4 +1,5 @@
 // src/routes/api/public/hooks/process-automation-jobs.ts
+import { randomUUID } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { assertCronRequest } from "@/lib/cron-auth.server";
 import {
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/api/public/hooks/process-automation-jobs"
           // Fase 3: Procesar cola de trabajos con cola justa por tenant (V22A)
           if (Date.now() - startedAt < maxTimeMs - 500) {
             processedJobs = await drainAutomationJobsFair({
-              workerId: `worker_${process.pid || "cron"}`,
+              workerId: `worker_${randomUUID()}`,
               maxJobs: batchLimit,
               maxPerCompany: 3,
               leaseSeconds: 60,

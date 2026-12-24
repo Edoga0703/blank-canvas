@@ -13,7 +13,7 @@ export const analyzeLeadConversation = createServerFn({ method: "POST" })
     z.object({
       cardId: z.string().uuid(),
       companyId: z.string().uuid(),
-      numero: z.string().trim().min(1),
+      numero: z.string().trim().min(1).max(32),
     }).parse(data),
   )
   .handler(async ({ data, context }) => {

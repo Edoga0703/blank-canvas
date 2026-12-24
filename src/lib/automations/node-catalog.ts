@@ -283,7 +283,7 @@ export const AUTOMATION_NODE_CATALOG: AutomationNodeCatalogItem[] = [
       es: "Evalúa hasta 5 ramas en orden y sigue la primera coincidencia.",
       en: "Evaluates up to 5 branches in order and takes the first match.",
     },
-    outputPorts: ["branch_1", "fallback"],
+    outputPorts: ["branch_1", "else"],
     defaultConfig: (lang) => ({
       branches: [
         {

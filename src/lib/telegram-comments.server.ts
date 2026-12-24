@@ -449,10 +449,14 @@ export async function convertCommentToLead(
   } else {
     const { data: stage } = await admin
       .from("crm_stage")
-      .select("pipeline_id")
+      .select("id, pipeline_id")
+      .eq("company_id", companyId)
       .eq("id", targetStageId)
       .maybeSingle();
-    targetPipelineId = stage?.pipeline_id || null;
+    if (!stage) {
+      throw new Error("Etapa (stage_id) não encontrada ou não pertence a esta organização.");
+    }
+    targetPipelineId = stage.pipeline_id || null;
   }
 
   // 4. Armar datos del Lead
@@ -500,7 +504,7 @@ export async function convertCommentToLead(
 
   if (cardErr || !newCard) {
     console.error("[CRM Lead Conversion] Erro ao criar lead:", cardErr);
-    throw new Error(`Falha ao criar card no CRM: ${cardErr?.message || "Erro desconhecido"}`);
+    throw new Error("Error al crear lead en CRM: no se pudo registrar la tarjeta.");
   }
 
   // 5. Registrar evento de auditoria no lead_evento
@@ -554,6 +558,7 @@ export async function convertCommentToLead(
         status: "lead_created",
         updated_at: new Date().toISOString(),
       })
+      .eq("company_id", companyId)
       .eq("id", comment.id);
   } catch {
     // ignore non-fatal comment status update error

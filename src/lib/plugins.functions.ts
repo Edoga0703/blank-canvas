@@ -46,14 +46,49 @@ export const listPluginsMaster = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("plugin")
       .select("*")
-      .order("ordem", { ascending: true });
+      .order("ordem", { ascending: true })
+      .limit(500);
     if (error) throw new Error(error.message);
     return (data ?? []) as Plugin[];
   });
 
 export const savePlugin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: Partial<Plugin>) => d)
+  .inputValidator((d: Partial<Plugin>) => {
+    const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+    const httpsOrNull = (v: unknown) => { const s = str(v, 2048); return s && /^https:\/\/[^\s]+$/i.test(s) ? s : null; };
+    const slug = str(d?.slug, 80).toLowerCase().replace(/[^a-z0-9-_]/g, "");
+    return {
+      id: str(d?.id, 64) || undefined,
+      slug,
+      nome: str(d?.nome, 200),
+      descricao: str(d?.descricao, 2000) || null,
+      categoria: str(d?.categoria, 64) || "integracao",
+      icone: str(d?.icone, 64) || null,
+      auth_tipo: str(d?.auth_tipo, 32) || "none",
+      plano_minimo: str(d?.plano_minimo, 32) || "starter",
+      status: str(d?.status, 32) || "rascunho",
+      visivel_para_clientes: d?.visivel_para_clientes === true,
+      docs_url: httpsOrNull(d?.docs_url),
+      ordem: Number.isFinite(d?.ordem) ? Math.min(10000, Math.max(-10000, Math.round(d.ordem as number))) : 0,
+      capa_url: httpsOrNull(d?.capa_url),
+      cor_fundo: /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(str(d?.cor_fundo, 16)) ? str(d?.cor_fundo, 16) : null,
+      tagline: str(d?.tagline, 200) || null,
+      descricao_longa: str(d?.descricao_longa, 5000) || null,
+      screenshots: Array.isArray(d?.screenshots) ? d.screenshots.slice(0, 20).map((s) => httpsOrNull(s)).filter(Boolean) as string[] : [],
+      destaque: d?.destaque === true,
+      banner_url: httpsOrNull(d?.banner_url),
+      banner_titulo: str(d?.banner_titulo, 200) || null,
+      banner_subtitulo: str(d?.banner_subtitulo, 500) || null,
+      tipo_efeito: str(d?.tipo_efeito, 32) || "capacidade",
+      gratuito: d?.gratuito !== false,
+      preco_mensal: Number.isFinite(d?.preco_mensal) ? Math.min(1_000_000, Math.max(0, d.preco_mensal as number)) : 0,
+      capacidade_slug: str(d?.capacidade_slug, 80).toLowerCase().replace(/[^a-z0-9-_]/g, "") || slug,
+      modulo_rota: (() => { const s = str(d?.modulo_rota, 200); return s.startsWith("/") && !s.startsWith("//") ? s : null; })(),
+      checkout_url: httpsOrNull(d?.checkout_url),
+      external_product_id: str(d?.external_product_id, 128) || null,
+    };
+  })
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     if (!data.slug || !data.nome) throw new Error("Slug e nome são obrigatórios");
@@ -99,7 +134,7 @@ export const savePlugin = createServerFn({ method: "POST" })
 
 export const deletePlugin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     const { error } = await context.supabase.from("plugin").delete().eq("id", data.id);

@@ -139,23 +139,64 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
         customCaption?: string | null;
         platformSettings?: Record<string, any>;
       }>;
-    }) => ({
-      assetId: d?.assetId ? String(d.assetId).trim() : null,
-      mediaUrl: d?.mediaUrl ? String(d.mediaUrl).trim() : null,
-      mediaType: d?.mediaType ?? "video",
-      baseCaption: d?.baseCaption ? String(d.baseCaption).trim() : null,
-      scheduledAt: d?.scheduledAt ? String(d.scheduledAt).trim() : null,
-      source: d?.source ?? "human",
-      approvalState: d?.approvalState ?? "approved",
-      timezone: d?.timezone ? String(d.timezone).trim() : null,
-      idempotencyKey: d?.idempotencyKey ? String(d.idempotencyKey).trim() : null,
-      targets: Array.isArray(d?.targets) ? d.targets : [],
-    }),
+    }) => {
+      const sCap = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) || null : null);
+      const httpsUrl = (v: unknown) => {
+        const u = sCap(v, 2048);
+        return u && /^https:\/\//i.test(u) ? u : null;
+      };
+      const mediaType =
+        d?.mediaType === "video" || d?.mediaType === "image" || d?.mediaType === "carousel" || d?.mediaType === "text"
+          ? d.mediaType
+          : ("video" as const);
+      const source =
+        d?.source === "human" || d?.source === "external_ai" || d?.source === "automation"
+          ? d.source
+          : ("human" as const);
+      const approvalState =
+        d?.approvalState === "draft" || d?.approvalState === "awaiting_approval" || d?.approvalState === "approved"
+          ? d.approvalState
+          : ("approved" as const);
+      const safeSettings = (v: unknown): Record<string, any> => {
+        if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+        try {
+          const raw = JSON.stringify(v);
+          return raw.length <= 32768 ? (v as Record<string, any>) : {};
+        } catch {
+          return {};
+        }
+      };
+      return {
+        assetId: sCap(d?.assetId, 64),
+        mediaUrl: httpsUrl(d?.mediaUrl),
+        mediaType,
+        baseCaption: sCap(d?.baseCaption, 10000),
+        scheduledAt: sCap(d?.scheduledAt, 64),
+        source,
+        approvalState,
+        timezone: sCap(d?.timezone, 64),
+        idempotencyKey: sCap(d?.idempotencyKey, 128),
+        targets: Array.isArray(d?.targets)
+          ? d.targets.slice(0, 20).map((t) => ({
+              platform: (typeof t?.platform === "string" ? t.platform.trim().slice(0, 32) : "") as SocialPlatform,
+              socialAccountId: sCap(t?.socialAccountId, 64),
+              assetId: sCap(t?.assetId, 64),
+              customTitle: sCap(t?.customTitle, 200),
+              customCaption: sCap(t?.customCaption, 10000),
+              platformSettings: safeSettings(t?.platformSettings),
+            }))
+          : [],
+      };
+    },
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     if (!data.targets.length) {
@@ -247,7 +288,7 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
 
     if (postErr || !post) {
       console.error("[createOmnichannelPost] Erro insert content_posts:", postErr?.message);
-      throw new Error(`Falha ao registrar publicação no banco de dados: ${postErr?.message || "erro desconhecido"}`);
+      throw new Error("Falha ao registrar publicação no banco de dados.");
     }
 
     const postId = post.id;
@@ -275,8 +316,9 @@ export const createOmnichannelPost = createServerFn({ method: "POST" })
         await (supabaseAdmin as any)
           .from("content_posts")
           .update({ status: "failed" })
-          .eq("id", postId);
-        throw new Error(`Falha ao registrar alvos da publicação: ${targetErr.message}`);
+          .eq("id", postId)
+          .eq("company_id", companyId);
+        throw new Error("Falha ao registrar alvos da publicação.");
       }
     }
 
@@ -339,11 +381,18 @@ export const listOmnichannelPosts = createServerFn({ method: "POST" })
  */
 export const approveOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { postId: string }) => d)
+  .inputValidator((d: { postId: string }) => ({
+    postId: typeof d?.postId === "string" ? d.postId.trim().slice(0, 64) : "",
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
+    if (!data.postId) throw new Error("ID da postagem inválido.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: post, error } = await (supabaseAdmin as any)
@@ -358,7 +407,8 @@ export const approveOmnichannelPost = createServerFn({ method: "POST" })
       .single();
 
     if (error || !post) {
-      throw new Error(`Falha ao aprovar postagem: ${error?.message || "Postagem não encontrada"}`);
+      if (error) console.error("[approveOmnichannelPost] Erro:", error.message);
+      throw new Error("Falha ao aprovar postagem.");
     }
 
     // Se a postagem for de envio imediato (scheduled_at nulo ou passado), dispara worker para processar isolado por tenant e post
@@ -376,11 +426,19 @@ export const approveOmnichannelPost = createServerFn({ method: "POST" })
  */
 export const rejectOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { postId: string; reason?: string }) => d)
+  .inputValidator((d: { postId: string; reason?: string }) => ({
+    postId: typeof d?.postId === "string" ? d.postId.trim().slice(0, 64) : "",
+    reason: typeof d?.reason === "string" ? d.reason.trim().slice(0, 500) || undefined : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
+    if (!data.postId) throw new Error("ID da postagem inválido.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { error } = await (supabaseAdmin as any)
@@ -394,7 +452,8 @@ export const rejectOmnichannelPost = createServerFn({ method: "POST" })
       .eq("company_id", companyId);
 
     if (error) {
-      throw new Error(`Falha ao rejeitar postagem: ${error.message}`);
+      console.error("[rejectOmnichannelPost] Erro:", error.message);
+      throw new Error("Falha ao rejeitar postagem.");
     }
 
     await (supabaseAdmin as any)
@@ -415,11 +474,18 @@ export const rejectOmnichannelPost = createServerFn({ method: "POST" })
  */
 export const cancelOmnichannelPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { postId: string }) => d)
+  .inputValidator((d: { postId: string }) => ({
+    postId: typeof d?.postId === "string" ? d.postId.trim().slice(0, 64) : "",
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
+    if (!data.postId) throw new Error("ID da postagem inválido.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { error } = await (supabaseAdmin as any)
@@ -433,7 +499,8 @@ export const cancelOmnichannelPost = createServerFn({ method: "POST" })
       .in("status", ["scheduled", "draft", "publishing"]);
 
     if (error) {
-      throw new Error(`Falha ao cancelar postagem: ${error.message}`);
+      console.error("[cancelOmnichannelPost] Erro:", error.message);
+      throw new Error("Falha ao cancelar postagem.");
     }
 
     await (supabaseAdmin as any)
@@ -455,11 +522,18 @@ export const cancelOmnichannelPost = createServerFn({ method: "POST" })
  */
 export const retryOmnichannelTarget = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { targetId: string }) => d)
+  .inputValidator((d: { targetId: string }) => ({
+    targetId: typeof d?.targetId === "string" ? d.targetId.trim().slice(0, 64) : "",
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
+    if (!data.targetId) throw new Error("ID do destino inválido.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // P1.5: Restringe reenvio estritamente a destinos que falharam (impede reenvio acidental de já publicados)
@@ -788,6 +862,7 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
     const hasConnectedAccounts = Boolean((socialAccounts?.length ?? 0) > 0 || (metaInstances?.length ?? 0) > 0);
 
     if (error) {
+      console.error("[listOmnichannelComments] Erro ao consultar comentários:", error.message);
       return {
         comments: [],
         relatedComments: [],
@@ -806,7 +881,7 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
             (readRes?.count ?? 0) +
             (reportedRes?.count ?? 0),
         },
-        error: error.message,
+        error: "Falha ao carregar comentários.",
       };
     }
 
@@ -1082,11 +1157,11 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
     templates: Array.isArray(d?.templates)
       ? d.templates
           .map((t, i) => ({
-            id: String(t?.id || `tpl_${i}`),
+            id: String(t?.id || `tpl_${i}`).trim().slice(0, 64),
             label: String(t?.label || "").trim().slice(0, 60),
             mode: t?.mode === "fixed" ? ("fixed" as const) : ("random" as const),
             variants: Array.isArray(t?.variants)
-              ? t.variants.map((v) => String(v || "").trim()).filter(Boolean).slice(0, 15)
+              ? t.variants.map((v) => String(v || "").trim().slice(0, 2000)).filter(Boolean).slice(0, 15)
               : [],
           }))
           .filter((t) => t.label && t.variants.length > 0)
@@ -1095,8 +1170,12 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -1119,7 +1198,10 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
         favorito: false,
       }));
       const { error } = await admin.from("quick_reply").insert(rowsToInsert);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[saveCommentTemplates] Erro ao salvar modelos:", error.message);
+        throw new Error("Falha ao salvar modelos de resposta.");
+      }
     }
 
     return { ok: true };
@@ -1226,7 +1308,40 @@ export const recordContentAttributionEvent = createServerFn({ method: "POST" })
       confidence?: number;
       dedupKey?: string;
       occurredAt?: string;
-    }) => d,
+    }) => {
+      const sCap = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) || undefined : undefined);
+      const httpsUrl = (v: unknown) => {
+        const u = sCap(v, 2048);
+        return u && /^https:\/\//i.test(u) ? u : undefined;
+      };
+      const allowedEvents = new Set(["lead_created", "deal_won", "meeting_booked", "messaging_referral", "comment_intent"]);
+      const allowedEvidence = new Set(["utm", "lead_form", "messaging_referral", "manual_verified"]);
+      return {
+        contentPostId: sCap(d?.contentPostId, 64),
+        campaignId: sCap(d?.campaignId, 64),
+        eventType: (allowedEvents.has(String(d?.eventType)) ? d.eventType : "lead_created") as
+          | "lead_created"
+          | "deal_won"
+          | "meeting_booked"
+          | "messaging_referral"
+          | "comment_intent",
+        crmCardId: sCap(d?.crmCardId, 64),
+        sourceUrl: httpsUrl(d?.sourceUrl),
+        utmSource: sCap(d?.utmSource, 200),
+        utmMedium: sCap(d?.utmMedium, 200),
+        utmCampaign: sCap(d?.utmCampaign, 200),
+        utmContent: sCap(d?.utmContent, 200),
+        providerEventId: sCap(d?.providerEventId, 200),
+        evidenceType: (allowedEvidence.has(String(d?.evidenceType)) ? d.evidenceType : "manual_verified") as
+          | "utm"
+          | "lead_form"
+          | "messaging_referral"
+          | "manual_verified",
+        confidence: typeof d?.confidence === "number" && Number.isFinite(d.confidence) ? Math.max(0, Math.min(1, d.confidence)) : undefined,
+        dedupKey: sCap(d?.dedupKey, 200),
+        occurredAt: sCap(d?.occurredAt, 64),
+      };
+    },
   )
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -1286,7 +1401,8 @@ export const recordContentAttributionEvent = createServerFn({ method: "POST" })
     });
 
     if (error && !error.message?.includes("duplicate key")) {
-      throw new Error(`Erro ao registrar atribuição: ${error.message}`);
+      console.error("[recordContentAttributionEvent] Erro:", error.message);
+      throw new Error("Erro ao registrar atribuição.");
     }
 
     return { ok: true, dedupKey };
@@ -1392,11 +1508,19 @@ export const prepareContentAssetFn = createServerFn({ method: "POST" })
  */
 export const completeContentAssetFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { assetId: string; sha256?: string | null }) => d)
+  .inputValidator((d: { assetId: string; sha256?: string | null }) => ({
+    assetId: typeof d?.assetId === "string" ? d.assetId.trim().slice(0, 64) : "",
+    sha256: typeof d?.sha256 === "string" ? d.sha256.trim().slice(0, 128) || null : null,
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
+    if (!data.assetId) throw new Error("ID do ativo inválido.");
     const { completeContentAsset } = await import("./content/assets.server");
     return completeContentAsset({
       companyId,

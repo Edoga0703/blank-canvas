@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,18 +7,27 @@ import { Loader2, RefreshCw, Trash2, CheckCircle2, AlertCircle } from "lucide-re
 import { toast } from "sonner";
 import { listBillingEvents, reprocessBillingEvent, deleteBillingEvent } from "@/lib/master-admin.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 export function BillingPanel() {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const list = useServerFn(listBillingEvents);
   const retry = useServerFn(reprocessBillingEvent);
   const del = useServerFn(deleteBillingEvent);
   const [rows, setRows] = useState<any[] | null>(null);
   const [onlyFailed, setOnlyFailed] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const loadReqRef = useRef(0);
 
   async function reload() {
-    try { setRows(await list({ data: { onlyFailed, limit: 200 } })); } catch (e: any) { toast.error(e?.message); }
+    const reqId = ++loadReqRef.current;
+    try {
+      const data = await list({ data: { onlyFailed, limit: 200 } });
+      if (reqId === loadReqRef.current) setRows(data);
+    } catch (e: any) {
+      if (reqId === loadReqRef.current) toast.error(e?.message || tr("Error al cargar eventos", "Erro ao carregar eventos", "Failed to load events"));
+    }
   }
   useEffect(() => { void reload(); }, [onlyFailed]);
 
@@ -26,15 +35,15 @@ export function BillingPanel() {
     setBusy(id);
     try {
       const r: any = await retry({ data: { id } });
-      if (r?.ok === false) toast.error(`Falhou: ${r.reason ?? "erro"}`);
-      else toast.success("Reprocessado");
+      if (r?.ok === false) toast.error(tr(`Falló: ${r.reason ?? "error"}`, `Falhou: ${r.reason ?? "erro"}`, `Failed: ${r.reason ?? "error"}`));
+      else toast.success(tr("Reprocesado", "Reprocessado", "Reprocessed"));
       await reload();
-    } catch (e: any) { toast.error(e?.message); } finally { setBusy(null); }
+    } catch (e: any) { toast.error(e?.message || tr("Error al reprocesar", "Erro ao reprocessar", "Reprocess failed")); } finally { setBusy(null); }
   }
   async function remove(id: string) {
-    if (!confirm("Excluir este evento?")) return;
+    if (!confirm(tr("¿Eliminar este evento?", "Excluir este evento?", "Delete this event?"))) return;
     setBusy(id);
-    try { await del({ data: { id } }); await reload(); } catch (e: any) { toast.error(e?.message); } finally { setBusy(null); }
+    try { await del({ data: { id } }); await reload(); } catch (e: any) { toast.error(e?.message || tr("Error al eliminar", "Erro ao excluir", "Delete failed")); } finally { setBusy(null); }
   }
 
   return (
@@ -65,25 +74,25 @@ export function BillingPanel() {
                     <Badge variant="outline" className="uppercase text-[10px]">{r.provider}</Badge>
                     <span className="text-sm font-medium truncate">{r.event_type ?? "—"}</span>
                     {r.processed ? (
-                      <Badge className="text-[10px] bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Processado</Badge>
+                      <Badge className="text-[10px] bg-emerald-100 text-emerald-800 hover:bg-emerald-100">{tr("Procesado", "Processado", "Processed")}</Badge>
                     ) : (
-                      <Badge variant="destructive" className="text-[10px]"><AlertCircle className="size-3 mr-1" />Pendente</Badge>
+                      <Badge variant="destructive" className="text-[10px]"><AlertCircle className="size-3 mr-1" />{tr("Pendiente", "Pendente", "Pending")}</Badge>
                     )}
                   </div>
                   <div className="text-xs text-muted-foreground mt-1 truncate">
-                    {r.buyer_email ?? "—"} · {new Date(r.created_at).toLocaleString("pt-BR")}
+                    {r.buyer_email ?? "—"} · {new Date(r.created_at).toLocaleString(localeCode)}
                   </div>
                   {r.error && (
-                    <div className="text-xs text-destructive mt-1 truncate">Erro: {r.error}</div>
+                    <div className="text-xs text-destructive mt-1 truncate">{tr("Error:", "Erro:", "Error:")} {r.error}</div>
                   )}
                 </div>
                 <div className="flex gap-2 shrink-0">
                   {r.payload?.provider && (
                     <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => reprocess(r.id)}>
-                      <RefreshCw className="size-3.5 mr-1" />Reprocessar
+                      <RefreshCw className="size-3.5 mr-1" />{tr("Reprocesar", "Reprocessar", "Reprocess")}
                     </Button>
                   )}
-                  <Button size="sm" variant="ghost" className="text-destructive" disabled={busy === r.id} onClick={() => remove(r.id)}>
+                  <Button size="sm" variant="ghost" className="text-destructive" aria-label={tr("Eliminar evento", "Excluir evento", "Delete event")} disabled={busy === r.id} onClick={() => remove(r.id)}>
                     <Trash2 className="size-3.5" />
                   </Button>
                 </div>

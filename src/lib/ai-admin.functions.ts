@@ -13,7 +13,7 @@ const SavePoolKeySchema = z.object({
   id: z.string().uuid().optional(),
   provider: z.enum(["drael", "gemini", "openai", "anthropic", "groq"]).default("drael"),
   alias: z.string().trim().min(1, "Informe um apelido").max(80),
-  api_key: z.string().optional(),
+  api_key: z.string().trim().max(512).optional(),
   max_concurrency: z.number().int().min(1).max(50).default(4),
   priority: z.number().int().min(1).max(1000).default(1),
   active: z.boolean().default(true),

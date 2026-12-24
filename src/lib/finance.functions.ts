@@ -333,7 +333,7 @@ export const listPayingCustomers = createServerFn({ method: "POST" })
 export const listMasterInvoices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { status?: string; q?: string; limit?: number }) => ({
-    status: typeof d?.status === "string" ? d.status : "todos",
+    status: typeof d?.status === "string" ? d.status.slice(0, 32) : "todos",
     q: typeof d?.q === "string" ? d.q.trim().slice(0, 120) : "",
     limit: Number.isFinite(d?.limit) ? Math.max(20, Math.min(500, Math.floor(d.limit as number))) : 200,
   }))
@@ -431,8 +431,8 @@ export const listDelinquent = createServerFn({ method: "POST" })
 export const suspendCompanyBilling = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string; suspender: boolean }) => ({
-    companyId: String(d.companyId),
-    suspender: !!d.suspender,
+    companyId: String(d.companyId).slice(0, 64),
+    suspender: d.suspender === true,
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -592,7 +592,7 @@ export const revenueProjection = createServerFn({ method: "POST" })
 /** Define a meta de faturamento do ano (em centavos). */
 export const saveRevenueGoal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { metaAnualCents: number }) => ({ metaAnualCents: Math.max(0, Math.round(Number(d.metaAnualCents) || 0)) }))
+  .inputValidator((d: { metaAnualCents: number }) => ({ metaAnualCents: Math.min(10000000000000, Math.max(0, Math.round(Number(d.metaAnualCents) || 0))) }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

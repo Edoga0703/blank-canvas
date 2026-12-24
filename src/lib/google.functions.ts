@@ -134,6 +134,7 @@ export const createGoogleCalendarEvent = createServerFn({ method: "POST" })
     if (gi.expiry && new Date(gi.expiry).getTime() < Date.now() + 60_000 && gi.refresh_token) {
       const tokRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
+        signal: AbortSignal.timeout(15_000),
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           client_id: process.env.GOOGLE_CLIENT_ID!,
@@ -155,6 +156,7 @@ export const createGoogleCalendarEvent = createServerFn({ method: "POST" })
     const calendarId = gi.calendar_id || "primary";
     const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`, {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         summary: data.titulo,
@@ -212,9 +214,10 @@ export const listGoogleCalendars = createServerFn({ method: "GET" })
     const auth = await getValidAccessToken(supabaseAdmin, companyId);
     if (!auth) return { ok: false as const, error: "Google Agenda não conectado", items: [] };
     const res = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList", {
+      signal: AbortSignal.timeout(10_000),
       headers: { Authorization: `Bearer ${auth.token}` },
     });
-    if (!res.ok) return { ok: false as const, error: `Google API: ${res.status} ${await res.text()}`, items: [] };
+    if (!res.ok) return { ok: false as const, error: `Google API: ${res.status}`, items: [] };
     const json = await res.json();
     return {
       ok: true as const,
@@ -262,6 +265,7 @@ export const testGoogleCalendar = createServerFn({ method: "POST" })
     const fim = new Date(Date.now() + 5400_000);
     const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`, {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${auth.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         summary: "Teste de integração — Capiconversa CRM",
@@ -270,7 +274,7 @@ export const testGoogleCalendar = createServerFn({ method: "POST" })
         end: { dateTime: fim.toISOString() },
       }),
     });
-    if (!res.ok) return { ok: false as const, error: `Google API: ${res.status} ${await res.text()}` };
+    if (!res.ok) return { ok: false as const, error: `Google API: ${res.status}` };
     const ev = await res.json();
     return { ok: true as const, link: (ev.htmlLink as string) ?? null };
   });

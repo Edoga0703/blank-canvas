@@ -1394,11 +1394,7 @@ registerNode({
     }
 
     if (!targetChannelId) {
-      return {
-        kind: "next",
-        port: "error",
-        output: { error: "Nenhum canal Telegram configurado ou vinculado nesta empresa." },
-      };
+      throw new Error("PERMANENT_ERROR: Nenhum canal Telegram configurado ou vinculado nesta empresa.");
     }
 
     const { publishToTelegramChannel } = await import("@/lib/telegram/mtproto-client.server");
@@ -2144,13 +2140,17 @@ registerNode({
 
 // 6. Router Multi-Rama (AND / OR)
 const RouterRuleSchema = z.object({
-  field: z.string().min(1),
+  field: z.string().min(1).optional(),
+  variable: z.string().min(1).optional(),
   operator: z.enum([
-    "contains", "not_contains", "equals", "not_equals",
+    "contains", "not_contains", "equals", "not_equals", "starts_with",
     "gt", "gte", "lt", "lte",
-    "is_empty", "is_not_empty", "has_tag", "not_has_tag",
+    "is_empty", "is_not_empty", "not_empty", "has_tag", "not_has_tag",
   ]).default("contains"),
   value: z.string().default(""),
+}).refine((r) => Boolean((r.field || r.variable || "").trim()), {
+  message: "Informe o campo/variável da regra",
+  path: ["field"],
 });
 
 const RouterBranchSchema = z.object({
@@ -2189,7 +2189,7 @@ registerNode({
     };
 
     const evalRule = (rule: z.infer<typeof RouterRuleSchema>): boolean => {
-      const actualRaw = resolveValue(rule.field);
+      const actualRaw = resolveValue(rule.field || rule.variable || "");
       const targetVal = rule.value.trim().toLowerCase();
 
       if (rule.operator === "has_tag" || rule.operator === "not_has_tag") {
@@ -2203,7 +2203,7 @@ registerNode({
       if (rule.operator === "is_empty") {
         return actualRaw == null || String(actualRaw).trim() === "";
       }
-      if (rule.operator === "is_not_empty") {
+      if (rule.operator === "is_not_empty" || rule.operator === "not_empty") {
         return actualRaw != null && String(actualRaw).trim() !== "";
       }
 
@@ -2220,6 +2220,7 @@ registerNode({
       const strActual = String(actualRaw ?? "").toLowerCase();
       if (rule.operator === "contains") return strActual.includes(targetVal);
       if (rule.operator === "not_contains") return !strActual.includes(targetVal);
+      if (rule.operator === "starts_with") return strActual.trim().startsWith(targetVal);
       if (rule.operator === "equals") return strActual.trim() === targetVal;
       if (rule.operator === "not_equals") return strActual.trim() !== targetVal;
 

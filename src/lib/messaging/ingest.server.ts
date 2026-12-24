@@ -595,7 +595,11 @@ async function persistMessage(
           }
 
           if (Object.keys(patch).length > 0) {
-            await (supabaseAdmin as any).from("crm_cards").update(patch).eq("id", currentCard.id);
+            await (supabaseAdmin as any)
+              .from("crm_cards")
+              .update(patch)
+              .eq("id", currentCard.id)
+              .eq("company_id", connection.company_id);
             Object.assign(currentCard, patch);
           }
 
@@ -647,20 +651,26 @@ async function persistMessage(
             await (supabaseAdmin as any)
               .from("crm_cards")
               .update({ owner_id: ownerId })
-              .eq("id", currentCard.id);
+              .eq("id", currentCard.id)
+              .eq("company_id", connection.company_id);
           }
         }
       }
 
       if (!isHistorical) {
+        let optedOut = false;
         if (event.text?.trim()) {
           const { recordInboundOptOut } = await import("@/lib/optout.server");
-          await recordInboundOptOut(supabaseAdmin, {
+          optedOut = await recordInboundOptOut(supabaseAdmin, {
             companyId: connection.company_id,
             numero: event.phone,
             text: event.text,
             origem: connection.provider || "whatsapp_inbound",
           });
+        }
+
+        if (optedOut) {
+          return;
         }
 
         const isUntranscribedAudio = isAudio && (!event.text || !event.text.trim() || summaryText === "[ÁUDIO]");

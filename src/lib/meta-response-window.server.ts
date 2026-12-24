@@ -32,10 +32,13 @@ export async function getMetaResponseWindow(admin: any, input: {
     .from("mensagens")
     .select("created_at,provider_timestamp")
     .eq("company_id", input.companyId)
-    .eq("provider", input.provider)
     .eq("direcao", "entrada")
     .order("created_at", { ascending: false })
     .limit(1);
+
+  q = isWaProvider
+    ? q.in("provider", ["oficial_meta", "dapi_official"])
+    : q.eq("provider", input.provider);
 
   q = contactVariants.length > 1
     ? q.in("numero", contactVariants)

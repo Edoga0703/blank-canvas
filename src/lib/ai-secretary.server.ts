@@ -210,7 +210,7 @@ export async function createAndNotifyApprovalRequest(
 
   let inserted: any = null;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const codeNum = Math.floor(1000 + Math.random() * 9000);
+    const codeNum = 1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
     const shortCode = `AP-${codeNum}`;
     try {
       const { data, error } = await admin

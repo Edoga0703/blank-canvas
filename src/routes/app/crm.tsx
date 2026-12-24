@@ -3158,7 +3158,7 @@ function AutomacaoDialog({ companyId, stage, stages, allStages, pipelines, agent
     setUploadingMedia(true);
     try {
       const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "bin";
-      const path = `${companyId}/automation/${currentStageId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const path = `${companyId}/automation/${currentStageId}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage.from("chat-media").upload(path, file, {
         contentType: file.type || "application/octet-stream",
       });

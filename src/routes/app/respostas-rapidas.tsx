@@ -508,8 +508,8 @@ function EditDialog({
       }
 
       const cleanMime = (uploadFile.type || "application/octet-stream").split(";")[0];
-      const ext = uploadFile.name.split(".").pop() || "bin";
-      const path = `${companyId}/quick-replies/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const ext = uploadFile.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "bin";
+      const path = `${companyId}/quick-replies/${Date.now()}-${crypto.randomUUID()}.${ext}`;
       const { error } = await supabase.storage.from("chat-media").upload(path, uploadFile, { contentType: cleanMime });
       if (error) throw error;
       const { data } = await supabase.storage.from("chat-media").createSignedUrl(path, 60 * 60 * 24 * 365 * 5);

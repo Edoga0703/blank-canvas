@@ -13,6 +13,24 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeBrPhone } from "@/lib/br-phone";
 import { getActiveInstance, waSendText } from "@/lib/wa-dispatch.server";
 
+// Sufixo de slug com RNG criptografico (Math.random e previsivel e 4 chars
+// colidem facil em slug publico). 8 chars [a-z0-9] sem sesgo de modulo.
+function randomSlugSuffix(): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const limit = 256 - (256 % alphabet.length);
+  let out = "";
+  while (out.length < 8) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b >= limit) continue;
+      out += alphabet[b % alphabet.length];
+      if (out.length === 8) break;
+    }
+  }
+  return out;
+}
+
 export type InternalCompany = {
   id: string;
   nome: string;
@@ -58,7 +76,7 @@ export async function ensureInternalCompany(ownerUserId: string): Promise<Intern
     .from("company")
     .insert({
       nome: "Capiconversa Admin",
-      slug: `capiversa-admin-${Math.random().toString(36).slice(2, 6)}`,
+      slug: `capiversa-admin-${randomSlugSuffix()}`,
       is_internal: true,
       status_cobranca: "ativo",
       created_by: ownerUserId,

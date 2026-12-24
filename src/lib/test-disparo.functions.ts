@@ -4,8 +4,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const sendTestMessageToClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input?: { cardId?: string; instanceName?: string } | undefined) => ({
-    cardId: (typeof input?.cardId === "string" ? input?.cardId : "").trim() || undefined,
-    instanceName: (typeof input?.instanceName === "string" ? input?.instanceName : "").trim() || undefined,
+    cardId: (typeof input?.cardId === "string" ? input.cardId : "").trim().slice(0, 64) || undefined,
+    instanceName: (typeof input?.instanceName === "string" ? input.instanceName : "").trim().slice(0, 128) || undefined,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;

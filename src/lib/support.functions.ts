@@ -42,7 +42,7 @@ export const createTicket = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { assunto?: string; message: string }) => ({
     assunto: (d.assunto || "Suporte").toString().trim().slice(0, 120) || "Suporte",
-    message: String(d.message || "").trim(),
+    message: String(d.message || "").trim().slice(0, 8000),
   }))
   .handler(async ({ context, data }) => {
     if (data.message.length < 1) throw new Error("Mensagem vazia");
@@ -86,7 +86,7 @@ export const listMessages = createServerFn({ method: "POST" })
       .from("support_message")
       .select("*")
       .eq("ticket_id", data.ticket_id)
-      .order("created_at", { ascending: true });
+      .order("created_at", { ascending: true }).limit(500);
     if (error) throw error;
     return { rows: rows ?? [] };
   });
@@ -94,9 +94,21 @@ export const listMessages = createServerFn({ method: "POST" })
 export const sendMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { ticket_id: string; content: string; attachments?: any[] }) => ({
-    ticket_id: String(d.ticket_id),
-    content: String(d.content || "").trim(),
-    attachments: Array.isArray(d.attachments) ? d.attachments.slice(0, 10) : [],
+    ticket_id: String(d.ticket_id).slice(0, 64),
+    content: String(d.content || "").trim().slice(0, 8000),
+    attachments: Array.isArray(d.attachments)
+      ? d.attachments.slice(0, 10).flatMap((a: any) => {
+          if (!a || typeof a !== "object" || Array.isArray(a)) return [];
+          const url = String(a.url || "").slice(0, 2048);
+          return [{
+            path: String(a.path || "").slice(0, 512),
+            url: url.startsWith("https://") ? url : "",
+            name: String(a.name || "").slice(0, 255),
+            size: Number.isFinite(Number(a.size)) ? Math.min(5242880, Math.max(0, Math.floor(Number(a.size)))) : 0,
+            type: String(a.type || "").slice(0, 128),
+          }];
+        })
+      : [],
   }))
   .handler(async ({ context, data }) => {
     if (!data.content && data.attachments.length === 0) throw new Error("Mensagem vazia");
@@ -150,7 +162,7 @@ export const markRead = createServerFn({ method: "POST" })
 export const listAllTickets = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { status?: "aberto" | "andamento" | "resolvido" | "todos" }) => ({
-    status: d?.status ?? "todos",
+    status: (["aberto", "andamento", "resolvido", "todos"] as const).includes(d?.status as any) ? d.status! : "todos",
   }))
   .handler(async ({ context, data }) => {
     if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
@@ -187,10 +199,10 @@ export const listAllTickets = createServerFn({ method: "POST" })
 
 export const setTicketStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { ticket_id: string; status: "aberto" | "andamento" | "resolvido" }) => ({
-    ticket_id: String(d.ticket_id),
-    status: d.status,
-  }))
+  .inputValidator((d: { ticket_id: string; status: "aberto" | "andamento" | "resolvido" }) => {
+    if (!(["aberto", "andamento", "resolvido"] as const).includes(d.status)) throw new Error("Status inválido");
+    return { ticket_id: String(d.ticket_id).slice(0, 64), status: d.status };
+  })
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -307,7 +319,7 @@ export const listMacros = createServerFn({ method: "POST" })
     if (!(await isSuperAdmin(context.supabase, context.userId))) return { rows: [] };
     const { data, error } = await context.supabase
       .from("support_macro").select("*")
-      .order("ordem", { ascending: true }).order("titulo", { ascending: true });
+      .order("ordem", { ascending: true }).order("titulo", { ascending: true }).limit(500);
     if (error) throw error;
     return { rows: data ?? [] };
   });
@@ -315,12 +327,12 @@ export const listMacros = createServerFn({ method: "POST" })
 export const upsertMacro = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id?: string; titulo: string; atalho: string; conteudo: string; categoria?: string; ordem?: number }) => ({
-    id: d.id ? String(d.id) : undefined,
+    id: d.id ? String(d.id).slice(0, 64) : undefined,
     titulo: String(d.titulo || "").trim().slice(0, 80),
     atalho: String(d.atalho || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24),
     conteudo: String(d.conteudo || "").trim().slice(0, 4000),
     categoria: String(d.categoria || "Geral").trim().slice(0, 40) || "Geral",
-    ordem: Number.isFinite(d.ordem as number) ? Number(d.ordem) : 0,
+    ordem: Number.isFinite(d.ordem as number) ? Math.min(10000, Math.max(-10000, Math.floor(Number(d.ordem)))) : 0,
   }))
   .handler(async ({ context, data }) => {
     if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
@@ -341,7 +353,7 @@ export const upsertMacro = createServerFn({ method: "POST" })
 
 export const deleteMacro = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
+  .inputValidator((d: { id: string }) => ({ id: String(d.id).slice(0, 64) }))
   .handler(async ({ context, data }) => {
     if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
     const { error } = await context.supabase.from("support_macro").delete().eq("id", data.id);
@@ -359,10 +371,10 @@ export const setTicketMeta = createServerFn({ method: "POST" })
     categoria?: string;
     assigned_to?: string | null;
   }) => ({
-    ticket_id: String(d.ticket_id),
-    prioridade: d.prioridade,
-    categoria: d.categoria ? String(d.categoria).slice(0, 40) : undefined,
-    assigned_to: d.assigned_to === undefined ? undefined : (d.assigned_to ? String(d.assigned_to) : null),
+    ticket_id: String(d.ticket_id).slice(0, 64),
+    prioridade: (["baixa", "normal", "alta", "urgente"] as const).includes(d.prioridade as any) ? d.prioridade : undefined,
+    categoria: d.categoria ? String(d.categoria).trim().slice(0, 40) : undefined,
+    assigned_to: d.assigned_to === undefined ? undefined : (d.assigned_to ? String(d.assigned_to).slice(0, 64) : null),
   }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase, context.userId);
@@ -441,7 +453,7 @@ export const listNotes = createServerFn({ method: "POST" })
 export const addNote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { ticket_id: string; content: string }) => ({
-    ticket_id: String(d.ticket_id),
+    ticket_id: String(d.ticket_id).slice(0, 64),
     content: String(d.content || "").trim().slice(0, 4000),
   }))
   .handler(async ({ context, data }) => {
@@ -457,7 +469,7 @@ export const addNote = createServerFn({ method: "POST" })
 
 export const deleteNote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
+  .inputValidator((d: { id: string }) => ({ id: String(d.id).slice(0, 64) }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -490,7 +502,7 @@ export const saveSupportConfig = createServerFn({ method: "POST" })
       offhours_message: String(data.offhours_message || "").slice(0, 2000),
       horario_inicio: Number.isFinite(Number(data.horario_inicio ?? 9)) ? Math.min(23, Math.max(0, Math.floor(Number(data.horario_inicio ?? 9)))) : 9,
       horario_fim: Number.isFinite(Number(data.horario_fim ?? 18)) ? Math.min(24, Math.max(1, Math.floor(Number(data.horario_fim ?? 18)))) : 18,
-      dias_semana: Array.isArray(data.dias_semana) ? data.dias_semana.map(Number) : [1, 2, 3, 4, 5],
+      dias_semana: Array.isArray(data.dias_semana) ? Array.from(new Set(data.dias_semana.map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n <= 6))).slice(0, 7) : [1, 2, 3, 4, 5],
       csat_enabled: !!data.csat_enabled,
       csat_message: String(data.csat_message || "").slice(0, 500),
       auto_resolve_dias: Number.isFinite(Number(data.auto_resolve_dias ?? 0)) ? Math.min(30, Math.max(0, Math.floor(Number(data.auto_resolve_dias ?? 0)))) : 0,
@@ -505,8 +517,8 @@ export const saveSupportConfig = createServerFn({ method: "POST" })
 export const submitTicketCsat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { ticket_id: string; score: number; comment?: string }) => ({
-    ticket_id: String(d.ticket_id),
-    score: Math.min(5, Math.max(1, Number(d.score) || 0)),
+    ticket_id: String(d.ticket_id).slice(0, 64),
+    score: Math.min(5, Math.max(1, Math.round(Number(d.score) || 0))),
     comment: String(d.comment || "").trim().slice(0, 500),
   }))
   .handler(async ({ context, data }) => {
@@ -531,7 +543,7 @@ export const submitTicketCsat = createServerFn({ method: "POST" })
 /** Métricas do suporte (master) */
 export const supportMetrics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { dias?: number }) => ({ dias: Math.min(180, Math.max(7, Number(d?.dias) || 30)) }))
+  .inputValidator((d: { dias?: number }) => ({ dias: Math.min(180, Math.max(7, Math.floor(Number(d?.dias) || 30))) }))
   .handler(async ({ context, data }) => {
     if (!(await isSuperAdmin(context.supabase, context.userId))) throw new Error("Acesso negado");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

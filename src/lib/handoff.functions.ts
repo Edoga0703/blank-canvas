@@ -20,18 +20,20 @@ export const listHandoffCandidates = createServerFn({ method: "POST" })
       .from("company_user")
       .select("user_id, role, ativo")
       .eq("company_id", companyId)
-      .eq("ativo", true);
+      .eq("ativo", true)
+      .limit(500);
     const ids = (members ?? []).map((m: any) => m.user_id);
     if (!ids.length) return { candidates: [] };
 
     const [{ data: profs }, { data: insts }] = await Promise.all([
-      supabaseAdmin.from("profiles").select("user_id, nome, email").in("user_id", ids),
+      supabaseAdmin.from("profiles").select("user_id, nome, email").in("user_id", ids).limit(500),
       supabaseAdmin
         .from("whatsapp_instances")
         .select("user_id, numero, instance_name, status")
         .eq("company_id", companyId)
         .in("user_id", ids)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(500),
     ]);
 
     const profMap = new Map<string, any>();

@@ -284,7 +284,7 @@ function ConfigPage() {
     const cep = (empresa.cep || "").replace(/\D/g, "");
     if (cep.length !== 8) return toast.error(tr("Código postal (CEP) inválido", "CEP inválido", "Invalid postal code (CEP)"));
     try {
-      const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(10_000) });
       const d = await r.json();
       if (d.erro) return toast.error(tr("CEP no encontrado", "CEP não encontrado", "Postal code not found"));
       setEmpresa((p) => ({
@@ -306,7 +306,7 @@ function ConfigPage() {
     if (cnpj.length !== 14) return toast.error(tr("CNPJ inválido", "CNPJ inválido", "Invalid CNPJ"));
     setBuscandoCnpj(true);
     try {
-      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
+      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, { signal: AbortSignal.timeout(15_000) });
       if (!r.ok) throw new Error(tr("CNPJ no encontrado", "CNPJ não encontrado", "CNPJ not found"));
       const d = await r.json();
       setEmpresa((p) => ({
@@ -1707,8 +1707,8 @@ function SugestoesCard({ companyId, userId }: { companyId: string | undefined; u
           toast.error(tr(`${file.name}: supera 5 MB`, `${file.name}: excede 5 MB`, `${file.name}: exceeds 5 MB`));
           continue;
         }
-        const ext = file.name.split(".").pop() || "bin";
-        const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "bin";
+        const path = `${userId}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
         const { error } = await supabase.storage.from("feedback-attachments").upload(path, file, {
           contentType: file.type || undefined,
         });

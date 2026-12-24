@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { TrendingUp, Target, Wallet, LineChart, Pencil, Check, X } from "lucide-react";
 import { revenueProjection, saveRevenueGoal } from "@/lib/finance.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 const brl = (c: number) =>
   ((c ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
@@ -24,22 +25,37 @@ const CENARIOS: { id: Cenario; label: string; desc: string }[] = [
 
 export function RevenueProjectionPanel() {
   const { mt } = useMasterT();
+  const { tr } = useLanguage();
   const load = useServerFn(revenueProjection);
   const save = useServerFn(saveRevenueGoal);
   const [d, setD] = useState<any | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [cenario, setCenario] = useState<Cenario>("base");
   const [editMeta, setEditMeta] = useState(false);
   const [metaInput, setMetaInput] = useState("");
+  const mountedRef = useRef(true);
+
+  const cenariosList: { id: Cenario; label: string; desc: string }[] = [
+    { id: "conservador", label: tr("Conservador", "Conservador", "Conservative"), desc: tr("Base actual, sin nuevos clientes", "Base atual, sem novos clientes", "Current base, no new clients") },
+    { id: "base", label: tr("Probable", "Provável", "Likely"), desc: tr("Mantiene el ritmo de los últimos meses", "Mantém o ritmo dos últimos meses", "Keeps recent monthly pace") },
+    { id: "otimista", label: tr("Optimista", "Otimista", "Optimistic"), desc: tr("Ritmo acelerado de captación", "Ritmo acelerado de captação", "Accelerated acquisition pace") },
+  ];
 
   async function reload() {
+    setLoadError(null);
     try {
-      setD(await load());
+      const res = await load();
+      if (mountedRef.current) setD(res);
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao carregar projeção");
+      const msg = e?.message ?? tr("Error al cargar la proyección", "Falha ao carregar projeção", "Failed to load projection");
+      if (mountedRef.current) setLoadError(msg);
+      toast.error(msg);
     }
   }
   useEffect(() => {
+    mountedRef.current = true;
     void reload();
+    return () => { mountedRef.current = false; };
   }, []);
 
   const chart = useMemo(() => {
@@ -51,6 +67,16 @@ export function RevenueProjectionPanel() {
   }, [d, cenario]);
 
   if (!d) {
+    if (loadError) {
+      return (
+        <Card className="p-6 rounded-2xl border-[color:var(--hairline)] flex flex-col items-center justify-center gap-3 text-center">
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button size="sm" variant="outline" onClick={() => void reload()}>
+            {tr("Reintentar", "Tentar novamente", "Retry")}
+          </Button>
+        </Card>
+      );
+    }
     return <Card className="p-6 rounded-2xl border-[color:var(--hairline)] h-64 animate-pulse bg-muted/30" />;
   }
 
@@ -64,10 +90,10 @@ export function RevenueProjectionPanel() {
     try {
       await save({ data: { metaAnualCents: num * 100 } });
       setEditMeta(false);
-      toast.success("Meta atualizada");
+      toast.success(tr("Meta actualizada", "Meta atualizada", "Goal updated"));
       void reload();
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao salvar meta");
+      toast.error(e?.message ?? tr("Error al guardar la meta", "Falha ao salvar meta", "Failed to save goal"));
     }
   }
 
@@ -121,9 +147,10 @@ export function RevenueProjectionPanel() {
               <p className="text-xs text-muted-foreground">{mt("Últimos meses recebidos e os próximos 6 projetados")}</p>
             </div>
             <div className="flex rounded-xl bg-muted p-1">
-              {CENARIOS.map((c) => (
+              {cenariosList.map((c) => (
                 <button
                   key={c.id}
+                  type="button"
                   onClick={() => setCenario(c.id)}
                   title={c.desc}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
@@ -171,12 +198,12 @@ export function RevenueProjectionPanel() {
               <TrendingUp className="size-4 text-emerald-600" />
               {mt("Quanto entra pela frente")}
             </h3>
-            <p className="text-xs text-muted-foreground">{mt("Soma prevista no cenário")} {CENARIOS.find((c) => c.id === cenario)?.label.toLowerCase()}</p>
+            <p className="text-xs text-muted-foreground">{mt("Soma prevista no cenário")} {cenariosList.find((c) => c.id === cenario)?.label.toLowerCase()}</p>
           </div>
           {[
-            { label: "Próximos 3 meses", v: d.resumo.prox3[cenario] },
-            { label: "Próximos 6 meses", v: d.resumo.prox6[cenario] },
-            { label: "Próximos 12 meses", v: d.resumo.prox12[cenario] },
+            { label: tr("Próximos 3 meses", "Próximos 3 meses", "Next 3 months"), v: d.resumo.prox3[cenario] },
+            { label: tr("Próximos 6 meses", "Próximos 6 meses", "Next 6 months"), v: d.resumo.prox6[cenario] },
+            { label: tr("Próximos 12 meses", "Próximos 12 meses", "Next 12 months"), v: d.resumo.prox12[cenario] },
           ].map((r) => (
             <div key={r.label} className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3">
               <span className="text-[13px] text-muted-foreground">{r.label}</span>
@@ -209,10 +236,10 @@ export function RevenueProjectionPanel() {
                 placeholder="Ex.: 120000"
                 className="h-9 w-40"
               />
-              <Button size="sm" onClick={salvarMeta}>
+              <Button size="sm" aria-label={tr("Guardar meta", "Salvar meta", "Save goal")} onClick={salvarMeta}>
                 <Check className="size-4" />
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setEditMeta(false)}>
+              <Button size="sm" variant="ghost" aria-label={tr("Cancelar", "Cancelar", "Cancel")} onClick={() => setEditMeta(false)}>
                 <X className="size-4" />
               </Button>
             </div>
@@ -226,7 +253,7 @@ export function RevenueProjectionPanel() {
               }}
             >
               <Pencil className="size-3.5 mr-1.5" />
-              {meta ? "Alterar meta" : "Definir meta"}
+              {meta ? tr("Cambiar meta", "Alterar meta", "Edit goal") : tr("Definir meta", "Definir meta", "Set goal")}
             </Button>
           )}
         </div>

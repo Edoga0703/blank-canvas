@@ -152,7 +152,10 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
         .update(rowPayload)
         .eq("id", globalExisting.id)
         .eq("company_id", companyId);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[completeMetaWhatsAppCoexistenceFn] Error updating whatsapp_instances:", error.message);
+        throw new Error("No se pudo actualizar la conexión de WhatsApp Oficial.");
+      }
       instanceId = globalExisting.id;
     } else {
       const { data: ins, error } = await (supabaseAdmin as any)
@@ -160,7 +163,10 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
         .insert(rowPayload)
         .select("id")
         .single();
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[completeMetaWhatsAppCoexistenceFn] Error inserting whatsapp_instances:", error.message);
+        throw new Error("No se pudo guardar la conexión de WhatsApp Oficial.");
+      }
       instanceId = ins.id;
     }
 

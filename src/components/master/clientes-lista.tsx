@@ -37,6 +37,7 @@ import {
 import { listCompanyAddonsMaster, setCompanyAddonAccess } from "@/lib/addons.functions";
 import { toast } from "sonner";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 export type ClienteRow = {
   id: string;
@@ -153,6 +154,7 @@ function matchView(r: ClienteRow, view: string) {
 
 export function ClientesLista({ onStats }: { onStats?: (s: { mrr: number; active: number; trial: number; past: number; pendentes: number; total: number }) => void }) {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const fetchSubscriptions = useServerFn(listMasterSubscriptions);
   const fetchSignups = useServerFn(listSignups);
   const resendConfirm = useServerFn(resendSignupConfirmation);
@@ -352,9 +354,33 @@ export function ClientesLista({ onStats }: { onStats?: (s: { mrr: number; active
     const pwd = Array.from(arr, (n) => chars[n % chars.length]).join("");
     try {
       await setSignupPassword({ data: { userId, password: pwd } });
-      try { await navigator.clipboard.writeText(pwd); } catch {}
-      toast.success(`Senha definida e copiada: ${pwd}`);
-    } catch (e: any) { toast.error(e?.message || "Falha ao definir senha"); }
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(pwd);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+      if (copied) {
+        toast.success(
+          tr(
+            "Contraseña definida y copiada al portapapeles",
+            "Senha definida e copiada para a área de transferência",
+            "Password set and copied to clipboard"
+          )
+        );
+      } else {
+        toast.warning(
+          tr(
+            "Contraseña definida, pero no se pudo copiar automáticamente al portapapeles.",
+            "Senha definida, mas não foi possível copiar automaticamente.",
+            "Password set, but automatic clipboard copy failed."
+          )
+        );
+      }
+    } catch (e: any) {
+      toast.error(e?.message || tr("Error al definir la contraseña", "Falha ao definir senha", "Failed to set password"));
+    }
   }
 
   return (
@@ -451,20 +477,24 @@ export function ClientesLista({ onStats }: { onStats?: (s: { mrr: number; active
                     {isSignup ? <span className="text-muted-foreground">—</span> : <ConexoesCell row={r} />}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-muted-foreground text-[10px] uppercase tracking-wide">Cobrança / trial</div>
-                    <div className="tabular-nums">{dueDate ? new Date(dueDate).toLocaleDateString("pt-BR") : "—"}</div>
+                    <div className="text-muted-foreground text-[10px] uppercase tracking-wide">{tr("Cobro / prueba", "Cobrança / trial", "Billing / trial")}</div>
+                    <div className="tabular-nums">{dueDate ? new Date(dueDate).toLocaleDateString(localeCode) : "—"}</div>
                   </div>
                   <div className="min-w-0">
-                    <div className="text-muted-foreground text-[10px] uppercase tracking-wide">Créditos</div>
-                    <div className="tabular-nums">{isSignup ? "—" : (r.company?.creditos_saldo ?? 0)}</div>
+                    <div className="text-muted-foreground text-[10px] uppercase tracking-wide">{tr("Créditos", "Créditos", "Credits")}</div>
+                    <div className="tabular-nums">{isSignup ? "—" : (r.company?.creditos_saldo ?? 0).toLocaleString(localeCode)}</div>
                   </div>
                 </div>
 
-                {r.cancel_at_period_end && <div className="text-[10px] text-amber-600 mt-2">cancela no fim do período</div>}
+                {r.cancel_at_period_end && (
+                  <div className="text-[10px] text-amber-600 mt-2">
+                    {tr("cancela al final del período", "cancela no fim do período", "cancels at period end")}
+                  </div>
+                )}
 
                 <div className="mt-2.5 pt-2.5 border-t border-[color:var(--hairline)] flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
                   <span className="text-[10.5px] text-muted-foreground truncate">
-                    Cadastro {new Date(r.company?.created_at ?? r.created_at).toLocaleDateString("pt-BR")}
+                    {tr("Registro", "Cadastro", "Registered")} {new Date(r.company?.created_at ?? r.created_at).toLocaleDateString(localeCode)}
                   </span>
                   <ClienteActionsMenu
                     row={r}
@@ -541,11 +571,11 @@ export function ClientesLista({ onStats }: { onStats?: (s: { mrr: number; active
                         {isSignup ? <span className="text-xs text-muted-foreground">—</span> : <ConexoesCell row={r} />}
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        {dueDate ? new Date(dueDate).toLocaleDateString("pt-BR") : "—"}
+                        {dueDate ? new Date(dueDate).toLocaleDateString(localeCode) : "—"}
                       </td>
-                      <td className="px-4 py-3 text-xs tabular-nums">{isSignup ? "—" : (r.company?.creditos_saldo ?? 0)}</td>
+                      <td className="px-4 py-3 text-xs tabular-nums">{isSignup ? "—" : (r.company?.creditos_saldo ?? 0).toLocaleString(localeCode)}</td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">
-                        {new Date(r.company?.created_at ?? r.created_at).toLocaleDateString("pt-BR")}
+                        {new Date(r.company?.created_at ?? r.created_at).toLocaleDateString(localeCode)}
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end">
@@ -670,6 +700,7 @@ function Stat({ label, value, hint, tone = "slate" }: { label: string; value: st
 /* ------------- Ficha do cliente ------------- */
 function ClienteDialog({ row, onClose, onSaved, onRefresh }: { row: ClienteRow; onClose: () => void; onSaved: () => void; onRefresh?: () => void }) {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const fetchProfile = useServerFn(getSubscriberProfile);
   const fetchDetails = useServerFn(getCompanyDetails);
   const fetchPlans = useServerFn(listPlansBasic);
@@ -886,14 +917,14 @@ function ClienteDialog({ row, onClose, onSaved, onRefresh }: { row: ClienteRow; 
               <Field label={mt("Status")}>
                 <Badge className={`${STATUS[status]?.cls ?? "bg-muted"} border`}>{STATUS[status]?.label ?? status}</Badge>
               </Field>
-              <Field label={mt("Trial até")} value={profile?.company?.trial_ate ? new Date(profile.company.trial_ate).toLocaleString("pt-BR") : "—"} />
-              <Field label={mt("Créditos IA")} value={String(profile?.company?.creditos_saldo ?? 0)} />
-              <Field label={mt("Cadastro")} value={profile?.company?.created_at ? new Date(profile.company.created_at).toLocaleString("pt-BR") : "—"} />
+              <Field label={mt("Trial até")} value={profile?.company?.trial_ate ? new Date(profile.company.trial_ate).toLocaleString(localeCode) : "—"} />
+              <Field label={mt("Créditos IA")} value={(profile?.company?.creditos_saldo ?? 0).toLocaleString(localeCode)} />
+              <Field label={mt("Cadastro")} value={profile?.company?.created_at ? new Date(profile.company.created_at).toLocaleString(localeCode) : "—"} />
             </div>
 
             <div>
               <div className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1.5">
-                Conexões WhatsApp ({row.conexoes_online ?? 0}/{row.conexoes?.length ?? 0} online)
+                {tr("Conexiones WhatsApp", "Conexões WhatsApp", "WhatsApp Connections")} ({row.conexoes_online ?? 0}/{row.conexoes?.length ?? 0} online)
               </div>
               <div className="space-y-1">
                 {row.conexoes?.length ? row.conexoes.map((cx) => (
@@ -901,12 +932,12 @@ function ClienteDialog({ row, onClose, onSaved, onRefresh }: { row: ClienteRow; 
                     <div className="min-w-0">
                       <div className="font-medium truncate">{cx.display_name || cx.numero || cx.instance_name}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {cx.numero || "sem número"} · {PROVIDER_LABEL[cx.provider] ?? cx.provider}
-                        {cx.updated_at ? ` · ${new Date(cx.updated_at).toLocaleString("pt-BR")}` : ""}
+                        {cx.numero || tr("sin número", "sem número", "no number")} · {PROVIDER_LABEL[cx.provider] ?? cx.provider}
+                        {cx.updated_at ? ` · ${new Date(cx.updated_at).toLocaleString(localeCode)}` : ""}
                       </div>
                     </div>
                     <Badge className={`border ${cx.paused ? "bg-amber-50 text-amber-700 border-amber-200" : cx.status === "connected" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-700 border-slate-200"}`}>
-                      {cx.paused ? "pausada" : cx.status === "connected" ? "conectada" : cx.status}
+                      {cx.paused ? tr("pausada", "pausada", "paused") : cx.status === "connected" ? tr("conectada", "conectada", "connected") : cx.status}
                     </Badge>
                   </div>
                 )) : <div className="text-muted-foreground text-xs">{mt("Nenhuma conexão.")}</div>}
@@ -936,8 +967,21 @@ function ClienteDialog({ row, onClose, onSaved, onRefresh }: { row: ClienteRow; 
                   <div className="text-[11px] uppercase tracking-wider text-muted-foreground">User ID</div>
                   <div className="font-mono text-xs">{profile.owner.user_id}</div>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => { navigator.clipboard.writeText(profile.owner.user_id); toast.success("Copiado"); }}>
-                  <Copy className="size-4" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={tr("Copiar User ID", "Copiar User ID", "Copy User ID")}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(profile.owner.user_id);
+                      toast.success(tr("Copiado", "Copiado", "Copied"));
+                    } catch {
+                      toast.error(tr("No se pudo copiar al portapapeles", "Não foi possível copiar", "Failed to copy"));
+                    }
+                  }}
+                >
+                  <Copy className="size-4" aria-hidden="true" />
                 </Button>
               </div>
             )}
@@ -1058,14 +1102,19 @@ function ClienteDialog({ row, onClose, onSaved, onRefresh }: { row: ClienteRow; 
                   <code className="font-mono bg-background px-2 py-0.5 rounded border">{lastTempPass.password}</code>
                 </div>
                 <Button
+                  type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(lastTempPass.password);
-                    toast.success("Senha copiada!");
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(lastTempPass.password);
+                      toast.success(tr("Contraseña copiada", "Senha copiada!", "Password copied!"));
+                    } catch {
+                      toast.error(tr("No se pudo copiar al portapapeles", "Não foi possível copiar", "Failed to copy"));
+                    }
                   }}
                 >
-                  <Copy className="size-3.5 mr-1" /> {mt("Copiar")}
+                  <Copy className="size-3.5 mr-1" aria-hidden="true" /> {mt("Copiar")}
                 </Button>
               </div>
             )}
@@ -1163,11 +1212,21 @@ function ClienteDialog({ row, onClose, onSaved, onRefresh }: { row: ClienteRow; 
                             });
                             if (r?.tempPassword) {
                               setLastTempPass({ email: r.userEmail || m.user_id, password: r.tempPassword });
-                              navigator.clipboard?.writeText(r.tempPassword);
-                              toast.success("Senha temporária gerada e copiada!");
+                              let copied = false;
+                              try {
+                                await navigator.clipboard.writeText(r.tempPassword);
+                                copied = true;
+                              } catch {
+                                copied = false;
+                              }
+                              toast.success(
+                                copied
+                                  ? tr("Contraseña temporal generada y copiada", "Senha temporária gerada e copiada!", "Temporary password generated and copied!")
+                                  : tr("Contraseña temporal generada (cópiala desde el recuadro)", "Senha temporária gerada (copie no quadro acima)", "Temporary password generated (copy from box above)")
+                              );
                             }
                           } catch (err: any) {
-                            toast.error(err?.message || "Erro ao redefinir senha");
+                            toast.error(err?.message || tr("Error al restablecer la contraseña", "Erro ao redefinir senha", "Failed to reset password"));
                           } finally {
                             setUserBusyId(null);
                           }

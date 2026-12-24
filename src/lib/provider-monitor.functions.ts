@@ -27,7 +27,17 @@ export const getWhatsappFleet = createServerFn({ method: "POST" })
 
 export const setProviderCapacity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { capacity: Record<string, number> }) => input)
+  .inputValidator((input: { capacity: Record<string, number> }) => {
+    const capacity: Record<string, number> = {};
+    const raw = input?.capacity;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const [k, v] of Object.entries(raw).slice(0, 20)) {
+        const n = Number(v);
+        capacity[String(k).slice(0, 32)] = Number.isFinite(n) ? Math.min(10000000, Math.max(0, Math.round(n))) : 0;
+      }
+    }
+    return { capacity };
+  })
   .handler(async ({ context, data }) => {
     const { data: isSuper } = await context.supabase.rpc("is_super_admin");
     if (!isSuper) throw new Error("Acesso restrito ao super admin");

@@ -2,20 +2,38 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { slugify } from "@/lib/tenant";
 
+// Sufixo de slug com RNG criptografico (Math.random e previsivel e 4 chars
+// colidem facil em slug publico). 8 chars [a-z0-9] sem sesgo de modulo.
+function randomSlugSuffix(): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const limit = 256 - (256 % alphabet.length);
+  let out = "";
+  while (out.length < 8) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b >= limit) continue;
+      out += alphabet[b % alphabet.length];
+      if (out.length === 8) break;
+    }
+  }
+  return out;
+}
+
 export const createCheckoutCompany = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     (d: { nome: string; plano_slug?: string; moeda?: string; pais?: string; telefone?: string; referral_code?: string }) => {
-      const nome = String(d.nome || "").trim();
+      const nome = String(d.nome || "").trim().slice(0, 200);
       if (nome.length < 2) throw new Error("Informe o nome da sua empresa.");
-      const plano_slug = d.plano_slug ? String(d.plano_slug).toLowerCase().trim() : null;
+      const plano_slug = d.plano_slug ? String(d.plano_slug).toLowerCase().trim().slice(0, 64) : null;
       return {
         nome,
         plano_slug,
-        moeda: d.moeda ? String(d.moeda).toUpperCase().trim() : undefined,
-        pais: d.pais ? String(d.pais).toUpperCase().trim() : undefined,
-        telefone: d.telefone ? String(d.telefone).trim() : undefined,
-        referral_code: d.referral_code ? String(d.referral_code).trim() : undefined,
+        moeda: d.moeda ? String(d.moeda).toUpperCase().trim().slice(0, 3) : undefined,
+        pais: d.pais ? String(d.pais).toUpperCase().trim().slice(0, 2) : undefined,
+        telefone: d.telefone ? String(d.telefone).trim().slice(0, 32) : undefined,
+        referral_code: d.referral_code ? String(d.referral_code).trim().slice(0, 64) : undefined,
       };
     },
   )
@@ -43,7 +61,7 @@ export const createCheckoutCompany = createServerFn({ method: "POST" })
       planSlug = starter?.slug ?? null;
     }
 
-    const slug = `${slugify(data.nome)}-${Math.random().toString(36).slice(2, 6)}`;
+    const slug = `${slugify(data.nome)}-${randomSlugSuffix()}`;
     const trialAte = new Date(Date.now() + trialDays * 86400000).toISOString();
 
     // Garante que o registro em public.profiles exista antes da FK em company_user

@@ -210,7 +210,7 @@ export function MetaSocialIntelligence({ posts }: { posts: SocialIntelligencePos
     anchor.href = url;
     anchor.download = `meta-content-${new Date().toISOString().slice(0, 10)}.csv`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

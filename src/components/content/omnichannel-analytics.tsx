@@ -461,20 +461,30 @@ export function OmnichannelAnalytics({ accounts }: Props) {
     }));
   }, [realIntel?.heatmapBestHours, tr]);
 
-  const handleCopySummary = () => {
+  const handleCopySummary = async () => {
     const summary = tr(
       `📊 *REPORTE DE REDES SOCIALES*\nEmpresa: ${companyName}\nPeríodo: ${timeRange.toUpperCase()}\n\n👥 Audiencia: ${totalFollowers.toLocaleString(localeCode)}\n👀 Visualizaciones: ${totalViews.toLocaleString(localeCode)}\n💬 Interacciones: ${totalInteractions.toLocaleString(localeCode)}\n🎯 Leads atribuidos: ${totalLeads}\n💰 Ingresos atribuidos: ${estimatedRevenueText}`,
       `📊 *RELATÓRIO DE REDES SOCIAIS*\nEmpresa: ${companyName}\nPeríodo: ${timeRange.toUpperCase()}\n\n👥 Audiência: ${totalFollowers.toLocaleString(localeCode)}\n👀 Visualizações: ${totalViews.toLocaleString(localeCode)}\n💬 Interações: ${totalInteractions.toLocaleString(localeCode)}\n🎯 Leads atribuídos: ${totalLeads}\n💰 Receita atribuída: ${estimatedRevenueText}`,
       `📊 *SOCIAL MEDIA REPORT*\nCompany: ${companyName}\nRange: ${timeRange.toUpperCase()}\n\n👥 Audience: ${totalFollowers.toLocaleString(localeCode)}\n👀 Views: ${totalViews.toLocaleString(localeCode)}\n💬 Interactions: ${totalInteractions.toLocaleString(localeCode)}\n🎯 Attributed leads: ${totalLeads}\n💰 Attributed revenue: ${estimatedRevenueText}`,
     );
-    navigator.clipboard.writeText(summary);
-    toast.success(
-      tr(
-        "Resumen copiado al portapapeles.",
-        "Relatório copiado para a área de transferência!",
-        "Summary copied to clipboard!",
-      ),
-    );
+    try {
+      await navigator.clipboard.writeText(summary);
+      toast.success(
+        tr(
+          "Resumen copiado al portapapeles.",
+          "Relatório copiado para a área de transferência!",
+          "Summary copied to clipboard!",
+        ),
+      );
+    } catch {
+      toast.error(
+        tr(
+          "No se pudo copiar al portapapeles.",
+          "Não foi possível copiar para a área de transferência.",
+          "Could not copy to clipboard.",
+        ),
+      );
+    }
   };
 
   return (

@@ -6,18 +6,18 @@ import { z } from "zod";
 export const registerSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
-    contato_nome: z.string().min(1, "Nome do contato é obrigatório"),
-    contato_numero: z.string().min(8, "Número do contato inválido"),
-    descricao: z.string().optional(),
-    valor_cents: z.number().finite().int().positive("O valor deve ser positivo"),
-    vendido_em: z.string(),
+    contato_nome: z.string().trim().min(1, "Nome do contato é obrigatório").max(200),
+    contato_numero: z.string().trim().min(8, "Número do contato inválido").max(32),
+    descricao: z.string().max(2000).optional(),
+    valor_cents: z.number().finite().int().positive("O valor deve ser positivo").max(100_000_000_000),
+    vendido_em: z.string().trim().min(1).max(64),
     owner_id: z.string().uuid("ID do vendedor inválido").optional(),
-    canal: z.string().optional(),
-    metodo_pagamento: z.string().optional(),
-    custo_lead_cents: z.number().finite().int().nonnegative().optional(),
+    canal: z.string().trim().max(64).optional(),
+    metodo_pagamento: z.string().trim().max(64).optional(),
+    custo_lead_cents: z.number().finite().int().nonnegative().max(100_000_000_000).optional(),
     item_tipo: z.enum(["produto", "servico"]).optional(),
     item_id: z.string().uuid().optional(),
-    item_nome: z.string().optional(),
+    item_nome: z.string().trim().max(200).optional(),
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
@@ -150,7 +150,7 @@ export const registerSale = createServerFn({ method: "POST" })
 export const getGoals = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
-    yearMonth: z.string(),
+    yearMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
@@ -168,8 +168,8 @@ export const saveGoal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     userId: z.string().uuid().nullable(), // null = general goal
-    yearMonth: z.string(),
-    valueCents: z.number().nonnegative(),
+    yearMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    valueCents: z.number().finite().int().nonnegative().max(100_000_000_000),
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
@@ -241,16 +241,16 @@ export const updateSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     id: z.string().uuid(),
-    contato_nome: z.string().min(1).optional(),
-    descricao: z.string().nullable().optional(),
-    valor_cents: z.number().finite().int().positive().optional(),
-    vendido_em: z.string().optional(),
+    contato_nome: z.string().trim().min(1).max(200).optional(),
+    descricao: z.string().max(2000).nullable().optional(),
+    valor_cents: z.number().finite().int().positive().max(100_000_000_000).optional(),
+    vendido_em: z.string().trim().min(1).max(64).optional(),
     owner_id: z.string().uuid().nullable().optional(),
-    metodo_pagamento: z.string().nullable().optional(),
-    canal: z.string().nullable().optional(),
+    metodo_pagamento: z.string().trim().max(64).nullable().optional(),
+    canal: z.string().trim().max(64).nullable().optional(),
     item_tipo: z.enum(["produto", "servico"]).nullable().optional(),
     item_id: z.string().uuid().nullable().optional(),
-    item_nome: z.string().nullable().optional(),
+    item_nome: z.string().trim().max(200).nullable().optional(),
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 export type MasterTab = { to: string; label: string; search?: Record<string, string> };
 
@@ -56,29 +57,37 @@ export const masterGroups: { id: string; tabs: MasterTab[] }[] = [
   },
 ];
 
+function matchesTabPath(pathname: string, to: string) {
+  return pathname === to || pathname.startsWith(`${to}/`);
+}
+
 export function groupForPath(pathname: string) {
-  return masterGroups.find((g) => g.tabs.some((t) => pathname.startsWith(t.to))) ?? null;
+  return masterGroups.find((g) => g.tabs.some((t) => matchesTabPath(pathname, t.to))) ?? null;
 }
 
 export function MasterSubTabs() {
   const { mt } = useMasterT();
+  const { tr } = useLanguage();
   const loc = useLocation();
   const group = groupForPath(loc.pathname);
   if (!group || group.tabs.length < 2) return null;
 
   return (
-    <div className="border-b border-[color:var(--hairline)] bg-card px-3 sm:px-4 md:px-8">
+    <nav
+      aria-label={tr("Subsecciones del panel master", "Subseções do painel master", "Master panel subsections")}
+      className="border-b border-[color:var(--hairline)] bg-card px-3 sm:px-4 md:px-8"
+    >
       <div className="max-w-[1600px] 2xl:max-w-[1920px] mx-auto flex items-center gap-1 overflow-x-auto no-scrollbar">
         {group.tabs.map((t) => {
           const currentV = (loc.search as Record<string, unknown> | undefined)?.v as string | undefined;
           const tabV = t.search?.v;
-          const active = loc.pathname.startsWith(t.to) && (currentV ?? "") === (tabV ?? "");
+          const active = matchesTabPath(loc.pathname, t.to) && (currentV ?? "") === (tabV ?? "");
           return (
             <Link
               key={`${t.to}-${tabV ?? ""}`}
               to={t.to}
               search={(t.search ?? {}) as never}
-
+              aria-current={active ? "page" : undefined}
               className={`relative shrink-0 px-3 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
                 active ? "text-[color:var(--brand-text)]" : "text-muted-foreground hover:text-foreground"
               }`}
@@ -86,6 +95,7 @@ export function MasterSubTabs() {
               {mt(t.label)}
               {active && (
                 <span
+                  aria-hidden="true"
                   className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full"
                   style={{ background: "var(--brand)" }}
                 />
@@ -94,6 +104,6 @@ export function MasterSubTabs() {
           );
         })}
       </div>
-    </div>
+    </nav>
   );
 }

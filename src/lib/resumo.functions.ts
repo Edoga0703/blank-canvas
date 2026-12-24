@@ -5,17 +5,38 @@ import { resolveCompanyIdCached } from "./company-cache";
 /** Resume a conversa de um contato com IA (plugin "Resumo Automático"). */
 export const resumirConversa = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; language?: string | null }) => d)
-  .handler(async ({ context, data }) => {
-    const numero = String(data.numero ?? "").trim();
+  .inputValidator((d: { numero: string; language?: string | null }) => {
+    const numero = typeof d?.numero === "string" ? d.numero.trim().slice(0, 64) : "";
     if (!numero) throw new Error("Número inválido.");
+    return {
+      numero,
+      language: typeof d?.language === "string" && d.language.trim() ? d.language.trim().slice(0, 12) : null,
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const numero = data.numero;
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, cid, context.userId, "conversas.view");
+
+    const { assertCompanyCanWrite, assertCompanyCanUseAi } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(cid);
     await assertCompanyCanUseAi(cid);
 
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(context.supabase, cid, "ia-resumo"))) {
       throw new Error("Instale o plugin Resumo Automático na Loja de Plugins.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", cid)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      return { ok: false as const, erro: "Saldo de créditos de IA esgotado. Recarregue seus créditos para continuar." };
     }
 
     const { data: msgs, error } = await context.supabase
@@ -25,7 +46,10 @@ export const resumirConversa = createServerFn({ method: "POST" })
       .eq("numero", numero)
       .order("created_at", { ascending: false })
       .limit(120);
-    if (error) throw error;
+    if (error) {
+      console.error("[resumirConversa] DB error:", error.message);
+      throw new Error("Não foi possível carregar as mensagens da conversa.");
+    }
     if (!msgs?.length) return { ok: false as const, erro: "Esta conversa aún no tiene mensajes." };
 
     const linhas = msgs

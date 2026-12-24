@@ -32,7 +32,7 @@ function sortWhatsappInstances<T extends { status?: string | null; updated_at?: 
 
 export const moveLeadToCsatDestino = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string }) => d)
+  .inputValidator((d: { numero: string }) => ({ numero: typeof d?.numero === "string" ? d.numero.replace(/\D/g, "").slice(0, 32) : "" }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -61,7 +61,7 @@ export const moveLeadToCsatDestino = createServerFn({ method: "POST" })
 
 export const sendCsat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; contatoNome?: string | null }) => d)
+  .inputValidator((d: { numero: string; contatoNome?: string | null }) => ({ numero: typeof d?.numero === "string" ? d.numero.replace(/\D/g, "").slice(0, 32) : "", contatoNome: typeof d?.contatoNome === "string" ? d.contatoNome.trim().slice(0, 200) || null : null }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -103,6 +103,27 @@ export const sendCsat = createServerFn({ method: "POST" })
       .select("token")
       .maybeSingle();
     if (error || !row) throw new Error(error?.message ?? "Falha ao registrar CSAT.");
+
+    const { phoneVariants } = await import("./br-phone");
+    const rawCsatNum = String(numero || "").trim();
+    const digitsCsatNum = rawCsatNum.replace(/\D/g, "");
+    const csatOptCandidates = Array.from(
+      new Set([rawCsatNum, digitsCsatNum, ...phoneVariants(rawCsatNum)].filter((v) => v.length >= 6)),
+    );
+    if (csatOptCandidates.length > 0) {
+      const [{ data: optRow }, { data: blockRow }] = await Promise.all([
+        (supabase as any).from("campaign_optout").select("id").eq("company_id", companyId).in("numero", csatOptCandidates).limit(1).maybeSingle(),
+        (supabase as any).from("campaign_blocklist").select("id").eq("company_id", companyId).in("numero", csatOptCandidates).limit(1).maybeSingle(),
+      ]);
+      if (optRow?.id || blockRow?.id) {
+        return {
+          ok: false as const,
+          token: row.token,
+          reason: "opt_out" as const,
+          message: "Este contacto solicitó no recibir mensajes (opt-out/blocklist). Envío CSAT bloqueado.",
+        };
+      }
+    }
 
     const { getActiveInstance, waSendText } = await import("./wa-dispatch.server");
     const inst = await getActiveInstance(companyId);
@@ -197,7 +218,7 @@ export const submitCsat = createServerFn({ method: "POST" })
   });
 
 export const getCsatByToken = createServerFn({ method: "POST" })
-  .inputValidator((d: { token: string }) => d)
+  .inputValidator((d: { token: string }) => ({ token: typeof d?.token === "string" ? d.token.trim().slice(0, 128) : "" }))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row } = await (supabaseAdmin as any)

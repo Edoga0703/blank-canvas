@@ -13,7 +13,7 @@ export const listTags = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<CompanyTag[]> => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const { data } = await supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).order("nome");
+    const { data } = await supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).order("nome").limit(500);
     return (data ?? []) as CompanyTag[];
   });
 
@@ -24,7 +24,7 @@ export const listTagsWithCount = createServerFn({ method: "GET" })
     const cid = await resolveCompanyId(supabase, userId);
     const { fetchAllPagedRows } = await import("./ai-admin.server");
     const [{ data: tags }, cards] = await Promise.all([
-      supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).order("nome"),
+      supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).order("nome").limit(500),
       fetchAllPagedRows<{ id: string; tags: string[] | null }>((from, to, withCount) =>
         supabase
           .from("crm_cards")
@@ -84,7 +84,7 @@ export const listTagsWithCount = createServerFn({ method: "GET" })
 
 export const updateTag = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; nome: string; cor?: string }) => d)
+  .inputValidator((d: { id: string; nome: string; cor?: string }) => ({ id: String(d?.id || "").trim().slice(0, 64), nome: String(d?.nome || "").trim().slice(0, 80), cor: d?.cor ? String(d.cor).trim().slice(0, 16) : undefined }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cidv = await resolveCompanyId(supabase, userId);
@@ -162,7 +162,7 @@ export const updateTag = createServerFn({ method: "POST" })
 
 export const createTag = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { nome: string; cor?: string }) => d)
+  .inputValidator((d: { nome: string; cor?: string }) => ({ nome: String(d?.nome || "").trim().slice(0, 80), cor: d?.cor ? String(d.cor).trim().slice(0, 16) : undefined }))
   .handler(async ({ context, data }): Promise<CompanyTag> => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
@@ -179,7 +179,7 @@ export const createTag = createServerFn({ method: "POST" })
 
 export const deleteTag = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: String(d?.id || "").trim().slice(0, 128) }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);

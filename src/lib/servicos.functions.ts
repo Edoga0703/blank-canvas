@@ -38,7 +38,7 @@ export const listServicos = createServerFn({ method: "GET" })
           .order("ativo", { ascending: false })
           .order("nome", { ascending: true })
           .order("id", { ascending: true }),
-      { maxRows: 50_000, pageSize: 1000 },
+      { maxRows: 10_000, pageSize: 1000 },
     );
     return rows.map(toServico);
   });
@@ -52,7 +52,14 @@ export const saveServico = createServerFn({ method: "POST" })
     valor_cents?: number;
     cor?: string | null;
     ativo?: boolean;
-  }) => d)
+  }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : null,
+    nome: typeof d?.nome === "string" ? d.nome.trim().slice(0, 200) : "",
+    duracao_min: Number.isFinite(d?.duracao_min) ? Math.min(1440, Math.max(5, Math.round(d.duracao_min))) : 30,
+    valor_cents: Number.isFinite(d?.valor_cents) ? Math.min(100_000_000_000, Math.max(0, Math.round(d.valor_cents as number))) : 0,
+    cor: typeof d?.cor === "string" && /^#[0-9a-fA-F]{6}$/.test(d.cor.trim()) ? d.cor.trim() : null,
+    ativo: d?.ativo === false ? false : true,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -87,7 +94,7 @@ export const saveServico = createServerFn({ method: "POST" })
 
 export const deleteServico = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const id = typeof data?.id === "string" ? data.id.trim() : "";

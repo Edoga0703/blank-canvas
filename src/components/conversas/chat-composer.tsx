@@ -509,6 +509,7 @@ export function Composer({
         sizeBytes: file.size,
       } });
       const response = await fetch(target.uploadUrl, {
+        signal: AbortSignal.timeout(60_000),
         method: "PUT",
         headers: { "Content-Type": target.mimeType },
         body: file,

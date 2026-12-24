@@ -56,11 +56,11 @@ export const listHsmInstances = createServerFn({ method: "GET" })
 export const listHsmTemplates = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: any) => ({
-    search: (d?.search ?? "").toString().trim(),
-    status: d?.status ?? "all",
-    instanceId: d?.instanceId ?? "all",
-    categoria: d?.categoria ?? "all",
-    page: Math.max(1, Math.trunc(Number(d?.page) || 1)),
+    search: (d?.search ?? "").toString().trim().slice(0, 100),
+    status: String(d?.status ?? "all").slice(0, 32),
+    instanceId: String(d?.instanceId ?? "all").slice(0, 64),
+    categoria: String(d?.categoria ?? "all").slice(0, 32),
+    page: Math.min(10000, Math.max(1, Math.trunc(Number(d?.page) || 1))),
     pageSize: Math.min(100, Math.max(5, Math.trunc(Number(d?.pageSize) || 10))),
   }))
   .handler(async ({ context, data }) => {
@@ -105,7 +105,7 @@ export const getHsmTemplate = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => {
     if (!d?.id) throw new Error("id obrigatório");
-    return { id: d.id };
+    return { id: String(d.id).slice(0, 64) };
   })
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
@@ -138,20 +138,30 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
     if (!["MARKETING", "UTILITY", "AUTHENTICATION"].includes(categoria)) throw new Error("Categoria inválida");
     const header_tipo = (d?.header_tipo ?? "NONE").toString();
     if (!["NONE", "TEXT", "MEDIA"].includes(header_tipo)) throw new Error("Header inválido");
-    const botoes = Array.isArray(d?.botoes) ? d.botoes.slice(0, 3) : [];
+    const botoes = Array.isArray(d?.botoes)
+      ? d.botoes.slice(0, 3).flatMap((b: any) => {
+          if (!b || typeof b !== "object" || Array.isArray(b)) return [];
+          const type = ["URL", "PHONE", "QUICK_REPLY"].includes(b.type) ? b.type : "QUICK_REPLY";
+          return [{ type, texto: String(b.texto || "").trim().slice(0, 64), valor: String(b.valor || "").trim().slice(0, 2048) }];
+        })
+      : [];
+    const variaveis: Record<string, string> = {};
+    if (d?.variaveis && typeof d.variaveis === "object" && !Array.isArray(d.variaveis)) {
+      for (const [k, v] of Object.entries(d.variaveis).slice(0, 50)) variaveis[String(k).slice(0, 64)] = String(v ?? "").slice(0, 512);
+    }
     return {
-      id: d?.id as string | undefined,
-      instance_id: (d?.instance_id ?? null) as string | null,
+      id: d?.id ? String(d.id).slice(0, 64) : undefined,
+      instance_id: (d?.instance_id ? String(d.instance_id).slice(0, 64) : null) as string | null,
       nome,
       categoria,
       idioma: (d?.idioma ?? "pt_BR").toString().slice(0, 10),
       header_tipo,
-      header_conteudo: (d?.header_conteudo ?? null) as string | null,
+      header_conteudo: (d?.header_conteudo ? String(d.header_conteudo).slice(0, 1024) : null) as string | null,
       corpo,
-      rodape: (d?.rodape ?? null) as string | null,
+      rodape: (d?.rodape ? String(d.rodape).slice(0, 512) : null) as string | null,
       botoes,
-      variaveis: (d?.variaveis ?? {}) as Record<string, string>,
-      submitToMeta: !!d?.submitToMeta,
+      variaveis,
+      submitToMeta: d?.submitToMeta === true,
     };
   })
   .handler(async ({ context, data }) => {
@@ -251,6 +261,7 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
                 `https://graph.facebook.com/v21.0/${encodeURIComponent((inst as any).waba_id)}/message_templates`,
                 {
                   method: "POST",
+                  signal: AbortSignal.timeout(15_000),
                   headers: {
                     Authorization: `Bearer ${(inst as any).instance_token}`,
                     "Content-Type": "application/json",
@@ -321,7 +332,7 @@ export const deleteHsmTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => {
     if (!d?.id) throw new Error("id obrigatório");
-    return { id: d.id };
+    return { id: String(d.id).slice(0, 64) };
   })
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
@@ -363,7 +374,7 @@ export const deleteHsmTemplate = createServerFn({ method: "POST" })
 
 export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { instanceId?: string }) => ({ instanceId: d?.instanceId && d.instanceId !== "all" ? d.instanceId : null }))
+  .inputValidator((d: { instanceId?: string }) => ({ instanceId: d?.instanceId && d.instanceId !== "all" ? String(d.instanceId).slice(0, 64) : null }))
   .handler(async ({ context, data }) => {
     const companyId = await cid(context.supabase, context.userId);
     const { assertPermission } = await import("@/lib/permissions.server");
@@ -420,7 +431,7 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
           try {
             const metaRes = await fetch(
               `https://graph.facebook.com/v21.0/${encodeURIComponent((inst as any).waba_id)}/message_templates?limit=100`,
-              { headers: { Authorization: `Bearer ${(inst as any).instance_token}` } },
+              { signal: AbortSignal.timeout(10_000), headers: { Authorization: `Bearer ${(inst as any).instance_token}` } },
             );
             if (metaRes.ok) {
               const metaJson: any = await metaRes.json();
@@ -489,7 +500,7 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
 
 export const listApprovedHsmForInstance = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { instanceId: string }) => ({ instanceId: d?.instanceId ?? "" }))
+  .inputValidator((d: { instanceId: string }) => ({ instanceId: String(d?.instanceId ?? "").slice(0, 64) }))
   .handler(async ({ context, data }) => {
     if (!data.instanceId) return [];
     const companyId = await cid(context.supabase, context.userId);
@@ -499,6 +510,6 @@ export const listApprovedHsmForInstance = createServerFn({ method: "GET" })
       .eq("company_id", companyId)
       .eq("instance_id", data.instanceId)
       .eq("status", "aprovado")
-      .order("nome");
+      .order("nome").limit(500);
     return rows ?? [];
   });

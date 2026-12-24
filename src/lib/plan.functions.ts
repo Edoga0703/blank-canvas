@@ -35,7 +35,7 @@ export const createContact = createServerFn({ method: "POST" })
         "Número de teléfono inválido. Ingresa código de país/área y número real (10–15 dígitos, sin ceros repetidos)."
       );
     }
-    return { numero, nome: (d.nome ?? "").toString().trim() || null };
+    return { numero, nome: (d.nome ?? "").toString().trim().slice(0, 200) || null };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -72,10 +72,11 @@ export const createContact = createServerFn({ method: "POST" })
 export const importContacts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { contatos: Array<{ numero: string; nome?: string | null }> }) => {
-    const list = Array.isArray(d.contatos) ? d.contatos : [];
+    const list = Array.isArray(d.contatos) ? d.contatos.slice(0, 20000) : [];
+    const seen = new Set<string>();
     const clean = list
-      .map((c) => ({ numero: String(c?.numero || "").replace(/\D/g, ""), nome: (c?.nome ?? "")?.toString().trim() || null }))
-      .filter((c) => c.numero.length >= 8);
+      .map((c) => ({ numero: String(c?.numero || "").replace(/\D/g, ""), nome: (c?.nome ?? "")?.toString().trim().slice(0, 200) || null }))
+      .filter((c) => c.numero.length >= 8 && c.numero.length <= 15 && !seen.has(c.numero) && (seen.add(c.numero), true));
     return { contatos: clean };
   })
   .handler(async ({ context, data }) => {

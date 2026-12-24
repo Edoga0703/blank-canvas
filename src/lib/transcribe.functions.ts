@@ -7,9 +7,29 @@ export const transcribeAudio = createServerFn({ method: "POST" })
     if (!input?.base64 || typeof input.base64 !== "string") {
       throw new Error("Áudio ausente.");
     }
-    return { base64: input.base64, mime: typeof input.mime === "string" && input.mime ? input.mime : "audio/webm" };
+    return {
+      base64: input.base64,
+      mime: typeof input.mime === "string" && input.mime.trim() ? input.mime.trim().slice(0, 64) : "audio/webm",
+    };
   })
   .handler(async ({ context, data }) => {
+    const { resolveCompanyIdCached } = await import("./company-cache");
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    if (!companyId) {
+      throw new Error("Empresa não identificada.");
+    }
+
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conversas.view");
+
+    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+    await assertCompanyCanUseAi(companyId);
+
+    const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
+    if (!(await capacidadeAtiva(context.supabase, companyId, "ia-voz"))) {
+      throw new Error("Instale o plugin Transcrição de Áudio na Loja de Plugins.");
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: globalSettings } = await (supabaseAdmin as any)
       .from("master_settings")
@@ -22,20 +42,6 @@ export const transcribeAudio = createServerFn({ method: "POST" })
 
     if (!openAiKey || openAiKey.startsWith("dk-")) {
       return { text: "(Áudio recebido. Transcrição automática de áudio requer chave OpenAI Whisper configurada no Master.)" };
-    }
-
-    const { resolveCompanyIdCached } = await import("./company-cache");
-    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    if (!companyId) {
-      throw new Error("Empresa não identificada.");
-    }
-
-    const { assertCompanyCanUseAi } = await import("./billing/access.server");
-    await assertCompanyCanUseAi(companyId);
-
-    const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
-    if (!(await capacidadeAtiva(context.supabase, companyId, "ia-voz"))) {
-      throw new Error("Instale o plugin Transcrição de Áudio na Loja de Plugins.");
     }
 
     const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
@@ -77,10 +83,12 @@ export const transcribeAudio = createServerFn({ method: "POST" })
       method: "POST",
       headers: { Authorization: `Bearer ${openAiKey}` },
       body: form,
+      signal: AbortSignal.timeout(45_000),
     });
 
     if (!res.ok) {
       const t = await res.text().catch(() => "");
+      console.error("[transcribeAudio] Whisper API error:", res.status, t.slice(0, 200));
       await recordAiUsageEvent({
         companyId,
         userId: context.userId,
@@ -92,7 +100,7 @@ export const transcribeAudio = createServerFn({ method: "POST" })
         errorMessage: `HTTP ${res.status}: ${t.slice(0, 200)}`,
         creditsCharged: 0,
       });
-      throw new Error(`Falha ao transcrever: ${res.status} ${t.slice(0, 200)}`);
+      throw new Error("Não foi possível transcrever o áudio no momento.");
     }
     const json = await res.json();
     const audioSeconds = Math.max(1, Math.round(Number(json?.duration) || bin.byteLength / 6000));
@@ -117,13 +125,17 @@ export const transcribeAudio = createServerFn({ method: "POST" })
 export const transcribeChatAudio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { messageId: string }) => {
-    if (!input?.messageId) throw new Error("Mensagem ausente.");
-    return { messageId: input.messageId };
+    const messageId = typeof input?.messageId === "string" ? input.messageId.trim().slice(0, 64) : "";
+    if (!messageId) throw new Error("Mensagem ausente.");
+    return { messageId };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { resolveCompanyIdCached } = await import("./company-cache");
     const companyId = await resolveCompanyIdCached(supabase, userId);
+
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view");
 
     const { assertCompanyCanUseAi } = await import("./billing/access.server");
     await assertCompanyCanUseAi(companyId);
@@ -281,9 +293,11 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
       method: "POST",
       headers: { Authorization: `Bearer ${openAiKey}` },
       body: form,
+      signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) {
       const t = await res.text().catch(() => "");
+      console.error("[transcribeChatAudio] Whisper API error:", res.status, t.slice(0, 200));
       await recordAiUsageEvent({
         companyId,
         userId,
@@ -295,7 +309,7 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
         errorMessage: `HTTP ${res.status}: ${t.slice(0, 200)}`,
         creditsCharged: 0,
       });
-      throw new Error(`Falha ao transcrever: ${res.status} ${t.slice(0, 200)}`);
+      throw new Error("Não foi possível transcrever o áudio no momento.");
     }
     const json = await res.json();
     const audioSeconds = Math.max(1, Math.round(Number(json?.duration) || buf.byteLength / 6000));

@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   enqueueAgentCopilotJob,
   executeCopilotAction,
@@ -106,6 +107,7 @@ export function AgentCopilotSheet({
   onRuleApplied,
   onCatalogUpdated,
 }: AgentCopilotSheetProps) {
+  const { tr } = useLanguage();
   const enqueueCopilot = useServerFn(enqueueAgentCopilotJob);
   const fetchAsyncJob = useServerFn(getAgentAsyncJobFn);
   const execAction = useServerFn(executeCopilotAction);
@@ -130,6 +132,7 @@ export function AgentCopilotSheet({
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loadedContextRef = useRef<string | null>(null);
+  const pendingAttachmentsRef = useRef<PendingCopilotAttachment[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -188,9 +191,22 @@ export function AgentCopilotSheet({
       setSessionId(res?.session?.id || null);
       setMessages([WELCOME_MESSAGE]);
       setSandboxResults({});
-      toast.success("Nueva sesión del Copilot iniciada.");
+      toast.success(
+        tr(
+          "Nueva sesión del Copilot iniciada.",
+          "Nova sessão do Copilot iniciada.",
+          "New Copilot session started."
+        )
+      );
     } catch (e: any) {
-      toast.error(e?.message || "No se pudo iniciar una nueva sesión.");
+      toast.error(
+        e?.message ||
+          tr(
+            "No se pudo iniciar una nueva sesión.",
+            "Não foi possível iniciar uma nova sessão.",
+            "Could not start a new session."
+          )
+      );
     } finally {
       setLoadingSession(false);
     }
@@ -206,8 +222,12 @@ export function AgentCopilotSheet({
   }, [initialPrompt, open]);
 
   useEffect(() => {
+    pendingAttachmentsRef.current = pendingAttachments;
+  }, [pendingAttachments]);
+
+  useEffect(() => {
     return () => {
-      pendingAttachments.forEach((att) => {
+      pendingAttachmentsRef.current.forEach((att) => {
         if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
       });
     };
@@ -218,7 +238,13 @@ export function AgentCopilotSheet({
     const nextList: PendingCopilotAttachment[] = [...pendingAttachments];
     for (const file of files) {
       if (nextList.length >= MAX_COPILOT_FILES) {
-        toast.warning(`Máximo ${MAX_COPILOT_FILES} archivos adjuntos por mensaje.`);
+        toast.warning(
+          tr(
+            `Máximo ${MAX_COPILOT_FILES} archivos adjuntos por mensaje.`,
+            `Máximo de ${MAX_COPILOT_FILES} anexos por mensagem.`,
+            `Maximum ${MAX_COPILOT_FILES} attachments per message.`
+          )
+        );
         break;
       }
       const ext = ((/\.([a-z0-9]+)$/i.exec(file.name || "")?.[1]) || "").toLowerCase();
@@ -229,11 +255,23 @@ export function AgentCopilotSheet({
         mime === "text/plain" ||
         mime === "text/csv";
       if (!ALLOWED_COPILOT_EXTS.has(ext) && !allowedByMime) {
-        toast.error(`Formato no soportado (${file.name}). Usa PNG, JPG, WEBP, PDF, TXT o CSV.`);
+        toast.error(
+          tr(
+            `Formato no soportado (${file.name}). Usa PNG, JPG, WEBP, PDF, TXT o CSV.`,
+            `Formato não suportado (${file.name}). Use PNG, JPG, WEBP, PDF, TXT ou CSV.`,
+            `Unsupported format (${file.name}). Use PNG, JPG, WEBP, PDF, TXT, or CSV.`
+          )
+        );
         continue;
       }
       if (file.size > MAX_COPILOT_FILE_BYTES) {
-        toast.error(`"${file.name}" supera el límite de 8 MB.`);
+        toast.error(
+          tr(
+            `'${file.name}' supera el límite de 8 MB.`,
+            `'${file.name}' excede o limite de 8 MB.`,
+            `'${file.name}' exceeds the 8 MB limit.`
+          )
+        );
         continue;
       }
       const isImg = mime.startsWith("image/") || ["png", "jpg", "jpeg", "webp"].includes(ext);
@@ -276,7 +314,13 @@ export function AgentCopilotSheet({
     if (pastedFiles.length > 0) {
       e.preventDefault();
       addCopilotFiles(pastedFiles);
-      toast.success("Captura adjuntada desde el portapapeles.");
+      toast.success(
+        tr(
+          "Captura adjuntada desde el portapapeles.",
+          "Captura anexada da área de transferência.",
+          "Screenshot attached from clipboard."
+        )
+      );
     }
   }
 
@@ -402,7 +446,14 @@ export function AgentCopilotSheet({
         return copy;
       });
     } catch (e: any) {
-      toast.error(e.message || "Error al consultar con el Copilot.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al consultar con el Copilot.",
+            "Erro ao consultar o Copilot.",
+            "Error querying the Copilot."
+          )
+      );
     } finally {
       setUploadingAttachments(false);
       setLoading(false);
@@ -446,12 +497,31 @@ export function AgentCopilotSheet({
       }
 
       if (res.ok) {
-        toast.success(`Prueba exitosa en Sandbox: HTTP ${res.status} (${res.latencyMs}ms)`);
+        toast.success(
+          tr(
+            `Prueba exitosa en Sandbox: HTTP ${res.status} (${res.latencyMs}ms)`,
+            `Teste no Sandbox bem-sucedido: HTTP ${res.status} (${res.latencyMs}ms)`,
+            `Sandbox test succeeded: HTTP ${res.status} (${res.latencyMs}ms)`
+          )
+        );
       } else {
-        toast.error(`Prueba en Sandbox: HTTP ${res.status} - ${res.error || res.statusText}`);
+        toast.error(
+          tr(
+            `Prueba en Sandbox: HTTP ${res.status} - ${res.error || res.statusText}`,
+            `Teste no Sandbox: HTTP ${res.status} - ${res.error || res.statusText}`,
+            `Sandbox test: HTTP ${res.status} - ${res.error || res.statusText}`
+          )
+        );
       }
     } catch (e: any) {
-      toast.error(e.message || "Error al ejecutar prueba en el sandbox.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al ejecutar prueba en el sandbox.",
+            "Erro ao executar teste no sandbox.",
+            "Failed to run sandbox test."
+          )
+      );
     } finally {
       setTestingKey(null);
     }
@@ -485,14 +555,18 @@ export function AgentCopilotSheet({
 
       toast.success(res.message);
 
-      // Marca la propuesta como aplicada
-      setMessages((prev) => {
-        const copy = [...prev];
-        if (copy[msgIndex]?.proposals?.[propIndex]) {
-          copy[msgIndex].proposals![propIndex].status = "applied";
-        }
-        return copy;
-      });
+      // Marca la propuesta como aplicada de forma inmutable
+      setMessages((prev) =>
+        prev.map((msg, idx) => {
+          if (idx !== msgIndex || !msg.proposals) return msg;
+          return {
+            ...msg,
+            proposals: msg.proposals.map((p, pidx) =>
+              pidx === propIndex ? { ...p, status: "applied" } : p
+            ),
+          };
+        })
+      );
 
       if (targetMsgId) {
         void persistProposalState({
@@ -520,13 +594,17 @@ export function AgentCopilotSheet({
         onCatalogUpdated();
       }
     } catch (e: any) {
-      setMessages((prev) => {
-        const copy = [...prev];
-        if (copy[msgIndex]?.proposals?.[propIndex]) {
-          copy[msgIndex].proposals![propIndex].status = "failed";
-        }
-        return copy;
-      });
+      setMessages((prev) =>
+        prev.map((msg, idx) => {
+          if (idx !== msgIndex || !msg.proposals) return msg;
+          return {
+            ...msg,
+            proposals: msg.proposals.map((p, pidx) =>
+              pidx === propIndex ? { ...p, status: "failed" } : p
+            ),
+          };
+        })
+      );
       if (targetMsgId) {
         void persistProposalState({
           data: {
@@ -537,7 +615,14 @@ export function AgentCopilotSheet({
           },
         }).catch(() => {});
       }
-      toast.error(e.message || "Error al aplicar la acción.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al aplicar la acción.",
+            "Erro ao aplicar a ação.",
+            "Failed to apply the action."
+          )
+      );
     } finally {
       setExecutingIdx(null);
     }
@@ -565,7 +650,14 @@ export function AgentCopilotSheet({
         },
       ]);
     } catch (e: any) {
-      toast.error(e.message || "Error al auditar reglas.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al auditar reglas.",
+            "Erro ao auditar regras.",
+            "Failed to audit rules."
+          )
+      );
     } finally {
       setAuditing(false);
     }

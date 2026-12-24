@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Loader2, DollarSign, ArrowDownToLine, ArrowUpFromLine, Repeat, AlertCir
 import { getOpenAiSpend, getOpenAiCredit, setOpenAiCredit, type OpenAiRange } from "@/lib/openai-usage.functions";
 import { toast } from "sonner";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 const RANGES: { v: OpenAiRange; label: string }[] = [
   { v: "mes", label: "Este mês" },
@@ -34,6 +35,7 @@ function Kpi({ icon, label, value, hint }: { icon: React.ReactNode; label: strin
 
 export function OpenAiSpendPanel() {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const load = useServerFn(getOpenAiSpend);
   const loadCredit = useServerFn(getOpenAiCredit);
   const saveCredit = useServerFn(setOpenAiCredit);
@@ -45,17 +47,37 @@ export function OpenAiSpendPanel() {
   const [creditTotal, setCreditTotal] = useState("");
   const [creditDesde, setCreditDesde] = useState("");
   const [saving, setSaving] = useState(false);
+  const creditReqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const numFmt = useMemo(() => new Intl.NumberFormat(localeCode), [localeCode]);
+
+  const rangeOptions: { v: OpenAiRange; label: string }[] = [
+    { v: "mes", label: tr("Este mes", "Este mês", "This month") },
+    { v: "mes_anterior", label: tr("Mes anterior", "Mês anterior", "Last month") },
+    { v: "7d", label: tr("Últimos 7 días", "Últimos 7 dias", "Last 7 days") },
+    { v: "30d", label: tr("Últimos 30 días", "Últimos 30 dias", "Last 30 days") },
+    { v: "90d", label: tr("Últimos 90 días", "Últimos 90 dias", "Last 90 days") },
+  ];
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   function refreshCredit() {
+    const reqId = ++creditReqRef.current;
     void loadCredit({})
       .then((r: any) => {
+        if (!mountedRef.current || reqId !== creditReqRef.current) return;
         setCredit(r);
         if (r?.configurado) {
           setCreditTotal(String(r.totalUsd));
           setCreditDesde(r.desde);
         }
       })
-      .catch(() => setCredit(null));
+      .catch(() => {
+        if (mountedRef.current && reqId === creditReqRef.current) setCredit(null);
+      });
   }
 
   useEffect(() => {
@@ -72,16 +94,16 @@ export function OpenAiSpendPanel() {
 
   async function handleSaveCredit() {
     const total = Number(String(creditTotal).replace(",", "."));
-    if (!total || total <= 0) { toast.error("Informe o valor do crédito (ex.: 5)"); return; }
-    if (!creditDesde) { toast.error("Informe a data da recarga"); return; }
+    if (!total || total <= 0) { toast.error(tr("Ingresa el monto del crédito (ej.: 5)", "Informe o valor do crédito (ex.: 5)", "Enter the credit amount (e.g. 5)")); return; }
+    if (!creditDesde) { toast.error(tr("Ingresa la fecha de recarga", "Informe a data da recarga", "Enter the top-up date")); return; }
     setSaving(true);
     try {
       await saveCredit({ data: { totalUsd: total, desde: creditDesde } });
-      toast.success("Crédito salvo");
+      toast.success(tr("Crédito guardado", "Crédito salvo", "Credit saved"));
       setCreditOpen(false);
       refreshCredit();
     } catch {
-      toast.error("Não foi possível salvar");
+      toast.error(tr("No se pudo guardar", "Não foi possível salvar", "Could not save"));
     } finally {
       setSaving(false);
     }
@@ -126,7 +148,7 @@ export function OpenAiSpendPanel() {
           <Select value={range} onValueChange={v => setRange(v as OpenAiRange)}>
             <SelectTrigger className="w-[180px] h-9"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {RANGES.map(r => <SelectItem key={r.v} value={r.v}>{r.label}</SelectItem>)}
+              {rangeOptions.map(r => <SelectItem key={r.v} value={r.v}>{r.label}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
@@ -140,7 +162,7 @@ export function OpenAiSpendPanel() {
               {mt("Crédito:")} <strong className="text-foreground">{usd.format(credit.totalUsd)}</strong>
             </span>
             <span className="text-muted-foreground">
-              {mt("Gasto desde")} {new Date(credit.desde + "T00:00:00Z").toLocaleDateString("pt-BR")}:{" "}
+              {mt("Gasto desde")} {new Date(credit.desde + "T00:00:00Z").toLocaleDateString(localeCode)}:{" "}
               <strong className="text-foreground">{usd.format(credit.gastoDesde)}</strong>
             </span>
             <span className="text-muted-foreground">
@@ -175,15 +197,15 @@ export function OpenAiSpendPanel() {
       ) : !data || data.configurado === false ? (
         <div className="flex items-start gap-2 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 p-3 text-xs">
           <AlertCircle className="size-4 shrink-0 mt-0.5" />
-          <span>{data?.motivo ?? "Não foi possível carregar o gasto da OpenAI."}</span>
+          <span>{data?.motivo ?? tr("No se pudo cargar el gasto de OpenAI.", "Não foi possível carregar o gasto da OpenAI.", "Could not load OpenAI spend.")}</span>
         </div>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi icon={<DollarSign className="size-3.5" />} label={mt("Gasto no período")} value={usd.format(data.totalUsd)} hint={data.periodo.label} />
-            <Kpi icon={<Repeat className="size-3.5" />} label={mt("Chamadas")} value={nf.format(data.requests)} hint="Requisições aos modelos" />
-            <Kpi icon={<ArrowDownToLine className="size-3.5" />} label={mt("Tokens de entrada")} value={nf.format(data.inputTokens)} />
-            <Kpi icon={<ArrowUpFromLine className="size-3.5" />} label={mt("Tokens de saída")} value={nf.format(data.outputTokens)} />
+            <Kpi icon={<Repeat className="size-3.5" />} label={mt("Chamadas")} value={numFmt.format(data.requests)} hint={tr("Solicitudes a los modelos", "Requisições aos modelos", "Model requests")} />
+            <Kpi icon={<ArrowDownToLine className="size-3.5" />} label={mt("Tokens de entrada")} value={numFmt.format(data.inputTokens)} />
+            <Kpi icon={<ArrowUpFromLine className="size-3.5" />} label={mt("Tokens de saída")} value={numFmt.format(data.outputTokens)} />
           </div>
 
           {data.serie.length > 0 && (

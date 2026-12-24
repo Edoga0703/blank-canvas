@@ -195,7 +195,10 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
       const { data: r, error } = await supabase
         .from("mensagem_agendada").update(payload).eq("id", data.id).eq("company_id", companyId)
         .select().maybeSingle();
-      if (error) throw error;
+      if (error) {
+        console.error("[saveAgendamento] Erro ao atualizar:", error.message);
+        throw new Error("Falha ao atualizar agendamento.");
+      }
       if (!r) throw new Error("Agendamento não encontrado.");
       row = r;
       // Remove lembrete anterior; recriamos abaixo se necessário
@@ -208,7 +211,10 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
       payload.created_by = userId;
       payload.status = tipo === "compromisso" ? "agendado" : "pendente";
       const { data: r, error } = await supabase.from("mensagem_agendada").insert(payload).select().maybeSingle();
-      if (error) throw error;
+      if (error) {
+        console.error("[saveAgendamento] Erro ao criar:", error.message);
+        throw new Error("Falha ao criar agendamento.");
+      }
       if (!r) throw new Error("Falha ao criar agendamento.");
       row = r;
     }
@@ -327,6 +333,7 @@ export const deleteAgendamento = createServerFn({ method: "POST" })
       "Sem permissão para excluir agendamentos.",
     );
     await assertCompanyCanWrite(companyId);
+    if (!data.id) throw new Error("ID de agendamento inválido.");
     const { data: atual } = await supabase
       .from("mensagem_agendada")
       .select("id,google_event_id,google_calendar_id")
@@ -339,7 +346,10 @@ export const deleteAgendamento = createServerFn({ method: "POST" })
       .delete()
       .eq("id", data.id)
       .eq("company_id", companyId);
-    if (error) throw error;
+    if (error) {
+      console.error("[deleteAgendamento] Erro ao excluir:", error.message);
+      throw new Error("Falha ao excluir agendamento.");
+    }
 
     // Remove também o evento no Google Agenda
     if ((atual as any)?.google_event_id) {
@@ -376,9 +386,21 @@ export const gerarTextoAgendamento = createServerFn({ method: "POST" })
     language: typeof d?.language === "string" ? d.language.trim().slice(0, 16) || null : null,
   }))
   .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanUseAi }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "crm.view",
+      "Sem permissão para gerar texto de agendamento.",
+    );
+    await assertCompanyCanUseAi(companyId);
     try {
-      const { supabase, userId } = context;
-      const companyId = await resolveCompanyId(supabase, userId);
       const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }, { data: comp }] = await Promise.all([
         import("./lovable-ai.server"),
         import("./ai-language.server"),
@@ -540,14 +562,19 @@ export const saveProfissionalHorarios = createServerFn({ method: "POST" })
       );
     }
     await assertCompanyCanWrite(companyId);
+    if (!data.user_id) throw new Error("Profissional inválido.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { error } = await supabaseAdmin
       .from("company_user")
       .update({ horarios: data.horarios })
       .eq("company_id", companyId)
-      .eq("user_id", data.user_id);
-    if (error) throw error;
+      .eq("user_id", data.user_id)
+      .eq("ativo", true);
+    if (error) {
+      console.error("[saveProfissionalHorarios] Erro ao salvar horários:", error.message);
+      throw new Error("Falha ao salvar horários do profissional.");
+    }
     return { ok: true };
   });
 
@@ -602,12 +629,28 @@ export const setPresenca = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(
+      supabase,
+      companyId,
+      userId,
+      "crm.view",
+      "Sem permissão para atualizar presença de agendamentos.",
+    );
+    await assertCompanyCanWrite(companyId);
+    if (!data.id) throw new Error("ID de agendamento inválido.");
     const { error } = await supabase
       .from("mensagem_agendada")
       .update({ presenca: data.presenca })
       .eq("id", data.id)
       .eq("company_id", companyId);
-    if (error) throw error;
+    if (error) {
+      console.error("[setPresenca] Erro ao atualizar presença:", error.message);
+      throw new Error("Falha ao atualizar presença.");
+    }
 
     try {
       const { dispatchDomainEvent, drainImmediateAutomationJobs } = await import(

@@ -29,7 +29,7 @@ import {
   createLeadFromComment,
 } from "@/lib/telegram-comments.functions";
 import { MetaSocialIntelligence } from "@/components/content/meta-social-intelligence";
-import { getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
+import { getLocaleCode, getSavedLanguage, useLanguage } from "@/lib/i18n/context";
 
 type Account = { id: string; network: string; username: string | null; display_name: string | null; status: string; last_synced_at: string | null; last_error: string | null; instance_name: string | null };
 type Metrics = Partial<Record<"likes" | "comments" | "shares" | "saves" | "reach" | "impressions" | "views" | "total_interactions" | "replies" | "avg_watch_time_ms" | "total_watch_time_ms", number | null>>;
@@ -101,6 +101,7 @@ function FormatIcon({ format }: { format: string }) {
 }
 
 export function MetaContentHistory() {
+  const { tr } = useLanguage();
   const listAccounts = useServerFn(listMetaSocialAccounts);
   const reconcileAssets = useServerFn(reconcileMetaAssets);
   const listPosts = useServerFn(listStoredMetaPosts);
@@ -128,7 +129,9 @@ export function MetaContentHistory() {
   const [open, setOpen] = useState<Post | null>(null);
 
   const reconciledRef = useRef(false);
+  const loadReqRef = useRef(0);
   const load = useCallback(async () => {
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     try {
       const analysisEnd = until ? new Date(`${until}T23:59:59`) : new Date();
@@ -141,12 +144,15 @@ export function MetaContentHistory() {
         listPosts({ data: { network: network === "all" ? undefined : network, accountId: accountId === "all" ? undefined : accountId, format: format === "all" ? undefined : format, since: previousStart, until: until || analysisEnd.toISOString().slice(0, 10), limit: 100, offset: 0 } }),
         growth({ data: { accountId: accountId === "all" ? undefined : accountId } }),
       ]);
+      if (reqId !== loadReqRef.current) return;
       let accs = a.accounts as Account[];
       if (!a.error && accs.length === 0 && !reconciledRef.current) {
         reconciledRef.current = true;
         const rec = await reconcileAssets().catch(() => null);
+        if (reqId !== loadReqRef.current) return;
         for (const w of rec?.warnings ?? []) toast.warning(w);
         if (rec?.ok && rec.count) accs = (await listAccounts()).accounts as Account[];
+        if (reqId !== loadReqRef.current) return;
       }
       setAccounts(accs);
       setPosts(p.posts as Post[]);
@@ -157,11 +163,12 @@ export function MetaContentHistory() {
       setProfile(g.profile);
       setError(a.error ?? p.error ?? analysis.error ?? g.error ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Falha ao carregar histórico.");
+      if (reqId !== loadReqRef.current) return;
+      setError(e instanceof Error ? e.message : tr("Error al cargar el historial.", "Falha ao carregar histórico.", "Failed to load history."));
     } finally {
-      setLoading(false);
+      if (reqId === loadReqRef.current) setLoading(false);
     }
-  }, [listAccounts, reconcileAssets, listPosts, growth, network, accountId, format, since, until]);
+  }, [listAccounts, reconcileAssets, listPosts, growth, network, accountId, format, since, until, tr]);
 
   const loadMorePosts = async () => {
     if (loadingMore || !hasMore) return;
@@ -183,7 +190,7 @@ export function MetaContentHistory() {
       setHasMore(Boolean(p.hasMore));
       setNextOffset(p.nextOffset ?? (nextOffset + newPosts.length));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao carregar mais publicações.");
+      toast.error(e instanceof Error ? e.message : tr("Error al cargar más publicaciones.", "Falha ao carregar mais publicações.", "Failed to load more posts."));
     } finally {
       setLoadingMore(false);
     }
@@ -196,14 +203,14 @@ export function MetaContentHistory() {
     try {
       const r = await sync({ data: { accountId: accountId === "all" ? undefined : accountId, full } });
       for (const w of r.warnings ?? []) toast.warning(w);
-      if (!r.ok) { toast.error(r.error ?? "Falha na sincronização."); return; }
+      if (!r.ok) { toast.error(r.error ?? tr("Error en la sincronización.", "Falha na sincronização.", "Sync failed.")); return; }
       setSummary(r.results);
       const bad = r.results.filter((x: any) => x.status !== "ok").length;
-      if (bad) toast.warning(`Sincronização concluída com ${bad} conta(s) parcial(is). Veja o resumo.`);
-      else toast.success("Histórico sincronizado.");
+      if (bad) toast.warning(tr(`Sincronización finalizada con ${bad} cuenta(s) parcial(es). Revisa el resumen.`, `Sincronização concluída com ${bad} conta(s) parcial(is). Veja o resumo.`, `Sync finished with ${bad} partial account(s). Check the summary.`));
+      else toast.success(tr("Historial sincronizado.", "Histórico sincronizado.", "History synced."));
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha na sincronização.");
+      toast.error(e instanceof Error ? e.message : tr("Error en la sincronización.", "Falha na sincronização.", "Sync failed."));
     } finally {
       setSyncing(false);
     }
@@ -276,8 +283,8 @@ export function MetaContentHistory() {
           <div className="space-y-1"><span className="text-xs text-muted-foreground">De</span><Input type="date" value={since} onChange={(e) => setSince(e.target.value)} className="w-40" /></div>
           <div className="space-y-1"><span className="text-xs text-muted-foreground">Até</span><Input type="date" value={until} onChange={(e) => setUntil(e.target.value)} className="w-40" /></div>
           <div className="ml-auto flex gap-2">
-            <Button variant="outline" size="icon" aria-label="Galeria" onClick={() => setView("grid")} className={view === "grid" ? "bg-accent" : ""}><Grid3x3 className="h-4 w-4" /></Button>
-            <Button variant="outline" size="icon" aria-label="Tabela" onClick={() => setView("table")} className={view === "table" ? "bg-accent" : ""}><LayoutList className="h-4 w-4" /></Button>
+            <Button variant="outline" size="icon" aria-label={tr("Galería", "Galeria", "Gallery")} onClick={() => setView("grid")} className={view === "grid" ? "bg-accent" : ""}><Grid3x3 className="h-4 w-4" /></Button>
+            <Button variant="outline" size="icon" aria-label={tr("Tabla", "Tabela", "Table")} onClick={() => setView("table")} className={view === "table" ? "bg-accent" : ""}><LayoutList className="h-4 w-4" /></Button>
             <Button variant="outline" onClick={() => runSync(true)} disabled={syncing}>Completa</Button>
             <Button onClick={() => runSync(false)} disabled={syncing}>{syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Sincronizar histórico</Button>
           </div>
@@ -418,6 +425,7 @@ export function MetaContentHistory() {
 }
 
 function PostDetailDialog({ post, account, onClose }: { post: Post | null; account: Account | null; onClose: () => void }) {
+  const { tr } = useLanguage();
   const getDetail = useServerFn(getStoredMetaPost);
   const reply = useServerFn(replySocialComment);
   const syncComments = useServerFn(syncPostComments);
@@ -475,7 +483,7 @@ function PostDetailDialog({ post, account, onClose }: { post: Post | null; accou
         totalComments: more.totalComments ?? prev.totalComments,
       }) : more);
     } catch (e) {
-      toast.error("Falha ao carregar mais comentários.");
+      toast.error(tr("Error al cargar más comentarios.", "Falha ao carregar mais comentários.", "Failed to load more comments."));
     } finally {
       setLoadingComments(false);
     }
@@ -486,10 +494,14 @@ function PostDetailDialog({ post, account, onClose }: { post: Post | null; accou
     setRefreshingComments(true);
     try {
       const res: any = await syncComments({ data: { postId: post.id } });
-      toast.success(res?.count ? `${res.count} comentários sincronizados do canal!` : "Comentários atualizados.");
+      toast.success(
+        res?.count
+          ? tr(`${res.count} comentarios sincronizados del canal.`, `${res.count} comentários sincronizados do canal!`, `${res.count} comments synced from channel!`)
+          : tr("Comentarios actualizados.", "Comentários atualizados.", "Comments updated."),
+      );
       await fetchPostDetail();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao sincronizar comentários.");
+      toast.error(e instanceof Error ? e.message : tr("Error al sincronizar comentarios.", "Falha ao sincronizar comentários.", "Failed to sync comments."));
     } finally {
       setRefreshingComments(false);
     }
@@ -505,16 +517,28 @@ function PostDetailDialog({ post, account, onClose }: { post: Post | null; accou
         },
       });
       if (res?.leadCreated) {
-        toast.success(`Lead criado no CRM com sucesso (${c.author_name || c.author_username || "Social"})!`);
+        toast.success(
+          tr(
+            `Lead creado en el CRM con éxito (${c.author_name || c.author_username || "Social"}).`,
+            `Lead criado no CRM com sucesso (${c.author_name || c.author_username || "Social"})!`,
+            `Lead created in CRM (${c.author_name || c.author_username || "Social"})!`,
+          ),
+        );
       } else if (res?.alreadyExists) {
-        toast.info("Este comentário já possui um Lead vinculado no CRM.");
+        toast.info(
+          tr(
+            "Este comentario ya tiene un Lead vinculado en el CRM.",
+            "Este comentário já possui um Lead vinculado no CRM.",
+            "This comment already has a linked Lead in the CRM.",
+          ),
+        );
       }
       setDetail((prev) => prev ? ({
         ...prev,
         comments: prev.comments.map((item) => (item.id === c.id ? { ...item, status: "lead_created" } : item)),
       }) : prev);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao converter comentário em Lead.");
+      toast.error(e instanceof Error ? e.message : tr("Error al convertir comentario en Lead.", "Falha ao converter comentário em Lead.", "Failed to convert comment to Lead."));
     } finally {
       setConvertingLeadId(null);
     }
@@ -533,12 +557,12 @@ function PostDetailDialog({ post, account, onClose }: { post: Post | null; accou
           network: post.network,
         },
       });
-      toast.success("Resposta enviada com sucesso!");
+      toast.success(tr("Respuesta enviada con éxito.", "Resposta enviada com sucesso!", "Reply sent successfully!"));
       setText("");
       setReplyTo(null);
       await fetchPostDetail();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao responder.");
+      toast.error(e instanceof Error ? e.message : tr("Error al responder.", "Falha ao responder.", "Failed to reply."));
     } finally {
       setSending(false);
     }
@@ -668,6 +692,7 @@ function PostDetailDialog({ post, account, onClose }: { post: Post | null; accou
 type Check = { key: string; label: string; status: "ok" | "warn" | "fail" | "skip"; detail: string; access?: string };
 
 export function MetaDiagnosticsPanel() {
+  const { tr } = useLanguage();
   const listAccounts = useServerFn(listMetaSocialAccounts);
   const diagnose = useServerFn(runMetaChannelDiagnostics);
   const reconcile = useServerFn(reconcileMetaAssets);
@@ -678,26 +703,35 @@ export function MetaDiagnosticsPanel() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       let r = await listAccounts();
+      if (!alive) return;
       if (!r.error && r.accounts.length === 0) {
         const rec = await reconcile().catch(() => null);
+        if (!alive) return;
         for (const w of rec?.warnings ?? []) toast.warning(w);
         if (rec && !rec.ok && rec.error) toast.error(rec.error);
         r = await listAccounts();
+        if (!alive) return;
       }
       setAccounts(r.accounts as Account[]);
       setLoadError(r.error);
       const first = (r.accounts as Account[]).find((a) => a.instance_name);
       if (first?.instance_name) setSelected(first.instance_name);
-    })().catch((e) => setLoadError(e instanceof Error ? e.message : String(e)));
+    })().catch((e) => {
+      if (alive) setLoadError(e instanceof Error ? e.message : String(e));
+    });
+    return () => {
+      alive = false;
+    };
   }, [listAccounts, reconcile]);
 
   async function run() {
     if (!selected) return;
     setRunning(true);
     try { setChecks((await diagnose({ data: { instanceName: selected } })).checks as Check[]); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Falha no diagnóstico."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : tr("Error en el diagnóstico.", "Falha no diagnóstico.", "Diagnostics failed.")); }
     finally { setRunning(false); }
   }
 
@@ -742,6 +776,7 @@ function formatOperationalDate(value: string | null | undefined) {
 }
 
 function MetaOperationsPanel() {
+  const { tr } = useLanguage();
   const getHealth = useServerFn(getMetaOperationalHealth);
   const archiveMedia = useServerFn(archivePendingMetaMedia);
   const [health, setHealth] = useState<any | null>(null);
@@ -753,9 +788,9 @@ function MetaOperationsPanel() {
     setLoading(true);
     setError(null);
     try { setHealth(await getHealth()); }
-    catch (e) { setError(e instanceof Error ? e.message : "Falha ao consultar a operação Meta."); }
+    catch (e) { setError(e instanceof Error ? e.message : tr("Error al consultar la operación Meta.", "Falha ao consultar a operação Meta.", "Failed to load Meta operational health.")); }
     finally { setLoading(false); }
-  }, [getHealth]);
+  }, [getHealth, tr]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -763,12 +798,12 @@ function MetaOperationsPanel() {
     setArchiving(true);
     try {
       const result = await archiveMedia();
-      if (result.archived) toast.success(`${result.archived} anexo(s) arquivado(s) no R2.`);
-      if (result.failed || result.skipped) toast.warning(`${result.failed} falha(s) e ${result.skipped} arquivo(s) ignorado(s).`);
-      if (!result.archived && !result.failed && !result.skipped) toast.info("Não há anexos Meta pendentes.");
+      if (result.archived) toast.success(tr(`${result.archived} adjunto(s) archivado(s) en R2.`, `${result.archived} anexo(s) arquivado(s) no R2.`, `${result.archived} attachment(s) archived to R2.`));
+      if (result.failed || result.skipped) toast.warning(tr(`${result.failed} error(es) y ${result.skipped} archivo(s) omitido(s).`, `${result.failed} falha(s) e ${result.skipped} arquivo(s) ignorado(s).`, `${result.failed} failed and ${result.skipped} skipped.`));
+      if (!result.archived && !result.failed && !result.skipped) toast.info(tr("No hay adjuntos Meta pendientes.", "Não há anexos Meta pendentes.", "No pending Meta attachments."));
       await load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha ao arquivar anexos.");
+      toast.error(e instanceof Error ? e.message : tr("Error al archivar adjuntos.", "Falha ao arquivar anexos.", "Failed to archive attachments."));
     } finally {
       setArchiving(false);
     }

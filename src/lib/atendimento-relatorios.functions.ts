@@ -49,6 +49,8 @@ export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
     const numero = String(data.numero ?? "").trim();
     if (!numero) throw new Error("Conversación inválida.");
     const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conversas.view");
     const { assertCompanyCanUseAi } = await import("./billing/access.server");
     await assertCompanyCanUseAi(companyId);
     const { data: mensagens } = await context.supabase
@@ -124,6 +126,10 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conversas.view");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { data: card } = await context.supabase.from("crm_cards")
       .select("id,owner_id,department_id,primeiro_contato_em")
       .eq("company_id", companyId).eq("numero", data.numero).maybeSingle();
@@ -143,7 +149,10 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
       iniciado_em: card?.primeiro_contato_em ?? null,
       ai_sugerido: data.aiSugerido === true,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[salvarRelatorioAtendimento] insert error:", error.message);
+      throw new Error("Não foi possível salvar o relatório de atendimento.");
+    }
     return { ok: true };
   });
 
@@ -160,20 +169,27 @@ export const listarRelatoriosAtendimento = createServerFn({ method: "POST" })
     if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
     const de = assertIsoDay(data?.de, "de");
     const ate = assertIsoDay(data?.ate, "ate");
-    let q = context.supabase.from("atendimento_relatorio").select("*")
-      .eq("company_id", companyId)
-      .gte("finalizado_em", `${de}T00:00:00.000Z`)
-      .lte("finalizado_em", `${ate}T23:59:59.999Z`)
-      .order("finalizado_em", { ascending: false })
-      .limit(1000);
-    if (data.atendenteId) q = q.eq("atendente_id", data.atendenteId);
-    if (data.situacao) q = q.eq("situacao", data.situacao);
-    const [{ data: rows, error }, { data: members }, { data: departments }] = await Promise.all([
-      q,
+    const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
+    const [rows, { data: members }, { data: departments }] = await Promise.all([
+      fetchPagedRows<any>(
+        () => {
+          let q = context.supabase
+            .from("atendimento_relatorio")
+            .select("*")
+            .eq("company_id", companyId)
+            .gte("finalizado_em", `${de}T00:00:00.000Z`)
+            .lte("finalizado_em", `${ate}T23:59:59.999Z`);
+          if (data.atendenteId) q = q.eq("atendente_id", data.atendenteId);
+          if (data.situacao) q = q.eq("situacao", data.situacao);
+          return q
+            .order("finalizado_em", { ascending: false })
+            .order("id", { ascending: false });
+        },
+        { maxRows: 10_000, pageSize: 1000 },
+      ),
       context.supabase.from("company_user").select("user_id").eq("company_id", companyId).eq("ativo", true),
       context.supabase.from("department").select("id,nome").eq("company_id", companyId),
     ]);
-    if (error) throw new Error(error.message);
     const ids = (members ?? []).map((m: any) => m.user_id).filter(Boolean);
     const { data: perfis } = ids.length
       ? await context.supabase.from("profiles").select("user_id,nome,email").in("user_id", ids)
@@ -305,6 +321,8 @@ export const analisarAtendimentosAtivos = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const { assertCompanyCanUseAi } = await import("./billing/access.server");
+    await assertCompanyCanUseAi(companyId);
     const limite = Number.isFinite(Number(data?.limite ?? 10)) ? Math.min(Math.max(Math.floor(Number(data?.limite ?? 10)), 1), 20) : 10;
     const offset = Number.isFinite(Number(data?.offset ?? 0)) ? Math.max(Math.floor(Number(data?.offset ?? 0)), 0) : 0;
     const inicio = data.de ? `${assertIsoDay(data.de, "de")}T00:00:00.000Z` : null;

@@ -168,6 +168,7 @@ function PublicForm({ form }: { form: any }) {
     setSending(true);
     try {
       const r = await fetch("/api/public/form-submit", {
+        signal: AbortSignal.timeout(20_000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ form_id: form.id, campos: values, hp, tracking }),

@@ -33,7 +33,7 @@ export const setBillingGateway = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { gateway?: string; portalUrl?: string | null }) => ({
     gateway: "manual",
-    portalUrl: (d.portalUrl ?? "").toString().trim() || null,
+    portalUrl: (() => { const u = (d.portalUrl ?? "").toString().trim().slice(0, 2048); return u.startsWith("https://") ? u : null; })(),
   }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase, context.userId);

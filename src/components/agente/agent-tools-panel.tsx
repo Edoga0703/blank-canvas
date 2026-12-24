@@ -175,6 +175,11 @@ export function AgentToolsPanel({
                     <Switch
                       disabled={busyId === tool.id}
                       checked={Boolean(tool.active)}
+                      aria-label={
+                        tool.active
+                          ? tr("Pausar herramienta", "Pausar ferramenta", "Pause tool")
+                          : tr("Activar herramienta", "Ativar ferramenta", "Enable tool")
+                      }
                       onCheckedChange={async (checked) => {
                         setBusyId(tool.id);
                         try {
@@ -188,7 +193,14 @@ export function AgentToolsPanel({
                               : tr("Herramienta pausada", "Ferramenta pausada", "Tool paused"),
                           );
                         } catch (err: any) {
-                          toast.error(err?.message || "Error");
+                          toast.error(
+                            err?.message ||
+                              tr(
+                                "No se pudo actualizar la herramienta",
+                                "Não foi possível atualizar a ferramenta",
+                                "Could not update tool"
+                              )
+                          );
                         } finally {
                           setBusyId(null);
                         }
@@ -198,6 +210,8 @@ export function AgentToolsPanel({
                       variant="ghost"
                       size="icon"
                       disabled={busyId === tool.id}
+                      aria-label={tr("Eliminar herramienta", "Excluir ferramenta", "Delete tool")}
+                      title={tr("Eliminar herramienta", "Excluir ferramenta", "Delete tool")}
                       className="size-8 text-destructive"
                       onClick={async () => {
                         setBusyId(tool.id);
@@ -206,7 +220,14 @@ export function AgentToolsPanel({
                           setTools((prev) => prev.filter((item) => item.id !== tool.id));
                           toast.success(tr("Herramienta eliminada", "Ferramenta removida", "Tool deleted"));
                         } catch (err: any) {
-                          toast.error(err?.message || "Error");
+                          toast.error(
+                            err?.message ||
+                              tr(
+                                "No se pudo eliminar la herramienta",
+                                "Não foi possível excluir a ferramenta",
+                                "Could not delete tool"
+                              )
+                          );
                         } finally {
                           setBusyId(null);
                         }
@@ -236,11 +257,14 @@ export function AgentToolsPanel({
                   {headerEntries.length > 0 && (
                     <div className="text-[10px] text-muted-foreground pt-1 border-t border-border/50 flex flex-wrap gap-2">
                       <span>Headers:</span>
-                      {headerEntries.map(([hk, hv]) => (
-                        <span key={hk} className="bg-background px-1.5 py-0.5 rounded border border-border/60">
-                          {hk}: {String(hv)}
-                        </span>
-                      ))}
+                      {headerEntries.map(([hk, hv]) => {
+                        const isSensitive = /authorization|api[-_]?key|token|secret|password|bearer|cookie/i.test(hk);
+                        return (
+                          <span key={hk} className="bg-background px-1.5 py-0.5 rounded border border-border/60">
+                            {hk}: {isSensitive ? "••••••••" : String(hv)}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

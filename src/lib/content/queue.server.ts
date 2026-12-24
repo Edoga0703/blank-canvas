@@ -26,7 +26,8 @@ export async function reconcileMasterPostStatus(postId: string, companyId: strin
     .from("content_post_targets")
     .select("status")
     .eq("post_id", postId)
-    .eq("company_id", companyId);
+    .eq("company_id", companyId)
+    .limit(100);
 
   if (error || !targets || targets.length === 0) {
     return "draft";
@@ -52,6 +53,7 @@ export async function reconcileMasterPostStatus(postId: string, companyId: strin
   const hasPublished = statuses.some((s: string) => s === "published");
   const allAwaitingCreator = statuses.every((s: string) => s === "awaiting_creator_post");
   const hasAwaitingCreator = statuses.some((s: string) => s === "awaiting_creator_post");
+  const allCancelled = statuses.every((s: string) => s === "cancelled");
   const allFailed = statuses.every((s: string) => ["failed_terminal", "failed", "cancelled"].includes(s));
 
   let aggregateStatus = "draft";
@@ -59,6 +61,8 @@ export async function reconcileMasterPostStatus(postId: string, companyId: strin
     aggregateStatus = "published";
   } else if (allAwaitingCreator) {
     aggregateStatus = "awaiting_creator_post";
+  } else if (allCancelled) {
+    aggregateStatus = "cancelled";
   } else if (allFailed) {
     aggregateStatus = "failed";
   } else if (hasPublished) {
@@ -119,6 +123,7 @@ export async function claimAndProcessTarget(
   const companyId = target.company_id;
   const platform = target.platform as SocialPlatform;
   let remotePublishSucceeded = false;
+  let remotePublishState: "published" | "awaiting_creator_post" | null = null;
   let capturedExternalId: string | null = null;
 
   try {
@@ -141,7 +146,8 @@ export async function claimAndProcessTarget(
           updated_at: new Date().toISOString(),
         })
         .eq("id", targetId)
-        .eq("company_id", companyId);
+        .eq("company_id", companyId)
+        .eq("lease_owner", workerId);
 
       return {
         claimed: true,
@@ -167,7 +173,8 @@ export async function claimAndProcessTarget(
           updated_at: new Date().toISOString(),
         })
         .eq("id", targetId)
-        .eq("company_id", companyId);
+        .eq("company_id", companyId)
+        .eq("lease_owner", workerId);
 
       await reconcileMasterPostStatus(postId, companyId);
       return {
@@ -226,9 +233,11 @@ export async function claimAndProcessTarget(
 
     if (result.state === "published" || result.state === "scheduled_on_provider") {
       remotePublishSucceeded = true;
+      remotePublishState = "published";
       capturedExternalId = result.externalPostId || null;
     } else if (result.state === "awaiting_creator_post" && result.externalPostId) {
       remotePublishSucceeded = true;
+      remotePublishState = "awaiting_creator_post";
       capturedExternalId = result.externalPostId;
     }
 
@@ -396,16 +405,17 @@ export async function claimAndProcessTarget(
   } catch (err: any) {
     // P0.C: Se o envio remoto já foi aceito pelo provedor, NUNCA marcar como failed_terminal para não duplicar post!
     if (remotePublishSucceeded && capturedExternalId) {
-      console.error(`[queue.server] Falha local de persistência após confirmação remota da publicação (${capturedExternalId}):`, err);
+      const fallbackStatus = remotePublishState ?? "published";
+      console.error(`[queue.server] Falha local de persistência após confirmação remota (${fallbackStatus}, ${capturedExternalId}):`, err);
       try {
         await (supabaseAdmin as any)
           .from("content_post_targets")
           .update({
-            status: "published",
+            status: fallbackStatus,
             external_post_id: capturedExternalId,
             lease_owner: null,
             lease_until: null,
-            error_message: `Publicado remotamente (${capturedExternalId}). Erro na sincronização local de banco: ${err?.message}`,
+            error_message: `Confirmado remotamente (${capturedExternalId}). Erro na sincronização local de banco: ${err?.message}`,
             updated_at: new Date().toISOString(),
           })
           .eq("id", targetId)
@@ -420,7 +430,7 @@ export async function claimAndProcessTarget(
           targetId,
           postId,
           platform,
-          status: "published",
+          status: fallbackStatus,
           externalPostId: capturedExternalId,
         },
       };

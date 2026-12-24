@@ -5,11 +5,11 @@ import { monthRange, previousOf } from "./comercial-range";
 import { z } from "zod";
 
 const rangeInput = z.object({
-  periodo: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  companyId: z.string().optional(),
-  ownerId: z.string().optional(),
+  periodo: z.string().trim().max(32).optional(),
+  from: z.string().trim().max(64).optional(),
+  to: z.string().trim().max(64).optional(),
+  companyId: z.string().trim().max(64).optional(),
+  ownerId: z.string().trim().max(64).optional(),
 });
 
 function safeRange(from?: string, to?: string): { from: string; to: string } {

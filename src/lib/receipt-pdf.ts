@@ -29,7 +29,7 @@ export type ReceiptItem = { nome: string; quantidade: number; total_cents: numbe
 
 async function imageData(url: string): Promise<string | null> {
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return null;
     const blob = await response.blob();
     return await new Promise((resolve) => {

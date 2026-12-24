@@ -523,11 +523,24 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
 
   try {
     const triggerTypeCandidate = String(name || "").replace(/\.v\d+$/, "");
+    const triggerTypeMap: Record<string, string[]> = {
+      "webhook.inbound_received": ["webhook.inbound"],
+      "crm.card.stage_changed": ["crm.card_stage_changed"],
+      "crm.card.created": ["crm.card_created"],
+      "crm.card.owner_changed": ["crm.card_owner_changed"],
+      "crm.card.tags_changed": ["crm.card_tags_changed"],
+    };
+    const triggerTypes = triggerTypeMap[triggerTypeCandidate]
+      ? [...triggerTypeMap[triggerTypeCandidate]]
+      : [triggerTypeCandidate];
+    if (triggerTypeCandidate === "messaging.inbound_received" && payload?.channel === "telegram") {
+      triggerTypes.push("telegram.business_message_received");
+    }
     const { data: idxRows, error: idxErr } = await (supabaseAdmin as any)
       .from("automation_trigger_index")
       .select("workflow_id, version_id")
       .eq("company_id", companyId)
-      .eq("trigger_type", triggerTypeCandidate);
+      .in("trigger_type", triggerTypes);
 
     if (!idxErr && Array.isArray(idxRows) && idxRows.length > 0) {
       const seen = new Set<string>();

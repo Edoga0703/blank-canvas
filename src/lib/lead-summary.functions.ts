@@ -5,9 +5,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const requestLeadSummary = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({
-    cardId: z.string(),
+    cardId: z.string().trim().min(1).max(64),
     companyId: z.string().uuid(),
-    numero: z.string().trim().min(1),
+    numero: z.string().trim().min(1).max(32),
   }).parse(data))
   .handler(async ({ data, context }) => {
     const { companyId, numero } = data;

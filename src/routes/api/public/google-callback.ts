@@ -26,6 +26,7 @@ export const Route = createFileRoute("/api/public/google-callback")({
             code, client_id: clientId, client_secret: clientSecret,
             redirect_uri: redirectUri, grant_type: "authorization_code",
           }),
+          signal: AbortSignal.timeout(15_000),
         });
         const tok = await tokRes.json();
         if (!tok.access_token) {
@@ -38,6 +39,7 @@ export const Route = createFileRoute("/api/public/google-callback")({
         try {
           const infoRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
             headers: { Authorization: `Bearer ${tok.access_token}` },
+            signal: AbortSignal.timeout(10_000),
           });
           const info = await infoRes.json();
           email = info?.email ?? null;

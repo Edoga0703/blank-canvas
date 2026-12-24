@@ -256,12 +256,14 @@ export const obterConfigAssistenteChat = createServerFn({ method: "POST" })
 export const salvarConfigAssistenteChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { defaultInstruction: string }) => ({
-    defaultInstruction: String(d?.defaultInstruction || "").trim().slice(0, 1000),
+    defaultInstruction: typeof d?.defaultInstruction === "string" ? d.defaultInstruction.trim().slice(0, 1000) : "",
   }))
   .handler(async ({ context, data }): Promise<{ ok: boolean; defaultInstruction: string }> => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "agente.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     await assertCortesia(companyId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
@@ -285,7 +287,10 @@ export const salvarConfigAssistenteChat = createServerFn({ method: "POST" })
         ordem: 0,
         favorito: false,
       });
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[chat-assist] salvarConfigAssistenteChat error:", error.message);
+        throw new Error("No se pudo guardar la configuración del asistente.");
+      }
     }
 
     return { ok: true, defaultInstruction: data.defaultInstruction };
@@ -295,17 +300,21 @@ export const salvarConfigAssistenteChat = createServerFn({ method: "POST" })
 export const sugerirProximaMensagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; instrucao?: string | null; language?: string | null }) => {
-    const numero = String(d?.numero || "").trim();
+    const numero = typeof d?.numero === "string" ? d.numero.trim().slice(0, 64) : "";
     if (!numero) throw new Error("Conversa inválida.");
     return {
       numero,
-      instrucao: d?.instrucao ? String(d.instrucao).trim().slice(0, 500) : null,
-      language: d?.language ? String(d.language).trim().slice(0, 12) : null,
+      instrucao: typeof d?.instrucao === "string" && d.instrucao.trim() ? d.instrucao.trim().slice(0, 500) : null,
+      language: typeof d?.language === "string" && d.language.trim() ? d.language.trim().slice(0, 12) : null,
     };
   })
   .handler(async ({ context, data }): Promise<AssistResult> => {
     try {
       const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+      const { assertPermission } = await import("./permissions.server");
+      await assertPermission(context.supabase, companyId, context.userId, "conversas.view");
+      const { assertCompanyCanUseAi } = await import("./billing/access.server");
+      await assertCompanyCanUseAi(companyId);
       await assertCortesia(companyId, context.userId);
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -382,18 +391,22 @@ export const sugerirProximaMensagem = createServerFn({ method: "POST" })
 export const estruturarMensagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { rascunho: string; numero?: string | null; instrucao?: string | null; language?: string | null }) => {
-    const rascunho = String(d?.rascunho || "").trim();
+    const rascunho = typeof d?.rascunho === "string" ? d.rascunho.trim().slice(0, 4000) : "";
     if (rascunho.length < 2) throw new Error("Escribe una idea para que la IA la mejore.");
     return {
       rascunho,
-      numero: d?.numero ?? null,
-      instrucao: d?.instrucao ? String(d.instrucao).trim().slice(0, 500) : null,
-      language: d?.language ? String(d.language).trim().slice(0, 12) : null,
+      numero: typeof d?.numero === "string" && d.numero.trim() ? d.numero.trim().slice(0, 64) : null,
+      instrucao: typeof d?.instrucao === "string" && d.instrucao.trim() ? d.instrucao.trim().slice(0, 500) : null,
+      language: typeof d?.language === "string" && d.language.trim() ? d.language.trim().slice(0, 12) : null,
     };
   })
   .handler(async ({ context, data }): Promise<AssistResult> => {
     try {
       const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+      const { assertPermission } = await import("./permissions.server");
+      await assertPermission(context.supabase, companyId, context.userId, "conversas.view");
+      const { assertCompanyCanUseAi } = await import("./billing/access.server");
+      await assertCompanyCanUseAi(companyId);
       await assertCortesia(companyId, context.userId);
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 

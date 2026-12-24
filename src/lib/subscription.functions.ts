@@ -10,8 +10,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const cancelMySubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string; imediato?: boolean }) => ({
-    companyId: String(d.companyId),
-    imediato: !!d.imediato,
+    companyId: String(d.companyId).slice(0, 64),
+    imediato: d.imediato === true,
   }))
   .handler(async ({ context, data }) => {
     // Valida acesso do usuário à empresa com permissão canônica não delegável de billing
@@ -82,7 +82,7 @@ export const cancelMySubscription = createServerFn({ method: "POST" })
 /** Reativa se o cancelamento ainda for cancel_at_period_end e a assinatura estiver ativa. */
 export const reactivateMySubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { companyId: string }) => ({ companyId: String(d.companyId) }))
+  .inputValidator((d: { companyId: string }) => ({ companyId: String(d.companyId).slice(0, 64) }))
   .handler(async ({ context, data }) => {
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(

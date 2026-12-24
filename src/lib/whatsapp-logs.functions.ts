@@ -24,7 +24,7 @@ export const listWaCompanies = createServerFn({ method: "POST" })
 export const listWaConversations = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string; search?: string | null }) => ({
-    companyId: String(d.companyId),
+    companyId: String(d.companyId ?? "").trim().slice(0, 64),
     search: d.search ? String(d.search).slice(0, 60) : null,
   }))
   .handler(async ({ context, data }) => {
@@ -64,8 +64,8 @@ export const listWaConversations = createServerFn({ method: "POST" })
 export const listWaConversationEvents = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { companyId: string; numero: string; limit?: number }) => ({
-    companyId: String(d.companyId),
-    numero: String(d.numero),
+    companyId: String(d.companyId ?? "").trim().slice(0, 64),
+    numero: String(d.numero ?? "").trim().slice(0, 32),
     limit: Number.isFinite(d.limit) ? Math.max(50, Math.min(500, Math.floor(d.limit as number))) : 200,
   }))
   .handler(async ({ context, data }) => {

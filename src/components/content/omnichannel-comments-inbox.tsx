@@ -119,7 +119,7 @@ function PlatformIcon({ platform, className = "size-4" }: { platform: SocialPlat
 }
 
 export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: string }) {
-  const { t, localeCode } = useLanguage();
+  const { t, tr, localeCode } = useLanguage();
   const [comments, setComments] = useState<ExtendedComment[]>([]);
   const [relatedComments, setRelatedComments] = useState<ExtendedComment[]>([]);
   const [postsList, setPostsList] = useState<PostSummary[]>([]);
@@ -185,7 +185,10 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
     };
   }, [listTemplatesFn]);
 
+  const loadReqRef = useRef(0);
+
   const loadComments = async () => {
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     try {
       const res: any = await listCommentsFn({
@@ -198,6 +201,7 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
           offset: 0,
         },
       });
+      if (reqId !== loadReqRef.current) return;
       if (res?.counts) {
         setCounts({
           pending: Number(res.counts.pending ?? 0),
@@ -218,14 +222,15 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
         setIsRealData(false);
       }
     } catch {
-      setIsRealData(false);
+      if (reqId === loadReqRef.current) setIsRealData(false);
     } finally {
-      setLoading(false);
+      if (reqId === loadReqRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     let alive = true;
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     listCommentsFn({
       data: {
@@ -238,7 +243,7 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
       },
     })
       .then((res: any) => {
-        if (!alive) return;
+        if (!alive || reqId !== loadReqRef.current) return;
         if (res?.counts) {
           setCounts({
             pending: Number(res.counts.pending ?? 0),
@@ -260,10 +265,10 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
         }
       })
       .catch(() => {
-        if (alive) setIsRealData(false);
+        if (alive && reqId === loadReqRef.current) setIsRealData(false);
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (alive && reqId === loadReqRef.current) setLoading(false);
       });
 
     return () => {
@@ -389,10 +394,20 @@ export function OmnichannelCommentsInbox({ initialPostId }: { initialPostId?: st
     setEmojiOpenMap((prev) => ({ ...prev, [threadKey]: false }));
   };
 
-  const handleCopyReply = (text: string) => {
+  const handleCopyReply = async (text: string) => {
     if (!text.trim()) return;
-    void navigator.clipboard.writeText(text);
-    toast.success(t("content.copied_reply", "Texto copiado al portapapeles."));
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t("content.copied_reply", "Texto copiado al portapapeles."));
+    } catch {
+      toast.error(
+        tr(
+          "No se pudo copiar al portapapeles.",
+          "Não foi possível copiar para a área de transferência.",
+          "Could not copy to clipboard.",
+        ),
+      );
+    }
   };
 
   const handleAiSuggest = async (group: CommentThreadGroup, targetComment: ExtendedComment) => {

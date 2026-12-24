@@ -6,16 +6,36 @@ import { resolveCompanyIdCached } from "./company-cache";
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
-async function ctx(supabase: any, userId: string) {
+async function ctx(
+  supabase: any,
+  userId: string,
+  opts?: { requireWrite?: boolean; requireCredits?: boolean },
+) {
   const companyId = await resolveCompanyIdCached(supabase, userId);
   const { data: cu } = await supabase
     .from("company_user")
     .select("role")
     .eq("company_id", companyId)
     .eq("user_id", userId)
+    .eq("ativo", true)
     .maybeSingle();
   const role = (cu?.role as string) || "atendente";
   const isManager = role === "owner" || role === "admin";
+  if (opts?.requireWrite || opts?.requireCredits) {
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
+  }
+  if (opts?.requireCredits) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      throw new Error("Saldo de créditos de IA esgotado. Recarregue seus créditos para continuar.");
+    }
+  }
   const { data: co } = await supabase
     .from("company")
     .select("funcoes_individuais")
@@ -407,9 +427,7 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
   })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
-    const { assertCompanyCanWrite } = await import("./billing/access.server");
-    await assertCompanyCanWrite(c.companyId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (data.id) await assertCanEdit(supabase, c, data.id);
     if (!c.isManager && data.profissional_id && data.profissional_id !== c.userId) {
       throw new Error("Você só pode agendar na sua própria agenda.");
@@ -650,7 +668,7 @@ export const moverCompromisso = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     await assertCanEdit(supabase, c, data.id);
     if (!c.isManager && data.profissional_id && data.profissional_id !== c.userId) {
       throw new Error("Você só pode mover compromissos na sua própria agenda.");
@@ -727,7 +745,7 @@ export const setStatusCompromisso = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     await assertCanEdit(supabase, c, data.id);
     const patch: any = { status: data.status };
     if (data.status === "cancelado") patch.cancelado_em = new Date().toISOString();
@@ -784,9 +802,7 @@ export const excluirItem = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
-    const { assertCompanyCanWrite } = await import("./billing/access.server");
-    await assertCompanyCanWrite(c.companyId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     await assertCanEdit(supabase, c, data.id);
     const { data: atual } = await supabase
       .from("mensagem_agendada")
@@ -845,7 +861,7 @@ export const acaoEmMassa = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager) throw new Error("Apenas administradores podem executar ações em massa.");
     if (!Array.isArray(data.ids) || !data.ids.length) return { ok: true, afetados: 0 };
 
@@ -950,10 +966,24 @@ export const saveBloqueio = createServerFn({ method: "POST" })
     fim: string;
     motivo?: string | null;
     tipo?: string | null;
-  }) => d)
+  }) => {
+    const inicio = typeof d?.inicio === "string" ? d.inicio.trim().slice(0, 64) : "";
+    const fim = typeof d?.fim === "string" ? d.fim.trim().slice(0, 64) : "";
+    if (!inicio || !fim || Number.isNaN(Date.parse(inicio)) || Number.isNaN(Date.parse(fim))) {
+      throw new Error("Período do bloqueio inválido.");
+    }
+    return {
+      id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) || null : null,
+      user_id: typeof d?.user_id === "string" ? d.user_id.trim().slice(0, 64) || null : null,
+      inicio,
+      fim,
+      motivo: typeof d?.motivo === "string" ? d.motivo.trim().slice(0, 500) || null : null,
+      tipo: typeof d?.tipo === "string" ? d.tipo.trim().slice(0, 40) || "bloqueio" : "bloqueio",
+    };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager && (!data.user_id || data.user_id !== c.userId)) {
       throw new Error("Você só pode bloquear horários da sua agenda.");
     }
@@ -997,10 +1027,14 @@ export const saveBloqueio = createServerFn({ method: "POST" })
 
 export const deleteBloqueio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => {
+    const id = typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "";
+    if (!id) throw new Error("ID do bloqueio é obrigatório.");
+    return { id };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     let delQuery = supabase
       .from("agenda_bloqueio")
       .delete()
@@ -1030,10 +1064,32 @@ export const saveMensagemProgramada = createServerFn({ method: "POST" })
     appointment_id?: string | null;
     profissional_id?: string | null;
     link_reuniao?: string | null;
-  }) => d)
+  }) => {
+    const numero = typeof d?.numero === "string" ? d.numero.trim().slice(0, 32) : "";
+    const mensagem = typeof d?.mensagem === "string" ? d.mensagem.trim().slice(0, 4000) : "";
+    const agendado_para = typeof d?.agendado_para === "string" ? d.agendado_para.trim().slice(0, 64) : "";
+    if (!numero || !mensagem || !agendado_para || Number.isNaN(Date.parse(agendado_para))) {
+      throw new Error("Dados da mensagem programada inválidos.");
+    }
+    const rawLink = typeof d?.link_reuniao === "string" ? d.link_reuniao.trim().slice(0, 1000) : "";
+    const link_reuniao = rawLink && /^https?:\/\//i.test(rawLink) ? rawLink : null;
+    return {
+      id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) || null : null,
+      card_id: typeof d?.card_id === "string" ? d.card_id.trim().slice(0, 64) || null : null,
+      numero,
+      nome_lead: typeof d?.nome_lead === "string" ? d.nome_lead.trim().slice(0, 160) || null : null,
+      titulo: typeof d?.titulo === "string" ? d.titulo.trim().slice(0, 200) || null : null,
+      mensagem,
+      canal: typeof d?.canal === "string" ? d.canal.trim().slice(0, 32) || "whatsapp" : "whatsapp",
+      agendado_para,
+      appointment_id: typeof d?.appointment_id === "string" ? d.appointment_id.trim().slice(0, 64) || null : null,
+      profissional_id: typeof d?.profissional_id === "string" ? d.profissional_id.trim().slice(0, 64) || null : null,
+      link_reuniao,
+    };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     const cardId = await garantirContatoNoCrm(c.companyId, data.card_id, data.numero, data.nome_lead);
     const payload: any = {
       company_id: c.companyId,
@@ -1070,14 +1126,21 @@ export const saveMensagemProgramada = createServerFn({ method: "POST" })
     return { ok: true, id: row?.id };
   });
 
+const ALLOWED_MENSAGEM_ACOES = new Set(["cancelar", "reenviar", "enviar_agora", "duplicar"] as const);
+
 export const acaoMensagem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; acao: "cancelar" | "reenviar" | "enviar_agora" | "duplicar" }) => d)
+  .inputValidator((d: { id: string; acao: "cancelar" | "reenviar" | "enviar_agora" | "duplicar" }) => {
+    const id = typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "";
+    if (!id) throw new Error("ID da mensagem é obrigatório.");
+    if (typeof d?.acao !== "string" || !ALLOWED_MENSAGEM_ACOES.has(d.acao as any)) {
+      throw new Error("Ação inválida.");
+    }
+    return { id, acao: d.acao as "cancelar" | "reenviar" | "enviar_agora" | "duplicar" };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
-    const { assertCompanyCanWrite } = await import("./billing/access.server");
-    await assertCompanyCanWrite(c.companyId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     await assertCanEdit(supabase, c, data.id);
     const { data: row } = await supabase
       .from("mensagem_agendada")
@@ -1213,12 +1276,13 @@ export const acaoMensagem = createServerFn({ method: "POST" })
       return { ok: true };
     } catch (e: any) {
       const msg = e?.message || "Falha no envio";
+      console.error("[agenda.acaoMensagem] send error:", msg);
       await supabase
         .from("mensagem_agendada")
-        .update({ status: "erro", erro: msg, motivo_falha: msg, updated_at: new Date().toISOString() })
+        .update({ status: "erro", erro: msg.slice(0, 500), motivo_falha: msg.slice(0, 500), updated_at: new Date().toISOString() })
         .eq("id", data.id)
         .eq("company_id", c.companyId);
-      throw new Error(msg);
+      throw new Error("Não foi possível enviar a mensagem no momento.");
     }
   });
 
@@ -1234,10 +1298,23 @@ export const saveTipoAgendamento = createServerFn({ method: "POST" })
     cor?: string;
     duracao_padrao_min?: number;
     ativo?: boolean;
-  }) => d)
+  }) => {
+    const nome = typeof d?.nome === "string" ? d.nome.trim().slice(0, 120) : "";
+    if (!nome) throw new Error("Informe o nome do tipo de agendamento.");
+    const cor = typeof d?.cor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(d.cor.trim()) ? d.cor.trim() : "#0B22FE";
+    const durRaw = Number(d?.duracao_padrao_min);
+    const duracao_padrao_min = Number.isFinite(durRaw) ? Math.min(1440, Math.max(5, Math.round(durRaw))) : 30;
+    return {
+      id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) || null : null,
+      nome,
+      cor,
+      duracao_padrao_min,
+      ativo: d?.ativo === undefined ? true : d.ativo === true,
+    };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager) throw new Error("Sem permissão para alterar tipos de agendamento.");
     const payload = {
       company_id: c.companyId,
@@ -1262,10 +1339,14 @@ export const saveTipoAgendamento = createServerFn({ method: "POST" })
 
 export const deleteTipoAgendamento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => {
+    const id = typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "";
+    if (!id) throw new Error("ID inválido.");
+    return { id };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager) throw new Error("Sem permissão.");
     const { error } = await supabase
       .from("agenda_tipo")
@@ -1306,10 +1387,36 @@ export const saveDisponibilidade = createServerFn({ method: "POST" })
     antecedencia_min_min?: number;
     antecedencia_max_dias?: number;
     timezone?: string;
-  }) => d)
+  }) => {
+    const hhmm = /^\d{2}:\d{2}(:\d{2})?$/;
+    const rawRegras = Array.isArray(d?.regras) ? d.regras.slice(0, 14) : [];
+    const regras = rawRegras
+      .filter((r) => r && typeof r === "object")
+      .map((r) => ({
+        weekday: Math.min(6, Math.max(0, Math.round(Number(r.weekday) || 0))),
+        ativo: r.ativo === true,
+        start_time: typeof r.start_time === "string" && hhmm.test(r.start_time.trim()) ? r.start_time.trim() : "09:00",
+        end_time: typeof r.end_time === "string" && hhmm.test(r.end_time.trim()) ? r.end_time.trim() : "18:00",
+        interval_start: typeof r.interval_start === "string" && hhmm.test(r.interval_start.trim()) ? r.interval_start.trim() : null,
+        interval_end: typeof r.interval_end === "string" && hhmm.test(r.interval_end.trim()) ? r.interval_end.trim() : null,
+      }));
+    const clamp = (v: unknown, def: number, min: number, max: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
+    };
+    return {
+      user_id: typeof d?.user_id === "string" ? d.user_id.trim().slice(0, 64) || null : null,
+      regras,
+      duracao_padrao_min: clamp(d?.duracao_padrao_min, 30, 5, 1440),
+      folga_min: clamp(d?.folga_min, 0, 0, 480),
+      antecedencia_min_min: clamp(d?.antecedencia_min_min, 0, 0, 10080),
+      antecedencia_max_dias: clamp(d?.antecedencia_max_dias, 60, 1, 365),
+      timezone: typeof d?.timezone === "string" && d.timezone.trim() ? d.timezone.trim().slice(0, 64) : "America/Sao_Paulo",
+    };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager && data.user_id !== c.userId) {
       throw new Error("Você só pode configurar a sua disponibilidade.");
     }
@@ -1344,10 +1451,15 @@ export const saveDisponibilidade = createServerFn({ method: "POST" })
 
 export const saveLocal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id?: string | null; nome: string; endereco: string; padrao?: boolean }) => d)
+  .inputValidator((d: { id?: string | null; nome: string; endereco: string; padrao?: boolean }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) || null : null,
+    nome: typeof d?.nome === "string" ? d.nome.trim().slice(0, 160) : "",
+    endereco: typeof d?.endereco === "string" ? d.endereco.trim().slice(0, 500) : "",
+    padrao: d?.padrao === true,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager) throw new Error("Sem permissão para alterar locais de atendimento.");
     const nome = (typeof data.nome === "string" ? data.nome : "").trim();
     const endereco = (typeof data.endereco === "string" ? data.endereco : "").trim();
@@ -1375,10 +1487,14 @@ export const saveLocal = createServerFn({ method: "POST" })
 
 export const deleteLocal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => {
+    const id = typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "";
+    if (!id) throw new Error("ID inválido.");
+    return { id };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const c = await ctx(supabase, userId);
+    const c = await ctx(supabase, userId, { requireWrite: true });
     if (!c.isManager) throw new Error("Sem permissão para alterar locais de atendimento.");
     const { error } = await supabase
       .from("agenda_local")
@@ -1401,11 +1517,17 @@ export const gerarMensagemIA = createServerFn({ method: "POST" })
     data?: string | null;
     hora?: string | null;
     language?: string | null;
-  }) => d)
+  }) => ({
+    nome: typeof d?.nome === "string" ? d.nome.trim().slice(0, 160) || null : null,
+    objetivo: typeof d?.objetivo === "string" ? d.objetivo.trim().slice(0, 1000) || null : null,
+    data: typeof d?.data === "string" ? d.data.trim().slice(0, 32) || null : null,
+    hora: typeof d?.hora === "string" ? d.hora.trim().slice(0, 16) || null : null,
+    language: typeof d?.language === "string" ? d.language.trim().slice(0, 12) || null : null,
+  }))
   .handler(async ({ data, context }) => {
     try {
       const { supabase, userId } = context;
-      const c = await ctx(supabase, userId);
+      const c = await ctx(supabase, userId, { requireWrite: true, requireCredits: true });
       const { assertCompanyCanUseAi } = await import("./billing/access.server");
       await assertCompanyCanUseAi(c.companyId);
 

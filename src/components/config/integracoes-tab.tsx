@@ -128,7 +128,8 @@ export function IntegracoesTab() {
       mensagem: (data.get("mensagem")||"").toString()
     }, (function(){ try { return JSON.parse(sessionStorage.getItem("capiversa_track")||"{}"); } catch(e){ return {}; } })());
     fetch(ENDPOINT, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body) })
-      .then(function(r){ if(r.ok){ f.reset(); (f.dataset.capiversaRedirect ? location.href = f.dataset.capiversaRedirect : alert("Recebemos seu contato!")); } else { alert("Erro ao enviar."); } });
+      .then(function(r){ if(r.ok){ f.reset(); (f.dataset.capiversaRedirect ? location.href = f.dataset.capiversaRedirect : alert("Recebemos seu contato!")); } else { alert("Erro ao enviar. Tente novamente."); } })
+      .catch(function(){ alert("Erro ao enviar. Verifique sua conexão e tente novamente."); });
   });
 })();
 </script>`;

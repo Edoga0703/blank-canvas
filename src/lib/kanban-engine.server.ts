@@ -224,7 +224,8 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
         await admin
           .from("crm_cards")
           .update({ regua_ultimo_disparo_em: new Date().toISOString() } as any)
-          .eq("id", card.id);
+          .eq("id", card.id)
+          .eq("company_id", card.company_id);
         return { id: card.id, status: "janela_24h_fechada" };
       }
     } catch (winErr) {

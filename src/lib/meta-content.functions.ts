@@ -11,6 +11,36 @@ type ResolvedMetaChannel = {
   provider: string;
 };
 
+function capStr(val: unknown, max: number): string {
+  return String(val ?? "").trim().slice(0, max);
+}
+
+function assertMetaId(val: unknown, label: string, max = 128): string {
+  const clean = String(val ?? "").trim();
+  if (!clean) throw new Error(`${label} é obrigatório.`);
+  if (clean.length > max || /[\s/\\?#]/.test(clean)) {
+    throw new Error(`${label} inválido.`);
+  }
+  return clean;
+}
+
+function assertSafeHttpsUrl(val: unknown, label: string): string | undefined {
+  if (typeof val !== "string") return undefined;
+  const clean = val.trim();
+  if (!clean) return undefined;
+  if (clean.length > 2048) throw new Error(`${label} excede o limite de 2048 caracteres.`);
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    throw new Error(`${label} deve ser uma URL válida.`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`${label} deve usar protocolo HTTPS.`);
+  }
+  return clean;
+}
+
 async function channelFor(
   admin: any,
   companyId: string,
@@ -82,7 +112,9 @@ async function channelFor(
 export const listMetaContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; since?: string; until?: string }) => ({
-    instanceName: String(d?.instanceName ?? "").trim(), since: (typeof d?.since === "string" ? d.since.trim() : "") || undefined, until: (typeof d?.until === "string" ? d.until.trim() : "") || undefined,
+    instanceName: capStr(d?.instanceName, 128),
+    since: capStr(d?.since, 64) || undefined,
+    until: capStr(d?.until, 64) || undefined,
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -99,10 +131,10 @@ export const listMetaContent = createServerFn({ method: "POST" })
 export const listMetaPostComments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; postId?: string }) => {
-    const instanceName = String(d?.instanceName ?? "").trim();
+    const instanceName = capStr(d?.instanceName, 128);
     const postId = String(d?.postId ?? "").trim();
     if (!instanceName || !postId) throw new Error("Canal e publicação são obrigatórios.");
-    return { instanceName, postId };
+    return { instanceName, postId: assertMetaId(postId, "Publicação") };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -119,10 +151,10 @@ export const listMetaPostComments = createServerFn({ method: "POST" })
 export const getMetaContentPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; postId?: string }) => {
-    const instanceName = String(d?.instanceName ?? "").trim();
+    const instanceName = capStr(d?.instanceName, 128);
     const postId = String(d?.postId ?? "").trim();
     if (!instanceName || !postId) throw new Error("Canal e publicação são obrigatórios.");
-    return { instanceName, postId };
+    return { instanceName, postId: assertMetaId(postId, "Publicação") };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -137,11 +169,20 @@ export const getMetaContentPost = createServerFn({ method: "POST" })
 /** Consulta métricas de Página mantendo o token exclusivamente no servidor. */
 export const getMetaInsights = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { instanceName?: string; metrics?: string[]; since?: string; until?: string }) => ({
-    instanceName: String(d?.instanceName ?? "").trim(),
-    metrics: Array.isArray(d?.metrics) && d.metrics.length ? d.metrics.slice(0, 20).map(String) : ["page_impressions", "page_engaged_users"],
-    since: (typeof d?.since === "string" ? d.since.trim() : "") || undefined, until: (typeof d?.until === "string" ? d.until.trim() : "") || undefined,
-  }))
+  .inputValidator((d: { instanceName?: string; metrics?: string[]; since?: string; until?: string }) => {
+    const cleanMetrics = Array.isArray(d?.metrics)
+      ? d.metrics
+          .slice(0, 20)
+          .map((m) => String(m ?? "").trim())
+          .filter((m) => /^[a-z0-9_]{1,64}$/i.test(m))
+      : [];
+    return {
+      instanceName: capStr(d?.instanceName, 128),
+      metrics: cleanMetrics.length ? cleanMetrics : ["page_impressions", "page_engaged_users"],
+      since: capStr(d?.since, 64) || undefined,
+      until: capStr(d?.until, 64) || undefined,
+    };
+  })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -167,9 +208,12 @@ export const listMetaAdAccounts = createServerFn({ method: "POST" })
 
 export const listMetaAdCampaigns = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { instanceName?: string; adAccountId?: string }) => ({ instanceName: String(d?.instanceName ?? "").trim(), adAccountId: String(d?.adAccountId ?? "").trim() }))
+  .inputValidator((d: { instanceName?: string; adAccountId?: string }) => ({
+    instanceName: capStr(d?.instanceName, 128),
+    adAccountId: capStr(d?.adAccountId, 64),
+  }))
   .handler(async ({ context, data }) => {
-    if (!data.adAccountId) throw new Error("Conta de anúncios obrigatória.");
+    if (!data.adAccountId || /[\s/\\?#]/.test(data.adAccountId)) throw new Error("Conta de anúncios obrigatória.");
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
@@ -182,11 +226,11 @@ export const listMetaAdCampaigns = createServerFn({ method: "POST" })
 export const updateMetaCampaignStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; campaignId?: string; status?: string }) => {
-    const instanceName = String(d?.instanceName ?? "").trim();
+    const instanceName = capStr(d?.instanceName, 128);
     const campaignId = String(d?.campaignId ?? "").trim();
     const status = String(d?.status ?? "").toUpperCase();
     if (!instanceName || !campaignId || !["ACTIVE", "PAUSED", "ARCHIVED"].includes(status)) throw new Error("Canal, campanha e status válido são obrigatórios.");
-    return { instanceName, campaignId, status: status as "ACTIVE" | "PAUSED" | "ARCHIVED" };
+    return { instanceName, campaignId: assertMetaId(campaignId, "Campanha"), status: status as "ACTIVE" | "PAUSED" | "ARCHIVED" };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -203,11 +247,14 @@ export const updateMetaCampaignStatus = createServerFn({ method: "POST" })
 export const getMetaAdInsights = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; adAccountId?: string; datePreset?: string; since?: string; until?: string }) => ({
-    instanceName: String(d?.instanceName ?? "").trim(), adAccountId: String(d?.adAccountId ?? "").trim(),
-    datePreset: (typeof d?.datePreset === "string" ? d.datePreset.trim() : "") || undefined, since: (typeof d?.since === "string" ? d.since.trim() : "") || undefined, until: (typeof d?.until === "string" ? d.until.trim() : "") || undefined,
+    instanceName: capStr(d?.instanceName, 128),
+    adAccountId: capStr(d?.adAccountId, 64),
+    datePreset: capStr(d?.datePreset, 64) || undefined,
+    since: capStr(d?.since, 64) || undefined,
+    until: capStr(d?.until, 64) || undefined,
   }))
   .handler(async ({ context, data }) => {
-    if (!data.adAccountId) throw new Error("Conta de anúncios obrigatória.");
+    if (!data.adAccountId || /[\s/\\?#]/.test(data.adAccountId)) throw new Error("Conta de anúncios obrigatória.");
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
@@ -221,15 +268,15 @@ export const getMetaAdInsights = createServerFn({ method: "POST" })
 export const replyMetaComment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { instanceName?: string; socialAccountId?: string; network?: string; commentId?: string; message?: string }) => {
-    const instanceName = String(d?.instanceName ?? "").trim();
-    const socialAccountId = String(d?.socialAccountId ?? "").trim() || undefined;
-    const network = String(d?.network ?? "").trim() || undefined;
+    const instanceName = capStr(d?.instanceName, 128);
+    const socialAccountId = capStr(d?.socialAccountId, 64) || undefined;
+    const network = capStr(d?.network, 32) || undefined;
     const commentId = String(d?.commentId ?? "").trim();
     const message = String(d?.message ?? "").trim();
     if (!commentId || !message) throw new Error("Comentario y mensaje son obligatorios.");
     if (!instanceName && !socialAccountId && !network) throw new Error("Canal o cuenta social obligatoria.");
     if (message.length > 2000) throw new Error("La respuesta excede 2.000 caracteres.");
-    return { instanceName, socialAccountId, network, commentId, message };
+    return { instanceName, socialAccountId, network, commentId: assertMetaId(commentId, "Comentario"), message };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -323,16 +370,16 @@ export const sendMetaPrivateReply = createServerFn({ method: "POST" })
     message?: string;
     authorName?: string;
   }) => {
-    const instanceName = String(d?.instanceName ?? "").trim();
-    const socialAccountId = String(d?.socialAccountId ?? "").trim() || undefined;
-    const network = String(d?.network ?? "").trim() || undefined;
+    const instanceName = capStr(d?.instanceName, 128);
+    const socialAccountId = capStr(d?.socialAccountId, 64) || undefined;
+    const network = capStr(d?.network, 32) || undefined;
     const commentId = String(d?.commentId ?? "").trim();
     const message = String(d?.message ?? "").trim();
-    const authorName = String(d?.authorName ?? "").trim() || undefined;
+    const authorName = capStr(d?.authorName, 120) || undefined;
     if (!commentId || !message) throw new Error("Comentario y mensaje privado son obligatorios.");
     if (!instanceName && !socialAccountId && !network) throw new Error("Canal o cuenta social obligatoria.");
     if (message.length > 2000) throw new Error("El mensaje privado excede 2.000 caracteres.");
-    return { instanceName, socialAccountId, network, commentId, message, authorName };
+    return { instanceName, socialAccountId, network, commentId: assertMetaId(commentId, "Comentario"), message, authorName };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -492,9 +539,10 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
     reason?: string;
     hideInMeta?: boolean;
   }) => {
-    const commentId = String(d?.commentId ?? "").trim();
+    const rawCommentId = String(d?.commentId ?? "").trim();
     const action = d?.action;
-    if (!commentId) throw new Error("commentId obligatorio.");
+    if (!rawCommentId) throw new Error("commentId obligatorio.");
+    const commentId = assertMetaId(rawCommentId, "commentId");
     if (!action || !["mark_read", "reopen", "report"].includes(action)) {
       throw new Error("Acción de moderación inválida.");
     }
@@ -530,14 +578,17 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
     const row = rows?.[0] ?? null;
     if (!row) throw new Error("Comentario no encontrado.");
 
-    const nowIso = new Date().toISOString();
+const nowIso = new Date().toISOString();
     if (data.action === "mark_read") {
       const { error } = await admin
         .from("meta_content_comments")
         .update({ status: "read", updated_at: nowIso })
         .eq("company_id", companyId)
         .eq("id", row.id);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[moderateMetaComment] mark_read error:", error.message);
+        throw new Error("No se pudo actualizar el estado del comentario.");
+      }
       return { ok: true, status: "read" as const, hiddenInMeta: false };
     }
 
@@ -547,7 +598,10 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
         .update({ status: "visible", updated_at: nowIso })
         .eq("company_id", companyId)
         .eq("id", row.id);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[moderateMetaComment] reopen error:", error.message);
+        throw new Error("No se pudo actualizar el estado del comentario.");
+      }
       return { ok: true, status: "visible" as const, hiddenInMeta: false };
     }
 
@@ -589,7 +643,10 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
       })
       .eq("company_id", companyId)
       .eq("id", row.id);
-    if (updErr) throw new Error(updErr.message);
+    if (updErr) {
+      console.error("[moderateMetaComment] report error:", updErr.message);
+      throw new Error("No se pudo guardar el reporte del comentario.");
+    }
 
     return { ok: true, status: "reported" as const, hiddenInMeta, hideWarning };
   });
@@ -597,9 +654,18 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
 /** Publica texto/link/foto em uma Página. A aprovação e as permissões da Meta continuam sendo obrigatórias. */
 export const publishMetaContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { instanceName?: string; message?: string; link?: string; photoUrl?: string }) => ({
-    instanceName: String(d?.instanceName ?? "").trim(), message: (typeof d?.message === "string" ? d.message.trim() : "") || undefined, link: (typeof d?.link === "string" ? d.link.trim() : "") || undefined, photoUrl: (typeof d?.photoUrl === "string" ? d.photoUrl.trim() : "") || undefined,
-  }))
+  .inputValidator((d: { instanceName?: string; message?: string; link?: string; photoUrl?: string }) => {
+    const message = (typeof d?.message === "string" ? d.message.trim() : "") || undefined;
+    if (message && message.length > 63_206) {
+      throw new Error("O texto da publicação excede o limite permitido.");
+    }
+    return {
+      instanceName: capStr(d?.instanceName, 128),
+      message,
+      link: assertSafeHttpsUrl(d?.link, "Link da publicação"),
+      photoUrl: assertSafeHttpsUrl(d?.photoUrl, "URL da foto"),
+    };
+  })
   .handler(async ({ context, data }) => {
     if (!data.message && !data.link && !data.photoUrl) throw new Error("Informe texto, link ou foto para publicar.");
     const companyId = await resolveCompanyId(context.supabase, context.userId);
@@ -620,7 +686,7 @@ export const publishMetaContent = createServerFn({ method: "POST" })
 /** Sincronización manual equivalente ao job periódico, limitada à empresa autenticada. */
 export const syncMetaNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { instanceName?: string; full?: boolean }) => ({ instanceName: String(d?.instanceName ?? "").trim(), full: Boolean(d?.full) }))
+  .inputValidator((d: { instanceName?: string; full?: boolean }) => ({ instanceName: capStr(d?.instanceName, 128), full: Boolean(d?.full) }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
@@ -652,7 +718,8 @@ export const syncAllMetaChannelsNow = createServerFn({ method: "POST" })
       .eq("company_id", companyId)
       .in("provider", ["meta_instagram", "meta_messenger"])
       .not("instance_token", "is", null)
-      .not("phone_number_id", "is", null);
+      .not("phone_number_id", "is", null)
+      .limit(100);
 
     const { syncMetaChannel } = await import("./meta-sync.server");
     let comments = 0;
@@ -673,7 +740,10 @@ export const syncAllMetaChannelsNow = createServerFn({ method: "POST" })
         posts += Number(res?.postsSeen ?? 0);
         syncedChannels += 1;
       } catch (err: any) {
-        errors.push(`${ch.instance_name}: ${err?.message || "error"}`);
+        const safeErr = String(err?.message || "error")
+          .replace(/access_token=[^&\s]+/gi, "access_token=<redacted>")
+          .slice(0, 200);
+        errors.push(`${ch.instance_name}: ${safeErr}`);
       }
     }
 
@@ -684,15 +754,15 @@ export const syncAllMetaChannelsNow = createServerFn({ method: "POST" })
 export const getMetaPostInsights = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { instanceName?: string; postId?: string; mediaProductType?: string }) => {
-    const instanceName = String(data?.instanceName ?? "").trim();
+    const instanceName = capStr(data?.instanceName, 128);
     const postId = String(data?.postId ?? "").trim();
     if (!instanceName || !postId) {
       throw new Error("Canal e publicação são obrigatórios.");
     }
     return {
       instanceName,
-      postId,
-      mediaProductType: String(data?.mediaProductType ?? "").toUpperCase(),
+      postId: assertMetaId(postId, "Publicação"),
+      mediaProductType: capStr(data?.mediaProductType, 32).toUpperCase(),
     };
   })
   .handler(async ({ context, data }) => {

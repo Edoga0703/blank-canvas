@@ -33,6 +33,35 @@ function redactSummaryValue(val: any): any {
   return out;
 }
 
+const GRAPH_SECRET_KEY_RE = /(token|secret|password|passwd|apikey|api[-_]?key|authorization|credential|private[-_]?key)/i;
+const GRAPH_SECRET_HEADER_RE = /^(authorization|proxy-authorization|x-api-key|api-key|x-auth-token|x-webhook-secret|cookie)$/i;
+const GRAPH_META_KEYS = new Set(["requireSecret", "secretHeader"]);
+
+function redactWorkflowGraphSecrets(val: any, depth = 0): any {
+  if (depth > 12 || val === null || val === undefined || typeof val !== "object") return val;
+  if (Array.isArray(val)) return val.map((item) => redactWorkflowGraphSecrets(item, depth + 1));
+  const obj = val as Record<string, any>;
+  if (
+    typeof obj.key === "string" &&
+    typeof obj.value === "string" &&
+    (GRAPH_SECRET_HEADER_RE.test(obj.key.trim()) || GRAPH_SECRET_KEY_RE.test(obj.key.trim()))
+  ) {
+    const trimmed = obj.value.trim();
+    const isPlaceholder = /^\{\{\s*secret[:.][^}]+\}\}$/i.test(trimmed);
+    return { ...obj, value: trimmed && !isPlaceholder ? "[REDACTED]" : obj.value };
+  }
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (!GRAPH_META_KEYS.has(k) && GRAPH_SECRET_KEY_RE.test(k) && typeof v === "string" && v.trim()) {
+      const isPlaceholder = /^\{\{\s*secret[:.][^}]+\}\}$/i.test(v.trim());
+      out[k] = isPlaceholder ? v : "[REDACTED]";
+    } else {
+      out[k] = redactWorkflowGraphSecrets(v, depth + 1);
+    }
+  }
+  return out;
+}
+
 export const automationTools: ToolDefinition[] = [
   {
     name: "list_automation_node_types",
@@ -155,10 +184,14 @@ export const automationTools: ToolDefinition[] = [
       if (wfErr) throw new Error(`Error al leer workflow: ${wfErr.message}`);
       if (!wf) throw new Error("Workflow no encontrado en esta empresa.");
 
+      const latestVersion = versions?.[0]
+        ? { ...versions[0], graph: redactWorkflowGraphSecrets(versions[0].graph) }
+        : null;
+
       return {
         ok: true,
         workflow: wf,
-        latest_version: versions?.[0] ?? null,
+        latest_version: latestVersion,
         recent_versions: (versions ?? []).map((v: any) => ({
           id: v.id,
           version_number: v.version_number,

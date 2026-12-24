@@ -73,8 +73,12 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
 
     if (data.createNew) {
       const { assertWithinLimit } = await import("./plan-limits.server");
@@ -371,8 +375,12 @@ export const setWhatsappPaused = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
     const q = supabase
       .from("whatsapp_instances")
       .select("instance_name")
@@ -388,7 +396,10 @@ export const setWhatsappPaused = createServerFn({ method: "POST" })
       .update({ paused: data.paused })
       .eq("company_id", companyId)
       .eq("instance_name", row.instance_name);
-    if (pausedErr) throw new Error(pausedErr.message);
+    if (pausedErr) {
+      console.error("[setWhatsappPaused] Error updating whatsapp_instances:", pausedErr.message);
+      throw new Error("No se pudo actualizar el estado de pausa de la instancia.");
+    }
     statusCheckCache.delete(companyId);
     return { ok: true, paused: data.paused, instanceName: row.instance_name };
   });
@@ -399,8 +410,13 @@ export const reconfigureWebhook = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
-    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para reconfigurar webhooks.");    const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para reconfigurar webhooks.");
+    await assertCompanyCanWrite(companyId);
+    const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
     let q = (sbAdminTok as any)
       .from("whatsapp_instances")
       .select("instance_name,webhook_token,provider,provider_type")
@@ -722,6 +738,9 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
           throw winErr;
         }
         console.warn("[sendWhatsappText] Verificação de janela Meta:", winErr);
+        throw new Error(
+          "No se pudo verificar la ventana oficial de 24 horas. Intenta nuevamente o envía una plantilla HSM aprobada.",
+        );
       }
     }
 
@@ -956,6 +975,9 @@ export const sendWhatsappLocation = createServerFn({ method: "POST" })
           throw winErr;
         }
         console.warn("[sendWhatsappLocation] Verificación de ventana Meta:", winErr);
+        throw new Error(
+          "No se pudo verificar la ventana oficial de 24 horas. Intenta nuevamente o envía una plantilla HSM aprobada.",
+        );
       }
     }
 
@@ -1096,11 +1118,20 @@ export const setContactIaActive = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para alterar a IA nesta conversa.");
+    await assertCompanyCanWrite(companyId);
     const { error } = await supabase.from("contact_pause").upsert(
       { company_id: companyId, user_id: userId, numero: data.numero, pausado: !data.ativa, pausado_por: data.ativa ? "sistema" : "humano", pausado_em: new Date().toISOString() } as any,
       { onConflict: "company_id,numero" },
     );
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[setContactIaActive] Error upserting contact_pause:", error.message);
+      throw new Error("No se pudo actualizar el estado de la IA para este contacto.");
+    }
     return { ok: true };
   });
 
@@ -1167,6 +1198,9 @@ export const sendWhatsappMedia = createServerFn({ method: "POST" })
           throw winErr;
         }
         console.warn("[sendWhatsappMedia] Verificação de janela Meta:", winErr);
+        throw new Error(
+          "No se pudo verificar la ventana oficial de 24 horas. Intenta nuevamente o envía una plantilla HSM aprobada.",
+        );
       }
     }
 
@@ -1433,6 +1467,9 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
           throw winErr;
         }
         console.warn("[sendWhatsappAudio] Verificación de ventana Meta:", winErr);
+        throw new Error(
+          "No se pudo verificar la ventana oficial de 24 horas. Intenta nuevamente o envía una plantilla HSM aprobada.",
+        );
       }
     }
 
@@ -1620,7 +1657,8 @@ export const sendWhatsappAudio = createServerFn({ method: "POST" })
         await (sbAdmin as any)
           .from("mensagens")
           .update({ midia_url: proxiedUrl })
-          .eq("id", insertedId);
+          .eq("id", insertedId)
+          .eq("company_id", companyId);
       } catch (err) {
         console.warn("[sendWhatsappAudio] Error generating proxied media URL:", err);
       }
@@ -2051,6 +2089,11 @@ export const handleChatAction = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertCompanyCanWrite(companyId);
 
     if (data.action === "arquivar" || data.action === "desarquivar") {
       // Interino 0 SQL: no hay columna de archivado; antes devolvía ok:true
@@ -2059,15 +2102,24 @@ export const handleChatAction = createServerFn({ method: "POST" })
       throw new Error("Archivar conversaciones aún no está disponible.");
     }
     if (data.action === "excluir" || data.action === "excluir_local") {
-      const { assertPermission } = await import("./permissions.server");
       await assertPermission(supabase, companyId, userId, "conversas.delete", "Você não tem permissão para excluir conversas.");
       const { error: delMsgError } = await supabase.from("mensagens").delete().eq("company_id", companyId).eq("numero", data.numero);
-      if (delMsgError) throw new Error(delMsgError.message);
+      if (delMsgError) {
+        console.error("[handleChatAction] Error deleting mensagens:", delMsgError.message);
+        throw new Error("No se pudieron eliminar los mensajes de la conversación.");
+      }
       const { error: clearOwnerError } = await supabase.from("crm_cards").update({ owner_id: null } as any).eq("company_id", companyId).eq("numero", data.numero);
-      if (clearOwnerError) throw new Error(clearOwnerError.message);
+      if (clearOwnerError) {
+        console.error("[handleChatAction] Error clearing card owner:", clearOwnerError.message);
+        throw new Error("No se pudo actualizar el lead asociado.");
+      }
       const { error: delCardError } = await supabase.from("crm_cards").delete().eq("company_id", companyId).eq("numero", data.numero);
-      if (delCardError) throw new Error(delCardError.message);
+      if (delCardError) {
+        console.error("[handleChatAction] Error deleting crm_cards:", delCardError.message);
+        throw new Error("No se pudo eliminar el lead de la conversación.");
+      }
     } else if (data.action === "bloquear" || data.action === "desbloquear") {
+      await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para bloquear ou desbloquear conversas.");
       const { error: pauseError } = await supabase
         .from("contact_pause")
         .upsert({
@@ -2075,7 +2127,10 @@ export const handleChatAction = createServerFn({ method: "POST" })
           numero: data.numero,
           pausado: data.action === "bloquear",
         } as any, { onConflict: "company_id,numero" });
-      if (pauseError) throw new Error(pauseError.message);
+      if (pauseError) {
+        console.error("[handleChatAction] Error updating contact_pause:", pauseError.message);
+        throw new Error("No se pudo actualizar el estado del contacto.");
+      }
     }
     return { ok: true };
   });
@@ -2086,6 +2141,12 @@ export const syncWhatsappHistory = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conexao.manage", "Sem permissão para sincronizar histórico do WhatsApp.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
 
     let inst: any = null;
@@ -2158,8 +2219,12 @@ export const connectDapiOfficial = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
     const { dapiCreateOfficialConnection, dapiGetCloudAccessToken, dapiGetCloudConnection } = await import("./dapi.server");
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
 

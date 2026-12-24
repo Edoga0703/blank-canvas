@@ -167,7 +167,7 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
       } else if (src.type === "condition.router") {
         const branches = Array.isArray((src.config as any)?.branches) ? (src.config as any).branches : [];
         for (const b of branches) if (b?.id) allowedPorts.add(String(b.id));
-        allowedPorts.add("fallback");
+        allowedPorts.add("else");
       } else if (src.type === "control.split_ab") {
         const variants = Array.isArray((src.config as any)?.variants) ? (src.config as any).variants : [];
         for (const v of variants) if (v?.id) allowedPorts.add(String(v.id));

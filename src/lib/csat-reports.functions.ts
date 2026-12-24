@@ -26,7 +26,7 @@ export type CsatAgentStat = {
 
 export const getCsatReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { dias?: number; atendenteId?: string | null }) => d ?? {})
+  .inputValidator((d: { dias?: number; atendenteId?: string | null }) => ({ dias: Number.isFinite(d?.dias) ? Math.min(365, Math.max(1, Math.floor(d.dias as number))) : 30, atendenteId: typeof d?.atendenteId === "string" ? d.atendenteId.trim().slice(0, 64) || null : null }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -56,7 +56,7 @@ export const getCsatReport = createServerFn({ method: "POST" })
         else if (data?.atendenteId) q = q.eq("enviado_por", data.atendenteId);
         return q;
       },
-      { maxRows: 50_000, pageSize: 1000 },
+      { maxRows: 10_000, pageSize: 1000 },
     );
 
     const ids = Array.from(new Set((rows ?? []).map((r: any) => r.enviado_por).filter(Boolean))) as string[];

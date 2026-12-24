@@ -25,7 +25,7 @@ export function storagePathFromUrl(url: string | null | undefined): string | nul
  */
 export const resolveChatMediaUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { messageId: string }) => d)
+  .inputValidator((d: { messageId: string }) => ({ messageId: String(d?.messageId || "").trim().slice(0, 64) }))
   .handler(async ({ context, data }) => {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.messageId ?? "");
     if (!isUuid) return { url: null as string | null, tipo: null as string | null };
@@ -304,7 +304,7 @@ export type ConversationMediaItem = {
  */
 export const getConversationMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string }) => d)
+  .inputValidator((d: { numero: string }) => ({ numero: String(d?.numero || "").trim().slice(0, 32) }))
   .handler(async ({ context, data }): Promise<ConversationMediaItem[]> => {
     const { supabase } = context;
     const companyId = await resolveCompanyIdCached(supabase, context.userId);
@@ -334,6 +334,7 @@ export const getConversationMedia = createServerFn({ method: "POST" })
           .select("mensagem_id,kind,storage_key,storage_url,provider_url,mime_type,file_name")
           .eq("company_id", companyId)
           .in("mensagem_id", ids)
+          .limit(500)
       : { data: [] };
 
     const attachmentByMsgId = new Map<string, any>();

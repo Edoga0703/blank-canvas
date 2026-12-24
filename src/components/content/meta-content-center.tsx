@@ -31,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { listMetaChannels } from "@/lib/meta.functions";
-import { getLocaleCode, getSavedLanguage } from "@/lib/i18n/context";
+import { getLocaleCode, getSavedLanguage, useLanguage } from "@/lib/i18n/context";
 import {
   getMetaContentPost,
   getMetaPostInsights,
@@ -179,6 +179,7 @@ function formatDate(value?: string) {
 }
 
 export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSelection }: Props) {
+  const { tr } = useLanguage();
   const loadChannels = useServerFn(listMetaChannels);
   const loadContent = useServerFn(listMetaContent);
   const loadPost = useServerFn(getMetaContentPost);
@@ -207,6 +208,9 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
   const [link, setLink] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const handledRequest = useRef("");
+  const contentReqRef = useRef(0);
+  const commentsReqRef = useRef(0);
+  const insightsReqRef = useRef(0);
 
   const activeChannel = useMemo(
     () => channels.find((channel) => channel.instanceName === selected) ?? null,
@@ -248,15 +252,18 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
   const refreshContent = useCallback(
     async (instanceName: string) => {
       if (!instanceName) return;
+      const reqId = ++contentReqRef.current;
       setContentLoading(true);
       try {
         const result = await loadContent({ data: { instanceName } });
+        if (reqId !== contentReqRef.current) return;
         setPosts(Array.isArray(result?.posts) ? (result.posts as MetaPost[]) : []);
       } catch (error) {
+        if (reqId !== contentReqRef.current) return;
         setPosts([]);
         toast.error(errorMessage(error));
       } finally {
-        setContentLoading(false);
+        if (reqId === contentReqRef.current) setContentLoading(false);
       }
     },
     [loadContent],
@@ -266,17 +273,20 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
     async (instanceName: string, post: MetaPost) => {
       const postId = String(post.id ?? "");
       if (!instanceName || !postId) return;
+      const reqId = ++commentsReqRef.current;
       setCommentsLoading(true);
       try {
         const result = await loadComments({ data: { instanceName, postId } });
+        if (reqId !== commentsReqRef.current) return;
         setOpenedComments(
           Array.isArray(result?.comments) ? (result.comments as MetaComment[]) : postComments(post),
         );
       } catch (error) {
+        if (reqId !== commentsReqRef.current) return;
         setOpenedComments(postComments(post));
         toast.error(errorMessage(error));
       } finally {
-        setCommentsLoading(false);
+        if (reqId === commentsReqRef.current) setCommentsLoading(false);
       }
     },
     [loadComments],
@@ -286,6 +296,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
     async (instanceName: string, post: MetaPost) => {
       const postId = String(post.id ?? "");
       if (!instanceName || !postId) return;
+      const reqId = ++insightsReqRef.current;
       setInsightsLoading(true);
       try {
         const res = await loadPostInsights({
@@ -295,6 +306,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
             mediaProductType: post.media_product_type,
           },
         });
+        if (reqId !== insightsReqRef.current) return;
         const rows = Array.isArray(res?.data) ? res.data : [];
         const formatted = rows
           .map((item: any) => {
@@ -306,9 +318,9 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
           .filter((item: any) => !Number.isNaN(item.value));
         setInsights(formatted);
       } catch {
-        setInsights([]);
+        if (reqId === insightsReqRef.current) setInsights([]);
       } finally {
-        setInsightsLoading(false);
+        if (reqId === insightsReqRef.current) setInsightsLoading(false);
       }
     },
     [loadPostInsights],
@@ -348,11 +360,17 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       openPost(local, false);
       return;
     }
+    let cancelled = false;
     void loadPost({ data: { instanceName: selected, postId: requestedPost } })
       .then((result) => {
-        if (result?.post) openPost(result.post as MetaPost, false);
+        if (!cancelled && result?.post) openPost(result.post as MetaPost, false);
       })
-      .catch((error) => toast.error(errorMessage(error)));
+      .catch((error) => {
+        if (!cancelled) toast.error(errorMessage(error));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [contentLoading, loadPost, openPost, posts, requestedPost, selected]);
 
   async function handleReply(commentId: string) {
@@ -362,7 +380,13 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
     try {
       await replyComment({ data: { instanceName: selected, commentId, message: text } });
       setReplyDrafts((current) => ({ ...current, [commentId]: "" }));
-      toast.success("Resposta publicada no comentário.");
+      toast.success(
+        tr(
+          "Respuesta publicada en el comentario.",
+          "Resposta publicada no comentário.",
+          "Reply published to comment.",
+        ),
+      );
       await refreshOpenedComments(selected, openedPost);
       await refreshContent(selected);
     } catch (error) {
@@ -374,7 +398,13 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
 
   async function handlePublish() {
     if (!selected || (!message.trim() && !link.trim() && !photoUrl.trim())) {
-      toast.error("Informe texto, link ou imagem para publicar.");
+      toast.error(
+        tr(
+          "Ingresa texto, enlace o imagen para publicar.",
+          "Informe texto, link ou imagem para publicar.",
+          "Enter text, a link, or an image to publish.",
+        ),
+      );
       return;
     }
     setPublishing(true);
@@ -390,7 +420,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       setMessage("");
       setLink("");
       setPhotoUrl("");
-      toast.success("Conteúdo publicado.");
+      toast.success(tr("Contenido publicado.", "Conteúdo publicado.", "Content published."));
       await refreshContent(selected);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -406,7 +436,11 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       const response = await runSync({ data: { instanceName: selected, full: false } });
       const result = response?.result;
       toast.success(
-        `Atualizado: ${result?.comments ?? 0} comentários e ${result?.messages ?? 0} mensagens reconciliados.`,
+        tr(
+          `Actualizado: ${result?.comments ?? 0} comentarios y ${result?.messages ?? 0} mensajes conciliados.`,
+          `Atualizado: ${result?.comments ?? 0} comentários e ${result?.messages ?? 0} mensagens reconciliados.`,
+          `Updated: ${result?.comments ?? 0} comments and ${result?.messages ?? 0} messages reconciled.`,
+        ),
       );
       await refreshContent(selected);
     } catch (error) {
@@ -810,7 +844,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                                     [commentId]: event.target.value,
                                   }))
                                 }
-                                placeholder="Responder comentário"
+                                placeholder={tr("Responder comentario", "Responder comentário", "Reply to comment")}
                                 onKeyDown={(event) => {
                                   if (event.key === "Enter" && !event.shiftKey) {
                                     event.preventDefault();
@@ -821,7 +855,8 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                               <Button
                                 size="icon"
                                 variant="outline"
-                                title="Responder"
+                                aria-label={tr("Responder comentario", "Responder comentário", "Reply to comment")}
+                                title={tr("Responder", "Responder", "Reply")}
                                 disabled={
                                   !replyDrafts[commentId]?.trim() || replyingId === commentId
                                 }

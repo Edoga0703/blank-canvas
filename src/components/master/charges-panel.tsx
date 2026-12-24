@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Loader2, RefreshCw, CheckCircle2, Search } from "lucide-react";
 import { listChargesMaster, markChargePaidMaster, syncChargeMaster } from "@/lib/billing-checkout.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 const brl = (c: number) => ((c ?? 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const usd = (c: number) => ((c ?? 0) / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -31,6 +32,7 @@ const STATUS: { id: string | null; label: string }[] = [
 /** Cobranças geradas pelo checkout manual / USD. */
 export function ChargesPanel() {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const listFn = useServerFn(listChargesMaster);
   const markFn = useServerFn(markChargePaidMaster);
   const syncFn = useServerFn(syncChargeMaster);
@@ -40,15 +42,26 @@ export function ChargesPanel() {
   const [status, setStatus] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const loadReqRef = useRef(0);
+
+  const statusOptions: { id: string | null; label: string }[] = [
+    { id: null, label: tr("Todas", "Todas", "All") },
+    { id: "pending", label: tr("Pendientes", "Aguardando", "Pending") },
+    { id: "paid", label: tr("Pagadas", "Pagas", "Paid") },
+    { id: "failed", label: tr("Fallidas", "Falhas", "Failed") },
+    { id: "canceled", label: tr("Canceladas", "Canceladas", "Canceled") },
+  ];
 
   async function load() {
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     try {
-      setRows((await listFn({ data: { status, busca } })) as any);
+      const data = (await listFn({ data: { status, busca } })) as any;
+      if (reqId === loadReqRef.current) setRows(data);
     } catch (e: any) {
-      toast.error(e?.message ?? "Erro ao carregar");
+      if (reqId === loadReqRef.current) toast.error(e?.message ?? tr("Error al cargar", "Erro ao carregar", "Failed to load"));
     } finally {
-      setLoading(false);
+      if (reqId === loadReqRef.current) setLoading(false);
     }
   }
   useEffect(() => {
@@ -63,9 +76,9 @@ export function ChargesPanel() {
           <p className="text-[12px] text-muted-foreground">{mt("Cobranças geradas dentro do sistema (Manual / USD).")}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {STATUS.map((s) => (
+          {statusOptions.map((s) => (
             <Button
-              key={s.label}
+              key={s.id ?? "all"}
               size="sm"
               variant={status === s.id ? "default" : "outline"}
               onClick={() => setStatus(s.id)}
@@ -108,12 +121,12 @@ export function ChargesPanel() {
                   )}
                 </div>
                 <div className="text-xs text-muted-foreground truncate">
-                  {c.descricao} · {metodoLabel(c.metodo)} · {c.origem}
-                  {c.ciclo_ref ? ` · ciclo ${c.ciclo_ref}` : ""}
+                  {c.descricao} · {c.metodo === "card" ? tr("Tarjeta", "Cartão", "Card") : metodoLabel(c.metodo)} · {c.origem}
+                  {c.ciclo_ref ? ` · ${tr("ciclo", "ciclo", "cycle")} ${c.ciclo_ref}` : ""}
                 </div>
                 {c.erro && <div className="text-xs text-destructive truncate">{c.erro}</div>}
               </div>
-              <div className="text-sm text-muted-foreground">{new Date(c.created_at).toLocaleDateString("pt-BR")}</div>
+              <div className="text-sm text-muted-foreground">{new Date(c.created_at).toLocaleDateString(localeCode)}</div>
               <div className="font-semibold">
                 {c.provider === "manual_usd" ? usd(c.total_cents) : brl(c.total_cents)}
               </div>
@@ -129,15 +142,16 @@ export function ChargesPanel() {
                     <Button
                       size="sm"
                       variant="outline"
+                      aria-label={tr("Sincronizar estado del cobro", "Sincronizar status da cobrança", "Sync charge status")}
                       disabled={busyId === c.id}
                       onClick={async () => {
                         setBusyId(c.id);
                         try {
                           const r: any = await syncFn({ data: { id: c.id } });
-                          toast.success(`Status: ${r?.status}`);
+                          toast.success(tr(`Estado: ${r?.status}`, `Status: ${r?.status}`, `Status: ${r?.status}`));
                           await load();
                         } catch (e: any) {
-                          toast.error(e?.message ?? "Erro");
+                          toast.error(e?.message ?? tr("Error al sincronizar", "Erro ao sincronizar", "Sync failed"));
                         } finally {
                           setBusyId(null);
                         }
@@ -151,20 +165,20 @@ export function ChargesPanel() {
                     variant="outline"
                     disabled={busyId === c.id}
                     onClick={async () => {
-                      if (!confirm("Dar baixa manual nesta cobrança?")) return;
+                      if (!confirm(tr("¿Marcar este cobro como pagado manualmente?", "Dar baixa manual nesta cobrança?", "Mark this charge as manually paid?"))) return;
                       setBusyId(c.id);
                       try {
                         await markFn({ data: { id: c.id } });
-                        toast.success("Baixa registrada");
+                        toast.success(tr("Pago manual registrado", "Baixa registrada", "Manual payment recorded"));
                         await load();
                       } catch (e: any) {
-                        toast.error(e?.message ?? "Erro");
+                        toast.error(e?.message ?? tr("Error al registrar pago", "Erro ao registrar baixa", "Failed to record payment"));
                       } finally {
                         setBusyId(null);
                       }
                     }}
                   >
-                    <CheckCircle2 className="size-3.5 mr-1" /> Baixa manual
+                    <CheckCircle2 className="size-3.5 mr-1" /> {tr("Pago manual", "Baixa manual", "Mark paid")}
                   </Button>
                 </div>
               )}

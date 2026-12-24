@@ -397,7 +397,7 @@ export async function ensureMeetLink(
     }),
     conferenceData: {
       createRequest: {
-        requestId: `capiversa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        requestId: `capiversa-${crypto.randomUUID()}`,
         conferenceSolutionKey: { type: "hangoutsMeet" },
       },
     },

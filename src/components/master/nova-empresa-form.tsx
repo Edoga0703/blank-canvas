@@ -7,14 +7,15 @@ import { toast } from "sonner";
 import { Loader2, Plus, Copy, Check } from "lucide-react";
 import { createCompanyWithOwner, listPlansBasic } from "@/lib/master.functions";
 import { useMasterT } from "@/lib/i18n/master-translations";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Plan = { id: string; nome: string; preco_cents: number; moeda: string; intervalo: string; trial_days: number };
 
-function fmt(cents: number, moeda?: string | null) {
+function fmt(cents: number, moeda?: string | null, locale = "es-419") {
   const code = moeda || "BRL";
   const value = Number.isFinite(cents) ? cents / 100 : 0;
   try {
-    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: code }).format(value);
+    return new Intl.NumberFormat(locale, { style: "currency", currency: code }).format(value);
   } catch {
     return `${code} ${value.toFixed(2)}`;
   }
@@ -22,6 +23,7 @@ function fmt(cents: number, moeda?: string | null) {
 
 export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {
   const { mt } = useMasterT();
+  const { tr, localeCode } = useLanguage();
   const create = useServerFn(createCompanyWithOwner);
   const fetchPlans = useServerFn(listPlansBasic);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -34,15 +36,20 @@ export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {
   const [created, setCreated] = useState<{ email: string; password: string | null } | null>(null);
 
   useEffect(() => {
+    let alive = true;
     void (async () => {
       try {
         const r = await fetchPlans();
+        if (!alive) return;
         setPlans(r.plans as any);
         const mid = r.plans?.find((p: any) => p.nome?.toLowerCase().includes("pro")) ?? r.plans?.[0];
         if (mid) setPlanId(mid.id);
         if (mid?.trial_days != null) setTrialDays(mid.trial_days);
-      } catch (e: any) { toast.error(e?.message); }
+      } catch (e: any) {
+        if (alive) toast.error(e?.message || tr("Error al cargar planes", "Erro ao carregar planos", "Failed to load plans"));
+      }
     })();
+    return () => { alive = false; };
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -52,11 +59,11 @@ export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {
       const r = await create({
         data: { nome, ownerEmail, planId: planId || null, trialDays, password: password || null },
       });
-      toast.success("Empresa criada e liberada com trial");
+      toast.success(tr("Empresa creada y activada con prueba", "Empresa criada e liberada com trial", "Company created and activated with trial"));
       setCreated({ email: ownerEmail, password: (r as any).tempPassword ?? (password || null) });
       setNome(""); setOwnerEmail(""); setPassword("");
       onCreated?.();
-    } catch (e: any) { toast.error(e?.message || "Falha"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error al crear empresa", "Falha ao criar empresa", "Failed to create company")); }
     finally { setBusy(false); }
   }
 
@@ -75,6 +82,7 @@ export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {
           <div>
             <Label>{mt("Senha (opcional)")}</Label>
             <Input
+              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mt("Deixe em branco para gerar automática")}
@@ -111,7 +119,7 @@ export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {
                     {sel && <Check className="size-4 text-primary" />}
                   </div>
                   <div className="text-sm text-muted-foreground mt-1">
-                    {fmt(p.preco_cents, p.moeda)}<span className="text-xs">/{p.intervalo === "month" ? "mês" : "ano"}</span>
+                    {fmt(p.preco_cents, p.moeda, localeCode)}<span className="text-xs">/{p.intervalo === "month" ? tr("mes", "mês", "mo") : tr("año", "ano", "yr")}</span>
                   </div>
                 </button>
               );
@@ -144,6 +152,15 @@ export function NovaEmpresaForm({ onCreated }: { onCreated?: () => void }) {
 }
 
 function CopyField({ label, value }: { label: string; value: string }) {
+  const { tr } = useLanguage();
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(tr("Copiado", "Copiado", "Copied"));
+    } catch {
+      toast.error(tr("No se pudo copiar", "Não foi possível copiar", "Could not copy"));
+    }
+  };
   return (
     <div className="rounded-md border bg-background p-2">
       <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
@@ -151,7 +168,8 @@ function CopyField({ label, value }: { label: string; value: string }) {
         <code className="text-xs flex-1 break-all">{value}</code>
         <Button
           size="sm" variant="ghost" type="button"
-          onClick={() => { navigator.clipboard.writeText(value); toast.success("Copiado"); }}
+          aria-label={tr(`Copiar ${label}`, `Copiar ${label}`, `Copy ${label}`)}
+          onClick={() => void handleCopy()}
         >
           <Copy className="size-3.5" />
         </Button>
