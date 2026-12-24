@@ -184,8 +184,12 @@ export const testMetaCapiConnectionFn = createServerFn({ method: "POST" })
 
     // Si NO hay Test Event Code, validamos credenciales y existencia del Dataset vía GET sin contaminar métricas reales
     try {
-      const verifyUrl = `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/${encodeURIComponent(datasetId)}?fields=id,name&access_token=${encodeURIComponent(token)}`;
-      const res = await fetch(verifyUrl, { method: "GET", signal: AbortSignal.timeout(12_000) });
+      const verifyUrl = `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/${encodeURIComponent(datasetId)}?fields=id,name`;
+      const res = await fetch(verifyUrl, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(12_000),
+      });
       const json: any = await res.json().catch(() => ({}));
       if (!res.ok || json?.error) {
         return {

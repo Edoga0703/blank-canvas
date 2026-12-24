@@ -38,16 +38,18 @@ async function getMasterAiKeys() {
 
 async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
   try {
+    const MAX_MEDIA_UNDERSTANDING_BYTES = 15 * 1024 * 1024;
     if (!url) return null;
     if (url.startsWith("data:")) {
       const commaIdx = url.indexOf(",");
       if (commaIdx === -1) return null;
       const meta = url.slice(0, commaIdx);
       const b64 = url.slice(commaIdx + 1);
+      if (b64.length > Math.ceil((MAX_MEDIA_UNDERSTANDING_BYTES * 4) / 3) + 16) return null;
       const mimeMatch = meta.match(/^data:([^;,]+)/i);
       const mime = mimeMatch?.[1] || "application/octet-stream";
       const buf = new Uint8Array(Buffer.from(b64, "base64"));
-      if (!buf.byteLength) return null;
+      if (!buf.byteLength || buf.byteLength > MAX_MEDIA_UNDERSTANDING_BYTES) return null;
       return { bytes: buf, mime };
     }
 
@@ -57,12 +59,47 @@ async function download(url: string): Promise<{ bytes: Uint8Array; mime: string 
     if (!absolute.startsWith("http")) return null;
     const { isSafeUrl } = await import("@/lib/public-security.server");
     if (!isSafeUrl(absolute)) return null;
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    await assertSafeWebhookUrlWithDns(absolute);
     const res = await fetch(absolute, {
       redirect: "manual",
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return null;
-    const buf = new Uint8Array(await res.arrayBuffer());
+    const declaredLen = Number(res.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_MEDIA_UNDERSTANDING_BYTES) return null;
+    const reader = res.body?.getReader();
+    let buf: Uint8Array;
+    if (reader) {
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > MAX_MEDIA_UNDERSTANDING_BYTES) {
+              await reader.cancel().catch(() => null);
+              return null;
+            }
+            chunks.push(value);
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      buf = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        buf.set(c, offset);
+        offset += c.byteLength;
+      }
+    } else {
+      buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.byteLength > MAX_MEDIA_UNDERSTANDING_BYTES) return null;
+    }
+    if (!buf.byteLength) return null;
     return { bytes: buf, mime: res.headers.get("content-type") || "application/octet-stream" };
   } catch {
     return null;

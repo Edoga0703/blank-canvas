@@ -24,20 +24,15 @@ const ACTIVE_GATEWAY_SECRET = GATEWAY_SECRET;
 const ENCRYPTION_KEY = crypto.createHash("sha256").update(ACTIVE_GATEWAY_SECRET).digest();
 
 function encryptSession(sessionText) {
-  try {
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv("aes-256-gcm", ENCRYPTION_KEY, iv);
-    const encrypted = Buffer.concat([cipher.update(sessionText, "utf8"), cipher.final()]);
-    const tag = cipher.getAuthTag();
-    return JSON.stringify({
-      iv: iv.toString("hex"),
-      tag: tag.toString("hex"),
-      data: encrypted.toString("hex"),
-    });
-  } catch (err) {
-    console.warn("[Gateway] Erro ao cifrar sessão, fallback texto simples:", err.message);
-    return sessionText;
-  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", ENCRYPTION_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(sessionText, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return JSON.stringify({
+    iv: iv.toString("hex"),
+    tag: tag.toString("hex"),
+    data: encrypted.toString("hex"),
+  });
 }
 
 function decryptSession(savedRaw) {
@@ -165,14 +160,60 @@ async function getOrRestoreClient(connectionId, companyId = null) {
   }
 })();
 
-// Middleware: Autenticación por cabecera secreta
+const SAFE_SESSION_SEGMENT_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+function isSafeSessionSegment(val) {
+  return typeof val === "string" && SAFE_SESSION_SEGMENT_RE.test(val);
+}
+
+function isSafeGatewayMediaUrl(raw) {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  if (parsed.username || parsed.password) return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "::" ||
+    host === "::1" ||
+    host.startsWith("127.") ||
+    host.startsWith("10.") ||
+    host.startsWith("0.") ||
+    host.startsWith("169.254.") ||
+    host.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+    /^(?:fc|fd|fe[89ab]|::ffff:|64:ff9b:)/i.test(host)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+// Middleware: Autenticación por cabecera secreta en tiempo constante
 function requireGatewayAuth(req, res, next) {
   const authHeader = req.headers.authorization;
   const secretHeader = req.headers["x-gateway-secret"];
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-  const provided = secretHeader || bearerToken;
+  const provided = typeof secretHeader === "string" && secretHeader ? secretHeader : bearerToken;
 
-  if (!provided || provided !== ACTIVE_GATEWAY_SECRET) {
+  if (!provided) {
+    return res.status(401).json({ error: "Unauthorized: Invalid or missing gateway secret" });
+  }
+  const a = crypto.createHash("sha256").update(String(provided)).digest();
+  const b = crypto.createHash("sha256").update(ACTIVE_GATEWAY_SECRET).digest();
+  if (!crypto.timingSafeEqual(a, b)) {
     return res.status(401).json({ error: "Unauthorized: Invalid or missing gateway secret" });
   }
   next();
@@ -199,6 +240,9 @@ app.post("/api/gateway/start-qr", requireGatewayAuth, async (req, res) => {
   const { companyId, connectionId } = req.body;
   if (!companyId || !connectionId) {
     return res.status(400).json({ error: "companyId and connectionId are required" });
+  }
+  if (!isSafeSessionSegment(String(companyId)) || !isSafeSessionSegment(String(connectionId))) {
+    return res.status(400).json({ error: "Invalid companyId or connectionId format" });
   }
 
   const sessionId = crypto.randomUUID();
@@ -559,6 +603,11 @@ app.post("/api/gateway/publish", requireGatewayAuth, async (req, res) => {
   try {
     const client = clientInfo.client;
     const urls = Array.isArray(mediaUrls) ? mediaUrls : mediaUrls ? [mediaUrls] : [];
+    for (const u of urls) {
+      if (!isSafeGatewayMediaUrl(u)) {
+        return res.status(400).json({ error: "Invalid or unsafe media URL blocked by security policy" });
+      }
+    }
     let primaryMessageId = "";
     let allMessageIds = [];
 
@@ -712,7 +761,14 @@ app.post("/api/gateway/backfill", requireGatewayAuth, async (req, res) => {
  */
 app.post("/api/gateway/logout/:connectionId", requireGatewayAuth, async (req, res) => {
   const { connectionId } = req.params;
+  const companyId = req.body?.companyId ? String(req.body.companyId) : null;
+  if (!isSafeSessionSegment(connectionId) || (companyId && !isSafeSessionSegment(companyId))) {
+    return res.status(400).json({ error: "Invalid connectionId or companyId format" });
+  }
   const clientInfo = activeClients.get(connectionId);
+  if (clientInfo && companyId && clientInfo.companyId && String(clientInfo.companyId) !== companyId) {
+    return res.status(403).json({ error: "Forbidden: connection belongs to another company" });
+  }
 
   if (clientInfo?.client) {
     try {
@@ -724,11 +780,14 @@ app.post("/api/gateway/logout/:connectionId", requireGatewayAuth, async (req, re
 
   activeClients.delete(connectionId);
 
-  // Borrar archivo de sesión en disco
+  // Borrar unicamente el archivo de sesión exacto en disco
   try {
     const files = await fs.readdir(SESSIONS_DIR);
     for (const f of files) {
-      if (f.includes(connectionId)) {
+      const matchesExact = companyId
+        ? f === `${companyId}_${connectionId}.session`
+        : f === `${connectionId}.session` || f.endsWith(`_${connectionId}.session`);
+      if (matchesExact) {
         await fs.unlink(path.join(SESSIONS_DIR, f)).catch(() => {});
       }
     }

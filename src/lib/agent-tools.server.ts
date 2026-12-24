@@ -406,7 +406,16 @@ export async function dispatchWebhookOutboxItem(
   const attempts = Number(outboxRow?.attempts || 0) + 1;
   const rawUrl = String(outboxRow?.url || "").trim();
 
-  if (!isSafeUrl(rawUrl)) {
+  let dnsBlocked = !isSafeUrl(rawUrl);
+  if (!dnsBlocked) {
+    try {
+      const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+      await assertSafeWebhookUrlWithDns(rawUrl);
+    } catch {
+      dnsBlocked = true;
+    }
+  }
+  if (dnsBlocked) {
     try {
       await admin
         .from("agent_webhook_outbox")
@@ -479,7 +488,37 @@ export async function dispatchWebhookOutboxItem(
 
     let rawText = "";
     try {
-      rawText = await res.text();
+      const MAX_OUTBOX_RESP_BYTES = 64 * 1024;
+      const reader = res.body?.getReader();
+      if (reader) {
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              const remaining = MAX_OUTBOX_RESP_BYTES - total;
+              if (remaining <= 0) {
+                await reader.cancel().catch(() => null);
+                break;
+              }
+              const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+              chunks.push(slice);
+              total += slice.byteLength;
+              if (total >= MAX_OUTBOX_RESP_BYTES) {
+                await reader.cancel().catch(() => null);
+                break;
+              }
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        rawText = Buffer.concat(chunks, total).toString("utf8");
+      } else {
+        rawText = (await res.text()).slice(0, MAX_OUTBOX_RESP_BYTES);
+      }
     } catch {}
     const errDetail = res.ok ? null : rawText.slice(0, 500) || `HTTP ${res.status}`;
     const finalStatus = res.ok ? "sent" : "failed";

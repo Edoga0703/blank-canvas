@@ -17,9 +17,46 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
           return new Response("Unauthorized", { status: 401 });
         }
 
+        const MAX_TG_WEBHOOK_BYTES = 2 * 1024 * 1024;
+        const declaredLen = Number(request.headers.get("content-length") || 0);
+        if (Number.isFinite(declaredLen) && declaredLen > MAX_TG_WEBHOOK_BYTES) {
+          return new Response("Payload too large", { status: 413 });
+        }
+        let rawPayload = "";
+        try {
+          const reader = request.body?.getReader();
+          if (reader) {
+            const chunks: Uint8Array[] = [];
+            let total = 0;
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value) {
+                  total += value.byteLength;
+                  if (total > MAX_TG_WEBHOOK_BYTES) {
+                    await reader.cancel().catch(() => null);
+                    return new Response("Payload too large", { status: 413 });
+                  }
+                  chunks.push(value);
+                }
+              }
+            } finally {
+              reader.releaseLock();
+            }
+            rawPayload = Buffer.concat(chunks, total).toString("utf8");
+          } else {
+            rawPayload = await request.text();
+            if (Buffer.byteLength(rawPayload, "utf8") > MAX_TG_WEBHOOK_BYTES) {
+              return new Response("Payload too large", { status: 413 });
+            }
+          }
+        } catch {
+          return new Response("Bad payload", { status: 400 });
+        }
         let update: any = null;
         try {
-          update = await request.json();
+          update = JSON.parse(rawPayload);
         } catch {
           return new Response("Bad payload", { status: 400 });
         }

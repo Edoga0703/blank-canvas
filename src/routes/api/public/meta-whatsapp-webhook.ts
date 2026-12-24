@@ -154,8 +154,41 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
       POST: async ({ request }) => {
         const startedAt = Date.now();
         const deadlineMs = startedAt + TIME_BUDGET_MS;
-        const rawText = await request.text();
-        const rawBuf = Buffer.from(rawText, "utf8");
+        const MAX_META_WA_WEBHOOK_BYTES = 5 * 1024 * 1024;
+        const declaredLen = Number(request.headers.get("content-length") || 0);
+        if (Number.isFinite(declaredLen) && declaredLen > MAX_META_WA_WEBHOOK_BYTES) {
+          return Response.json({ ok: false, error: "Payload too large" }, { status: 413 });
+        }
+        let rawBuf: Buffer;
+        const reader = request.body?.getReader();
+        if (reader) {
+          const chunks: Uint8Array[] = [];
+          let total = 0;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) {
+                total += value.byteLength;
+                if (total > MAX_META_WA_WEBHOOK_BYTES) {
+                  await reader.cancel().catch(() => null);
+                  return Response.json({ ok: false, error: "Payload too large" }, { status: 413 });
+                }
+                chunks.push(value);
+              }
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          rawBuf = Buffer.concat(chunks, total);
+        } else {
+          const fallbackText = await request.text();
+          rawBuf = Buffer.from(fallbackText, "utf8");
+          if (rawBuf.byteLength > MAX_META_WA_WEBHOOK_BYTES) {
+            return Response.json({ ok: false, error: "Payload too large" }, { status: 413 });
+          }
+        }
+        const rawText = rawBuf.toString("utf8");
         const sig = request.headers.get("x-hub-signature-256") ?? "";
         const cfg = await getMetaWhatsAppConfig();
 

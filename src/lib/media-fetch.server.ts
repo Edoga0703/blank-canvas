@@ -39,6 +39,8 @@ export async function mediaFromDirectUrl(
       console.warn("[media-direct-url] blocked SSRF url:", url.slice(0, 120));
       return null;
     }
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    await assertSafeWebhookUrlWithDns(url);
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(url, { redirect: "manual", signal: controller.signal }).finally(() => clearTimeout(t));
@@ -51,7 +53,37 @@ export async function mediaFromDirectUrl(
       console.warn("[media-direct-url] payload too large:", cl);
       return null;
     }
-    const buf = new Uint8Array(await res.arrayBuffer());
+    const reader = res.body?.getReader();
+    let buf: Uint8Array;
+    if (reader) {
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > MAX_MEDIA_BYTES) {
+              await reader.cancel().catch(() => null);
+              console.warn("[media-direct-url] stream too large:", total);
+              return null;
+            }
+            chunks.push(value);
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      buf = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        buf.set(c, offset);
+        offset += c.byteLength;
+      }
+    } else {
+      buf = new Uint8Array(await res.arrayBuffer());
+    }
     if (!buf.length || buf.byteLength > MAX_MEDIA_BYTES) return null;
     const meta = pickMeta(msg);
     return {

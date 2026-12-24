@@ -722,15 +722,71 @@ export async function dapiSendMedia(
 
   // Si la URL es una URL presignada de Cloudflare R2 (.r2.cloudflarestorage.com),
   // la descargamos en el servidor y la convertimos a Data URI Base64 para evitar rechazos de D-API
-  if (formattedUrl.startsWith("http") && formattedUrl.includes("r2.cloudflarestorage.com")) {
+  let isTrustedR2Url = false;
+  if (formattedUrl.startsWith("https://")) {
     try {
-      const r2Res = await fetch(formattedUrl, { signal: AbortSignal.timeout(15_000) });
+      const parsedR2 = new URL(formattedUrl);
+      isTrustedR2Url =
+        parsedR2.protocol === "https:" &&
+        !parsedR2.username &&
+        !parsedR2.password &&
+        parsedR2.hostname.toLowerCase().replace(/\.+$/, "").endsWith(".r2.cloudflarestorage.com");
+    } catch {
+      isTrustedR2Url = false;
+    }
+  }
+  if (isTrustedR2Url) {
+    try {
+      const MAX_DAPI_MEDIA_BYTES = 16 * 1024 * 1024;
+      const r2Res = await fetch(formattedUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
       if (r2Res.ok) {
-        const arrBuf = await r2Res.arrayBuffer();
-        if (arrBuf.byteLength > 0 && arrBuf.byteLength <= 16 * 1024 * 1024) {
-          const b64 = Buffer.from(arrBuf).toString("base64");
-          const detectedMime = (r2Res.headers.get("content-type") || defaultMime).split(";")[0].trim();
-          formattedUrl = `data:${detectedMime};base64,${b64}`;
+        const declaredLen = Number(r2Res.headers.get("content-length") || 0);
+        if (!Number.isFinite(declaredLen) || declaredLen <= MAX_DAPI_MEDIA_BYTES) {
+          const reader = r2Res.body?.getReader();
+          let bytes: Uint8Array | null = null;
+          if (reader) {
+            const chunks: Uint8Array[] = [];
+            let total = 0;
+            let exceeded = false;
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value) {
+                  total += value.byteLength;
+                  if (total > MAX_DAPI_MEDIA_BYTES) {
+                    exceeded = true;
+                    await reader.cancel().catch(() => null);
+                    break;
+                  }
+                  chunks.push(value);
+                }
+              }
+            } finally {
+              reader.releaseLock();
+            }
+            if (!exceeded && total > 0) {
+              bytes = new Uint8Array(total);
+              let offset = 0;
+              for (const c of chunks) {
+                bytes.set(c, offset);
+                offset += c.byteLength;
+              }
+            }
+          } else {
+            const arrBuf = await r2Res.arrayBuffer();
+            if (arrBuf.byteLength > 0 && arrBuf.byteLength <= MAX_DAPI_MEDIA_BYTES) {
+              bytes = new Uint8Array(arrBuf);
+            }
+          }
+          if (bytes && bytes.byteLength > 0) {
+            const b64 = Buffer.from(bytes).toString("base64");
+            const detectedMime = (r2Res.headers.get("content-type") || defaultMime).split(";")[0].trim();
+            formattedUrl = `data:${detectedMime};base64,${b64}`;
+          }
         }
       }
     } catch (dlErr: any) {
@@ -807,10 +863,57 @@ export async function dapiSendMedia(
   } catch (sendErr: any) {
     // Último fallback: si era una URL HTTP pública y D-API falló al descargarla, convertir a Base64 en servidor y reintentar
     if (formattedUrl.startsWith("http")) {
-      const dlRes = await fetch(formattedUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+      await assertSafeWebhookUrlWithDns(formattedUrl);
+      const MAX_DAPI_MEDIA_BYTES = 16 * 1024 * 1024;
+      const dlRes = await fetch(formattedUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      }).catch(() => null);
       if (dlRes && dlRes.ok) {
-        const buf = Buffer.from(await dlRes.arrayBuffer());
-        const b64Url = `data:${defaultMime.split(";")[0]};base64,${buf.toString("base64")}`;
+        const declaredLen = Number(dlRes.headers.get("content-length") || 0);
+        if (Number.isFinite(declaredLen) && declaredLen > MAX_DAPI_MEDIA_BYTES) {
+          throw sendErr;
+        }
+        const reader = dlRes.body?.getReader();
+        let bytes: Uint8Array | null = null;
+        if (reader) {
+          const chunks: Uint8Array[] = [];
+          let total = 0;
+          let exceeded = false;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) {
+                total += value.byteLength;
+                if (total > MAX_DAPI_MEDIA_BYTES) {
+                  exceeded = true;
+                  await reader.cancel().catch(() => null);
+                  break;
+                }
+                chunks.push(value);
+              }
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          if (!exceeded && total > 0) {
+            bytes = new Uint8Array(total);
+            let offset = 0;
+            for (const c of chunks) {
+              bytes.set(c, offset);
+              offset += c.byteLength;
+            }
+          }
+        } else {
+          const ab = await dlRes.arrayBuffer();
+          if (ab.byteLength > 0 && ab.byteLength <= MAX_DAPI_MEDIA_BYTES) {
+            bytes = new Uint8Array(ab);
+          }
+        }
+        if (!bytes) throw sendErr;
+        const b64Url = `data:${defaultMime.split(";")[0]};base64,${Buffer.from(bytes).toString("base64")}`;
         const retryBody = buildMediaBody(b64Url);
         res = await postWithRouteFallback<any>(
           primaryEndpoint,

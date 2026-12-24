@@ -13,7 +13,7 @@ async function graphBase(): Promise<string> {
 function assertMetaMediaUrl(rawUrl: string): string {
   const u = new URL(rawUrl);
   if (u.protocol !== "https:") throw new Error("URL de mídia Meta bloqueada (não-HTTPS)");
-  const host = u.hostname.toLowerCase();
+  const host = u.hostname.toLowerCase().replace(/\.+$/, "");
   const allowed = ALLOWED_MEDIA_HOST_SUFFIXES.some((s) => host === s.slice(1) || host.endsWith(s));
   if (!allowed) throw new Error(`Host de mídia Meta não permitido: ${host}`);
   return u.toString();
@@ -132,6 +132,10 @@ export async function metaWaSendMedia(params: {
   if (!mediaId && link && link.startsWith("data:")) {
     const match = /^data:([^;,]+)(?:;[^,]+)*;base64,(.+)$/i.exec(link);
     if (!match) throw new Error("Data URI inválida para envio via Meta Cloud API");
+    const estimatedBytes = Math.floor((match[2].length * 3) / 4);
+    if (estimatedBytes > MAX_MEDIA_BYTES) {
+      throw new Error(`Mídia excede o limite máximo de ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB para Meta Cloud API`);
+    }
     const mimeType = params.mimeType || match[1] || "audio/ogg";
     const bytes = new Uint8Array(Buffer.from(match[2], "base64"));
     const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "mp4" : "bin";

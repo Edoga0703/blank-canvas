@@ -367,8 +367,11 @@ export async function enrichCardWithMetaAdDetails(
   if (!token) return;
 
   try {
-    const url = `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/${encodeURIComponent(sourceAdId)}?fields=name,adset{id,name},campaign{id,name}&access_token=${encodeURIComponent(token)}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const url = `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/${encodeURIComponent(sourceAdId)}?fields=name,adset{id,name},campaign{id,name}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) return;
 
     const adInfo: any = await res.json().catch(() => null);
@@ -381,6 +384,7 @@ export async function enrichCardWithMetaAdDetails(
           utm_campaign: sourceAdId,
         })
         .eq("id", cardId)
+        .eq("company_id", companyId)
         .is("canal_entrada", null);
       return;
     }
@@ -400,6 +404,7 @@ export async function enrichCardWithMetaAdDetails(
       .from("crm_cards")
       .select("campos_extras")
       .eq("id", cardId)
+      .eq("company_id", companyId)
       .maybeSingle();
 
     const prevExtras = current?.campos_extras && typeof current.campos_extras === "object" ? current.campos_extras : {};
@@ -417,7 +422,7 @@ export async function enrichCardWithMetaAdDetails(
       },
     };
 
-    await (supabaseAdmin as any).from("crm_cards").update(patch).eq("id", cardId);
+    await (supabaseAdmin as any).from("crm_cards").update(patch).eq("id", cardId).eq("company_id", companyId);
   } catch (err: any) {
     console.warn("[enrichCardWithMetaAdDetails] Error:", err?.message);
   }
@@ -460,8 +465,11 @@ export async function discoverOrCreateMetaDataset(
     if (nodeId) {
       const cleanNode = String(nodeId).trim();
       const dsRes = await fetch(
-        `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/${encodeURIComponent(cleanNode)}?fields=id,name,dataset{id,name}&access_token=${encodeURIComponent(token)}`,
-        { signal: AbortSignal.timeout(10_000) },
+        `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/${encodeURIComponent(cleanNode)}?fields=id,name,dataset{id,name}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000),
+        },
       ).catch(() => null);
       if (dsRes && dsRes.ok) {
         const dsJson: any = await dsRes.json().catch(() => null);
@@ -472,8 +480,11 @@ export async function discoverOrCreateMetaDataset(
     }
 
     const meRes = await fetch(
-      `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/me/adaccounts?fields=id,name,datasets{id,name}&access_token=${encodeURIComponent(token)}`,
-      { signal: AbortSignal.timeout(10_000) },
+      `https://graph.facebook.com/${META_CAPI_GRAPH_VERSION}/me/adaccounts?fields=id,name,datasets{id,name}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10_000),
+      },
     );
     if (meRes.ok) {
       const data: any = await meRes.json().catch(() => null);

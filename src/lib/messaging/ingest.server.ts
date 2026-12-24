@@ -871,11 +871,15 @@ export async function ingestMessagingEvent(request: IngestRequest) {
                   occurredAt: event.occurredAt,
                   attachment,
                   download: async (item) => {
+                    const MAX_INGEST_MEDIA_BYTES = 25 * 1024 * 1024;
                     const url = item.providerUrl || "";
                     if (url.startsWith("data:")) {
                       const commaIdx = url.indexOf(",");
                       const meta = commaIdx !== -1 ? url.slice(0, commaIdx) : "";
                       const b64 = commaIdx !== -1 ? url.slice(commaIdx + 1) : "";
+                      if (b64.length > Math.ceil((MAX_INGEST_MEDIA_BYTES * 4) / 3) + 16) {
+                        throw new Error("Adjunto data URI excede el límite de 25 MB");
+                      }
                       const mimeMatch = meta.match(/^data:([^;,]+)/i);
                       return {
                         bytes: new Uint8Array(Buffer.from(b64, "base64")),
@@ -888,13 +892,52 @@ export async function ingestMessagingEvent(request: IngestRequest) {
                       if (!isSafeUrl(url)) {
                         throw new Error("URL de adjunto D-API bloqueada por política SSRF");
                       }
+                      const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+                      await assertSafeWebhookUrlWithDns(url);
                       const res = await fetch(url, {
                         redirect: "manual",
                         signal: AbortSignal.timeout(15_000),
                       });
                       if (res.ok) {
+                        const declaredLen = Number(res.headers.get("content-length") || 0);
+                        if (Number.isFinite(declaredLen) && declaredLen > MAX_INGEST_MEDIA_BYTES) {
+                          throw new Error("Adjunto D-API excede el límite de 25 MB");
+                        }
+                        const reader = res.body?.getReader();
+                        let bytes: Uint8Array;
+                        if (reader) {
+                          const chunks: Uint8Array[] = [];
+                          let total = 0;
+                          try {
+                            while (true) {
+                              const { done, value } = await reader.read();
+                              if (done) break;
+                              if (value) {
+                                total += value.byteLength;
+                                if (total > MAX_INGEST_MEDIA_BYTES) {
+                                  await reader.cancel().catch(() => null);
+                                  throw new Error("Adjunto D-API excede el límite de 25 MB");
+                                }
+                                chunks.push(value);
+                              }
+                            }
+                          } finally {
+                            reader.releaseLock();
+                          }
+                          bytes = new Uint8Array(total);
+                          let offset = 0;
+                          for (const c of chunks) {
+                            bytes.set(c, offset);
+                            offset += c.byteLength;
+                          }
+                        } else {
+                          bytes = new Uint8Array(await res.arrayBuffer());
+                          if (bytes.byteLength > MAX_INGEST_MEDIA_BYTES) {
+                            throw new Error("Adjunto D-API excede el límite de 25 MB");
+                          }
+                        }
                         return {
-                          bytes: new Uint8Array(await res.arrayBuffer()),
+                          bytes,
                           mimeType: res.headers.get("content-type") || item.mimeType,
                           fileName: item.fileName,
                         };

@@ -197,15 +197,19 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
 
     // 2. Tentar decodificar data URI ou baixar de URL direta
     if (!buf && msg.midia_url) {
+      const MAX_AUDIO_URL_BYTES = 15 * 1024 * 1024;
       if (msg.midia_url.startsWith("data:")) {
         const commaIdx = msg.midia_url.indexOf(",");
         if (commaIdx !== -1) {
           const b64 = msg.midia_url.slice(commaIdx + 1);
-          buf = Uint8Array.from(Buffer.from(b64, "base64"));
+          if (b64.length <= Math.ceil((24 * 1024 * 1024 * 4) / 3) + 16) {
+            buf = Uint8Array.from(Buffer.from(b64, "base64"));
+          }
         }
       } else if (msg.midia_url.startsWith("http://") || msg.midia_url.startsWith("https://")) {
         try {
           const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
+          const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
           let currentUrl = msg.midia_url;
           let fRes: Response | null = null;
           for (let hop = 0; hop <= 2; hop++) {
@@ -214,6 +218,7 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
               fRes = null;
               break;
             }
+            await assertSafeWebhookUrlWithDns(currentUrl);
             const resp = await fetch(currentUrl, {
               redirect: "manual",
               signal: AbortSignal.timeout(20_000),
@@ -231,9 +236,44 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
             break;
           }
           if (fRes?.ok) {
-            const ab = await fRes.arrayBuffer();
-            if (ab.byteLength <= 15 * 1024 * 1024) {
-              buf = new Uint8Array(ab);
+            const declaredLen = Number(fRes.headers.get("content-length") || 0);
+            if (!Number.isFinite(declaredLen) || declaredLen <= MAX_AUDIO_URL_BYTES) {
+              const reader = fRes.body?.getReader();
+              if (reader) {
+                const chunks: Uint8Array[] = [];
+                let total = 0;
+                let exceeded = false;
+                try {
+                  while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    if (value) {
+                      total += value.byteLength;
+                      if (total > MAX_AUDIO_URL_BYTES) {
+                        exceeded = true;
+                        await reader.cancel().catch(() => null);
+                        break;
+                      }
+                      chunks.push(value);
+                    }
+                  }
+                } finally {
+                  reader.releaseLock();
+                }
+                if (!exceeded && total > 0) {
+                  buf = new Uint8Array(total);
+                  let offset = 0;
+                  for (const c of chunks) {
+                    buf.set(c, offset);
+                    offset += c.byteLength;
+                  }
+                }
+              } else {
+                const ab = await fRes.arrayBuffer();
+                if (ab.byteLength <= MAX_AUDIO_URL_BYTES) {
+                  buf = new Uint8Array(ab);
+                }
+              }
             }
           }
         } catch (e) {

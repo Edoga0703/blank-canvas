@@ -146,12 +146,58 @@ async function sendFile(
 
   const isUrl = /^https?:\/\//i.test(media);
   if (isUrl) {
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    await assertSafeWebhookUrlWithDns(media);
     try {
-      const resp = await fetch(media, { signal: AbortSignal.timeout(30_000) });
+      const MAX_TG_MEDIA_BYTES = 20 * 1024 * 1024;
+      const resp = await fetch(media, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        throw new Error("Redirecionamento bloqueado por política anti-SSRF");
+      }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const arrayBuffer = await resp.arrayBuffer();
+      const declaredLen = Number(resp.headers.get("content-length") || 0);
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_TG_MEDIA_BYTES) {
+        throw new Error("Mídia excede o limite de 20 MB");
+      }
+      const reader = resp.body?.getReader();
+      let mediaBytes: Uint8Array;
+      if (reader) {
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              total += value.byteLength;
+              if (total > MAX_TG_MEDIA_BYTES) {
+                await reader.cancel().catch(() => null);
+                throw new Error("Mídia excede o limite de 20 MB");
+              }
+              chunks.push(value);
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        mediaBytes = new Uint8Array(total);
+        let offset = 0;
+        for (const c of chunks) {
+          mediaBytes.set(c, offset);
+          offset += c.byteLength;
+        }
+      } else {
+        const ab = await resp.arrayBuffer();
+        if (ab.byteLength > MAX_TG_MEDIA_BYTES) {
+          throw new Error("Mídia excede o limite de 20 MB");
+        }
+        mediaBytes = new Uint8Array(ab);
+      }
       const cType = opts?.mimetype || resp.headers.get("content-type") || "application/octet-stream";
-      blob = new Blob([arrayBuffer], { type: cType });
+      blob = new Blob([mediaBytes.buffer as ArrayBuffer], { type: cType });
     } catch (e: any) {
       console.warn(`[tg sendFile] Falha ao baixar mídia no servidor (${e?.message}), tentando URL direta...`);
       const payload: any = {
@@ -281,10 +327,16 @@ export async function tgDownloadAndStoreMedia(input: {
   const { botToken, fileId, companyId, fileName, mimeType } = input;
   try {
     const fileInfo: any = await tg(botToken, "getFile", { file_id: fileId });
-    if (!fileInfo?.file_path) return null;
+    if (!fileInfo?.file_path || typeof fileInfo.file_path !== "string") return null;
+    const rawFilePath = fileInfo.file_path.trim();
+    if (!rawFilePath || rawFilePath.startsWith("/") || rawFilePath.includes("..") || rawFilePath.includes("\\")) {
+      console.warn("[tgDownloadAndStoreMedia] file_path inválido bloqueado");
+      return null;
+    }
 
-    const fileDownloadUrl = `${API}/file/bot${cleanToken(botToken)}/${fileInfo.file_path}`;
+    const fileDownloadUrl = `${API}/file/bot${cleanToken(botToken)}/${rawFilePath}`;
     const resp = await fetch(fileDownloadUrl, {
+      redirect: "manual",
       signal: AbortSignal.timeout(60_000),
     });
     if (!resp.ok) {
@@ -292,7 +344,48 @@ export async function tgDownloadAndStoreMedia(input: {
       return null;
     }
 
-    const arrayBuffer = await resp.arrayBuffer();
+    const MAX_TG_DOWNLOAD_BYTES = 20 * 1024 * 1024;
+    const declaredLen = Number(resp.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_TG_DOWNLOAD_BYTES) {
+      console.warn("[tgDownloadAndStoreMedia] Arquivo excede 20 MB");
+      return null;
+    }
+    const reader = resp.body?.getReader();
+    let arrayBuffer: ArrayBuffer;
+    if (reader) {
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > MAX_TG_DOWNLOAD_BYTES) {
+              await reader.cancel().catch(() => null);
+              console.warn("[tgDownloadAndStoreMedia] Arquivo excede 20 MB no stream");
+              return null;
+            }
+            chunks.push(value);
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.byteLength;
+      }
+      arrayBuffer = merged.buffer;
+    } else {
+      arrayBuffer = await resp.arrayBuffer();
+      if (arrayBuffer.byteLength > MAX_TG_DOWNLOAD_BYTES) {
+        console.warn("[tgDownloadAndStoreMedia] Arquivo excede 20 MB");
+        return null;
+      }
+    }
     const finalMime =
       mimeType ||
       resp.headers.get("content-type") ||

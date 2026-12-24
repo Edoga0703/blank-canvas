@@ -26,8 +26,22 @@ function extractDapiContextInfo(data: any): any {
 
 function isProtectedMetaMediaUrl(url?: string | null): boolean {
   if (!url) return false;
-  const u = url.toLowerCase();
-  return u.includes("fbsbx.com") || u.includes("graph.facebook.com") || u.includes("whatsapp.net");
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+    return (
+      host === "fbsbx.com" ||
+      host.endsWith(".fbsbx.com") ||
+      host === "graph.facebook.com" ||
+      host === "whatsapp.net" ||
+      host.endsWith(".whatsapp.net") ||
+      host === "fbcdn.net" ||
+      host.endsWith(".fbcdn.net")
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function fetchMetaBinaryAsDataUri(
@@ -35,27 +49,46 @@ async function fetchMetaBinaryAsDataUri(
   metaToken: string,
   fallbackMime: string | null,
 ): Promise<{ mediaUrl: string | null; mimeType: string | null }> {
+  const MAX_META_BIN_BYTES = 16 * 1024 * 1024;
   try {
-    const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
-    if (!isSafeUrl(dlUrl)) {
-      console.warn("[dapi-webhook] Blocked unsafe media URL");
+    if (!isProtectedMetaMediaUrl(dlUrl)) {
+      console.warn("[dapi-webhook] Blocked non-Meta media URL");
       return { mediaUrl: null, mimeType: fallbackMime };
     }
-    const binRes = await fetch(dlUrl, {
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    const safeUrl = (await assertSafeWebhookUrlWithDns(dlUrl)).toString();
+    const binRes = await fetch(safeUrl, {
       headers: { Authorization: `Bearer ${metaToken.trim()}` },
       redirect: "manual",
       signal: AbortSignal.timeout(15_000),
     });
-    if (!binRes.ok) return { mediaUrl: null, mimeType: fallbackMime };
-    const buf = await binRes.arrayBuffer();
-    if (!buf.byteLength || buf.byteLength > 16 * 1024 * 1024) {
+    if (!binRes.ok || !binRes.body) return { mediaUrl: null, mimeType: fallbackMime };
+    const contentLen = Number(binRes.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLen) && contentLen > MAX_META_BIN_BYTES) {
+      await binRes.body.cancel().catch(() => {});
       return { mediaUrl: null, mimeType: fallbackMime };
     }
+    const reader = binRes.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_META_BIN_BYTES) {
+        await reader.cancel().catch(() => {});
+        return { mediaUrl: null, mimeType: fallbackMime };
+      }
+      chunks.push(value);
+    }
+    if (total === 0) return { mediaUrl: null, mimeType: fallbackMime };
+    const merged = Buffer.concat(chunks.map((c) => Buffer.from(c)));
     const resolvedMime =
       (binRes.headers.get("content-type") || fallbackMime || "application/octet-stream")
         .split(";")[0]
         .trim();
-    const b64 = Buffer.from(buf).toString("base64");
+    const b64 = merged.toString("base64");
     return { mediaUrl: `data:${resolvedMime};base64,${b64}`, mimeType: resolvedMime };
   } catch {
     return { mediaUrl: null, mimeType: fallbackMime };
@@ -489,7 +522,16 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
           const dapiSignature = (request.headers.get("x-dapi-signature") || "").trim();
           const serverSecret = (process.env.DAPI_WEBHOOK_SECRET || "").trim();
 
-          const rawText = await request.text();
+          const MAX_DAPI_WEBHOOK_BYTES = 5 * 1024 * 1024;
+          const contentLength = Number(request.headers.get("content-length") || "0");
+          if (Number.isFinite(contentLength) && contentLength > MAX_DAPI_WEBHOOK_BYTES) {
+            return new Response("Payload too large", { status: 413 });
+          }
+          const rawBuf = Buffer.from(await request.arrayBuffer());
+          if (rawBuf.byteLength > MAX_DAPI_WEBHOOK_BYTES) {
+            return new Response("Payload too large", { status: 413 });
+          }
+          const rawText = rawBuf.toString("utf8");
           let body: any = {};
           try {
             body = JSON.parse(rawText || "{}");

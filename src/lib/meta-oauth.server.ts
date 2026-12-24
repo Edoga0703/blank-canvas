@@ -231,8 +231,11 @@ export function buildAuthUrl(origin: string, state: string) {
   return url.toString();
 }
 
-async function graphGet(path: string) {
-  const res = await fetch(`${GRAPH}${path}`, { signal: AbortSignal.timeout(20_000) });
+async function graphGet(path: string, bearerToken?: string) {
+  const res = await fetch(`${GRAPH}${path}`, {
+    headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : undefined,
+    signal: AbortSignal.timeout(20_000),
+  });
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* noop */ }
@@ -274,13 +277,14 @@ export type MetaTarget = {
 
 /** Lista Páginas do usuário + conta Instagram profissional vinculada a cada uma. */
 export async function fetchMetaAppUserId(userToken: string): Promise<string | null> {
-  const json = await graphGet(`/me?fields=id&access_token=${encodeURIComponent(userToken)}`);
+  const json = await graphGet("/me?fields=id", userToken);
   return json?.id ? String(json.id) : null;
 }
 
-export async function discoverTargets(userToken: string): Promise<MetaTarget[]> {  const json = await graphGet(
-    `/me/accounts?fields=id,name,access_token,picture{url},instagram_business_account{id,username,profile_picture_url}&limit=100` +
-      `&access_token=${encodeURIComponent(userToken)}`,
+export async function discoverTargets(userToken: string): Promise<MetaTarget[]> {
+  const json = await graphGet(
+    "/me/accounts?fields=id,name,access_token,picture{url},instagram_business_account{id,username,profile_picture_url}&limit=100",
+    userToken,
   );
   return (json?.data ?? []).map((p: any) => ({
     pageId: String(p.id),
@@ -298,7 +302,8 @@ export type MetaTokenHealthStatus = "valid" | "expired" | "transient_error";
 /** Verifica saúde real de um Page Access Token distinguindo revogação (OAuth 190) de timeout/5xx. */
 export async function checkTokenHealth(token: string): Promise<MetaTokenHealthStatus> {
   try {
-    const res = await fetch(`${GRAPH}/me?fields=id&access_token=${encodeURIComponent(token)}`, {
+    const res = await fetch(`${GRAPH}/me?fields=id`, {
+      headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(15_000),
     });
     const text = await res.text();
