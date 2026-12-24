@@ -89,7 +89,25 @@ export const catalogTools: ToolDefinition[] = [
         fields.duracao_min = Math.max(5, Math.round(Number(fields.duracao_min) || 30));
       }
       if (fields.foto_url !== undefined) {
-        fields.fotos = fields.foto_url ? [fields.foto_url] : [];
+        if (fields.foto_url) {
+          if (fields.foto_url.length > 2048) {
+            throw new Error("foto_url excede el límite de 2048 caracteres.");
+          }
+          let parsedFotoUrl: URL;
+          try {
+            parsedFotoUrl = new URL(fields.foto_url);
+          } catch {
+            throw new Error("foto_url debe ser una URL válida.");
+          }
+          if (parsedFotoUrl.protocol !== "https:") {
+            throw new Error("foto_url debe usar protocolo https://.");
+          }
+          fields.foto_url = parsedFotoUrl.toString();
+          fields.fotos = [fields.foto_url];
+        } else {
+          fields.foto_url = null;
+          fields.fotos = [];
+        }
       }
       for (const key of ["ativo", "agendavel"] as const) {
         if (typeof args[key] === "boolean") fields[key] = args[key];

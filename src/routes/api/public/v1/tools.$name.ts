@@ -80,7 +80,27 @@ async function handleToolHttp(request: Request, toolName: string) {
   if (method === "GET") {
     rawArgs = parseQueryArgs(new URL(request.url));
   } else {
+    const MAX_TOOL_BODY_BYTES = 512 * 1024;
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_TOOL_BODY_BYTES) {
+      return new Response(
+        JSON.stringify({ ok: false, code: "payload_too_large", error: `Payload too large (max ${MAX_TOOL_BODY_BYTES} bytes).` }),
+        {
+          status: 413,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
+        },
+      );
+    }
     const bodyText = await request.text();
+    if (new TextEncoder().encode(bodyText).byteLength > MAX_TOOL_BODY_BYTES) {
+      return new Response(
+        JSON.stringify({ ok: false, code: "payload_too_large", error: `Payload too large (max ${MAX_TOOL_BODY_BYTES} bytes).` }),
+        {
+          status: 413,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
+        },
+      );
+    }
     if (!bodyText.trim()) {
       rawArgs = {};
     } else {

@@ -201,7 +201,23 @@ export const socialTools: ToolDefinition[] = [
         ? String(args.media_type)
         : "text";
       const baseCaption = typeof args.base_caption === "string" ? args.base_caption.trim() : "";
-      const mediaUrl = typeof args.media_url === "string" && args.media_url.trim() ? args.media_url.trim() : null;
+      const rawMediaUrl = typeof args.media_url === "string" && args.media_url.trim() ? args.media_url.trim() : null;
+      let mediaUrl: string | null = null;
+      if (rawMediaUrl) {
+        if (rawMediaUrl.length > 2048) {
+          throw new Error("media_url excede el límite de 2048 caracteres.");
+        }
+        let parsedMediaUrl: URL;
+        try {
+          parsedMediaUrl = new URL(rawMediaUrl);
+        } catch {
+          throw new Error("media_url debe ser una URL válida.");
+        }
+        if (parsedMediaUrl.protocol !== "https:") {
+          throw new Error("media_url debe usar protocolo https://.");
+        }
+        mediaUrl = parsedMediaUrl.toString();
+      }
       const primaryAssetId = typeof args.asset_id === "string" && args.asset_id.trim() ? args.asset_id.trim() : null;
       const idempotencyKey = typeof args.idempotency_key === "string" && args.idempotency_key.trim()
         ? args.idempotency_key.trim()

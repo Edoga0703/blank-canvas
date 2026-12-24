@@ -94,7 +94,7 @@ async function handleSingleRpc(
   }
 
   if (method === "initialize") {
-    const negotiatedVersion = ["2025-03-26", "2024-11-05"].includes(params?.protocolVersion)
+    const negotiatedVersion = ["2025-06-18", "2025-03-26", "2024-11-05"].includes(params?.protocolVersion)
       ? params.protocolVersion
       : PROTOCOL_VERSION;
     return {
@@ -394,9 +394,26 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   }
 
   const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
+  const MAX_MCP_BODY_BYTES = 512 * 1024;
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_MCP_BODY_BYTES) {
+    return jsonResponse(
+      rpcError(null, -32013, `Payload too large (max ${MAX_MCP_BODY_BYTES} bytes).`, { code: "payload_too_large" }),
+      413,
+      rlHeaders,
+    );
+  }
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_MCP_BODY_BYTES) {
+    return jsonResponse(
+      rpcError(null, -32013, `Payload too large (max ${MAX_MCP_BODY_BYTES} bytes).`, { code: "payload_too_large" }),
+      413,
+      rlHeaders,
+    );
+  }
   let body: any;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     return jsonResponse(rpcError(null, -32700, "Parse error: invalid JSON"), 400, rlHeaders);
   }

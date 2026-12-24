@@ -66,7 +66,29 @@ async function handle(request: Request) {
   }
 
   if (request.method === "POST") {
-    const body = (await request.json().catch(() => ({}))) as any;
+    const MAX_V1_BODY_BYTES = 256 * 1024;
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_V1_BODY_BYTES) {
+      return new Response(JSON.stringify({ error: "Payload too large", code: "payload_too_large" }), {
+        status: 413,
+        headers: jsonHeaders,
+      });
+    }
+    const rawText = await request.text();
+    if (new TextEncoder().encode(rawText).byteLength > MAX_V1_BODY_BYTES) {
+      return new Response(JSON.stringify({ error: "Payload too large", code: "payload_too_large" }), {
+        status: 413,
+        headers: jsonHeaders,
+      });
+    }
+    let body: any = {};
+    if (rawText.trim()) {
+      try {
+        body = JSON.parse(rawText);
+      } catch {
+        return new Response(JSON.stringify({ error: "Malformed JSON body." }), { status: 400, headers: jsonHeaders });
+      }
+    }
     if (resource === "messages") {
       if (!hasScope("chats:send")) return forbidden("chats:send");
       const { companyCanWrite } = await import("@/lib/billing/access.server");

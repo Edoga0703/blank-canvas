@@ -366,6 +366,20 @@ export const agentTools: ToolDefinition[] = [
         throw new Error("Ningún campo de patch es válido para draft_config.");
       }
 
+      if (typeof sanitizedPatch.ai_provider === "string" && sanitizedPatch.ai_provider.trim()) {
+        const [{ getCompanyPlan }, { allowsProvider, PLAN_LABEL }] = await Promise.all([
+          import("@/lib/plan-limits.server"),
+          import("@/lib/plan-features"),
+        ]);
+        const plan = await getCompanyPlan(ctx.companyId, ctx.userId || undefined);
+        const requestedProvider = sanitizedPatch.ai_provider.trim();
+        if (!allowsProvider(plan.slug, requestedProvider)) {
+          throw new Error(
+            `El proveedor ${requestedProvider.toUpperCase()} no está incluido en el plan ${PLAN_LABEL[plan.slug] || plan.slug}.`,
+          );
+        }
+      }
+
       const nextDraft = mergeAgentDraftOverlay(liveRow, sanitizedPatch);
       const nowIso = new Date().toISOString();
 
@@ -540,6 +554,13 @@ export const agentTools: ToolDefinition[] = [
           input_schema: t.input_schema,
         })),
       });
+
+      if (!ctx.userId) {
+        throw new Error("El token no tiene usuario propietario activo para probar agentes.");
+      }
+
+      const { assertCompanyCanUseAi } = await import("@/lib/billing/access.server");
+      await assertCompanyCanUseAi(ctx.companyId);
 
       const plan = await getCompanyPlan(ctx.companyId, ctx.userId || undefined);
       const provider = String((cfg as any)?.ai_provider || "drael");
@@ -778,6 +799,20 @@ export const agentTools: ToolDefinition[] = [
         }
       }
 
+      const effectiveProvider = String(publishPatch.ai_provider ?? liveRow.ai_provider ?? "drael").trim();
+      if (effectiveProvider) {
+        const [{ getCompanyPlan }, { allowsProvider, PLAN_LABEL }] = await Promise.all([
+          import("@/lib/plan-limits.server"),
+          import("@/lib/plan-features"),
+        ]);
+        const plan = await getCompanyPlan(ctx.companyId, ctx.userId || undefined);
+        if (!allowsProvider(plan.slug, effectiveProvider)) {
+          throw new Error(
+            `El proveedor ${effectiveProvider.toUpperCase()} no está incluido en el plan ${PLAN_LABEL[plan.slug] || plan.slug}.`,
+          );
+        }
+      }
+
       const { error: updErr } = await (supabaseAdmin as any)
         .from("agent_config")
         .update(publishPatch)
@@ -858,6 +893,20 @@ export const agentTools: ToolDefinition[] = [
       };
       for (const field of EDITABLE_RESTORE_FIELDS) {
         if (snap[field] !== undefined) restorePatch[field] = snap[field];
+      }
+
+      if (typeof restorePatch.ai_provider === "string" && restorePatch.ai_provider.trim()) {
+        const [{ getCompanyPlan }, { allowsProvider, PLAN_LABEL }] = await Promise.all([
+          import("@/lib/plan-limits.server"),
+          import("@/lib/plan-features"),
+        ]);
+        const plan = await getCompanyPlan(ctx.companyId, ctx.userId || undefined);
+        const restoredProvider = restorePatch.ai_provider.trim();
+        if (!allowsProvider(plan.slug, restoredProvider)) {
+          throw new Error(
+            `El proveedor ${restoredProvider.toUpperCase()} de la versión objetivo no está incluido en el plan ${PLAN_LABEL[plan.slug] || plan.slug}.`,
+          );
+        }
       }
 
       const { error: updErr } = await (supabaseAdmin as any)

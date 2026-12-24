@@ -388,6 +388,7 @@ export const chatTools: ToolDefinition[] = [
       const numero = String(args.numero || "").trim();
       const body = String(args.body || "").trim();
       if (!numero || !body) throw new Error("numero y body son obligatorios.");
+      if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para agregar notas internas.");
 
       const authorName = String(args.author_name || ctx.tokenLabel || "MCP AI").trim().slice(0, 80);
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

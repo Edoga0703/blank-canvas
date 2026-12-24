@@ -79,6 +79,7 @@ export function listToolsForScopes(scopes: string[]): ToolDefinition[] {
 function matchesSchemaType(value: unknown, expectedType: string): boolean {
   if (expectedType === "null") return value === null;
   if (expectedType === "string") return typeof value === "string";
+  if (expectedType === "integer") return typeof value === "number" && Number.isInteger(value);
   if (expectedType === "number") return typeof value === "number" && Number.isFinite(value);
   if (expectedType === "boolean") return typeof value === "boolean";
   if (expectedType === "array") return Array.isArray(value);
