@@ -1,6 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+async function assertSuperAdmin(supabase: any, userId: string) {
+  const { data: roleRows } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+  const isSuperAdmin = (roleRows ?? []).some((r: any) => r.role === "super_admin");
+  if (!isSuperAdmin) {
+    throw new Error("Acesso restrito a super_admin.");
+  }
+}
+
 export const sendTestMessageToClient = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input?: { cardId?: string; instanceName?: string } | undefined) => ({
@@ -13,11 +21,7 @@ export const sendTestMessageToClient = createServerFn({ method: "POST" })
     const { dapiSendText } = await import("./dapi.server");
 
     // 0. Restringir endpoint técnico de teste apenas a super_admin
-    const { data: roleRows } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-    const isSuperAdmin = (roleRows ?? []).some((r: any) => r.role === "super_admin");
-    if (!isSuperAdmin) {
-      throw new Error("Acesso restrito a super_admin.");
-    }
+    await assertSuperAdmin(supabase, userId);
 
     // 1. Pegar a empresa ativa do usuário logado (sem fallback para vínculos inativos)
     const { data: userCompData } = await (supabaseAdmin as any)

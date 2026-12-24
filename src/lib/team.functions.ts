@@ -78,7 +78,9 @@ export const listTeam = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    const { companyId } = await getOwnedCompanyId(supabase, userId);
+    const memberInfo = await getOwnedCompanyId(supabase, userId);
+    await assertCanManageTeam(supabase, memberInfo);
+    const { companyId } = memberInfo;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getCompanyPlan } = await import("./plan-limits.server");
 
@@ -731,7 +733,9 @@ export const listCompanyInstances = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
-    const { companyId } = await getOwnedCompanyId(supabase, userId);
+    const memberInfo = await getOwnedCompanyId(supabase, userId);
+    await assertCanManageTeam(supabase, memberInfo);
+    const { companyId } = memberInfo;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("whatsapp_instances")

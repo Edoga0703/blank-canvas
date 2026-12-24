@@ -71,7 +71,12 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para enviar contatos.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const nome = (typeof data?.cartaoNome === "string" ? data.cartaoNome : "").trim().slice(0, 120);

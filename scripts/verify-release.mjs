@@ -89,6 +89,7 @@ const migrationPairs = [
   "20261223050000_ola3_p7_revoke_internal_rpcs.sql",
   "20261223060000_db007_cleanup_telemetry_batch.sql",
   "20261223070000_db007_cleanup_telemetry_7d_skip_locked.sql",
+  "20261224190000_db008_drop_duplicate_indexes.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
@@ -567,25 +568,14 @@ try {
 // assertPermission/requireSuperAdmin o justificarlo aquí explícitamente.
 try {
   const adminWriteBaseline = new Set([
-  "src/lib/chat-media.functions.ts:resolveChatMediaUrl",
   "src/lib/chat-notes.functions.ts:CHAT_SYSTEM_EVENT_PREFIX",
-  "src/lib/chat-notes.functions.ts:createChatInternalNote",
   "src/lib/checkout.functions.ts:createCheckoutCompany",
-  "src/lib/comercial.functions.ts:registerSale",
-  "src/lib/contact-card.functions.ts:enviarCartaoContato",
   "src/lib/csat.functions.ts:submitCsat",
-  "src/lib/forward.functions.ts:encaminharMensagem",
-  "src/lib/lead-photos.functions.ts:backfillLeadPhotos",
-  "src/lib/lead-photos.functions.ts:resignLeadPhotoUrls",
-  "src/lib/sectors.functions.ts:responderTransferencia",
   "src/lib/signup-welcome.functions.ts:sendSignupWelcome",
   "src/lib/support.functions.ts:createTicket",
   "src/lib/support.functions.ts:submitTicketCsat",
-  "src/lib/team.functions.ts:listTeam",
-  "src/lib/team.functions.ts:listCompanyInstances",
   "src/lib/team.functions.ts:clearForcePasswordChange",
   "src/lib/team.functions.ts:recordLogin",
-  "src/lib/test-disparo.functions.ts:sendTestMessageToClient",
   "src/lib/whatsapp.functions.ts:checkWhatsappStatus"
 ]);
   const guardRe = /assertPermission|assertSuper|requireAdminCompany|assertCompanyAdmin|assertCanManageTeam|assertCanEdit|requireCapacidade|requireAgentManager|assertAdmin|assertCompanyAdminOrOwner|requireSuperAdmin/;

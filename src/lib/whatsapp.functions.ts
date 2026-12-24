@@ -1737,12 +1737,13 @@ export const testAiReply = createServerFn({ method: "POST" })
     try {
       const { supabase, userId } = context;
       const companyId = await resolveCompanyId(supabase, userId);
-      const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      const [{ assertPermission }, { assertCompanyCanWrite, assertCompanyCanUseAi }] = await Promise.all([
         import("./permissions.server"),
         import("./billing/access.server"),
       ]);
       await assertPermission(supabase, companyId, userId, "agente.manage", "Sem permissão para testar o agente de IA.");
       await assertCompanyCanWrite(companyId);
+      await assertCompanyCanUseAi(companyId);
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { lovableAiChat } = await import("./lovable-ai.server");
       const { buildSystemPrompt, parseAiOutput } = await import("./ai-prompt");
@@ -1932,12 +1933,13 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
-    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+    const [{ assertPermission }, { assertCompanyCanWrite, assertCompanyCanUseAi }] = await Promise.all([
       import("./permissions.server"),
       import("./billing/access.server"),
     ]);
     await assertPermission(supabase, companyId, userId, "agente.manage", "Sem permissão para enfileirar teste do agente de IA.");
     await assertCompanyCanWrite(companyId);
+    await assertCompanyCanUseAi(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { buildSystemPrompt } = await import("./ai-prompt");
     const { planTurnContext } = await import("./ai-router.server");

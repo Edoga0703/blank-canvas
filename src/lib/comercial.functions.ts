@@ -21,6 +21,12 @@ export const registerSale = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, companyId, context.userId, "crm.view", "Sem permissão para registrar vendas.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let ownerId = context.userId;
     if (data.owner_id && data.owner_id !== context.userId) {

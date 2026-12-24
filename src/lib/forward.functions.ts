@@ -104,8 +104,13 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const perfil = await carregarPerfil(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, perfil.companyId, userId, "conversas.view", "Sem permissão para encaminhar mensagens.");
+    await assertCompanyCanWrite(perfil.companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await (await import("./billing/access.server")).assertCompanyCanWrite(perfil.companyId);
 
     const messageId = typeof data?.messageId === "string" ? data.messageId.trim().slice(0, 64) : "";
     if (!messageId) throw new Error("Mensagem inválida.");

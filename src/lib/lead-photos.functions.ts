@@ -112,11 +112,15 @@ export const backfillLeadPhotos = createServerFn({ method: "POST" })
  * Reassina as URLs de fotos já gravadas (`/api/public/lead-photo?...`) para o
  * novo formato com assinatura HMAC. Somente super admin.
  */
+async function assertSuperAdmin(supabase: any) {
+  const { data: isSuper } = await supabase.rpc("is_super_admin");
+  if (!isSuper) throw new Error("Acesso negado");
+}
+
 export const resignLeadPhotoUrls = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data: isSuper } = await context.supabase.rpc("is_super_admin");
-    if (!isSuper) throw new Error("Acesso negado");
+    await assertSuperAdmin(context.supabase);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { leadPhotoSignature } = await import("@/lib/lead-photo.server");

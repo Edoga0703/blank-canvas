@@ -150,6 +150,12 @@ export const createChatInternalNote = createServerFn({ method: "POST" })
     }
 
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para adicionar notas internas.");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const actorName = await resolveUserDisplayName(supabaseAdmin, userId);

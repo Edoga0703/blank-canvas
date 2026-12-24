@@ -32,6 +32,8 @@ export const resolveChatMediaUrl = createServerFn({ method: "POST" })
 
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para visualizar mídias das conversas.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { generateMediaToken } = await import("@/routes/api/public/chat-media");
