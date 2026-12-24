@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T07:39:55.136488+00:00",
+  "generated_at": "2026-12-24T08:29:09.439445+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2483,7 +2483,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 383461
+      "bytes": 242937
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -3504,6 +3504,22 @@
     {
       "path": "src/components/ui/table.tsx",
       "bytes": 2820
+    },
+    {
+      "path": "src/components/conversas/chat-composer.tsx",
+      "bytes": 86862
+    },
+    {
+      "path": "src/components/conversas/chat-dialogs.tsx",
+      "bytes": 6781
+    },
+    {
+      "path": "src/components/conversas/chat-ui-helpers.tsx",
+      "bytes": 17013
+    },
+    {
+      "path": "src/components/conversas/chat-bubbles.tsx",
+      "bytes": 34986
     },
     {
       "path": "src/components/plugins/ia-resumo-panel.tsx",
@@ -14465,10 +14481,6 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/lib/br-phone"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@tanstack/react-router"
     },
     {
@@ -14514,22 +14526,6 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "lucide-react"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/send-contact-dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/send-location-dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/ai-assist-button"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/formatted-message-text"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -14581,10 +14577,6 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/lib/message-actions.functions"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/components/ui/sonner"
     },
     {
@@ -14621,19 +14613,7 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/quick-replies-dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/lib/produtos.functions"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/components/ui/dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/whatsapp-audio"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -14649,10 +14629,6 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/media-preview-dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/hooks/use-unread-conversations"
     },
     {
@@ -14662,10 +14638,6 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "@/components/chat/encaminhar-dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/forward-message-dialog"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -14697,10 +14669,6 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/lib/storage/r2.functions"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/meta-content.functions"
     },
     {
@@ -14713,6 +14681,22 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-bubbles"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-composer"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-dialogs"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/ensure-session"
     },
     {
@@ -14722,10 +14706,6 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/contact-pause-client"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/lib/audio-remux-browser"
     },
     {
       "source": "src/routes/app/agente-avancado.tsx",
@@ -23890,6 +23870,274 @@
     {
       "source": "src/components/ui/table.tsx",
       "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/agente/agent-avatar"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/ui/dropdown-menu"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/ui/sonner"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/send-contact-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/send-location-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/ai-assist-button"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/agenda/quick-schedule-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/quick-replies-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/chat-media"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/media-preview-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/whatsapp.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/quick-replies.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/produtos.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/templates.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/storage/r2.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "./chat-bubbles"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "./chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/lib/audio-remux-browser"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/lib/br-phone"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/components/ui/initials-avatar"
+    },
+    {
+      "source": "src/components/conversas/chat-dialogs.tsx",
+      "target": "@/components/ui/sonner"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "@/components/ui/channel-icons"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/chat-ui-helpers.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/agente/agent-avatar"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/ui/dropdown-menu"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/ui/popover"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/ui/sonner"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/chat/formatted-message-text"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/chat/whatsapp-audio"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/chat/chat-media"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/chat/chat-location"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/chat/media-lightbox"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/chat/forward-message-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/lib/message-actions.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/lib/chat-notes.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "./chat-ui-helpers"
     },
     {
       "source": "src/components/plugins/ia-resumo-panel.tsx",
