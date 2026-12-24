@@ -1,0 +1,1928 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  AlertTriangle, Bot, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, FileText, Forward,
+  Hand, Loader2, Lock, MapPin, MessageSquareText, Mic, Package, Paperclip, Plus, Reply, Search,
+  Send, Settings2, Smile, Square, Star, Trash2, UserRound, Video as VideoIcon, WifiOff, X,
+} from "lucide-react";
+import { cn, stripAiMediaAnalysis } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n/context";
+import { AgentAvatar } from "@/components/agente/agent-avatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
+import { SendContactDialog } from "@/components/chat/send-contact-dialog";
+import { SendLocationDialog } from "@/components/chat/send-location-dialog";
+import { AiAssistButton } from "@/components/chat/ai-assist-button";
+import { QuickScheduleDialog } from "@/components/agenda/quick-schedule-dialog";
+import { QuickRepliesDialog } from "@/components/chat/quick-replies-dialog";
+import { QuotedMediaThumb } from "@/components/chat/chat-media";
+import { MediaPreviewDialog } from "@/components/chat/media-preview-dialog";
+import { sendWhatsappMedia, sendWhatsappAudio } from "@/lib/whatsapp.functions";
+import { toggleQuickReplyFavorito, deleteQuickReply, type QuickReply } from "@/lib/quick-replies.functions";
+import { listProdutos, type Produto } from "@/lib/produtos.functions";
+import type { MessageTemplate } from "@/lib/templates.functions";
+import type { Member } from "@/components/crm/lead-drawer";
+import { prepareR2Upload, uploadR2Direct } from "@/lib/storage/r2.functions";
+import { MentionSuggestionList } from "./chat-bubbles";
+import {
+  CANAL_CHAT,
+  cleanDisplayText,
+  getInstanceVisualMeta,
+  instanceMatchesChannel,
+  isGrupo,
+  type CanalChat,
+  type InstanceItem,
+  type Msg,
+} from "./chat-ui-helpers";
+
+export function Composer({
+  active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, loadingCard = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
+  ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
+  instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
+  members = [], onSendInternalNote, onTypingChange, onRefreshRecent, lastIncomingAt = null,
+}: {
+  active: string;
+  activeName: string | null;
+  isGroup?: boolean;
+  groupReadOnly?: boolean;
+  onOpenGroupSettings?: () => void;
+  allowedGroupInstanceIds?: string[];
+  channel?: CanalChat;
+  templates: MessageTemplate[];
+  quickReplies: QuickReply[];
+  onQuickRepliesChanged?: () => void;
+  sending: boolean;
+  onSendText: (t: string) => void;
+  companyId: string;
+  iaAtiva: boolean;
+  canTakeAssigned?: boolean;
+  takingChat?: boolean;
+  loadingCard?: boolean;
+  onAssumir: () => void;
+  onPauseIa?: () => void;
+  onEncaminhar?: () => void;
+  replyTo?: Msg | null;
+  onCancelReply?: () => void;
+  ownerId: string | null;
+  currentUserId: string | null;
+  ownerNome?: string | null;
+  agentTraits?: any;
+  agentAvatarUrl?: string;
+  scheduleTarget: { numero: string; nome: string | null; cardId?: string };
+  onLocalMedia?: (url: string, tipo: string, mime?: string | null) => string;
+  onLocalMediaFail?: (id: string) => void;
+  instances?: InstanceItem[];
+  activeSendInstance?: InstanceItem | null;
+  stickyInstance?: InstanceItem | null;
+  threadOriginInstance?: InstanceItem | null;
+  isLineDisconnected?: boolean;
+  otherConnectedWa?: InstanceItem[];
+  canManageConnection?: boolean;
+  onNotifyAdmin?: () => Promise<void> | void;
+  onSelectInstance?: (id: string | null) => void;
+  members?: Member[];
+  onSendInternalNote?: (body: string, mentionedUserIds: string[]) => Promise<void>;
+  onTypingChange?: (isTyping: boolean) => void;
+  onRefreshRecent?: () => void;
+  lastIncomingAt?: string | null;
+}) {
+  const connectedInstances = (instances || []).filter((i) => (i.status === "connected" || i.status === "open" || i.provider?.startsWith("meta_") || i.provider === "telegram") && !i.paused);
+  const waInstances = (instances || []).filter((i) => {
+    const up = (i.status === "connected" || i.status === "open") && !i.paused;
+    if (!up) return false;
+    if (isGroup) {
+      const isDapiQr = i.provider === "dapi" || (!i.provider && (i as any).provider_type !== "dapi_official");
+      if (!isDapiQr) return false;
+      if (allowedGroupInstanceIds && allowedGroupInstanceIds.length > 0) {
+        return allowedGroupInstanceIds.includes(i.id);
+      }
+      return true;
+    }
+    return instanceMatchesChannel(i, "whatsapp");
+  });
+  const [notifyingAdmin, setNotifyingAdmin] = useState(false);
+  const activeMeta = activeSendInstance ? getInstanceVisualMeta(activeSendInstance.id, activeSendInstance.provider, instances || []) : null;
+  const lineBlocked = Boolean(isLineDisconnected && !activeSendInstance);
+  const { t: tr, tr: trLang, formatCurrency: fmtCurr, localeCode } = useLanguage();
+  const [composerMode, setComposerMode] = useState<"reply" | "note">("reply");
+  const [mentionedIds, setMentionedIds] = useState<string[]>([]);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [sendingNote, setSendingNote] = useState(false);
+  const [lockedNoteOpen, setLockedNoteOpen] = useState(false);
+
+  useEffect(() => {
+    setComposerMode("reply");
+    setLockedNoteOpen(false);
+    setMentionedIds([]);
+    setMentionQuery(null);
+  }, [active]);
+
+
+  const sendMediaFn = useServerFn(sendWhatsappMedia);
+  const sendAudioFn = useServerFn(sendWhatsappAudio);
+  const prepareUploadFn = useServerFn(prepareR2Upload);
+  const uploadDirectFn = useServerFn(uploadR2Direct);
+  const fetchProdutos = useServerFn(listProdutos);
+  const toggleFavFn = useServerFn(toggleQuickReplyFavorito);
+  const deleteQrFn = useServerFn(deleteQuickReply);
+  const [showQuickPanel, setShowQuickPanel] = useState(false);
+  const [agendarOpen, setAgendarOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [showTpl, setShowTpl] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recLocked, setRecLocked] = useState(false);
+  const [holdDy, setHoldDy] = useState(0);
+  const [recSecs, setRecSecs] = useState(0);
+  const [recLevels, setRecLevels] = useState<number[]>([]);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [stagedFiles, setStagedFiles] = useState<File[]>([]);
+  const [stagedProduto, setStagedProduto] = useState<Produto | null>(null);
+  const [showProdutos, setShowProdutos] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+
+  const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [produtosLoaded, setProdutosLoaded] = useState(false);
+  const [prodSearch, setProdSearch] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const stagedUrls = useMemo(() => {
+    return stagedFiles.map((f) => {
+      const isImg = f.type.startsWith("image/");
+      const isVid = f.type.startsWith("video/");
+      return {
+        file: f,
+        url: URL.createObjectURL(f),
+        isImg,
+        isVid,
+      };
+    });
+  }, [stagedFiles]);
+
+  useEffect(() => {
+    return () => {
+      stagedUrls.forEach((u) => URL.revokeObjectURL(u.url));
+    };
+  }, [stagedUrls]);
+
+  function removeStagedFile(idx: number) {
+    setStagedFiles((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  // Campo no estilo WhatsApp: altura cresce conforme digita (com limite) e acompanha
+  // qualquer mudança de texto — inclusive quando a IA preenche ou ao enviar mensagem.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
+  }, [text]);
+  const favoritesRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const holdStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const lockedRef = useRef(false);
+
+  async function openProdutos() {
+    setShowProdutos(true);
+    if (!produtosLoaded) {
+      try {
+        const list = await fetchProdutos();
+        setProdutos((list as Produto[]).filter((p) => p.ativo));
+        setProdutosLoaded(true);
+      } catch (e: any) {
+        toast.error(e?.message ?? trLang("Error al cargar el catálogo", "Falha ao carregar catálogo", "Failed to load catalog"));
+      }
+    }
+  }
+
+  function selectProdutoToStage(p: Produto) {
+    setStagedProduto(p);
+    setShowProdutos(false);
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+        e.preventDefault();
+        setShowQuickPanel((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const [isMobileWidth, setIsMobileWidth] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 640px)");
+    const upd = () => setIsMobileWidth(mq.matches);
+    upd();
+    mq.addEventListener("change", upd);
+    return () => mq.removeEventListener("change", upd);
+  }, []);
+
+  type PickerItem =
+    | { kind: "template"; id: string; atalho: string; preview: string }
+    | { kind: "quick"; id: string; atalho: string; preview: string; tipo: QuickReply["tipo"]; qr: QuickReply };
+
+  const filtered = useMemo<PickerItem[]>(() => {
+    if (!text.startsWith("/")) return [];
+    const q = text.slice(1).toLowerCase();
+    const qrItems: PickerItem[] = quickReplies
+      .filter((r) =>
+        r.atalho.toLowerCase().includes(q) ||
+        (r.titulo || "").toLowerCase().includes(q) ||
+        (r.texto || "").toLowerCase().includes(q)
+      )
+      .map((r) => ({
+        kind: "quick" as const, id: r.id, atalho: r.atalho,
+        preview: r.titulo || r.texto || `[${r.tipo}]`, tipo: r.tipo, qr: r,
+      }));
+    const tplItems: PickerItem[] = templates
+      .filter((t) => t.atalho.toLowerCase().includes(q) || t.texto.toLowerCase().includes(q))
+      .map((t) => ({ kind: "template" as const, id: t.id, atalho: t.atalho, preview: t.texto }));
+    // Deduplicate quick vs template by atalho
+    const seen = new Set(qrItems.map((i) => i.atalho));
+    return [...qrItems, ...tplItems.filter((t) => !seen.has(t.atalho))].slice(0, 10);
+  }, [text, templates, quickReplies]);
+
+  const favoritos = useMemo(() => quickReplies.filter((r) => r.favorito), [quickReplies]);
+  const [favoriteScroll, setFavoriteScroll] = useState({ left: false, right: false });
+
+  const updateFavoriteScroll = useCallback(() => {
+    const el = favoritesRef.current;
+    if (!el) return;
+    setFavoriteScroll({
+      left: el.scrollLeft > 2,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2,
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = favoritesRef.current;
+    if (!el) return;
+    updateFavoriteScroll();
+    const observer = new ResizeObserver(updateFavoriteScroll);
+    observer.observe(el);
+    el.addEventListener("scroll", updateFavoriteScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", updateFavoriteScroll);
+    };
+  }, [favoritos.length, updateFavoriteScroll]);
+
+  async function toggleFavorito(qr: QuickReply) {
+    if (!qr.favorito && favoritos.length >= 5) {
+      toast.error(trLang("Puedes marcar hasta 5 respuestas rápidas como favoritas", "Você pode favoritar no máximo 5 mensagens rápidas", "You can favorite up to 5 quick replies"));
+      return;
+    }
+    try {
+      await toggleFavFn({ data: { id: qr.id, favorito: !qr.favorito } });
+      onQuickRepliesChanged?.();
+    } catch (e: any) { toast.error(e?.message ?? trLang("Error al marcar como favorito", "Falha ao favoritar", "Failed to favorite")); }
+  }
+
+  async function removeQuickReply(qr: QuickReply) {
+    const label = qr.titulo || qr.atalho;
+    if (!confirm(trLang(`¿Eliminar la respuesta rápida "${label}"?`, `Excluir a mensagem rápida "${label}"?`, `Delete quick reply "${label}"?`))) return;
+    try {
+      await deleteQrFn({ data: { id: qr.id } });
+      toast.success(trLang("Respuesta rápida eliminada", "Mensagem rápida excluída", "Quick reply deleted"));
+      onQuickRepliesChanged?.();
+    } catch (e: any) { toast.error(e?.message ?? trLang("Error al eliminar", "Falha ao excluir", "Failed to delete")); }
+  }
+
+  function insertQuickReply(qr: QuickReply) {
+    if (qr.tipo === "texto") {
+      setText(qr.texto || "");
+      setShowQuickPanel(false);
+      setShowTpl(false);
+      inputRef.current?.focus();
+      return;
+    }
+    // Mídia não é inserida no campo: exige confirmação explícita antes de enviar
+    const nome = qr.titulo || qr.media_nome || qr.atalho;
+    if (!confirm(trLang(`¿Enviar el archivo "${nome}" ahora a este contacto?`, `Enviar o arquivo "${nome}" agora para este contato?`, `Send file "${nome}" to this contact now?`))) return;
+    setShowQuickPanel(false);
+    void pickQuickReply(qr);
+  }
+
+  async function sendQuickReply(qr: QuickReply) {
+    if (qr.tipo === "texto") {
+      const t = (qr.texto || "").trim();
+      if (!t) return;
+      onSendText(t);
+      setShowTpl(false);
+      return;
+    }
+    await pickQuickReply(qr);
+  }
+
+  async function pickQuickReply(qr: QuickReply) {
+    if (lineBlocked) {
+      toast.error(trLang("La línea está desconectada. Reconéctala o elige otra línea de WhatsApp.", "A linha está desconectada. Reconecte ou selecione outra linha WhatsApp.", "The line is disconnected. Reconnect or select another WhatsApp line."));
+      return;
+    }
+    if (qr.tipo === "texto") {
+      setText(qr.texto || "");
+      setShowTpl(false);
+      inputRef.current?.focus();
+      return;
+    }
+    if (!qr.media_url) { toast.error(trLang("Archivo multimedia sin URL", "Mídia sem URL", "Media missing URL")); return; }
+    setBusy(true);
+    setShowTpl(false);
+    setText("");
+    try {
+      if (qr.tipo === "audio") {
+        await sendAudioFn({
+          data: {
+            numero: active,
+            contatoNome: activeName,
+            audio: qr.media_url,
+            midiaUrl: qr.media_url,
+            mimetype: qr.media_mime ? qr.media_mime.split(";")[0] : undefined,
+            instanceId: activeSendInstance?.id ?? undefined,
+          },
+        });
+      } else {
+        const mediatype = qr.tipo === "imagem" ? "image" : qr.tipo === "video" ? "video" : "document";
+        await sendMediaFn({ data: {
+          numero: active, contatoNome: activeName,
+          mediatype, media: qr.media_url,
+          mimetype: qr.media_mime || "application/octet-stream",
+          fileName: qr.media_nome || undefined,
+          caption: qr.texto || undefined,
+          midiaUrl: qr.media_url,
+          instanceId: activeSendInstance?.id ?? undefined,
+        } });
+      }
+    } catch (e: any) {
+      toast.error(e?.message ?? trLang("Error al enviar la respuesta rápida", "Falha ao enviar resposta rápida", "Failed to send quick reply"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleTextChange(v: string) {
+    setText(v);
+    setShowTpl(v.startsWith("/"));
+  }
+
+  async function submit() {
+    if (busy || lineBlocked) return;
+    const t = text.trim();
+    const hasFiles = stagedFiles.length > 0;
+    const hasProd = !!stagedProduto;
+
+    if (!t && !hasFiles && !hasProd) return;
+
+    setShowTpl(false);
+
+    // 1. Envio de produto de catálogo anexado
+    if (stagedProduto) {
+      const prod = stagedProduto;
+      setStagedProduto(null);
+      setText("");
+
+      const precoFmt = fmtCurr(Number(prod.preco || 0));
+      const parts = [
+        `🛍️ *${prod.nome}*`,
+        prod.preco ? `💰 ${tr("catalog.price", undefined, "Preço")}: ${precoFmt}` : null,
+        prod.categoria ? `📂 ${tr("catalog.category", undefined, "Categoria")}: ${prod.categoria}` : null,
+        prod.descricao ? `\n${prod.descricao}` : null,
+        t ? `\n💬 ${t}` : null,
+      ].filter(Boolean).join("\n");
+
+      const fotoPrincipal = prod.foto_url || (prod.fotos && prod.fotos[0]) || null;
+      if (fotoPrincipal) {
+        setBusy(true);
+        const tmpId = onLocalMedia?.(fotoPrincipal, "image", "image/jpeg") ?? null;
+        try {
+          await sendMediaFn({
+            data: {
+              numero: active,
+              contatoNome: activeName,
+              mediatype: "image",
+              media: fotoPrincipal,
+              mimetype: "image/jpeg",
+              fileName: `${prod.nome.replace(/[^a-zA-Z0-9_\u00C0-\u017F]/g, "_")}.jpg`,
+              caption: parts,
+              midiaUrl: fotoPrincipal,
+              instanceId: activeSendInstance?.id ?? undefined,
+            },
+          });
+          if (tmpId) setTimeout(() => onLocalMediaFail?.(tmpId), 500);
+
+          // Se tiver fotos adicionais no catálogo, envia sequencialmente
+          if (prod.fotos && prod.fotos.length > 1) {
+            for (let i = 1; i < prod.fotos.length; i++) {
+              const extraFoto = prod.fotos[i];
+              if (!extraFoto) continue;
+              try {
+                await sendMediaFn({
+                  data: {
+                    numero: active,
+                    contatoNome: activeName,
+                    mediatype: "image",
+                    media: extraFoto,
+                    mimetype: "image/jpeg",
+                    fileName: `${prod.nome.replace(/[^a-zA-Z0-9_\u00C0-\u017F]/g, "_")}_${i + 1}.jpg`,
+                    midiaUrl: extraFoto,
+                    instanceId: activeSendInstance?.id ?? undefined,
+                  },
+                });
+              } catch (extraErr) {
+                console.warn("[submit] Falha ao enviar foto adicional do produto:", extraErr);
+              }
+            }
+          }
+        } catch (e: any) {
+          if (tmpId) onLocalMediaFail?.(tmpId);
+          toast.error(e?.message ?? trLang("Error al enviar el producto", "Falha ao enviar produto", "Failed to send product"));
+        } finally {
+          setBusy(false);
+        }
+      } else {
+        // Enviar como mensagem de texto formatada
+        onSendText(parts);
+      }
+    }
+
+    // 2. Envio de arquivos/mídias anexados
+    if (stagedFiles.length > 0) {
+      const filesToSend = [...stagedFiles];
+      setStagedFiles([]);
+      setText("");
+      for (let i = 0; i < filesToSend.length; i++) {
+        const file = filesToSend[i]!;
+        const captionToSend = (!stagedProduto && i === 0) ? t : "";
+        await handleFile(file, captionToSend);
+      }
+    } else if (!stagedProduto && t) {
+      if (composerMode === "note" && onSendInternalNote) {
+        setSendingNote(true);
+        try {
+          await onSendInternalNote(t, mentionedIds);
+          setText("");
+          setMentionedIds([]);
+          setMentionQuery(null);
+        } finally {
+          setSendingNote(false);
+        }
+      } else {
+        // 3. Apenas texto comum
+        onSendText(t);
+        setText("");
+        onTypingChange?.(false);
+      }
+    }
+
+    // Mantém o foco no campo, como no WhatsApp: digita → Enter → digita de novo.
+    inputRef.current?.focus();
+    requestAnimationFrame(() => inputRef.current?.focus());
+    setTimeout(() => inputRef.current?.focus(), 80);
+  }
+
+  async function uploadToStorage(file: Blob, ext: string, originalName?: string, mimeOverride?: string): Promise<{ url: string; storageKey: string }> {
+    const mimeType = mimeOverride || file.type || "application/octet-stream";
+    try {
+      const target = await prepareUploadFn({ data: {
+        fileName: originalName || `archivo.${ext}`,
+        mimeType,
+        sizeBytes: file.size,
+      } });
+      const response = await fetch(target.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": target.mimeType },
+        body: file,
+      });
+      if (!response.ok) throw new Error(`R2 rechazó el archivo (${response.status}).`);
+      return { url: target.downloadUrl, storageKey: target.storageKey };
+    } catch (directErr: any) {
+      console.warn("[uploadToStorage] Direct PUT failed, attempting server upload fallback:", directErr?.message);
+      const reader = new FileReader();
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const fallbackTarget = await uploadDirectFn({ data: {
+        fileName: originalName || `archivo.${ext}`,
+        mimeType,
+        base64: base64Data,
+      } });
+      return { url: fallbackTarget.downloadUrl, storageKey: fallbackTarget.storageKey };
+    }
+  }
+
+  /** Reduz fotos grandes (câmera de celular) antes de subir. */
+  async function compressImage(file: File): Promise<Blob> {
+    try {
+      const bmp = await createImageBitmap(file);
+      const max = 1600;
+      const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size <= 1_200_000) return file;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      const cctx = canvas.getContext("2d");
+      if (!cctx) return file;
+      cctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.82));
+      return blob && blob.size < file.size ? blob : file;
+    } catch {
+      return file;
+    }
+  }
+
+  async function handleFile(file: File, caption?: string) {
+    if (!active) return;
+    setBusy(true);
+    const isImg = file.type.startsWith("image/");
+    const isVid = file.type.startsWith("video/");
+    const mediatype: "image" | "video" | "document" = isImg ? "image" : isVid ? "video" : "document";
+    const localUrl = URL.createObjectURL(file);
+    const tmpId = onLocalMedia?.(localUrl, mediatype, file.type) ?? null;
+
+    try {
+      const payload: Blob = isImg ? await compressImage(file) : file;
+      const extMime: Record<string, string> = {
+        pfx: "application/x-pkcs12", p12: "application/x-pkcs12", cer: "application/pkix-cert",
+        crt: "application/x-x509-ca-cert", pem: "application/x-pem-file", xml: "application/xml",
+        ofx: "application/x-ofx", zip: "application/zip", rar: "application/vnd.rar", "7z": "application/x-7z-compressed",
+      };
+      const fileExt = (file.name.split(".").pop() || "").toLowerCase();
+      const mimetype = isImg ? (payload.type || file.type || "image/jpeg") : (file.type || extMime[fileExt] || "application/octet-stream");
+      const ext = isImg
+        ? (mimetype === "image/jpeg" ? "jpg" : (file.name.split(".").pop() || "jpg"))
+        : (file.name.split(".").pop() || (isVid ? "mp4" : "bin"));
+
+      const uploaded = await uploadToStorage(payload, ext, file.name, mimetype);
+      // El proveedor descarga una URL corta; Capiversa conserva storageKey para
+      // renovar el acceso desde R2 en la bandeja y en cada reintento.
+      const media = uploaded.url;
+
+      await sendMediaFn({
+        data: {
+          numero: active, contatoNome: activeName,
+          mediatype, media, mimetype,
+          fileName: file.name, caption: (caption ?? text).trim() || undefined,
+          midiaUrl: null,
+          storageKey: uploaded.storageKey,
+          instanceId: activeSendInstance?.id ?? undefined,
+        },
+      });
+      if (caption === undefined) setText("");
+      if (tmpId) setTimeout(() => onLocalMediaFail?.(tmpId), 500);
+      else URL.revokeObjectURL(localUrl);
+    } catch (e: any) {
+      if (tmpId) onLocalMediaFail?.(tmpId);
+      else URL.revokeObjectURL(localUrl);
+      toast.error(e?.message ?? trLang("Error al enviar el archivo", "Falha ao enviar mídia", "Failed to send media"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+  /** Mede o volume do microfone em tempo real para desenhar o gráfico da gravação. */
+  function startLevelMeter(stream: MediaStream) {
+    stopLevelMeter();
+    try {
+      const AC: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
+      const ctxAudio = new AC();
+      const source = ctxAudio.createMediaStreamSource(stream);
+      const analyser = ctxAudio.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      audioCtxRef.current = ctxAudio;
+      const buf = new Uint8Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i]! - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / buf.length);
+        const level = Math.min(1, rms * 3.2);
+        setRecLevels((prev) => {
+          const next = prev.concat(level);
+          return next.length > 48 ? next.slice(next.length - 48) : next;
+        });
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      /* sem medidor de nível */
+    }
+  }
+
+  function stopLevelMeter() {
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+    try { void audioCtxRef.current?.close(); } catch {}
+    audioCtxRef.current = null;
+    setRecLevels([]);
+  }
+
+  useEffect(() => {
+    return () => {
+      try {
+        if (mediaRecRef.current && mediaRecRef.current.state !== "inactive") {
+          mediaRecRef.current.stop();
+        }
+      } catch {}
+      mediaRecRef.current = null;
+      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+      try { void audioCtxRef.current?.close(); } catch {}
+      audioCtxRef.current = null;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; }
+      document.body.classList.remove("rec-noselect");
+    };
+  }, []);
+
+  async function startRecording() {
+    stopStream();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mime = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
+        .find((t) => MediaRecorder.isTypeSupported(t)) || "audio/webm";
+      const mr = new MediaRecorder(stream, { mimeType: mime });
+      chunksRef.current = [];
+      mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      mr.start();
+      mediaRecRef.current = mr;
+      setRecording(true);
+      setRecSecs(0);
+      setRecLevels([]);
+      startLevelMeter(stream);
+      recTimerRef.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
+    } catch (e: any) {
+      stopStream();
+      toast.error(trLang("No se pudo acceder al micrófono: ", "Não foi possível acessar o microfone: ", "Could not access microphone: ") + (e?.message ?? ""));
+    }
+  }
+
+  function stopStream() {
+    stopLevelMeter();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; }
+    setRecording(false);
+    lockedRef.current = false;
+    setRecLocked(false);
+    setHoldDy(0);
+  }
+
+  async function stopAndSendAudio() {
+    const mr = mediaRecRef.current;
+    if (!mr) return;
+    mediaRecRef.current = null;
+    const targetNumero = active;
+    const targetName = activeName;
+    const targetInstanceId = activeSendInstance?.id ?? undefined;
+    const blob: Blob = await new Promise((resolve) => {
+      mr.onstop = () => resolve(new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" }));
+      mr.stop();
+    });
+    stopStream();
+
+    let sendBlob = blob;
+    let type = blob.type || "audio/webm";
+    let ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : "webm";
+
+    // Convertir WebM a Ogg Opus nativo con mediabunny en el navegador para que WhatsApp lo acepte como nota de voz nativa PTT
+    if (!type.includes("ogg")) {
+      try {
+        const { convertWebmToOggBlob } = await import("@/lib/audio-remux-browser");
+        const oggBlob = await convertWebmToOggBlob(blob);
+        if (oggBlob && oggBlob.size > 0) {
+          sendBlob = oggBlob;
+          type = "audio/ogg; codecs=opus";
+          ext = "ogg";
+        }
+      } catch (convErr) {
+        console.warn("[stopAndSendAudio] Remux warning:", convErr);
+      }
+    }
+
+    // Mostra o áudio na conversa na hora; upload e envio seguem em segundo plano.
+    const localUrl = URL.createObjectURL(sendBlob);
+    const tmpId = onLocalMedia?.(localUrl, "audio", type.split(";")[0]) ?? null;
+    void (async () => {
+      try {
+        const uploaded = await uploadToStorage(sendBlob, ext, `audio.${ext}`, type.split(";")[0]);
+        await sendAudioFn({ data: { numero: targetNumero, contatoNome: targetName, audio: uploaded.url, midiaUrl: null, storageKey: uploaded.storageKey, mimetype: type.split(";")[0], instanceId: targetInstanceId } });
+        // O áudio real já foi gravado no servidor: remove a prévia local
+        // para não ficar duplicado (a cópia local não tem duração).
+        if (tmpId) setTimeout(() => onLocalMediaFail?.(tmpId), 400);
+        else URL.revokeObjectURL(localUrl);
+      } catch (e: any) {
+        if (tmpId) onLocalMediaFail?.(tmpId);
+        else URL.revokeObjectURL(localUrl);
+        toast.error(e?.message ?? trLang("Error al enviar el audio", "Falha ao enviar áudio", "Failed to send audio"));
+      }
+    })();
+
+  }
+
+  function cancelRecording() {
+    try { mediaRecRef.current?.stop(); } catch {}
+    mediaRecRef.current = null;
+    stopStream();
+    chunksRef.current = [];
+    lockedRef.current = false;
+    setRecLocked(false);
+    setHoldDy(0);
+  }
+
+  // --- Segurar para gravar / arrastar pra cima para travar / tocar para travar (estilo WhatsApp) ---
+  function onMicPointerDown(e: React.PointerEvent) {
+    if (disabled || recording) return;
+    if (e.pointerType === "mouse") return; // desktop segue com clique
+    e.preventDefault();
+    e.stopPropagation();
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch {}
+    try { window.getSelection()?.removeAllRanges(); } catch {}
+    document.body.classList.add("rec-noselect");
+    holdStartRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    lockedRef.current = false;
+    setRecLocked(false);
+    setHoldDy(0);
+    void startRecording();
+
+    let moved = 0;
+    const onMove = (ev: PointerEvent) => {
+      ev.preventDefault();
+      const s = holdStartRef.current;
+      if (!s || lockedRef.current) return;
+      const dy = s.y - ev.clientY;
+      const dx = ev.clientX - s.x;
+      moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
+      setHoldDy(Math.max(0, Math.min(dy, 90)));
+      if (dx < -90) {
+        cleanup();
+        cancelRecording();
+        return;
+      }
+      if (dy > 70) {
+        lockedRef.current = true;
+        setRecLocked(true);
+        setHoldDy(90);
+        cleanup();
+      }
+    };
+    const onUp = () => {
+      cleanup();
+      if (lockedRef.current) return;
+      const held = Date.now() - (holdStartRef.current?.t ?? 0);
+      setHoldDy(0);
+      if (held < 500 && moved < 12) {
+        // Toque curto: trava a gravação (aperta e solta, continua gravando)
+        lockedRef.current = true;
+        setRecLocked(true);
+        toast.info(trLang("Grabando… toca enviar cuando termines", "Gravando… toque em enviar quando terminar", "Recording… tap send when finished"));
+      } else {
+        void stopAndSendAudio();
+      }
+    };
+    const cleanup = () => {
+      document.body.classList.remove("rec-noselect");
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+
+
+  const disabled = sending || busy || lineBlocked;
+  const originLineName =
+    threadOriginInstance?.display_name ||
+    (threadOriginInstance?.numero ? `+${threadOriginInstance.numero}` : threadOriginInstance?.instance_name) ||
+    (channel === "whatsapp" ? "WhatsApp" : CANAL_CHAT[channel]?.label || "WhatsApp");
+  const isAlternativeLine = Boolean(
+    activeSendInstance &&
+      threadOriginInstance &&
+      activeSendInstance.id !== threadOriginInstance.id
+  );
+  const altLineName =
+    activeSendInstance?.display_name ||
+    (activeSendInstance?.numero ? `+${activeSendInstance.numero}` : activeSendInstance?.instance_name) ||
+    "WhatsApp";
+
+  if (loadingCard && !ownerId) {
+    return (
+      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-4">
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] text-[12.5px] text-muted-foreground">
+          <Loader2 className="size-4 animate-spin text-[color:var(--brand)]" />
+          <span>{tr("chat.loadingOwnership", "Verificando responsable del chat…")}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (ownerId !== currentUserId) {
+    const deOutro = !!ownerId;
+    const pickLockedMention = (mb: Member) => {
+      setText((prev) => prev.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `));
+      setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
+      setMentionQuery(null);
+    };
+    const submitLockedNote = async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      const body = text.trim();
+      if (!body || !onSendInternalNote || sendingNote) return;
+      setSendingNote(true);
+      try {
+        await onSendInternalNote(body, mentionedIds);
+        setText("");
+        setMentionedIds([]);
+        setMentionQuery(null);
+        setLockedNoteOpen(false);
+      } catch (err: any) {
+        toast.error(err?.message ?? tr("chat.noteSaveError", "No se pudo guardar la nota interna"));
+      } finally {
+        setSendingNote(false);
+      }
+    };
+
+    return (
+      <div className="cc-ownership border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4 space-y-2.5">
+        <div className="cc-ownership-card flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] shadow-xs">
+          <div className="size-9 shrink-0 rounded-full grid place-items-center bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]">
+            <Hand className="size-4" />
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <div className="text-[13px] font-semibold text-foreground">
+              {deOutro
+                ? `${tr("chat.chatBelongsTo", "Este chat es de")} ${ownerNome || tr("chat.anotherAgent", "otro atendente")}`
+                : tr("chat.noResponsibleTitle", "Conversación sin responsable")}
+            </div>
+            <div className="text-[11.5px] text-muted-foreground">
+              {deOutro
+                ? canTakeAssigned
+                  ? tr("chat.belongsCanTakeHint", "Puedes dejar una nota interna para el equipo o tomar el chat con confirmación.")
+                  : tr("chat.belongsReadOnlyHint", "Solo lectura: puedes dejar una nota interna con @mención o pedir transferencia al responsable.")
+                : tr("chat.unassignedHint", "Toma esta conversación para empezar a responder directamente al cliente.")}
+            </div>
+          </div>
+          <div className="cc-ownership-actions flex flex-wrap items-center gap-2 shrink-0">
+            {(!deOutro || canTakeAssigned) ? (
+              <Button size="sm" disabled={takingChat} className="h-8 rounded-full bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]" onClick={onAssumir}>
+                <Hand className="size-3.5 mr-1" /> {deOutro ? tr("chat.takeChatBtn", "Tomar chat") : tr("chat.acceptChatBtn", "Aceptar")}
+              </Button>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                <Lock className="size-3" /> {tr("chat.ownerOnlyBadge", "Solo el responsable")}
+              </span>
+            )}
+            {onEncaminhar && (
+              <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={onEncaminhar}>
+                <Forward className="size-3.5 mr-1" /> {tr("chat.transferBtn", "Transferir")}
+              </Button>
+            )}
+            {!isGroup && onSendInternalNote && (
+              <Button
+                size="sm"
+                variant={lockedNoteOpen ? "secondary" : "outline"}
+                className="h-8 rounded-full border-amber-300/80 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                aria-expanded={lockedNoteOpen}
+                onClick={() => setLockedNoteOpen((v) => !v)}
+              >
+                <Lock className="size-3.5 mr-1" /> {tr("chat.internalNoteMode", "Nota interna")}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {lockedNoteOpen && !isGroup && onSendInternalNote && (
+          <form
+            onSubmit={(e) => void submitLockedNote(e)}
+            className="relative flex flex-col gap-2 rounded-xl border border-amber-300/80 bg-amber-50/75 dark:bg-amber-950/25 dark:border-amber-800/60 p-2.5"
+          >
+            <MentionSuggestionList
+              members={members}
+              currentUserId={currentUserId}
+              mentionQuery={mentionQuery}
+              onPick={pickLockedMention}
+            />
+            <div className="flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-300 px-1">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Lock className="size-3" />
+                {tr("chat.internalNoteHint", "Solo visible para tu equipo · usa @ para mencionar")}
+              </span>
+              <button
+                type="button"
+                onClick={() => { setLockedNoteOpen(false); setMentionQuery(null); }}
+                className="hover:text-foreground"
+                aria-label="Cerrar nota interna"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="flex items-end gap-2">
+              <textarea
+                autoFocus
+                rows={2}
+                value={text}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setText(val);
+                  const m = val.match(/@([^\s@]*)$/);
+                  setMentionQuery(m ? m[1] : null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void submitLockedNote();
+                  }
+                }}
+                placeholder={tr("chat.lockedNotePlaceholder", "Escribe una nota interna para el equipo (usa @ para mencionar)...")}
+                className="min-w-0 flex-1 resize-none rounded-lg border border-amber-300/70 dark:border-amber-800 bg-background px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                disabled={sendingNote || !text.trim()}
+                className="h-8 rounded-full bg-amber-600 text-white hover:bg-amber-700 shrink-0"
+              >
+                {sendingNote ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5 mr-1" />}
+                {tr("chat.saveNoteBtn", "Enviar nota")}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  }
+
+  if (isGroup && groupReadOnly) {
+    return (
+      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4">
+        <div className="flex flex-wrap items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 dark:bg-amber-950/25 dark:border-amber-800/50">
+          <div className="size-9 shrink-0 rounded-full grid place-items-center bg-amber-500/15 text-amber-700 dark:text-amber-300">
+            <Lock className="size-4" />
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <div className="text-[13px] font-semibold text-foreground">
+              {tr("chat.group_readonly_title", "Grupo en modo solo lectura")}
+            </div>
+            <div className="text-[11.5px] text-muted-foreground">
+              {tr("chat.group_readonly_desc", "Las respuestas desde el CRM están desactivadas para este grupo.")}
+            </div>
+          </div>
+          {onOpenGroupSettings && (
+            <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={onOpenGroupSettings}>
+              <Settings2 className="size-3.5 mr-1" /> {tr("chat.group_configure_btn", "Configurar")}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (iaAtiva) {
+    return (
+      <div className="border-t border-[color:var(--hairline)] bg-[color:var(--panel)] px-3 sm:px-4 py-3 sm:py-4">
+        <div className="flex items-center gap-3 px-3 sm:px-4 py-3 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel-2)] shadow-xs">
+          <div className="size-9 rounded-full grid place-items-center bg-[color:var(--brand-soft)] text-[color:var(--brand-text)] overflow-hidden shrink-0">
+            {agentTraits || agentAvatarUrl ? (
+              <AgentAvatar traits={agentTraits} avatarUrl={agentAvatarUrl} size={36} />
+            ) : (
+              <Bot className="size-4.5" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[13px] font-semibold text-foreground">
+              {ownerId ? `Atención automatizada con ${ownerNome}` : "IA en atención activa"}
+            </div>
+            <div className="text-[11.5px] text-muted-foreground">
+              {ownerId ? `El agente está respondiendo automáticamente. Pausa la IA para responder.` : "La IA está atendiendo a este cliente. Pausa la IA para responder manualmente."}
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={takingChat}
+            className="h-8 rounded-full shrink-0 border-[color:var(--hairline-strong)] hover:bg-[color:var(--panel)] font-medium"
+            onClick={() => {
+              if (ownerId === currentUserId && onPauseIa) {
+                onPauseIa();
+              } else {
+                onAssumir();
+              }
+            }}
+          >
+            <Hand className="size-3.5 mr-1 text-[color:var(--brand)]" /> Pausar IA
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cc-composer">
+      {isLineDisconnected && (
+        <div className="mx-3 sm:mx-4 mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <WifiOff className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+            <div className="text-[12.5px] leading-snug">
+              A linha <strong>{originLineName}</strong> está desconectada.{" "}
+              <span className="text-amber-800/80 dark:text-amber-200/80">
+                Envio bloqueado até reconectar ou escolher outra linha.
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {otherConnectedWa.length === 1 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onSelectInstance?.(otherConnectedWa[0]!.id)}
+                className="h-7 px-2.5 text-[11.5px] font-semibold border-amber-500/40 bg-background/80 hover:bg-background text-foreground"
+              >
+                Responder por outra linha WhatsApp
+              </Button>
+            )}
+            {otherConnectedWa.length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2.5 text-[11.5px] font-semibold border-amber-500/40 bg-background/80 hover:bg-background text-foreground gap-1"
+                  >
+                    <span>Responder por outra linha WhatsApp</span>
+                    <ChevronDown className="size-3.5 opacity-70" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64 p-1 z-50">
+                  {otherConnectedWa.map((inst) => (
+                    <DropdownMenuItem
+                      key={inst.id}
+                      onClick={() => onSelectInstance?.(inst.id)}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 cursor-pointer text-[12px]"
+                    >
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-semibold truncate">{inst.display_name || inst.instance_name}</span>
+                        {inst.numero && <span className="text-[10px] text-muted-foreground">+{inst.numero}</span>}
+                      </div>
+                      {(inst.provider === "dapi_official" || inst.provider === "oficial_meta") && (
+                        <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-semibold shrink-0">
+                          Oficial
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {canManageConnection ? (
+              <Button
+                type="button"
+                size="sm"
+                asChild
+                className="h-7 px-2.5 text-[11.5px] font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                <Link to="/app/conexao">Reconectar em Conexões</Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={notifyingAdmin}
+                onClick={async () => {
+                  if (!onNotifyAdmin || notifyingAdmin) return;
+                  setNotifyingAdmin(true);
+                  try {
+                    await onNotifyAdmin();
+                  } finally {
+                    setNotifyingAdmin(false);
+                  }
+                }}
+                className="h-7 px-2.5 text-[11.5px] font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                {notifyingAdmin ? "Avisando…" : "Avisar administrador"}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {replyTo && (
+        <div role="status" className="cc-quote flex items-center gap-2.5">
+          <Reply className="size-3.5 text-[color:var(--brand)] shrink-0" />
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold truncate text-[color:var(--chat-accent)]">
+              {tr("chat.replying_to", "Respondiendo a")}{" "}
+              {replyTo.direcao === "saida"
+                ? tr("chat.you_badge", "Tú")
+                : isGrupo(active)
+                  ? (replyTo.contato_nome ?? tr("chat.contact", "Contacto"))
+                  : (activeName || replyTo.contato_nome || tr("chat.contact", "Contacto"))}
+            </div>
+            <div className="text-[12px] text-muted-foreground truncate">
+              {stripAiMediaAnalysis(replyTo.texto) || (replyTo.midia_tipo ? `[${replyTo.midia_tipo}]` : "")}
+            </div>
+          </div>
+          {replyTo.midia_tipo && (
+            <QuotedMediaThumb
+              messageId={replyTo.id}
+              tipo={replyTo.midia_tipo}
+              url={replyTo.midia_url}
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => onCancelReply?.()}
+            className="size-9 shrink-0 grid place-items-center rounded-full hover:bg-card"
+            aria-label={tr("common.cancel", "Cancelar")}
+            title={tr("common.cancel", "Cancelar")}
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+
+      {showTpl && filtered.length > 0 && (
+        <div className="mx-4 mb-2 mt-2 max-h-56 overflow-auto rounded-xl border border-[color:var(--hairline)] bg-[color:var(--panel)] shadow-lg p-1">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground px-2 py-1.5 font-semibold">
+            Respostas rápidas · Esc fecha
+          </div>
+          {filtered.map((item) => (
+            <button
+              key={`${item.kind}-${item.id}`}
+              type="button"
+              onClick={() => {
+                if (item.kind === "quick") {
+                  void pickQuickReply(item.qr);
+                } else {
+                  const tpl = templates.find((t) => t.id === item.id);
+                  setText(tpl?.texto ?? "");
+                  setShowTpl(false);
+                  inputRef.current?.focus();
+                }
+              }}
+              className="w-full text-left flex gap-2 px-2 py-2 rounded-md hover:bg-[color:var(--panel-2)] text-sm items-center"
+            >
+              <code className="text-[11px] bg-muted px-1.5 py-0.5 rounded font-mono shrink-0">/{item.atalho}</code>
+              {item.kind === "quick" && item.tipo !== "texto" && (
+                <span className="text-[10px] uppercase font-semibold text-[color:var(--brand)] shrink-0">{item.tipo}</span>
+              )}
+              <span className="truncate text-muted-foreground">{item.preview}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!recording && (
+        <div
+          data-compact={favoritos.length === 0 && waInstances.length <= 1 && !isGroup}
+          className="cc-shortcuts flex items-center gap-1.5 min-w-0"
+        >
+          {(channel === "whatsapp" || !channel) && isGroup && waInstances.length === 1 && (
+            <div
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[12px] font-semibold shrink-0"
+              title={waInstances[0]?.numero ? `+${waInstances[0].numero}` : undefined}
+            >
+              <span
+                className="size-2 rounded-full shrink-0"
+                style={{ backgroundColor: activeMeta?.color || "#10b981" }}
+              />
+              <span className="text-muted-foreground font-normal hidden sm:inline">{tr("chat.reply_via", "Responder por:")}</span>
+              <span className="font-bold truncate max-w-[140px]">
+                {waInstances[0]?.display_name || waInstances[0]?.instance_name || "WhatsApp"}
+              </span>
+            </div>
+          )}
+          {(channel === "whatsapp" || !channel) && waInstances.length > 1 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[12px] font-semibold hover:bg-emerald-500/20 transition shadow-sm shrink-0"
+                  title={tr("chat.choose_whatsapp_line", "Elegir línea de WhatsApp")}
+                >
+                  <span
+                    className="size-2 rounded-full shrink-0"
+                    style={{ backgroundColor: activeMeta?.color || "#10b981" }}
+                  />
+                  <span className="text-muted-foreground font-normal hidden sm:inline">{tr("chat.reply_via", "Responder por:")}</span>
+                  <span className="font-bold truncate max-w-[120px]">
+                    {activeSendInstance?.display_name || activeSendInstance?.instance_name || "WhatsApp"}
+                  </span>
+                  <ChevronDown className="size-3.5 text-muted-foreground ml-0.5 shrink-0" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-64 p-1 z-50">
+                <div className="px-2.5 py-1.5 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">
+                  {tr("chat.choose_whatsapp_line", "Elegir línea de WhatsApp")}
+                </div>
+                {waInstances.map((inst: any) => {
+                  const meta = getInstanceVisualMeta(inst.id, inst.provider, instances || []);
+                  const isSelected = activeSendInstance?.id === inst.id;
+                  const isSticky = stickyInstance?.id === inst.id;
+                  return (
+                    <DropdownMenuItem
+                      key={inst.id}
+                      onClick={() => onSelectInstance?.(inst.id)}
+                      className={cn(
+                        "flex items-center justify-between gap-2 px-2.5 py-2 cursor-pointer rounded-md text-[12.5px]",
+                        isSelected && "bg-accent font-bold"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: meta?.color || "#10b981" }} />
+                        <div className="flex flex-col min-w-0">
+                          <span className="truncate">{inst.display_name || inst.instance_name}</span>
+                          {inst.numero && <span className="text-[10px] text-muted-foreground">+{inst.numero}</span>}
+                        </div>
+                      </div>
+                      {isSticky && (
+                        <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-semibold shrink-0">
+                          {tr("chat.auto_badge", "Automático")}
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowQuickPanel(true)}
+            aria-label={tr("chat.quick_replies", "Respuestas Rápidas")}
+            title={tr("chat.quick_replies", "Respuestas Rápidas")}
+            className="cc-shortcut-button h-8 shrink-0 rounded-full px-2.5 text-[12px]"
+          >
+            <MessageSquareText className="size-3.5 shrink-0" />
+            <span className="whitespace-nowrap">{tr("chat.quick_replies", "Respuestas Rápidas")}</span>
+          </Button>
+          <button type="button" onClick={() => favoritesRef.current?.scrollBy({ left: -220, behavior: "smooth" })} className={`size-7 shrink-0 rounded-full grid place-items-center border border-[color:var(--hairline)] text-muted-foreground hover:bg-[color:var(--panel-2)] ${favoriteScroll.left ? "visible" : "invisible"}`} aria-label="Ver favoritos anteriores" tabIndex={favoriteScroll.left ? 0 : -1}>
+            <ChevronLeft className="size-4" />
+          </button>
+          <div ref={favoritesRef} className="min-w-0 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex-1">
+          {favoritos.map((qr) => (
+            <button
+              key={qr.id}
+              type="button"
+              disabled={busy}
+              onClick={() => void sendQuickReply(qr)}
+              title={qr.tipo === "texto" ? (qr.texto || "") : (qr.media_nome || qr.tipo)}
+              className="inline-flex items-center gap-1.5 shrink-0 max-w-[140px] sm:max-w-[220px] px-2.5 sm:px-3 py-1.5 rounded-full border border-[color:var(--hairline)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)] text-[12px] sm:text-[12.5px] font-medium hover:brightness-95 transition disabled:opacity-50"
+            >
+              <Send className="size-3.5 shrink-0 opacity-70" />
+              <span className="truncate">{qr.titulo || `/${qr.atalho}`}</span>
+            </button>
+          ))}
+          </div>
+          <button type="button" onClick={() => favoritesRef.current?.scrollBy({ left: 220, behavior: "smooth" })} className={`size-7 shrink-0 rounded-full grid place-items-center border border-[color:var(--hairline)] text-muted-foreground hover:bg-[color:var(--panel-2)] ${favoriteScroll.right ? "visible" : "invisible"}`} aria-label="Ver mais favoritos" tabIndex={favoriteScroll.right ? 0 : -1}>
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {recording ? (
+        <div className="px-2.5 sm:px-4 py-2 sm:py-3 flex items-center gap-2 sm:gap-3">
+          <button type="button" onClick={cancelRecording} className="size-10 rounded-full grid place-items-center text-red-500 hover:bg-red-500/10" aria-label="Cancelar">
+            <Trash2 className="size-4" />
+          </button>
+          <div className="flex-1 flex items-center gap-2 px-4 py-2.5 rounded-full bg-red-500/10 text-red-500">
+            <span className="size-2.5 rounded-full bg-red-500 animate-pulse" />
+            <span className="text-[13px] font-semibold tabular-nums">
+              {Math.floor(recSecs / 60).toString().padStart(2, "0")}:{(recSecs % 60).toString().padStart(2, "0")}
+            </span>
+            <div className="flex-1 min-w-0 flex items-center gap-[2px] h-7" aria-hidden>
+              {Array.from({ length: 48 }).map((_, i) => {
+                const lvl = recLevels[recLevels.length - 48 + i] ?? 0;
+                const h = Math.max(8, Math.round(lvl * 100));
+                return (
+                  <span
+                    key={i}
+                    className="flex-1 rounded-full bg-red-500/70 transition-[height] duration-75"
+                    style={{ height: `${h}%`, minWidth: 2 }}
+                  />
+                );
+              })}
+            </div>
+            <span className="text-[12px] opacity-70 truncate hidden sm:inline">
+              {isMobileWidth && !recLocked
+                ? (holdDy > 20 ? "↑ Solte para travar" : "↑ Arraste pra travar · ← cancelar")
+                : recLocked ? "Travado · toque em enviar" : "Gravando…"}
+            </span>
+
+
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void stopAndSendAudio()}
+            disabled={busy}
+            className="size-11 rounded-full grid place-items-center text-primary-foreground bg-[color:var(--brand)] hover:brightness-110 transition"
+            aria-label="Enviar áudio"
+          >
+            <Send className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => { e.preventDefault(); void submit(); }}
+          className={`cc-compose-form flex flex-col gap-1.5 relative ${
+            composerMode === "note" ? "bg-amber-50/70 dark:bg-amber-950/20 border-t border-amber-300/70 dark:border-amber-800/60" : ""
+          }`}
+        >
+          <div className="cc-compose-modes flex items-center gap-1.5 pb-0.5">
+            <button
+              type="button"
+              onClick={() => { setComposerMode("reply"); setMentionQuery(null); }}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                composerMode === "reply"
+                  ? "bg-background text-foreground shadow-xs border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {isGroup
+                ? tr("chat.replyToGroup", "Responder al grupo")
+                : tr("chat.replyToClient", "Responder al cliente")}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setComposerMode("note"); onTypingChange?.(false); }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                composerMode === "note"
+                  ? "bg-amber-200/90 text-amber-950 dark:bg-amber-800/70 dark:text-amber-100 border border-amber-400/70"
+                  : "text-muted-foreground hover:text-amber-700 dark:hover:text-amber-300"
+              }`}
+            >
+              <Lock className="size-3" />
+              <span>{tr("chat.internalNoteMode", "Nota interna")}</span>
+            </button>
+            {composerMode === "note" && (
+              <span className="text-[10.5px] text-amber-700 dark:text-amber-300 ml-auto hidden sm:inline">
+                {tr("chat.internalNoteHint", "Solo visible para tu equipo · usa @ para mencionar")}
+              </span>
+            )}
+          </div>
+          {composerMode === "note" && (
+            <MentionSuggestionList
+              members={members}
+              currentUserId={currentUserId}
+              mentionQuery={mentionQuery}
+              onPick={(mb) => {
+                const nextText = text.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `);
+                setText(nextText);
+                setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
+                setMentionQuery(null);
+                inputRef.current?.focus();
+              }}
+            />
+          )}
+          {/* Dock de anexos e mídias / produto do catálogo em espera (estilo WhatsApp / Telegram) */}
+          {(stagedFiles.length > 0 || stagedProduto) && (
+            <div className="flex items-center gap-2 overflow-x-auto py-1 px-0.5 mb-1 max-w-full no-scrollbar animate-in fade-in duration-150">
+              {/* Produto do catálogo em espera */}
+              {stagedProduto && (
+                <div className="relative flex items-center gap-2.5 p-1.5 pr-3 rounded-xl bg-card border border-[color:var(--brand)]/40 shadow-sm shrink-0 max-w-[280px]">
+                  <div className="size-11 rounded-lg overflow-hidden bg-muted flex items-center justify-center shrink-0 border border-border">
+                    {(stagedProduto.foto_url || (stagedProduto.fotos && stagedProduto.fotos[0])) ? (
+                      <img
+                        src={stagedProduto.foto_url || stagedProduto.fotos![0]}
+                        alt={stagedProduto.nome}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Package className="size-5 text-[color:var(--brand)]" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10px] font-semibold text-[color:var(--brand)] uppercase tracking-wider flex items-center gap-1">
+                      <Package className="size-3" /> Catálogo
+                    </div>
+                    <div className="text-xs font-semibold truncate text-foreground">{stagedProduto.nome}</div>
+                    <div className="text-[11px] font-bold text-foreground/80">
+                      {fmtCurr(Number(stagedProduto.preco || 0))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStagedProduto(null)}
+                    className="size-5 rounded-full bg-muted hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center text-muted-foreground transition shrink-0 ml-1"
+                    title="Remover produto"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              )}
+
+              {/* Arquivos / Imagens coladas ou anexadas */}
+              {stagedUrls.map((item, idx) => (
+                <div
+                  key={`${item.file.name}-${idx}`}
+                  className="relative group flex items-center gap-2 p-1.5 pr-2.5 rounded-xl bg-card border border-border shadow-sm shrink-0 max-w-[220px]"
+                >
+                  <div className="size-11 rounded-lg overflow-hidden bg-muted flex items-center justify-center shrink-0 border border-border">
+                    {item.isImg ? (
+                      <img
+                        src={item.url}
+                        alt={item.file.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : item.isVid ? (
+                      <VideoIcon className="size-5 text-[color:var(--brand)]" />
+                    ) : (
+                      <FileText className="size-5 text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-medium truncate text-foreground" title={item.file.name}>
+                      {item.file.name}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {(item.file.size / 1024).toFixed(0)} KB
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeStagedFile(idx)}
+                    className="size-5 rounded-full bg-muted hover:bg-destructive hover:text-destructive-foreground flex items-center justify-center text-muted-foreground transition shrink-0"
+                    title="Remover anexo"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isAlternativeLine && (() => {
+            const isOutside24hWindow = !lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 60 * 60 * 1000;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-[11.5px] text-sky-900 dark:text-sky-200">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <AlertTriangle className="size-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span>
+                    {tr("chat.alt_line_sending", "Enviando por")}{" "}
+                    <strong>{altLineName}</strong>{" "}
+                    {tr("chat.alt_line_diff", "(número diferente del original)")}
+                  </span>
+                  {(activeSendInstance?.provider === "dapi_official" || activeSendInstance?.provider === "oficial_meta") && isOutside24hWindow && (
+                    <span className="text-[11px] text-sky-800/85 dark:text-sky-200/85">
+                      · {tr("chat.alt_line_meta_24h", "API Oficial Meta: fuera de la ventana de 24 h en este número, usa una plantilla aprobada")}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectInstance?.(null)}
+                  className="text-[11px] font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                >
+                  {tr("chat.alt_line_back", "Volver")}
+                </button>
+              </div>
+            );
+          })()}
+
+          <div className="cc-compose-input flex gap-1 items-end w-full">
+            <input
+              ref={fileRef}
+              type="file"
+              hidden
+              multiple
+              onChange={(e) => {
+                const list = Array.from(e.target.files ?? []);
+                if (list.length) {
+                  setStagedFiles((prev) => [...prev, ...list]);
+                }
+                if (fileRef.current) fileRef.current.value = "";
+              }}
+            />
+            {pendingFiles.length > 0 && (
+              <MediaPreviewDialog
+                files={pendingFiles}
+                busy={busy}
+                onRemove={(i) => setPendingFiles((p) => p.filter((_, idx) => idx !== i))}
+                onCancel={() => setPendingFiles([])}
+                onSend={async (caption) => {
+                  const list = pendingFiles;
+                  setPendingFiles([]);
+                  for (let i = 0; i < list.length; i++) {
+                    await handleFile(list[i]!, i === 0 ? caption : "");
+                  }
+                }}
+              />
+            )}
+            <ComposerPlusMenu
+              disabled={disabled}
+              onAttach={() => fileRef.current?.click()}
+              onContact={() => setContactOpen(true)}
+              onLocation={() => setLocationOpen(true)}
+              onCatalog={() => void openProdutos()}
+
+              onEmoji={(e) => {
+                setText((t) => t + e);
+                inputRef.current?.focus();
+              }}
+            />
+            <SendContactDialog
+              open={contactOpen}
+              onOpenChange={setContactOpen}
+              numero={active}
+              contatoNome={activeName}
+            />
+            <SendLocationDialog
+              open={locationOpen}
+              onOpenChange={setLocationOpen}
+              numero={active}
+              contatoNome={activeName}
+              replyToMessageId={replyTo?.id ?? null}
+              instanceId={activeSendInstance?.id ?? null}
+              companyId={companyId}
+              onSent={() => {
+                onCancelReply?.();
+                onRefreshRecent?.();
+              }}
+            />
+
+            {!isGroup && (
+              <>
+                <AiAssistButton
+                  numero={active}
+                  rascunho={text}
+                  disabled={disabled}
+                  onTexto={(t) => {
+                    setText(t);
+                    setTimeout(() => inputRef.current?.focus(), 0);
+                  }}
+                />
+
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setAgendarOpen(true)}
+                  title="Agendar"
+                  aria-label="Agendar"
+                  className="size-10 shrink-0 rounded-full grid place-items-center text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)] transition disabled:opacity-50"
+                >
+                  <CalendarPlus className="size-5" />
+                </button>
+              </>
+            )}
+
+            <textarea
+              ref={inputRef}
+              value={text}
+              onChange={(e) => {
+                const val = e.target.value;
+                handleTextChange(val);
+                if (composerMode === "note") {
+                  const m = val.match(/@([^\s@]*)$/);
+                  setMentionQuery(m ? m[1] : null);
+                } else {
+                  setMentionQuery(null);
+                  onTypingChange?.(Boolean(val.trim()));
+                }
+              }}
+              onPaste={(e) => {
+                const items = Array.from(e.clipboardData?.items ?? []);
+                const files = items
+                  .filter((it) => it.kind === "file")
+                  .map((it) => it.getAsFile())
+                  .filter((f): f is File => !!f);
+                if (!files.length) return;
+                e.preventDefault();
+                const namedFiles = files.map((f, i) => {
+                  if (f.name && f.name !== "image.png") return f;
+                  const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+                  return new File([f], `captura-${Date.now()}-${i + 1}.${ext}`, { type: f.type });
+                });
+                setStagedFiles((prev) => [...prev, ...namedFiles]);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setShowTpl(false);
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); }
+              }}
+
+              placeholder={
+                lineBlocked
+                  ? tr("chat.composer_line_disconnected", "Línea desconectada — reconecta o elige otra línea…")
+                  : isMobileWidth
+                    ? tr("chat.composer_placeholder_mobile", "Mensaje…  (/ atajos)")
+                    : tr("chat.composer_placeholder", "Escribe un mensaje…   (/ para respuestas rápidas)")
+              }
+              disabled={busy || lineBlocked}
+              rows={1}
+              wrap="soft"
+              lang={localeCode}
+              spellCheck={true}
+              autoCorrect="on"
+              autoCapitalize="sentences"
+              className="chat-composer-textarea no-scrollbar flex-1 min-w-0 resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words max-h-[150px] min-h-10 bg-transparent px-1 py-2.5 text-base lg:text-sm leading-5 outline-none"
+            />
+
+            {(text.trim() || stagedFiles.length > 0 || stagedProduto) ? (
+              <button
+                type="submit"
+                disabled={disabled || busy}
+                onMouseDown={(e) => e.preventDefault()}
+                className="size-10 sm:size-11 shrink-0 rounded-full grid place-items-center text-primary-foreground bg-[color:var(--brand)] hover:brightness-110 transition disabled:opacity-50 shadow-sm"
+                aria-label="Enviar"
+              >
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onPointerDown={onMicPointerDown}
+                onClick={(e) => { if (e.detail === 0 || (e.nativeEvent as PointerEvent).pointerType === "mouse") void startRecording(); }}
+                onContextMenu={(e) => e.preventDefault()}
+                disabled={disabled}
+                style={{ touchAction: "none" }}
+                className="size-10 sm:size-11 shrink-0 rounded-full grid place-items-center text-primary-foreground bg-[color:var(--brand)] hover:brightness-110 transition disabled:opacity-50 shadow-sm select-none"
+                aria-label="Gravar áudio"
+                title="Gravar áudio (segure e arraste pra cima para travar)"
+              >
+                <Mic className="size-4" />
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+
+      <Dialog open={showProdutos} onOpenChange={setShowProdutos}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="size-5 text-[color:var(--brand)]" /> Enviar produto do catálogo
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input
+              placeholder="Buscar por nome, SKU, categoria..."
+              value={prodSearch}
+              onChange={(e) => setProdSearch(e.target.value)}
+            />
+            {!produtosLoaded ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">Carregando...</div>
+            ) : produtos.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                Nenhum produto ativo. Cadastre em <b>Catálogo</b>.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[420px] overflow-auto pr-1">
+                {produtos
+                  .filter((p) => {
+                    const q = prodSearch.toLowerCase();
+                    return !q || p.nome.toLowerCase().includes(q) || (p.sku || "").toLowerCase().includes(q) || (p.categoria || "").toLowerCase().includes(q);
+                  })
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => selectProdutoToStage(p)}
+                      className="text-left rounded-lg border border-[color:var(--hairline)] overflow-hidden hover:border-[color:var(--brand)] hover:shadow-sm transition group"
+                      title="Selecionar produto para enviar"
+                    >
+                      <div className="aspect-square bg-muted flex items-center justify-center relative overflow-hidden">
+                        {(p.foto_url || (p.fotos && p.fotos[0])) ? (
+                          <img
+                            src={p.foto_url || p.fotos![0]}
+                            alt={p.nome}
+                            className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <Package className="size-8 text-muted-foreground/60" />
+                        )}
+                        {p.fotos && p.fotos.length > 1 && (
+                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-black/60 text-white backdrop-blur-sm">
+                            +{p.fotos.length}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2">
+                        <div className="text-[12.5px] font-semibold truncate group-hover:text-[color:var(--brand)] transition-colors">{p.nome}</div>
+                        <div className="text-[12px] font-bold text-[color:var(--brand)]">
+                          {fmtCurr(Number(p.preco || 0))}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <QuickRepliesDialog
+        open={showQuickPanel}
+        onOpenChange={setShowQuickPanel}
+        items={quickReplies}
+        onSend={(qr) => void sendQuickReply(qr)}
+        onInsert={(qr) => insertQuickReply(qr)}
+        onToggleFavorito={(qr) => void toggleFavorito(qr)}
+        onDelete={(qr) => void removeQuickReply(qr)}
+      />
+      <QuickScheduleDialog
+        open={agendarOpen}
+        onOpenChange={setAgendarOpen}
+        target={scheduleTarget}
+      />
+    </div>
+  );
+}
+
+
+/* =============== Emoji Picker =============== */
+export const EMOJI_LIST = [
+  "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","😉","😊","😇","🥰","😍","🤩","😘","😗","😚","😙",
+  "😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫","🤔","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬","🤥",
+  "😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🥵","🥶","🥴","😵","🤯","🤠","🥳","😎","🤓","🧐",
+  "😕","😟","🙁","☹️","😮","😯","😲","😳","🥺","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞",
+  "😓","😩","😫","🥱","😤","😡","😠","🤬","👍","👎","👏","🙏","🙌","👌","✌️","🤞","🤝","💪","❤️","🔥",
+  "✨","🎉","🎊","💯","✅","❌","⚠️","💰","💵","💸","📌","📎","📷","📱","💻","⏰","🕐","📅","📞","✉️",
+];
+
+export function EmojiPickerButton({ onPick, disabled }: { onPick: (e: string) => void; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
+    window.addEventListener("mousedown", onDoc);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+        className="size-10 rounded-full grid place-items-center text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)] transition disabled:opacity-40"
+        aria-label="Emoji"
+        title="Inserir emoji"
+      >
+        <Smile className="size-5" />
+      </button>
+      {open && (
+        <div className="absolute bottom-12 left-0 z-30 w-[280px] max-h-[240px] overflow-auto p-2 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] shadow-xl grid grid-cols-8 gap-1">
+          {EMOJI_LIST.map((e) => (
+            <button
+              key={e}
+              type="button"
+              onClick={() => { onPick(e); setOpen(false); }}
+              className="size-8 grid place-items-center rounded-md hover:bg-[color:var(--panel-2)] text-lg"
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* =============== Composer Plus Menu (Attach + Catalog + Emoji) =============== */
+export function ComposerPlusMenu({
+  disabled,
+  onAttach,
+  onCatalog,
+  onContact,
+  onLocation,
+  onEmoji,
+}: {
+  disabled?: boolean;
+  onAttach: () => void;
+  onCatalog: () => void;
+  onContact: () => void;
+  onLocation: () => void;
+
+  onEmoji: (e: string) => void;
+}) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"menu" | "emoji">("menu");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
+    window.addEventListener("mousedown", onDoc);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey); };
+  }, [open]);
+
+  useEffect(() => { if (!open) setView("menu"); }, [open]);
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+        className="size-10 rounded-full grid place-items-center text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)] transition disabled:opacity-40"
+        aria-label="Mais ações"
+        title="Anexar, catálogo ou emoji"
+      >
+        <Plus className={`size-5 transition-transform ${open ? "rotate-45" : ""}`} />
+      </button>
+      {open && (
+        view === "menu" ? (
+          <div className="absolute bottom-12 left-0 z-30 min-w-[220px] p-1.5 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] shadow-xl">
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onAttach(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+            >
+              <Paperclip className="size-4 text-muted-foreground" />
+              <span>Anexar arquivo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onContact(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+            >
+              <UserRound className="size-4 text-muted-foreground" />
+              <span>Contato</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onLocation(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+            >
+              <MapPin className="size-4 text-muted-foreground" />
+              <span>{t("chat.location", undefined, "Ubicación")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onCatalog(); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+            >
+              <Package className="size-4 text-muted-foreground" />
+              <span>Catálogo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setView("emoji")}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+            >
+              <Smile className="size-4 text-muted-foreground" />
+              <span>Emoji</span>
+            </button>
+          </div>
+        ) : (
+          <div className="absolute bottom-12 left-0 z-30 w-[280px] max-h-[260px] overflow-auto p-2 rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] shadow-xl grid grid-cols-8 gap-1">
+            {EMOJI_LIST.map((e) => (
+              <button
+                key={e}
+                type="button"
+                onClick={() => { onEmoji(e); setOpen(false); }}
+                className="size-8 grid place-items-center rounded-md hover:bg-[color:var(--panel-2)] text-lg"
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
