@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { brand } from "@/config/brand";
 import { useLanguage } from "@/lib/i18n/context";
+import { withJitter } from "@/lib/conversas-helpers";
 import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/campanhas")({
@@ -212,15 +213,34 @@ function CampanhasPage() {
   }
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {
-    const tick = () => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastTickAt = Date.now();
+    const runTick = (respectCooldown = false) => {
       if (typeof document !== "undefined" && document.hidden) return;
-      void list().then((r) => setRows(r as any[]));
+      const now = Date.now();
+      if (respectCooldown && now - lastTickAt < 10_000) return;
+      lastTickAt = now;
+      void list().then((r) => {
+        if (alive) setRows(r as any[]);
+      });
     };
-    const id = setInterval(tick, 15_000);
-    document.addEventListener("visibilitychange", tick);
+    const schedule = () => {
+      if (!alive) return;
+      timer = setTimeout(() => {
+        runTick(false);
+        schedule();
+      }, withJitter(15_000));
+    };
+    schedule();
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden) runTick(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
+      alive = false;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 

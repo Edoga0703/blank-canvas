@@ -108,7 +108,8 @@ import {
   NewConversationDialog,
   ContactPickerDialog,
 } from "@/components/conversas/chat-dialogs";
-import { insertMessageSorted, reconcileOptimisticMessage } from "@/lib/conversas-helpers";
+import { insertMessageSorted, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
+import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
 
 export const Route = createFileRoute("/app/conversas")({
   beforeLoad: ({ context }) => requirePermission(context, "conversas.view"),
@@ -741,127 +742,210 @@ function ConversasPage() {
   const [grupos, setGrupos] = useState<{ jid: string; nome: string | null; foto_url: string | null; participantes: number | null; ultima_em: string | null; instance_id?: string | null; instance_ids?: string[] }[]>([]);
   const wppStatus = useWhatsappStatus(60000); // Realtime whatsapp_instances cobre mudanças instantâneas; polling 60s + jitter como respaldo
   const threadRef = useRef<HTMLDivElement>(null);
+  const lastMsgIsoRef = useRef<string | null>(null);
+  const lastCardIsoRef = useRef<string | null>(null);
+  const refreshInflightRef = useRef<boolean>(false);
+  const lastRefreshAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (!companyId) return;
     let activeSub = true;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let hiddenSince: number | null =
+      typeof document !== "undefined" && document.visibilityState !== "visible" ? Date.now() : null;
     void load(companyId);
-    const ch = supabase
-      .channel(`tenant:${companyId}:inbox`)
-      .on("postgres_changes",
-        { event: "UPDATE", schema: "public", table: "agent_config", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          if (payload.new?.tipo === "qualificacao") {
-            setAgentConfig({
-              avatar_traits: payload.new.avatar_traits,
-              avatar_url: payload.new.avatar_url,
-              nome_agente: payload.new.nome_agente,
-            });
-          }
-        },
-      )
-      .on("postgres_changes",
-        { event: "*", schema: "public", table: "whatsapp_instances", filter: `company_id=eq.${companyId}` },
-        () => {
-          void loadInstancesForCompany(companyId);
-        },
-      )
-      .on("postgres_changes",
-        { event: "INSERT", schema: "public", table: "mensagens", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          const m = payload.new as Msg;
-          setMsgs((p) => reconcileOptimisticMessage(p, m));
-          if (m.direcao === "entrada" && m.numero !== activeRef.current) {
-            try {
-              if (
-                !notifMutedRef.current &&
-                !shouldMuteGroupNotification(companyId, m.numero) &&
-                typeof window !== "undefined" &&
-                "Notification" in window &&
-                Notification.permission === "granted" &&
-                document.visibilityState !== "visible"
-              ) {
-                new Notification(m.contato_nome ?? m.numero, { body: m.texto?.slice(0, 140) ?? "Nova mensagem", tag: m.numero });
-              }
-            } catch {}
-          }
-        },
-      )
-      .on("postgres_changes",
-        { event: "UPDATE", schema: "public", table: "mensagens", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          const m = payload.new as Msg;
-          setMsgs((p) => p.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
-        },
-      )
-      .on("postgres_changes",
-        { event: "*", schema: "public", table: "contact_pause", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const oldNum = (payload.old as any)?.numero;
-            if (!oldNum) { void loadPauses(companyId); return; }
-            const comp = numeroComparable(oldNum);
-            setPauses((prev) => {
-              const next = { ...prev };
-              delete next[oldNum];
-              if (comp) delete next[comp];
-              return next;
-            });
-            return;
-          }
-          const row = payload.new as any;
-          if (!row?.numero) { void loadPauses(companyId); return; }
-          const comp = numeroComparable(row.numero);
-          setPauses((prev) => ({
-            ...prev,
-            [row.numero]: !!row.pausado,
-            ...(comp ? { [comp]: !!row.pausado } : {}),
-          }));
-        },
-      )
-      .on("postgres_changes",
-        { event: "*", schema: "public", table: "crm_cards", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const oldId = (payload.old as any)?.id;
-            const oldNum = (payload.old as any)?.numero;
-            setCards((prev) => {
-              const next = { ...prev };
-              if (oldNum && next[oldNum]) delete next[oldNum];
-              else if (oldId) {
-                for (const [k, v] of Object.entries(next)) {
-                  if (v.id === oldId) delete next[k];
-                }
-              }
-              return next;
-            });
-            return;
-          }
-          const row = payload.new as LeadCard | undefined;
-          if (!row?.numero) { void loadCards(companyId); return; }
-          setCards((prev) => ({
-            ...prev,
-            [row.numero]: { ...(prev[row.numero] ?? {}), ...row },
-          }));
-        },
-      )
-      .subscribe();
 
+    const unsubAgent = subscribeCompanyTable(
+      companyId,
+      "agent_config",
+      (ev) => {
+        if (ev.new?.tipo === "qualificacao") {
+          setAgentConfig({
+            avatar_traits: ev.new.avatar_traits,
+            avatar_url: ev.new.avatar_url,
+            nome_agente: ev.new.nome_agente,
+          });
+        }
+      },
+      ["UPDATE"],
+    );
 
-    // Polling de fallback (caso realtime falhe / esteja atrasado) - intervalo otimizado para evitar saturação de CPU/rede
-    const poll = setInterval(() => {
+    const unsubInstances = subscribeCompanyTable(companyId, "whatsapp_instances", () => {
+      void loadInstancesForCompany(companyId);
+    });
+
+    const unsubMsgsInsert = subscribeCompanyTable(
+      companyId,
+      "mensagens",
+      (ev) => {
+        const m = ev.new as Msg | null;
+        if (!m) return;
+        if (m.created_at && (!lastMsgIsoRef.current || m.created_at > lastMsgIsoRef.current)) {
+          lastMsgIsoRef.current = m.created_at;
+        }
+        setMsgs((p) => reconcileOptimisticMessage(p, m));
+        if (m.direcao === "entrada" && m.numero !== activeRef.current) {
+          try {
+            if (
+              !notifMutedRef.current &&
+              !shouldMuteGroupNotification(companyId, m.numero) &&
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              Notification.permission === "granted" &&
+              document.visibilityState !== "visible"
+            ) {
+              new Notification(m.contato_nome ?? m.numero, { body: m.texto?.slice(0, 140) ?? "Nova mensagem", tag: m.numero });
+            }
+          } catch {}
+        }
+      },
+      ["INSERT"],
+    );
+
+    const unsubMsgsUpdate = subscribeCompanyTable(
+      companyId,
+      "mensagens",
+      (ev) => {
+        const m = ev.new as Msg | null;
+        if (!m) return;
+        setMsgs((p) => p.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
+      },
+      ["UPDATE"],
+    );
+
+    const unsubPause = subscribeCompanyTable(companyId, "contact_pause", (ev) => {
+      if (ev.eventType === "DELETE") {
+        const oldNum = (ev.old as any)?.numero;
+        if (!oldNum) { void loadPauses(companyId); return; }
+        const comp = numeroComparable(oldNum);
+        setPauses((prev) => {
+          const next = { ...prev };
+          delete next[oldNum];
+          if (comp) delete next[comp];
+          return next;
+        });
+        return;
+      }
+      const row = ev.new as any;
+      if (!row?.numero) { void loadPauses(companyId); return; }
+      const comp = numeroComparable(row.numero);
+      setPauses((prev) => ({
+        ...prev,
+        [row.numero]: !!row.pausado,
+        ...(comp ? { [comp]: !!row.pausado } : {}),
+      }));
+    });
+
+    const unsubCards = subscribeCompanyTable(companyId, "crm_cards", (ev) => {
+      if (ev.eventType === "DELETE") {
+        const oldId = (ev.old as any)?.id;
+        const oldNum = (ev.old as any)?.numero;
+        setCards((prev) => {
+          const next = { ...prev };
+          if (oldNum && next[oldNum]) delete next[oldNum];
+          else if (oldId) {
+            for (const [k, v] of Object.entries(next)) {
+              if (v.id === oldId) delete next[k];
+            }
+          }
+          return next;
+        });
+        return;
+      }
+      const row = ev.new as LeadCard | null;
+      if (!row?.numero) { void loadCards(companyId); return; }
+      if (row.ultima_em && (!lastCardIsoRef.current || row.ultima_em > lastCardIsoRef.current)) {
+        lastCardIsoRef.current = row.ultima_em;
+      }
+      setCards((prev) => ({
+        ...prev,
+        [row.numero]: { ...(prev[row.numero] ?? {}), ...row },
+      }));
+    });
+
+    // Polling adaptativo ligado ao estado real do Hub (90s sano / 15s degradado + jitter ±15%)
+    const clearPoll = () => {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    const scheduleAdaptivePoll = () => {
+      clearPoll();
       if (!activeSub) return;
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      void refreshRecent(companyId);
-    }, 25000);
+      const healthy = getCompanyHubStatus(companyId) === "SUBSCRIBED";
+      const baseMs = healthy ? 90_000 : 15_000;
+      pollTimer = setTimeout(() => {
+        if (!activeSub) return;
+        if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+        void refreshRecent(companyId, { incremental: true }).finally(() => {
+          scheduleAdaptivePoll();
+        });
+      }, withJitter(baseMs));
+    };
 
-    return () => { activeSub = false; supabase.removeChannel(ch); clearInterval(poll); };
+    const unsubStatus = subscribeCompanyHubStatus(companyId, (next, prev) => {
+      if (!activeSub) return;
+      if (
+        next === "SUBSCRIBED" &&
+        (prev === "CHANNEL_ERROR" || prev === "TIMED_OUT" || prev === "CLOSED")
+      ) {
+        // Reconexão após microcorte: busca recentes sem filtro temporal para recuperar também UPDATEs de recibo
+        void refreshRecent(companyId, { incremental: false }).finally(() => {
+          scheduleAdaptivePoll();
+        });
+        return;
+      }
+      scheduleAdaptivePoll();
+    });
+
+    const onVisibility = () => {
+      if (!activeSub) return;
+      if (document.visibilityState !== "visible") {
+        hiddenSince = Date.now();
+        clearPoll();
+        return;
+      }
+      const awayMs = hiddenSince ? Date.now() - hiddenSince : 0;
+      hiddenSince = null;
+      if (awayMs >= 15_000 && Date.now() - lastRefreshAtRef.current >= 10_000) {
+        void refreshRecent(companyId, { incremental: true }).finally(() => {
+          scheduleAdaptivePoll();
+        });
+      } else {
+        scheduleAdaptivePoll();
+      }
+    };
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    scheduleAdaptivePoll();
+
+    return () => {
+      activeSub = false;
+      clearPoll();
+      unsubAgent();
+      unsubInstances();
+      unsubMsgsInsert();
+      unsubMsgsUpdate();
+      unsubPause();
+      unsubCards();
+      unsubStatus();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
   }, [companyId]);
 
   const checkedMissingCardsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     checkedMissingCardsRef.current.clear();
     loadedThreads.current.clear();
+    lastMsgIsoRef.current = null;
+    lastCardIsoRef.current = null;
   }, [companyId]);
 
   // Busca sob demanda do card CRM caso o chat ativo ainda não esteja no cache em memória
@@ -1210,6 +1294,9 @@ function ConversasPage() {
     ]);
     if (companyIdRef.current !== cid) return;
 
+    if (c && c.length > 0 && (c[0] as any)?.ultima_em) {
+      lastCardIsoRef.current = (c[0] as any).ultima_em;
+    }
     setCards((prev) => {
       const map: Record<string, LeadCard> = { ...prev };
       (c ?? []).forEach((r) => { map[r.numero] = r; });
@@ -1219,7 +1306,10 @@ function ConversasPage() {
     if (pips) setPipelines(pips as any);
     setPauses(pmap);
     setPausesLoaded(true);
-    if (quick?.length) setMsgs(quick as Msg[]);
+    if (quick?.length) {
+      if ((quick[0] as any)?.created_at) lastMsgIsoRef.current = (quick[0] as any).created_at;
+      setMsgs(quick as Msg[]);
+    }
     if (agents?.[0]) setAgentConfig({ avatar_traits: agents[0].avatar_traits, avatar_url: agents[0].avatar_url || undefined, nome_agente: agents[0].nome_agente });
 
     const ids = ((cu ?? []) as any[]).map((r) => r.user_id).filter(Boolean);
@@ -1277,92 +1367,127 @@ function ConversasPage() {
     }
   }
 
-  async function refreshRecent(cid: string) {
-    const [{ data }, { data: cds }] = await Promise.all([
-      supabase
-        .from("mensagens").select(MSG_COLS).eq("company_id", cid)
+  async function refreshRecent(cid: string, opts?: { incremental?: boolean }) {
+    if (refreshInflightRef.current) return;
+    refreshInflightRef.current = true;
+    lastRefreshAtRef.current = Date.now();
+    try {
+      const incremental = Boolean(opts?.incremental);
+      const msgSince =
+        incremental && lastMsgIsoRef.current
+          ? new Date(Math.max(0, Date.parse(lastMsgIsoRef.current) - 10_000)).toISOString()
+          : null;
+      const cardSince =
+        incremental && lastCardIsoRef.current
+          ? new Date(Math.max(0, Date.parse(lastCardIsoRef.current) - 10_000)).toISOString()
+          : null;
+
+      let msgQuery = supabase
+        .from("mensagens")
+        .select(MSG_COLS)
+        .eq("company_id", cid)
         .order("created_at", { ascending: false })
-        .limit(100),
-      supabase.from("crm_cards").select(CARD_COLS).eq("company_id", cid).order("ultima_em", { ascending: false, nullsFirst: false }).limit(400),
-    ]);
-    if (companyIdRef.current !== cid) return;
+        .limit(incremental ? 100 : 50);
+      if (msgSince) msgQuery = msgQuery.gte("created_at", msgSince);
 
-    if (cds && cds.length > 0) {
-      // MERGE inteligente: só altera o estado se houver alguma modificação real nos dados
-      setCards((prev) => {
-        let changed = false;
-        for (const r of cds as any[]) {
-          const old = prev[r.numero];
-          if (
-            !old ||
-            old.ultima_em !== r.ultima_em ||
-            old.stage_id !== r.stage_id ||
-            old.nome !== r.nome ||
-            old.owner_id !== r.owner_id ||
-            old.transfer_status !== r.transfer_status ||
-            old.transfer_para_user_id !== r.transfer_para_user_id
-          ) {
-            changed = true;
-            break;
-          }
+      let cardQuery = supabase
+        .from("crm_cards")
+        .select(CARD_COLS)
+        .eq("company_id", cid)
+        .order("ultima_em", { ascending: false, nullsFirst: false })
+        .limit(incremental ? 100 : 200);
+      if (cardSince) cardQuery = cardQuery.gte("ultima_em", cardSince);
+
+      const [{ data }, { data: cds }] = await Promise.all([msgQuery, cardQuery]);
+      if (companyIdRef.current !== cid) return;
+
+      if (data && data.length > 0) {
+        const newestMsg = (data as any[])[0]?.created_at as string | undefined;
+        if (newestMsg && (!lastMsgIsoRef.current || newestMsg > lastMsgIsoRef.current)) {
+          lastMsgIsoRef.current = newestMsg;
         }
-        if (!changed) return prev;
-        const map: Record<string, LeadCard> = { ...prev };
-        (cds as any[]).forEach((r: any) => {
-          if (takingChatRef.current.has(r.numero)) return;
-          map[r.numero] = r;
-        });
-        return map;
-      });
-    }
-    if (!data) return;
-    setMsgs((prev) => {
-      const prevIds = new Set(prev.map((m) => m.id));
-      const hasNew = (data as unknown as Msg[]).some((m) => !prevIds.has(m.id));
-      const hasTmp = prev.some((m) => m.id.startsWith("tmp-"));
-      if (!hasNew && !hasTmp) return prev; // Sem novas mensagens: preserva a referência original e pula re-renders
-
-      const prevById = new Map<string, Msg>();
-      for (const m of prev) prevById.set(m.id, m);
-
-      const byId = new Map<string, Msg>();
-      // mantém otimistas (tmp-)
-      for (const m of prev) if (m.id.startsWith("tmp-")) byId.set(m.id, m);
-      for (const m of data as unknown as Msg[]) {
-        const existing = prevById.get(m.id);
-        byId.set(
-          m.id,
-          existing?.raw_payload && !(m as any).raw_payload
-            ? { ...m, raw_payload: existing.raw_payload }
-            : m,
-        );
       }
-      // remove otimistas que já tem versão real
-      for (const m of data as unknown as Msg[]) {
-        for (const [k, v] of byId) {
-          if (k.startsWith("tmp-") && v.numero === m.numero && v.direcao === m.direcao) {
+      if (cds && cds.length > 0) {
+        const newestCard = (cds as any[])[0]?.ultima_em as string | undefined;
+        if (newestCard && (!lastCardIsoRef.current || newestCard > lastCardIsoRef.current)) {
+          lastCardIsoRef.current = newestCard;
+        }
+      }
+
+      if (cds && cds.length > 0) {
+        // MERGE inteligente: só altera o estado se houver alguma modificação real nos dados
+        setCards((prev) => {
+          let changed = false;
+          for (const r of cds as any[]) {
+            const old = prev[r.numero];
             if (
-              (v.texto && m.texto && v.texto === m.texto) ||
-              (v.midia_tipo && m.midia_tipo && v.midia_tipo === m.midia_tipo) ||
-              (!v.texto && !m.texto)
+              !old ||
+              old.ultima_em !== r.ultima_em ||
+              old.stage_id !== r.stage_id ||
+              old.nome !== r.nome ||
+              old.owner_id !== r.owner_id ||
+              old.transfer_status !== r.transfer_status ||
+              old.transfer_para_user_id !== r.transfer_para_user_id
             ) {
-              if (v.midia_url?.startsWith("blob:")) {
-                try { URL.revokeObjectURL(v.midia_url); } catch {}
+              changed = true;
+              break;
+            }
+          }
+          if (!changed) return prev;
+          const map: Record<string, LeadCard> = { ...prev };
+          (cds as any[]).forEach((r: any) => {
+            if (takingChatRef.current.has(r.numero)) return;
+            map[r.numero] = r;
+          });
+          return map;
+        });
+      }
+      if (!data || data.length === 0) return;
+      setMsgs((prev) => {
+        const prevIds = new Set(prev.map((m) => m.id));
+        const hasNew = (data as unknown as Msg[]).some((m) => !prevIds.has(m.id));
+        const hasTmp = prev.some((m) => m.id.startsWith("tmp-"));
+        if (!hasNew && !hasTmp) return prev; // Sem novas mensagens: preserva a referência original e pula re-renders
+
+        const prevById = new Map<string, Msg>();
+        for (const m of prev) prevById.set(m.id, m);
+
+        const byId = new Map<string, Msg>();
+        // mantém otimistas (tmp-)
+        for (const m of prev) if (m.id.startsWith("tmp-")) byId.set(m.id, m);
+        for (const m of data as unknown as Msg[]) {
+          const existing = prevById.get(m.id);
+          byId.set(
+            m.id,
+            existing?.raw_payload && !(m as any).raw_payload
+              ? { ...m, raw_payload: existing.raw_payload }
+              : m,
+          );
+        }
+        // remove otimistas que já tem versão real
+        for (const m of data as unknown as Msg[]) {
+          for (const [k, v] of byId) {
+            if (k.startsWith("tmp-") && v.numero === m.numero && v.direcao === m.direcao) {
+              if (
+                (v.texto && m.texto && v.texto === m.texto) ||
+                (v.midia_tipo && m.midia_tipo && v.midia_tipo === m.midia_tipo) ||
+                (!v.texto && !m.texto)
+              ) {
+                if (v.midia_url?.startsWith("blob:")) {
+                  try { URL.revokeObjectURL(v.midia_url); } catch {}
+                }
+                byId.delete(k);
+                break;
               }
-              byId.delete(k);
             }
           }
         }
-      }
-      // mescla com o resto que não estava nos recentes
-      for (const m of prev) if (!m.id.startsWith("tmp-") && !byId.has(m.id)) byId.set(m.id, m);
-      return Array.from(byId.values()).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
-    });
-    // atualiza unread para mensagens de entrada em conversas não ativas
-    for (const m of data as unknown as Msg[]) {
-      if (m.direcao === "entrada" && m.numero !== active) {
-        // noop; unread já é somado por realtime; polling não incrementa para não duplicar
-      }
+        // mescla com o resto que não estava nos recentes
+        for (const m of prev) if (!m.id.startsWith("tmp-") && !byId.has(m.id)) byId.set(m.id, m);
+        return Array.from(byId.values()).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
+      });
+    } finally {
+      refreshInflightRef.current = false;
     }
   }
 
@@ -1781,30 +1906,27 @@ function ConversasPage() {
         if (!cancelled) setInternalNotes(rows || []);
       })
       .catch(() => {});
-    const ch = supabase
-      .channel(`internal-notes:${companyId}:${active}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "chat_internal_notes", filter: `company_id=eq.${companyId}` },
-        (payload: any) => {
-          const row = payload?.new as ChatInternalNote | undefined;
+    const unsubNotes = subscribeCompanyTable(
+      companyId,
+      "chat_internal_notes",
+      (ev) => {
+        if (ev.eventType === "INSERT") {
+          const row = ev.new as ChatInternalNote | null;
           if (!row || row.numero !== active) return;
           setInternalNotes((prev) => (prev.some((n) => n.id === row.id) ? prev : [...prev, row]));
+          return;
         }
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "chat_internal_notes", filter: `company_id=eq.${companyId}` },
-        (payload: any) => {
-          const oldId = payload?.old?.id as string | undefined;
+        if (ev.eventType === "DELETE") {
+          const oldId = (ev.old as any)?.id as string | undefined;
           if (!oldId) return;
           setInternalNotes((prev) => prev.filter((n) => n.id !== oldId));
         }
-      )
-      .subscribe();
+      },
+      ["INSERT", "DELETE"],
+    );
     return () => {
       cancelled = true;
-      void supabase.removeChannel(ch);
+      unsubNotes();
     };
   }, [companyId, active]);
 

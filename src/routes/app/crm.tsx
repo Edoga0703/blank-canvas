@@ -8,6 +8,8 @@ import {
   type DragEndEvent, type DragStartEvent,
 } from "@dnd-kit/core";
 import { supabase } from "@/integrations/supabase/client";
+import { subscribeCompanyTable } from "@/lib/company-realtime-hub";
+import { registerTenantCacheReset } from "@/lib/tenant-cache-reset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -154,6 +156,10 @@ let crmCache: {
   pauses: Record<string, boolean>;
   members: any[]; agents: any[]; queues: any[];
 } | null = null;
+
+registerTenantCacheReset(() => {
+  crmCache = null;
+});
 
 function KanbanPage() {
   const { t, tr, localeCode, translateDefaultStageName, translateDefaultPipelineName, formatDate, formatTime, formatCurrency } = useLanguage();
@@ -390,96 +396,96 @@ function KanbanPage() {
     let t: any = null;
     const reloadBoard = () => { clearTimeout(t); t = setTimeout(() => void loadAll(companyId, { skipAutoAudit: true, includeMeta: false }), 1200); };
     const reloadMeta = () => { clearTimeout(t); t = setTimeout(() => void loadAll(companyId, { skipAutoAudit: true, includeMeta: true }), 1200); };
-    const ch = supabase.channel(`tenant:${companyId}:crm`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          if (payload.eventType === "UPDATE" && (payload.new as any)?.id) {
-            const nextCard = payload.new as any;
-            const prevCard = payload.old as any;
-            setAllCards((prev) => prev.map((c) => c.id === nextCard.id ? { ...c, ...nextCard } : c));
-            if (prevCard?.stage_id && nextCard?.stage_id && prevCard.stage_id !== nextCard.stage_id) {
-              const val = Number(nextCard.valor ?? prevCard.valor ?? 0) || 0;
-              setStageStats((st) => {
-                const copy = { ...st };
-                if (copy[prevCard.stage_id]) {
-                  copy[prevCard.stage_id] = {
-                    ...copy[prevCard.stage_id],
-                    count: Math.max(0, copy[prevCard.stage_id].count - 1),
-                    total_valor: Math.max(0, copy[prevCard.stage_id].total_valor - val),
-                  };
-                }
-                if (copy[nextCard.stage_id]) {
-                  copy[nextCard.stage_id] = {
-                    ...copy[nextCard.stage_id],
-                    count: copy[nextCard.stage_id].count + 1,
-                    total_valor: copy[nextCard.stage_id].total_valor + val,
-                  };
-                }
-                return copy;
-              });
-            }
-            if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
-              reloadMeta();
-            }
-            return;
-          }
-          if (payload.eventType === "INSERT" && (payload.new as any)?.id) {
-            const nextCard = payload.new as any;
-            if (nextCard.tipo_contato === "interno" || !nextCard.stage_id) return;
-            setAllCards((prev) => {
-              if (prev.some((c) => c.id === nextCard.id)) return prev;
-              return [nextCard, ...prev];
-            });
-            setStageStats((st) => {
-              const sid = nextCard.stage_id;
-              if (!sid || !st[sid]) return st;
-              return {
-                ...st,
-                [sid]: {
-                  ...st[sid],
-                  count: st[sid].count + 1,
-                  total_valor: st[sid].total_valor + (Number(nextCard.valor) || 0),
-                },
+    const unsubCards = subscribeCompanyTable(companyId, "crm_cards", (ev) => {
+      if (ev.eventType === "UPDATE" && (ev.new as any)?.id) {
+        const nextCard = ev.new as any;
+        const prevCard = ev.old as any;
+        setAllCards((prev) => prev.map((c) => c.id === nextCard.id ? { ...c, ...nextCard } : c));
+        if (prevCard?.stage_id && nextCard?.stage_id && prevCard.stage_id !== nextCard.stage_id) {
+          const val = Number(nextCard.valor ?? prevCard.valor ?? 0) || 0;
+          setStageStats((st) => {
+            const copy = { ...st };
+            if (copy[prevCard.stage_id]) {
+              copy[prevCard.stage_id] = {
+                ...copy[prevCard.stage_id],
+                count: Math.max(0, copy[prevCard.stage_id].count - 1),
+                total_valor: Math.max(0, copy[prevCard.stage_id].total_valor - val),
               };
-            });
-            if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
-              reloadMeta();
             }
-            return;
-          }
-          if (payload.eventType === "DELETE" && (payload.old as any)?.id) {
-            const oldId = (payload.old as any).id;
-            const oldStage = (payload.old as any).stage_id;
-            const oldVal = Number((payload.old as any).valor) || 0;
-            setAllCards((prev) => prev.filter((c) => c.id !== oldId));
-            if (oldStage) {
-              setStageStats((st) => {
-                if (!st[oldStage]) return st;
-                return {
-                  ...st,
-                  [oldStage]: {
-                    ...st[oldStage],
-                    count: Math.max(0, st[oldStage].count - 1),
-                    total_valor: Math.max(0, st[oldStage].total_valor - oldVal),
-                  },
-                };
-              });
+            if (copy[nextCard.stage_id]) {
+              copy[nextCard.stage_id] = {
+                ...copy[nextCard.stage_id],
+                count: copy[nextCard.stage_id].count + 1,
+                total_valor: copy[nextCard.stage_id].total_valor + val,
+              };
             }
-            return;
-          }
-          reloadBoard();
-        })
-      .on("postgres_changes", { event: "*", schema: "public", table: "crm_stage", filter: `company_id=eq.${companyId}` },
-        reloadMeta)
-      .on("postgres_changes", { event: "*", schema: "public", table: "contact_pause", filter: `company_id=eq.${companyId}` },
-        (payload) => {
-          const row = (payload.new || payload.old) as any;
-          if (!row?.numero) return;
-          const paused = payload.eventType === "DELETE" ? false : Boolean(row.pausado);
-          setPauses((prev) => ({ ...prev, [row.numero]: paused }));
-        })
-      .subscribe();
-    return () => { clearTimeout(t); supabase.removeChannel(ch); };
+            return copy;
+          });
+        }
+        if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
+          reloadMeta();
+        }
+        return;
+      }
+      if (ev.eventType === "INSERT" && (ev.new as any)?.id) {
+        const nextCard = ev.new as any;
+        if (nextCard.tipo_contato === "interno" || !nextCard.stage_id) return;
+        setAllCards((prev) => {
+          if (prev.some((c) => c.id === nextCard.id)) return prev;
+          return [nextCard, ...prev];
+        });
+        setStageStats((st) => {
+          const sid = nextCard.stage_id;
+          if (!sid || !st[sid]) return st;
+          return {
+            ...st,
+            [sid]: {
+              ...st[sid],
+              count: st[sid].count + 1,
+              total_valor: st[sid].total_valor + (Number(nextCard.valor) || 0),
+            },
+          };
+        });
+        if (nextCard.stage_id && !allStagesRef.current.some((s) => s.id === nextCard.stage_id)) {
+          reloadMeta();
+        }
+        return;
+      }
+      if (ev.eventType === "DELETE" && (ev.old as any)?.id) {
+        const oldId = (ev.old as any).id;
+        const oldStage = (ev.old as any).stage_id;
+        const oldVal = Number((ev.old as any).valor) || 0;
+        setAllCards((prev) => prev.filter((c) => c.id !== oldId));
+        if (oldStage) {
+          setStageStats((st) => {
+            if (!st[oldStage]) return st;
+            return {
+              ...st,
+              [oldStage]: {
+                ...st[oldStage],
+                count: Math.max(0, st[oldStage].count - 1),
+                total_valor: Math.max(0, st[oldStage].total_valor - oldVal),
+              },
+            };
+          });
+        }
+        return;
+      }
+      reloadBoard();
+    });
+    const unsubStage = subscribeCompanyTable(companyId, "crm_stage", reloadMeta);
+    const unsubPause = subscribeCompanyTable(companyId, "contact_pause", (ev) => {
+      const row = (ev.new || ev.old) as any;
+      if (!row?.numero) return;
+      const paused = ev.eventType === "DELETE" ? false : Boolean(row.pausado);
+      setPauses((prev) => ({ ...prev, [row.numero]: paused }));
+    });
+    return () => {
+      clearTimeout(t);
+      unsubCards();
+      unsubStage();
+      unsubPause();
+    };
   }, [companyId]);
 
   const filterKeyRef = useRef<string>("");

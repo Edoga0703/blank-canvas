@@ -4,6 +4,7 @@ import { registerTenantCacheReset } from "@/lib/tenant-cache-reset";
 export type HubTable =
   | "mensagens"
   | "crm_cards"
+  | "crm_stage"
   | "contact_pause"
   | "chat_internal_notes"
   | "whatsapp_instances"
@@ -119,6 +120,11 @@ export function createCompanyRealtimeHub(
           "postgres_changes",
           { event: "*", schema: "public", table: "crm_cards", filter },
           (p: any) => dispatchEvent(entry, "crm_cards", p),
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "crm_stage", filter },
+          (p: any) => dispatchEvent(entry, "crm_stage", p),
         )
         .on(
           "postgres_changes",
