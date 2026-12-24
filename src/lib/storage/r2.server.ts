@@ -610,6 +610,8 @@ export function parseCatalogMediaUrl(
     const key = parsed.searchParams.get("key") || "";
     if (!key || !key.includes("/catalog/") || key.includes("..")) return null;
     const sa = parsed.searchParams.get("sa") || null;
+    const sig = parsed.searchParams.get("sig") || "";
+    if (!verifyCatalogMediaSignature(key, sa, sig)) return null;
     return { storageKey: key, storageAccountId: sa };
   } catch {
     return null;

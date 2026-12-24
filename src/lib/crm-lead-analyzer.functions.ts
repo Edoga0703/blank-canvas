@@ -6,11 +6,18 @@ import { resolveCompanyIdCached } from "./company-cache";
 export const analyzeLeadNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { cardId: string }) => {
-    if (!d?.cardId) throw new Error("cardId requerido");
-    return { cardId: d.cardId };
+    const cardId = typeof d?.cardId === "string" ? d.cardId.trim().slice(0, 64) : "";
+    if (!cardId) throw new Error("cardId requerido");
+    return { cardId };
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanUseAi }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, companyId, context.userId, "crm.view");
+    await assertCompanyCanUseAi(companyId);
     const { analyzeLeadInternal } = await import("./crm-lead-analyzer.server");
     return analyzeLeadInternal(companyId, data.cardId, 2);
   });
@@ -28,8 +35,12 @@ export const applyStageMovement = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "crm.view");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { moveCardToStage, pickLeadOwner } = await import("./crm-engine.server");
     const { processKanbanReguaForNumero } = await import("./kanban-engine.server");
@@ -97,8 +108,12 @@ export const syncPendingLeadsAnalysis = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanUseAi }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "crm.view");
+    await assertCompanyCanUseAi(companyId);
     const { analyzePendingCompanyLeads } = await import("./crm-lead-analyzer.server");
     return await analyzePendingCompanyLeads(companyId, data.limit);
   });
@@ -107,12 +122,14 @@ export const syncPendingLeadsAnalysis = createServerFn({ method: "POST" })
 export const getStageCardsForBulkFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { stageId?: string | null; pipelineId?: string | null; forceAll?: boolean }) => ({
-    stageId: d?.stageId ? String(d.stageId).trim() : null,
-    pipelineId: d?.pipelineId ? String(d.pipelineId).trim() : null,
+    stageId: typeof d?.stageId === "string" ? d.stageId.trim().slice(0, 64) || null : null,
+    pipelineId: typeof d?.pipelineId === "string" ? d.pipelineId.trim().slice(0, 64) || null : null,
     forceAll: Boolean(d?.forceAll),
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "crm.view");
     const { getCardsForBulkAnalysis } = await import("./crm-lead-analyzer.server");
     return getCardsForBulkAnalysis(companyId, data);
   });
@@ -143,8 +160,12 @@ export const processBulkAnalyzeChunkFn = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanUseAi }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "crm.edit_stages");
+    await assertCompanyCanUseAi(companyId);
     const { executeBulkAnalyzeChunk } = await import("./crm-lead-analyzer.server");
     return executeBulkAnalyzeChunk(companyId, data.cardIds, {
       sendMetaEvents: data.sendMetaEvents,
@@ -164,11 +185,24 @@ export const startBackgroundReanalysisFn = createServerFn({ method: "POST" })
     sendMetaEvents?: boolean;
     autoMove?: boolean;
     allowedMetaEvents?: string[];
-  }) => d)
+  }) => ({
+    stageId: typeof d?.stageId === "string" ? d.stageId.trim().slice(0, 64) || null : null,
+    pipelineId: typeof d?.pipelineId === "string" ? d.pipelineId.trim().slice(0, 64) || null : null,
+    forceAll: Boolean(d?.forceAll),
+    sendMetaEvents: d?.sendMetaEvents !== false,
+    autoMove: d?.autoMove !== false,
+    allowedMetaEvents: Array.isArray(d?.allowedMetaEvents)
+      ? d.allowedMetaEvents.map((e) => String(e).trim().slice(0, 64)).filter(Boolean).slice(0, 20)
+      : ["QualifiedLead", "Purchase"],
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanUseAi }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "crm.edit_stages");
+    await assertCompanyCanUseAi(companyId);
     const { startBackgroundReanalysis } = await import("./crm-analysis-worker.server");
     return startBackgroundReanalysis(companyId, data);
   });
@@ -177,8 +211,12 @@ export const pauseBackgroundReanalysisFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(context.supabase, companyId, context.userId, "crm.edit_stages");
+    await assertCompanyCanWrite(companyId);
     const { pauseBackgroundReanalysis } = await import("./crm-analysis-worker.server");
     return pauseBackgroundReanalysis(companyId);
   });

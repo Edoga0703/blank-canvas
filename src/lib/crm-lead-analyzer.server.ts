@@ -117,6 +117,19 @@ export async function analyzeLeadInternal(
   analyzedAt?: string;
   error?: string;
 }> {
+  try {
+    const { assertCompanyCanUseAi } = await import("@/lib/billing/access.server");
+    await assertCompanyCanUseAi(companyId);
+  } catch (billingErr: any) {
+    return {
+      ok: false,
+      result: null,
+      currentStage: null,
+      suggestedStageBlocked: false,
+      error: billingErr?.message || "Plan inactivo o créditos de IA insuficientes.",
+    };
+  }
+
   const { data: card, error: cardError } = await supabaseAdmin
     .from("crm_cards")
     .select("*")

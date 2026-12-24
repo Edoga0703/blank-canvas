@@ -182,6 +182,16 @@ async function uploadAvatar(supabaseAdmin: any, userId: string, base64: string):
 }
 
 async function syncDepartments(supabaseAdmin: any, companyId: string, memberUserId: string, depIds: string[]) {
+  const cleanDepIds = Array.from(new Set(depIds.filter((id) => typeof id === "string" && id.trim())));
+  let validDepIds: string[] = [];
+  if (cleanDepIds.length) {
+    const { data: validDeps } = await supabaseAdmin
+      .from("department")
+      .select("id")
+      .eq("company_id", companyId)
+      .in("id", cleanDepIds);
+    validDepIds = (validDeps ?? []).map((d: any) => d.id as string);
+  }
   const { data: current } = await supabaseAdmin
     .from("department_member")
     .select("department_id, department:department(company_id)")
@@ -189,8 +199,8 @@ async function syncDepartments(supabaseAdmin: any, companyId: string, memberUser
   const currentIds = (current ?? [])
     .filter((r: any) => r.department?.company_id === companyId)
     .map((r: any) => r.department_id as string);
-  const toDelete = currentIds.filter((id: string) => !depIds.includes(id));
-  const toInsert = depIds.filter((id) => !currentIds.includes(id));
+  const toDelete = currentIds.filter((id: string) => !validDepIds.includes(id));
+  const toInsert = validDepIds.filter((id) => !currentIds.includes(id));
   if (toDelete.length) {
     await supabaseAdmin
       .from("department_member")
@@ -206,6 +216,17 @@ async function syncDepartments(supabaseAdmin: any, companyId: string, memberUser
 }
 
 async function syncInstances(supabaseAdmin: any, companyId: string, memberUserId: string, instanceIds: string[]) {
+  const cleanInstanceIds = Array.from(new Set(instanceIds.filter((id) => typeof id === "string" && id.trim())));
+  let validInstanceIds: string[] = [];
+  if (cleanInstanceIds.length > 0) {
+    const { data: validInsts } = await supabaseAdmin
+      .from("whatsapp_instances")
+      .select("id")
+      .eq("company_id", companyId)
+      .in("id", cleanInstanceIds);
+    validInstanceIds = (validInsts ?? []).map((i: any) => i.id as string);
+  }
+
   // 1. Atualiza a tabela pivot company_user_instance
   // Remove vínculos antigos da empresa específica para este usuário
   await supabaseAdmin
@@ -214,13 +235,13 @@ async function syncInstances(supabaseAdmin: any, companyId: string, memberUserId
     .eq("company_id", companyId)
     .eq("user_id", memberUserId);
 
-  if (instanceIds.length > 0) {
+  if (validInstanceIds.length > 0) {
     // Insere novos vínculos
     const { error: insError } = await supabaseAdmin.from("company_user_instance").insert(
-      instanceIds.map((instance_id) => ({ 
-        company_id: companyId, 
-        user_id: memberUserId, 
-        instance_id 
+      validInstanceIds.map((instance_id) => ({
+        company_id: companyId,
+        user_id: memberUserId,
+        instance_id,
       })),
     );
     if (insError) console.error("[syncInstances] Erro ao inserir em company_user_instance:", insError);
@@ -233,17 +254,17 @@ async function syncInstances(supabaseAdmin: any, companyId: string, memberUserId
     .update({ user_id: null })
     .eq("company_id", companyId)
     .eq("user_id", memberUserId);
-  
+
   if (clearErr) console.error("[syncInstances] Erro ao limpar user_id legado:", clearErr);
 
   // Se houver instâncias selecionadas, seta a vinculação legada na 1ª instância da lista
-  if (instanceIds.length > 0) {
+  if (validInstanceIds.length > 0) {
     const { error: updErr } = await supabaseAdmin
       .from("whatsapp_instances")
       .update({ user_id: memberUserId })
       .eq("company_id", companyId)
-      .in("id", instanceIds); // Garante que TODAS as instâncias selecionadas fiquem vinculadas via user_id legado
-      
+      .in("id", validInstanceIds); // Garante que TODAS as instâncias selecionadas fiquem vinculadas via user_id legado
+
     if (updErr) console.error("[syncInstances] Erro ao atualizar user_id legado:", updErr);
   }
 }
@@ -367,15 +388,17 @@ export const inviteMember = createServerFn({ method: "POST" })
       targetUserId = created.user.id;
     }
 
-    let avatarUrl: string | null = null;
-    if (data.avatarBase64) {
-      try { avatarUrl = await uploadAvatar(supabaseAdmin, targetUserId, data.avatarBase64); } catch {}
-    }
+    if (!existed) {
+      let avatarUrl: string | null = null;
+      if (data.avatarBase64) {
+        try { avatarUrl = await uploadAvatar(supabaseAdmin, targetUserId, data.avatarBase64); } catch {}
+      }
 
-    await supabaseAdmin.from("profiles").upsert(
-      { user_id: targetUserId, email: data.email, nome: data.nome, ...(avatarUrl ? { avatar_url: avatarUrl } : {}) } as any,
-      { onConflict: "user_id" },
-    );
+      await supabaseAdmin.from("profiles").upsert(
+        { user_id: targetUserId, email: data.email, nome: data.nome, ...(avatarUrl ? { avatar_url: avatarUrl } : {}) } as any,
+        { onConflict: "user_id" },
+      );
+    }
 
     const { error: linkErr } = await (supabaseAdmin as any)
       .from("company_user")
@@ -738,12 +761,26 @@ export const listCompanyInstances = createServerFn({ method: "POST" })
 // Compat: seta uma única instância (dialog antigo)
 export const setMemberInstance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { memberUserId: string; instanceName: string | null }) => d)
+  .inputValidator((d: { memberUserId: string; instanceName: string | null }) => {
+    const memberUserId = typeof d?.memberUserId === "string" ? d.memberUserId.trim().slice(0, 64) : "";
+    if (!memberUserId) throw new Error("memberUserId inválido");
+    const instanceName = typeof d?.instanceName === "string" && d.instanceName.trim()
+      ? d.instanceName.trim().slice(0, 128)
+      : null;
+    return { memberUserId, instanceName };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const memberInfo = await getOwnedCompanyId(supabase, userId);
     await assertCanManageTeam(supabase, memberInfo);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: targetMem } = await (supabaseAdmin as any)
+      .from("company_user")
+      .select("id")
+      .eq("company_id", memberInfo.companyId)
+      .eq("user_id", data.memberUserId)
+      .maybeSingle();
+    if (!targetMem) throw new Error("Membro não encontrado nesta empresa.");
     await supabaseAdmin.from("whatsapp_instances").update({ user_id: null as any })
       .eq("company_id", memberInfo.companyId).eq("user_id", data.memberUserId);
     if (data.instanceName) {
@@ -834,24 +871,54 @@ export const updateMember = createServerFn({ method: "POST" })
       if (uErr) throw uErr;
     }
 
-    if (data.password && data.password.length >= 8) {
+    const isSelf = mem.user_id === userId;
+    const wantsPassword = Boolean(data.password && data.password.length >= 8);
+    const wantsProfileEdit = Boolean((typeof data.nome === "string" && data.nome.trim()) || data.avatarBase64);
+
+    if (wantsPassword && isTargetOwner && role !== "owner" && !isSelf) {
+      throw new Error("Apenas o proprietário pode alterar a senha do proprietário.");
+    }
+
+    let isSharedOrSuper = false;
+    if (!isSelf && (wantsPassword || wantsProfileEdit)) {
+      const [otherMemRes, superRoleRes] = await Promise.all([
+        (supabaseAdmin as any)
+          .from("company_user")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", mem.user_id)
+          .neq("company_id", companyId),
+        (supabaseAdmin as any)
+          .from("user_roles")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", mem.user_id)
+          .eq("role", "super_admin"),
+      ]);
+      isSharedOrSuper = (otherMemRes.count ?? 0) > 0 || (superRoleRes.count ?? 0) > 0;
+    }
+
+    if (wantsPassword) {
+      if (isSharedOrSuper) {
+        throw new Error("Não é permitido alterar a senha de usuário vinculado a múltiplas empresas ou super_admin.");
+      }
       await supabaseAdmin.auth.admin.updateUserById(mem.user_id, { password: data.password });
     }
 
-    let avatarUrl: string | null = null;
-    if (data.avatarBase64) {
-      try { avatarUrl = await uploadAvatar(supabaseAdmin, mem.user_id, data.avatarBase64); } catch {}
-    }
-    const patchProfile: any = {};
-    if (typeof data.nome === "string" && data.nome.trim()) patchProfile.nome = data.nome.trim();
-    if (avatarUrl) patchProfile.avatar_url = avatarUrl;
-    if (Object.keys(patchProfile).length) {
-      // upsert: owners/admins criados antes do trigger podem não ter linha em profiles
-      const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(mem.user_id);
-      await supabaseAdmin.from("profiles").upsert(
-        { user_id: mem.user_id, email: authUser?.user?.email ?? null, ...patchProfile } as any,
-        { onConflict: "user_id" },
-      );
+    if (wantsProfileEdit && !isSharedOrSuper) {
+      let avatarUrl: string | null = null;
+      if (data.avatarBase64) {
+        try { avatarUrl = await uploadAvatar(supabaseAdmin, mem.user_id, data.avatarBase64); } catch {}
+      }
+      const patchProfile: any = {};
+      if (typeof data.nome === "string" && data.nome.trim()) patchProfile.nome = data.nome.trim();
+      if (avatarUrl) patchProfile.avatar_url = avatarUrl;
+      if (Object.keys(patchProfile).length) {
+        // upsert: owners/admins criados antes do trigger podem não ter linha em profiles
+        const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(mem.user_id);
+        await supabaseAdmin.from("profiles").upsert(
+          { user_id: mem.user_id, email: authUser?.user?.email ?? null, ...patchProfile } as any,
+          { onConflict: "user_id" },
+        );
+      }
     }
 
 
@@ -922,7 +989,11 @@ export const removeMember = createServerFn({ method: "POST" })
       removeFromQueues: true,
     });
 
-    const { error } = await supabaseAdmin.from("company_user").delete().eq("id", data.memberId);
+    const { error } = await supabaseAdmin
+      .from("company_user")
+      .delete()
+      .eq("id", data.memberId)
+      .eq("company_id", companyId);
     if (error) throw error;
     return { ok: true, reassignedCount };
   });

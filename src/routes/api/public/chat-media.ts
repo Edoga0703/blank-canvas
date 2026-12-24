@@ -366,10 +366,9 @@ export const Route = createFileRoute("/api/public/chat-media")({
           if (candidate.includes("/api/public/catalog-media")) {
             const { parseCatalogMediaUrl, resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
             const parsed = parseCatalogMediaUrl(candidate);
-            if (parsed) {
-              const r2Url = await resolveR2DownloadUrlAsync(parsed.storageKey, 3600, parsed.storageAccountId);
-              return proxyStream(r2Url, request, fallbackMime, isDownload ? downloadFileName : null);
-            }
+            if (!parsed) return null;
+            const r2Url = await resolveR2DownloadUrlAsync(parsed.storageKey, 3600, parsed.storageAccountId);
+            return proxyStream(r2Url, request, fallbackMime, isDownload ? downloadFileName : null);
           }
           if (candidate.startsWith("data:")) {
             return respondBase64Data(candidate, fallbackMime, isDownload ? downloadFileName : null);
@@ -486,14 +485,20 @@ export const Route = createFileRoute("/api/public/chat-media")({
                   console.warn("[chat-media] R2 store error:", e);
                 }
 
+                const isActiveMime = ACTIVE_MIME_RE.test(mime);
+                const safeMime = isActiveMime ? "application/octet-stream" : mime;
                 const headers = new Headers();
-                headers.set("Content-Type", mime);
+                headers.set("Content-Type", safeMime);
+                headers.set("X-Content-Type-Options", "nosniff");
+                headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
                 headers.set("Content-Length", String(buf.length));
                 headers.set("Accept-Ranges", "bytes");
                 headers.set("Cache-Control", "private, max-age=3600");
 
                 if (isDownload) {
                   headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadFileName)}"`);
+                } else if (isActiveMime) {
+                  headers.set("Content-Disposition", "attachment");
                 } else {
                   headers.set("Content-Disposition", "inline");
                 }
@@ -586,8 +591,12 @@ export const Route = createFileRoute("/api/public/chat-media")({
                   console.warn("[chat-media] oficial_meta R2 store error:", e);
                 }
 
+                const isActiveMime = ACTIVE_MIME_RE.test(mime);
+                const safeMime = isActiveMime ? "application/octet-stream" : mime;
                 const headers = new Headers();
-                headers.set("Content-Type", mime);
+                headers.set("Content-Type", safeMime);
+                headers.set("X-Content-Type-Options", "nosniff");
+                headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
                 headers.set("Content-Length", String(buf.length));
                 headers.set("Accept-Ranges", "bytes");
                 headers.set("Cache-Control", "private, max-age=3600");
@@ -595,7 +604,9 @@ export const Route = createFileRoute("/api/public/chat-media")({
                   "Content-Disposition",
                   isDownload
                     ? `attachment; filename="${encodeURIComponent(downloadFileName)}"`
-                    : "inline",
+                    : isActiveMime
+                      ? "attachment"
+                      : "inline",
                 );
                 return new Response(buf, { status: 200, headers });
               }

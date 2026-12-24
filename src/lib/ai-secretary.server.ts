@@ -689,6 +689,14 @@ export async function handleSecretaryMessage(
     upperRaw === "[AUDIO]";
 
   if (needsAudioTranscription && (!effectiveText || upperRaw === "[ÁUDIO]" || upperRaw === "[AUDIO]")) {
+    try {
+      const { assertCompanyCanUseAi } = await import("@/lib/billing/access.server");
+      await assertCompanyCanUseAi(companyId);
+    } catch (billingErr: any) {
+      const msg = billingErr?.message || "Plan inactivo o saldo de créditos de IA agotado.";
+      await sendReplyToOwner(msg);
+      return { handled: true, mode: "billing_blocked", reply: msg };
+    }
     let transcribed: string | null = null;
     if (params.audioUrl) {
       try {
@@ -775,6 +783,16 @@ export async function handleSecretaryMessage(
       `Tienes ${pendingList.length} aprobaciones pendientes. Indica el código exacto (ej. ${decision === "approved" ? "APROBAR" : "RECHAZAR"} ${pendingList[0].short_code}):\n\n${listText}`;
     await sendReplyToOwner(msg);
     return { handled: true, mode: "hitl_list", reply: msg };
+  }
+
+  // Validar plan activo y créditos IA antes de construir snapshot y consumir LLM
+  try {
+    const { assertCompanyCanUseAi } = await import("@/lib/billing/access.server");
+    await assertCompanyCanUseAi(companyId);
+  } catch (billingErr: any) {
+    const msg = billingErr?.message || "Plan inactivo o saldo de créditos de IA agotado.";
+    await sendReplyToOwner(msg);
+    return { handled: true, mode: "billing_blocked", reply: msg };
   }
 
   // Consultas y comandos ejecutivos (1 única llamada LLM con snapshot vivo precargado)

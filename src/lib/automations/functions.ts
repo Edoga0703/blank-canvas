@@ -1071,18 +1071,48 @@ export const listMetaPostsForInstanceFn = createServerFn({ method: "GET" })
     };
   });
 
+const ALLOWED_AUTOMATION_MEDIA_MIMES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "video/mp4",
+  "video/quicktime",
+  "video/webm",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/wav",
+  "audio/mp4",
+  "audio/aac",
+  "application/pdf",
+]);
+const MAX_AUTOMATION_MEDIA_BYTES = 15 * 1024 * 1024;
+
 export const uploadAutomationMediaFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { fileName: string; mimeType: string; base64: string }) => data)
+  .inputValidator((data: { fileName: string; mimeType: string; base64: string }) => ({
+    fileName: typeof data?.fileName === "string" ? data.fileName.trim().slice(0, 200) : "upload.bin",
+    mimeType: typeof data?.mimeType === "string" ? data.mimeType.trim().toLowerCase().slice(0, 100) : "",
+    base64: typeof data?.base64 === "string" ? data.base64 : "",
+  }))
   .handler(async ({ data, context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     if (!companyId) throw new Error("Empresa não identificada.");
     await assertAutomationWritable(companyId, context.userId, context.supabase);
 
     if (!data.base64) throw new Error("Nenhum arquivo enviado.");
-    const cleanBase64 = data.base64.replace(/^data:[^;]+;base64,/, "");
+    if (!ALLOWED_AUTOMATION_MEDIA_MIMES.has(data.mimeType)) {
+      throw new Error("Tipo de arquivo não suportado para automações.");
+    }
+    const cleanBase64 = data.base64.replace(/^data:[^;]+;base64,/i, "").trim();
+    const maxBase64Chars = Math.ceil((MAX_AUTOMATION_MEDIA_BYTES * 4) / 3) + 128;
+    if (cleanBase64.length > maxBase64Chars) {
+      throw new Error("O arquivo excede o limite máximo permitido de 15 MB.");
+    }
     const buffer = Buffer.from(cleanBase64, "base64");
-    if (buffer.byteLength > 15 * 1024 * 1024) {
+    if (!buffer.byteLength) throw new Error("Arquivo vazio ou base64 inválido.");
+    if (buffer.byteLength > MAX_AUTOMATION_MEDIA_BYTES) {
       throw new Error("O arquivo excede o limite máximo permitido de 15 MB.");
     }
 
@@ -1112,11 +1142,19 @@ export const uploadAutomationMediaFn = createServerFn({ method: "POST" })
 
 export const getWorkflowNodeStatsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { workflowId: string; days?: number }) => d)
+  .inputValidator((d: { workflowId: string; days?: number }) => {
+    const workflowId = typeof d?.workflowId === "string" ? d.workflowId.trim().slice(0, 64) : "";
+    if (!workflowId) throw new Error("workflowId es requerido");
+    const n = Number(d?.days);
+    return {
+      workflowId,
+      days: Number.isFinite(n) && n > 0 ? Math.min(365, Math.max(1, Math.round(n))) : 30,
+    };
+  })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertAutomationEditor(companyId, context.userId, context.supabase);
-    const days = data.days && data.days > 0 ? data.days : 30;
+    const days = data.days;
     const cutoffIso = new Date(Date.now() - days * 86_400_000).toISOString();
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
