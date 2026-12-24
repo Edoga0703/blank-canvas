@@ -108,6 +108,12 @@ import {
   NewConversationDialog,
   ContactPickerDialog,
 } from "@/components/conversas/chat-dialogs";
+import { InboxFoldersNav } from "@/components/conversas/inbox-folders-nav";
+import { ConversationListSidebar } from "@/components/conversas/conversation-list-sidebar";
+import { ChatThreadHeader } from "@/components/conversas/chat-thread-header";
+import { ChatThreadBody } from "@/components/conversas/chat-thread-body";
+import { ChatDetailsSidebar } from "@/components/conversas/chat-details-sidebar";
+import { ConversasDialogs } from "@/components/conversas/conversas-dialogs";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { compareIsoDesc, insertMessageSorted, pruneMessagesMemory, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
 import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
@@ -865,7 +871,9 @@ function ConversasPage() {
       }));
     });
 
-    // Polling adaptativo ligado ao estado real do Hub (90s sano / 15s degradado + jitter ±15%)
+    // NO-REINTRODUCIR: No añadir Presence de "escribiendo..." (presence:chat:*) ni .channel() sueltos.
+    // Polling adaptativo incremental ligado al estado real del Hub (25s sano / 12s degradado + jitter ±15%)
+    // Ver docs/PROHIBICIONES_AGENTES.md.
     const clearPoll = () => {
       if (pollTimer) {
         clearTimeout(pollTimer);
@@ -1349,21 +1357,10 @@ function ConversasPage() {
       return { user_id: uid, nome: cleanName, email: fallbackEmail };
     }));
 
-    if (companyIdRef.current !== cid) return;
-    // Histórico recente entra em segundo plano, sem varrer 10.000 cards em memória.
-    const m = await fetchAllMensagens(cid);
-    if (companyIdRef.current !== cid) return;
-    if (m?.length) {
-      setMsgs((prev) => {
-        const byId = new Map<string, Msg>();
-        for (const item of prev) byId.set(item.id, item);
-        for (const item of m as Msg[]) {
-          if (!byId.has(item.id)) byId.set(item.id, item);
-        }
-        return Array.from(byId.values()).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
-      });
-    }
-
+    // NO-REINTRODUCIR: No volver a descargar 3,000 mensajes globales en segundo plano.
+    // La lista izquierda ya se arma con crm_cards (fetchCardsPage + fetchInboxCardsPageFn)
+    // y los 300 mensajes recientes (L1305); cada hilo carga sus 50 mensajes bajo demanda
+    // en loadThreadForContact (ver docs/PROHIBICIONES_AGENTES.md).
   }
 
 
@@ -3067,1234 +3064,152 @@ function ConversasPage() {
           } as React.CSSProperties
         }
       >
-        <nav
-          aria-label="Pastas de conversas"
-          className={cn(
-            "inbox-panel cc-folders hidden xl:flex flex-col min-h-0",
-            foldersCollapsed ? "p-2 items-center" : "p-3",
-          )}
-        >
-          <div className={cn("w-full border-b border-border flex items-center", foldersCollapsed ? "justify-center py-3" : "justify-between gap-2 px-2 pt-3 pb-4")}>
-            {!foldersCollapsed && (
-              <div className="min-w-0">
-                <h2 className="text-base font-extrabold text-foreground truncate">{t("chat.messages", undefined, "Mensajes")}</h2>
-                <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{t("chat.inboxes", undefined, "Bandejas de entrada")}</p>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setFoldersCollapsed((v) => !v)}
-              title={foldersCollapsed ? t("chat.expand_folders", undefined, "Expandir bandejas") : t("chat.collapse_folders", undefined, "Recoger bandejas")}
-              aria-label={foldersCollapsed ? t("chat.expand_folders", undefined, "Expandir bandejas") : t("chat.collapse_folders", undefined, "Recoger bandejas")}
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground hover:bg-accent transition-colors"
-            >
-              {foldersCollapsed ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
-            </button>
-          </div>
-          <div className={cn("flex-1 w-full overflow-y-auto py-3 space-y-1", foldersCollapsed && "flex flex-col items-center")}>
-            {(Object.keys(FILTER_LABELS) as Filter[])
-              .filter((key) =>
-                !(hideAllTab && (key === "todas" || key === "sem_responsavel")) &&
-                !(key === "equipe" && !canViewAllChats) &&
-                !(key === "grupos" && !gruposAtivos),
-              )
-              .map((key) => {
-                const activeFilter = filter === key && !agentFilter;
-                const FilterIcon = key === "nao_lidas" ? Bell : key === "minhas" ? UserRound : key === "equipe" ? UserCheck : key === "grupos" ? Users : key === "ia_ativa" ? Bot : key === "resolvidas" ? CheckCircle2 : key === "sem_responsavel" ? UserPlus : Inbox;
-                const count = tabCounts[key] ?? 0;
-                return (
-                  <div key={key} className={foldersCollapsed ? "w-full flex justify-center" : "w-full"}>
-                    <Button
-                      variant="ghost"
-                      onClick={() => { setFilter(key); setAgentFilter(null); }}
-                      aria-current={activeFilter ? "page" : undefined}
-                      title={foldersCollapsed ? `${getFilterLabel(key)}${count > 0 ? ` (${count})` : ""}` : undefined}
-                      className={cn(
-                        foldersCollapsed
-                          ? "relative size-10 p-0 justify-center rounded-xl"
-                          : "w-full h-auto min-h-10 justify-start gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-semibold whitespace-normal leading-tight",
-                        activeFilter ? "bg-accent text-primary hover:bg-accent" : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <FilterIcon className="size-4 shrink-0" strokeWidth={1.8} />
-                      {!foldersCollapsed && <span className="min-w-0 flex-1">{getFilterLabel(key)}</span>}
-                      {!foldersCollapsed && count > 0 && (
-                        <span className={`min-w-5 rounded-full px-1 text-center text-[10px] ${activeFilter ? "bg-card text-primary" : "bg-muted text-muted-foreground"}`}>{count}</span>
-                      )}
-                      {foldersCollapsed && count > 0 && (
-                        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold grid place-items-center leading-none">
-                          {count > 99 ? "99+" : count}
-                        </span>
-                      )}
-                    </Button>
-
-                    {key === "equipe" && canViewAllChats && !foldersCollapsed && members.length > 0 && (
-                      <div className="mt-1 ml-2 pl-2 border-l border-border/80 space-y-0.5">
-                        {[...members]
-                          .sort((a, b) => (memberChatCounts[b.user_id] ?? 0) - (memberChatCounts[a.user_id] ?? 0) || (a.nome || "").localeCompare(b.nome || ""))
-                          .map((m) => {
-                            const selectedAgent = agentFilter === m.user_id;
-                            const mCount = memberChatCounts[m.user_id] ?? 0;
-                            const label = m.nome || m.email || t("chat.attendant", undefined, "Atendente");
-                            return (
-                              <button
-                                key={m.user_id}
-                                type="button"
-                                onClick={() => {
-                                  if (selectedAgent) {
-                                    setAgentFilter(null);
-                                  } else {
-                                    setFilter("todas");
-                                    setAgentFilter(m.user_id);
-                                  }
-                                }}
-                                className={cn(
-                                  "w-full flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[11px] transition-colors",
-                                  selectedAgent
-                                    ? "bg-primary/12 text-primary font-semibold"
-                                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
-                                )}
-                                title={`${label}${m.user_id === userId ? ` (${t("chat.you_badge", undefined, "Tú")})` : ""} (${mCount})`}
-                              >
-                                <span
-                                  className={cn(
-                                    "size-1.5 rounded-full shrink-0",
-                                    selectedAgent ? "bg-primary" : mCount > 0 ? "bg-emerald-500" : "bg-muted-foreground/40",
-                                  )}
-                                />
-                                <span className="min-w-0 flex-1 truncate">
-                                  {label}
-                                  {m.user_id === userId ? ` (${t("chat.you_badge", undefined, "Tú")})` : ""}
-                                </span>
-                                <span className={cn("text-[10px] tabular-nums px-1.5 rounded-full", selectedAgent ? "bg-primary/15 text-primary font-bold" : "text-muted-foreground/80")}>
-                                  {mCount}
-                                </span>
-                              </button>
-                            );
-                          })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-          </div>
-          {!foldersCollapsed ? (
-            <div className="w-full border-t border-border px-2 py-3 text-[11px] text-muted-foreground">{conversations.length} {t("chat.conversations_count", undefined, "conversaciones")}</div>
-          ) : (
-            <div className="w-full border-t border-border pt-2.5 pb-1 text-center text-[10px] font-bold text-muted-foreground tabular-nums" title={`${conversations.length} ${t("chat.conversations_count", undefined, "conversaciones")}`}>
-              {conversations.length}
-            </div>
-          )}
-        </nav>
+        <InboxFoldersNav
+          foldersCollapsed={foldersCollapsed}
+          setFoldersCollapsed={setFoldersCollapsed}
+          hideAllTab={hideAllTab}
+          canViewAllChats={canViewAllChats}
+          gruposAtivos={gruposAtivos}
+          filter={filter}
+          setFilter={setFilter}
+          agentFilter={agentFilter}
+          setAgentFilter={setAgentFilter}
+          tabCounts={tabCounts}
+          getFilterLabel={getFilterLabel}
+          members={members}
+          memberChatCounts={memberChatCounts}
+          userId={userId}
+          conversationsCount={conversations.length}
+        />
 
         {/* ============ LEFT — INBOX ============ */}
-        <aside
-          data-inbox-list
-          className={`inbox-panel ${active ? "hidden lg:flex" : "flex"} relative flex-col min-h-0`}
-        >
-          <div
-            onMouseDown={(e) => { e.preventDefault(); resizingRef.current = true; document.body.style.cursor = "col-resize"; document.body.style.userSelect = "none"; }}
-            onDoubleClick={() => setInboxWidth(operationalMode ? 410 : 340)}
-            title={t("chat.drag_resize", undefined, "Arrastra para redimensionar (doble clic para restablecer)")}
-            className="hidden lg:block absolute top-0 right-0 h-full w-1.5 -mr-[3px] cursor-col-resize z-20 hover:bg-[color:var(--brand)]/30 active:bg-[color:var(--brand)]/50 transition-colors"
-          />
-          <div className="cc-list-title px-4 pt-4 pb-3 flex items-center justify-between gap-2">
-            <div className="min-w-0 max-w-full">
-              <h2 className="font-display text-[21px] font-bold tracking-tight text-foreground">
-                {t("chat.title", undefined, "Conversaciones")}
-              </h2>
-              <p className="text-xs text-muted-foreground truncate" title={activeFilterSubtitle}>
-                {activeFilterSubtitle}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setNewConvOpen(true)}
-                title={t("chat.new_conversation", undefined, "Nueva conversación")}
-                aria-label={t("chat.new_conversation", undefined, "Nueva conversación")}
-                className="inline-flex items-center justify-center size-8 rounded-xl bg-[color:var(--brand)] text-primary-foreground shadow-sm hover:opacity-90 transition"
-              >
-                <Plus className="size-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setContactPickerOpen(true)}
-                title={t("chat.start_saved_contact", undefined, "Iniciar conversación con contacto guardado")}
-                aria-label={t("chat.start_saved_contact", undefined, "Iniciar conversación con contacto guardado")}
-                className="inline-flex items-center justify-center size-8 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-              >
-                <ContactIcon className="size-4" />
-              </button>
-
-
-
-              <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    title="Filtrar conversas por embudo e etapa"
-                    aria-label="Filtrar conversas por embudo e etapa"
-                    className={`relative inline-flex items-center justify-center size-8 rounded-xl transition-colors ${
-                      (pipelineFilter || stageFilter || channelFilter || sectorFilter || agentFilter)
-                        ? "bg-[color:var(--brand)]/10 text-[color:var(--brand)] font-semibold"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    }`}
-                  >
-                    <FunnelIcon className="size-4" />
-                    {(pipelineFilter || stageFilter || channelFilter || sectorFilter || agentFilter) && (
-                      <span className="absolute top-1 right-1 size-2 rounded-full bg-[color:var(--brand)] ring-2 ring-[var(--panel)]" />
-                    )}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 p-0 rounded-2xl shadow-xl border border-[color:var(--hairline)] overflow-hidden bg-[var(--panel)]">
-                  {/* Cabeçalho do Popover */}
-                  <div className="px-3.5 py-3 border-b border-[color:var(--hairline)] flex items-center justify-between gap-2 bg-muted/20">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FunnelIcon className="size-3.5 text-primary shrink-0" />
-                      <span className="text-xs font-semibold text-foreground truncate">
-                        Filtro de CRM & Etapas
-                      </span>
-                    </div>
-                    {(pipelineFilter || stageFilter || channelFilter || sectorFilter || agentFilter) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPipelineFilter(null);
-                          setStageFilter(null);
-                          setChannelFilter(null);
-                          setSectorFilter(null);
-                          setAgentFilter(null);
-                        }}
-                        className="text-[11px] font-semibold text-muted-foreground hover:text-red-500 transition-colors"
-                      >
-                        Limpiar todo
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="p-3 space-y-3.5 max-h-[75vh] overflow-y-auto">
-                    {/* Seção 1: Flujo / Embudo */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                        <span>Flujo / Embudo</span>
-                        {pipelineFilter && (
-                          <button
-                            type="button"
-                            onClick={() => { setPipelineFilter(null); setStageFilter(null); }}
-                            className="text-[10px] lowercase text-primary hover:underline font-normal"
-                          >
-                            todos
-                          </button>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <select
-                          value={pipelineFilter ?? ""}
-                          onChange={(e) => {
-                            const val = e.target.value || null;
-                            setPipelineFilter(val);
-                            if (stageFilter && stageFilter !== "_none") {
-                              const s = stages.find((st) => st.id === stageFilter);
-                              if (val && s && (s as any).pipeline_id !== val) {
-                                setStageFilter(null);
-                              }
-                            }
-                          }}
-                          className="w-full h-8 px-2.5 pr-8 text-xs bg-muted/50 hover:bg-muted border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer"
-                        >
-                          <option value="">Todos los flujos ({channelCounts.todos})</option>
-                          {pipelines.map((p) => {
-                            const c = pipelineCounts[p.id] ?? 0;
-                            return (
-                              <option key={p.id} value={p.id}>
-                                {translateDefaultPipelineName(p.nome, t)} {c > 0 ? `(${c})` : ""}
-                              </option>
-                            );
-                          })}
-                        </select>
-                        <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground pointer-events-none" />
-                      </div>
-                    </div>
-
-                    {/* Seção 2: Etapas */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5 pb-0.5">
-                        <span>Etapa del lead</span>
-                        {stageFilter && (
-                          <button
-                            type="button"
-                            onClick={() => setStageFilter(null)}
-                            className="text-[10px] lowercase text-primary hover:underline font-normal"
-                          >
-                            todas
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="max-h-48 overflow-y-auto pr-1 space-y-0.5 -mr-1">
-                        {/* Opção Todas as Etapas */}
-                        <button
-                          type="button"
-                          onClick={() => setStageFilter(null)}
-                          className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                            !stageFilter
-                              ? "bg-[color:var(--brand)]/10 text-[color:var(--brand)] font-semibold"
-                              : "hover:bg-muted text-foreground"
-                          }`}
-                        >
-                          <Check className={`size-3.5 shrink-0 ${!stageFilter ? "opacity-100" : "opacity-0"}`} />
-                          <span className="flex-1 text-left truncate">Todas las etapas</span>
-                          <span className="text-[10.5px] tabular-nums text-muted-foreground font-semibold">
-                            {pipelineFilter && pipelineCounts[pipelineFilter] !== undefined ? pipelineCounts[pipelineFilter] : channelCounts.todos}
-                          </span>
-                        </button>
-
-                        {/* Lista de etapas do fluxo selecionado */}
-                        {filteredStages.map((st) => {
-                          const on = stageFilter === st.id;
-                          const count = stageCounts.counts[st.id] ?? 0;
-                          return (
-                            <button
-                              key={st.id}
-                              type="button"
-                              onClick={() => setStageFilter(on ? null : st.id)}
-                              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                                on
-                                  ? "bg-[color:var(--brand)]/10 text-[color:var(--brand)] font-semibold"
-                                  : "hover:bg-muted text-foreground"
-                              }`}
-                            >
-                              <Check className={`size-3.5 shrink-0 ${on ? "opacity-100" : "opacity-0"}`} />
-                              <span
-                                className="size-2.5 rounded-full shrink-0 shadow-sm"
-                                style={{ backgroundColor: st.cor || "#94a3b8" }}
-                              />
-                              <span className="flex-1 text-left truncate">
-                                {translateDefaultStageName(st.nome, t)}
-                              </span>
-                              {count > 0 && (
-                                <span
-                                  className={`inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full text-[10px] font-bold tabular-nums ${
-                                    on
-                                      ? "bg-[color:var(--brand)] text-primary-foreground"
-                                      : "bg-muted text-muted-foreground"
-                                  }`}
-                                >
-                                  {count}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-
-                        {/* Opção Sin etapa */}
-                        {stageCounts.noStage > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setStageFilter(stageFilter === "_none" ? null : "_none")}
-                            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                              stageFilter === "_none"
-                                ? "bg-[color:var(--brand)]/10 text-[color:var(--brand)] font-semibold"
-                                : "hover:bg-muted text-foreground"
-                            }`}
-                          >
-                            <Check className={`size-3.5 shrink-0 ${stageFilter === "_none" ? "opacity-100" : "opacity-0"}`} />
-                            <span className="size-2.5 rounded-full shrink-0 border border-dashed border-muted-foreground/60" />
-                            <span className="flex-1 text-left truncate text-muted-foreground">Sin etapa asignada</span>
-                            <span className="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full text-[10px] font-bold tabular-nums bg-muted text-muted-foreground">
-                              {stageCounts.noStage}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Seção 3: Canal / Aplicativo */}
-                    <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                        <span>{t("dashboard.channels", undefined, "Canais")}</span>
-                        {channelFilter && (
-                          <button
-                            type="button"
-                            onClick={() => setChannelFilter(null)}
-                            className="text-[10px] lowercase text-primary hover:underline font-normal"
-                          >
-                            {t("chat.quick_all", undefined, "Todas")}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {channelOptions.map(({ channel, Icon, label, count }) => (
-                          <button
-                            key={channel ?? "todos"}
-                            type="button"
-                            aria-pressed={channelFilter === channel}
-                            onClick={() => setChannelFilter(channel)}
-                            className={cn(
-                              "flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium border transition-colors",
-                              !channel && "col-span-2",
-                              channelFilter === channel
-                                ? "bg-primary text-primary-foreground border-transparent font-semibold shadow-sm"
-                                : "bg-muted/40 border-[color:var(--hairline)] text-foreground hover:bg-muted",
-                            )}
-                          >
-                            <Icon className="size-3.5 shrink-0" />
-                            <span>{label}</span>
-                            <span className="text-[10px] opacity-75 font-bold">({count})</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Seção 4: Setor (se houver) */}
-                    {sectors.length > 0 && (
-                      <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
-                        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                          Departamento / Setor
-                        </p>
-                        <div className="relative">
-                          <select
-                            value={sectorFilter ?? ""}
-                            onChange={(e) => setSectorFilter(e.target.value || null)}
-                            className="w-full h-8 px-2.5 pr-8 text-xs bg-muted/50 hover:bg-muted border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer"
-                          >
-                            <option value="">Todos os setores</option>
-                            {sectors.map((s) => (
-                              <option key={s.id} value={s.id}>{s.nome}</option>
-                            ))}
-                          </select>
-                          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground pointer-events-none" />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Seção 5: Atendente (quem vê toda a equipe pode filtrar por responsável) */}
-                    {canViewAllChats && members.length > 0 && (
-                      <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
-                        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                          Atendente
-                        </p>
-                        <div className="relative">
-                          <select
-                            value={agentFilter ?? ""}
-                            onChange={(e) => {
-                              const val = e.target.value || null;
-                              if (val) setFilter("todas");
-                              setAgentFilter(val);
-                            }}
-                            className="w-full h-8 px-2.5 pr-8 text-xs bg-muted/50 hover:bg-muted border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer"
-                          >
-                            <option value="">Todos os atendentes</option>
-                            {members.map((m) => (
-                              <option key={m.user_id} value={m.user_id}>{m.nome || m.email || "Usuário"}</option>
-                            ))}
-                          </select>
-                          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground pointer-events-none" />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </PopoverContent>
-
-              </Popover>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !notifMuted;
-                  setNotifMuted(next);
-                  toast.success(next ? "Notificações silenciadas" : "Notificações ativadas");
-                  if (!next && typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-                    void Notification.requestPermission();
-                  }
-                }}
-                title={notifMuted ? "Notificações silenciadas" : "Silenciar notificações"}
-                aria-label={notifMuted ? "Ativar notificações" : "Silenciar notificações"}
-                className={`inline-flex items-center justify-center size-8 rounded-xl transition-colors ${
-                  notifMuted ? "text-red-500 bg-red-50" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {notifMuted ? <BellOff className="size-4" /> : <Bell className="size-4" />}
-              </button>
-            </div>
-
-          </div>
-
-          {/* Status dos Canais — dinâmico multicanal */}
-          <div className="cc-status px-4 pb-2">
-            <div className="flex items-center gap-2.5 text-[11px] font-medium text-muted-foreground">
-              {/* WhatsApp */}
-              {(() => {
-                const waList = instances.filter((i) => instanceMatchesChannel(i, "whatsapp"));
-                const isUp = (i: InstanceItem) => (i.status === "connected" || i.status === "open") && !i.paused;
-                const upCount = waList.filter(isUp).length;
-                const downCount = waList.length - upCount;
-                const tooltip = waList.length > 0
-                  ? waList.map((i) => {
-                      const label = i.display_name || (i.numero ? `+${i.numero}` : i.instance_name);
-                      if (i.paused) return `${label}: Pausada`;
-                      return isUp(i) ? `${label}: Conectada` : `${label}: Desconectada`;
-                    }).join("\n")
-                  : "Status do WhatsApp";
-
-                if (waList.length === 0) {
-                  return (
-                    <div className="inline-flex items-center gap-1.5" title={tooltip}>
-                      {wppStatus === "connected" ? (
-                        <><span className="size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" /> <WhatsAppGlyph className="size-3 text-[#25D366]" /> <span className="text-foreground">WhatsApp</span></>
-                      ) : wppStatus === "connecting" ? (
-                        <><span className="size-2 rounded-full bg-amber-500 animate-pulse" /> <WhatsAppGlyph className="size-3 text-[#25D366]" /> <span>Conectando…</span></>
-                      ) : (
-                        <><span className="size-2 rounded-full bg-amber-500/70" /> <WhatsAppGlyph className="size-3 text-muted-foreground" /> <span>WhatsApp pendente</span></>
-                      )}
-                    </div>
-                  );
-                }
-
-                if (upCount === 0) {
-                  return (
-                    <div className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400" title={tooltip}>
-                      <span className="size-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" />
-                      <WhatsAppGlyph className="size-3" />
-                      <span className="font-semibold">
-                        {wppStatus === "connecting" ? "Conectando…" : "WhatsApp desconectado"}
-                      </span>
-                    </div>
-                  );
-                }
-
-                if (downCount > 0) {
-                  return (
-                    <div className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400" title={tooltip}>
-                      <span className="size-2 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
-                      <WhatsAppGlyph className="size-3 text-[#25D366]" />
-                      <span className="font-semibold">
-                        WhatsApp · {downCount} {downCount === 1 ? "desconectada" : "desconectadas"}
-                      </span>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div className="inline-flex items-center gap-1.5" title={tooltip}>
-                    <span className="size-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-                    <WhatsAppGlyph className="size-3 text-[#25D366]" />
-                    <span className="text-foreground">WhatsApp</span>
-                  </div>
-                );
-              })()}
-
-              {/* Instagram */}
-              {instances.filter(i => i.provider === "meta_instagram").map(inst => (
-                <div key={inst.id} className="inline-flex items-center gap-1.5 pl-2.5 border-l border-[color:var(--hairline)]" title={`Instagram: ${inst.display_name || inst.instance_name}`}>
-                  <span className={`size-2 rounded-full ${inst.status === "connected" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-amber-500"}`} />
-                  <InstagramGlyph className="size-3 text-[#E4405F]" />
-                  <span className="text-foreground">{inst.display_name || "Instagram"}</span>
-                </div>
-              ))}
-
-              {/* Messenger */}
-              {instances.filter(i => i.provider === "meta_messenger").map(inst => (
-                <div key={inst.id} className="inline-flex items-center gap-1.5 pl-2.5 border-l border-[color:var(--hairline)]" title={`Facebook Messenger: ${inst.display_name || inst.instance_name}`}>
-                  <span className={`size-2 rounded-full ${inst.status === "connected" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-amber-500"}`} />
-                  <MessengerGlyph className="size-3 text-[#0084FF]" />
-                  <span className="text-foreground">{inst.display_name || "Messenger"}</span>
-                </div>
-              ))}
-
-              {/* Botão Sincronizar Meta */}
-              {instances.some(i => i.provider?.startsWith("meta_")) && (
-                <button
-                  type="button"
-                  onClick={handleSyncMeta}
-                  disabled={syncingMeta}
-                  className="inline-flex items-center gap-1 ml-auto px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-md border border-[color:var(--hairline)] transition-colors disabled:opacity-50"
-                  title="Sincronizar conversas recentes do Messenger e Instagram"
-                >
-                  <RefreshCw className={`size-2.5 ${syncingMeta ? "animate-spin text-primary" : ""}`} />
-                  <span>{syncingMeta ? "Sincronizando…" : "Sincronizar Meta"}</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="cc-list-filters px-4 pb-3">
-            <InboxSearchInput onSearch={applySearch} />
-
-            <div
-              className="cc-channel-filters mt-2.5"
-              role="group"
-              aria-label={t("dashboard.channels", undefined, "Canais")}
-            >
-              {channelOptions.map(({ channel, Icon, label, count }) => (
-                <button
-                  key={channel ?? "todos"}
-                  type="button"
-                  data-channel={channel ?? "todos"}
-                  onClick={() => setChannelFilter(channel)}
-                  aria-label={`${label} (${count})`}
-                  title={`${label} (${count})`}
-                  aria-pressed={channelFilter === channel}
-                >
-                  <Icon />
-                  <span className="cc-channel-label">{label}</span>
-                  {(count > 0 || channelFilter === channel) && (
-                    <span className="cc-channel-count">
-                      {channelFilter !== channel && count > 99 ? "99+" : count}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-
-            {/* Filtros rápidos do dia a dia */}
-            <div className="cc-quick-filters mt-2 flex flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 xl:hidden">
-              {(hideAllTab ? QUICK_FILTERS_ATENDENTE : QUICK_FILTERS)
-                .filter((qf) => !(qf.key === "equipe" && !canViewAllChats) && !(qf.key === "grupos" && !gruposAtivos))
-                .map((qf) => {
-                const active = filter === qf.key;
-                const count = tabCounts[qf.key] ?? 0;
-                return (
-                  <button
-                    key={qf.key}
-                      aria-pressed={active}
-                    type="button"
-                    onClick={() => setFilter(qf.key)}
-                    className={`inline-flex h-7 shrink-0 items-center gap-1 px-2.5 text-[10.5px] font-semibold whitespace-nowrap rounded-full transition-colors ${
-                      active
-                        ? "bg-[color:var(--brand)] text-primary-foreground shadow-sm"
-                        : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    }`}
-                  >
-                    {getQuickLabel(qf.key)}
-                    <span className={`text-[10px] font-bold tabular-nums ${active ? "opacity-90" : "opacity-60"}`}>
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {pipelineFilter && (
-              <button
-                type="button"
-                onClick={() => { setPipelineFilter(null); setStageFilter(null); }}
-                className="mt-2 mr-2 inline-flex items-center gap-1.5 h-6 pl-2.5 pr-1.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[11px] font-semibold hover:bg-primary/20 transition-colors"
-                title="Remover filtro de embudo"
-              >
-                <span className="truncate max-w-[130px]">
-                  {translateDefaultPipelineName(currentPipelineObj?.nome || "Embudo", t)}
-                </span>
-                <X className="size-3" />
-              </button>
-            )}
-            {stageFilter && (
-              <button
-                type="button"
-                onClick={() => setStageFilter(null)}
-                className="mt-2 mr-2 inline-flex items-center gap-1.5 h-6 pl-2 pr-1.5 rounded-full bg-muted text-foreground border border-[color:var(--hairline)] text-[11px] font-semibold hover:bg-muted/80 transition-colors"
-                title="Remover filtro de etapa"
-              >
-                {currentStageObj ? (
-                  <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: currentStageObj.cor }} />
-                ) : (
-                  <span className="size-2 rounded-full shrink-0 bg-muted-foreground/50" />
-                )}
-                <span className="truncate max-w-[140px]">
-                  {stageFilter === "_none" ? "Sin etapa" : translateDefaultStageName(currentStageObj?.nome || "Etapa", t)}
-                </span>
-                <X className="size-3" />
-              </button>
-            )}
-            {sectorFilter && (
-              <button
-                type="button"
-                onClick={() => setSectorFilter(null)}
-                className="mt-2 mr-2 inline-flex items-center gap-1.5 h-6 pl-2.5 pr-1.5 rounded-full bg-muted text-foreground text-[11px] font-semibold"
-              >
-                {sectors.find((s) => s.id === sectorFilter)?.nome ?? "Setor"}
-                <X className="size-3" />
-              </button>
-            )}
-            {agentFilter && (
-              <button type="button" onClick={() => setAgentFilter(null)} className="mt-2 inline-flex items-center gap-1.5 h-6 pl-2.5 pr-1.5 rounded-full bg-muted text-foreground text-[11px] font-semibold">
-                {members.find((m) => m.user_id === agentFilter)?.nome ?? "Atendente"}<X className="size-3" />
-              </button>
-            )}
-
-            {filter !== baseFilter && !QUICK_FILTERS.some((qf) => qf.key === filter) && (
-              <button
-                type="button"
-                onClick={() => setFilter(baseFilter)}
-                className="mt-2 inline-flex items-center gap-1.5 h-6 pl-2.5 pr-1.5 rounded-full bg-[color:var(--brand)]/10 text-[color:var(--brand)] text-[11px] font-semibold"
-              >
-                {getFilterLabel(filter)}
-                <X className="size-3" />
-              </button>
-            )}
-          </div>
-
-          {filter === "grupos" && gruposAtivos && (
-            <div className="px-3 py-2 border-b border-border/70 bg-muted/20 flex items-center justify-between gap-1.5 shrink-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 text-[11px] gap-1.5 flex-1"
-                disabled={syncingGrupos}
-                onClick={async () => {
-                  setSyncingGrupos(true);
-                  try {
-                    const res = await syncGruposFn();
-                    setGrupos(res.groups ?? []);
-                    toast.success(
-                      t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
-                    );
-                  } catch (e: any) {
-                    toast.error(e?.message ?? t("connection.groups_sync_error", undefined, "Erro ao sincronizar grupos"));
-                  } finally {
-                    setSyncingGrupos(false);
-                  }
-                }}
-              >
-                <RefreshCw className={`size-3 ${syncingGrupos ? "animate-spin" : ""}`} />
-                {t("chat.groups_sync_btn", undefined, "Sincronizar")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="h-7 text-[11px] gap-1 flex-1"
-                onClick={() => setCreateGroupOpen(true)}
-              >
-                <Plus className="size-3" />
-                {t("chat.groups_new_btn", undefined, "Nuevo grupo")}
-              </Button>
-              {canManageConnection && (
-                <>
-                  <Button
-                    type="button"
-                    variant={groupPrefs.silenceGroupNotifications ? "secondary" : "outline"}
-                    size="icon"
-                    className={`size-7 shrink-0 ${groupPrefs.silenceGroupNotifications ? "text-amber-600 border-amber-400/60" : ""}`}
-                    disabled={togglingGroupSilence}
-                    title={
-                      groupPrefs.silenceGroupNotifications
-                        ? "Notificaciones de grupos silenciadas (clic para reactivar)"
-                        : "Silenciar sonidos y alertas de todos los grupos"
-                    }
-                    onClick={async () => {
-                      setTogglingGroupSilence(true);
-                      try {
-                        const next = await saveGlobalGroupPrefsFn({
-                          data: { silenceGroupNotifications: !groupPrefs.silenceGroupNotifications },
-                        });
-                        setCachedGroupPreferences(companyId, next);
-                        toast.success(
-                          next.silenceGroupNotifications
-                            ? "Notificaciones de grupos silenciadas."
-                            : "Notificaciones de grupos activadas.",
-                        );
-                      } catch (e: any) {
-                        toast.error(e?.message ?? "No se pudo guardar.");
-                      } finally {
-                        setTogglingGroupSilence(false);
-                      }
-                    }}
-                  >
-                    {groupPrefs.silenceGroupNotifications ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
-                  </Button>
-                  <Link
-                    to="/app/conexao"
-                    className="size-7 shrink-0 inline-flex items-center justify-center rounded-md border border-input bg-background text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                    title="Configurar grupos y líneas en Conexiones"
-                  >
-                    <Settings2 className="size-3.5" />
-                  </Link>
-                </>
-              )}
-            </div>
-          )}
-
-          <Dialog open={createGroupOpen} onOpenChange={setCreateGroupOpen}>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>{t("chat.groups_create_title", undefined, "Crear grupo de WhatsApp")}</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-3 pt-2">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">{t("chat.groups_create_name", undefined, "Nombre del grupo")}</label>
-                  <Input
-                    value={newGroupName}
-                    onChange={(e) => setNewGroupName(e.target.value)}
-                    placeholder={t("chat.groups_create_name_ph", undefined, "Ej: Soporte VIP Clientes")}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">{t("chat.groups_create_participants", undefined, "Participantes (números separados por coma o línea)")}</label>
-                  <textarea
-                    value={newGroupNumbers}
-                    onChange={(e) => setNewGroupNumbers(e.target.value)}
-                    rows={3}
-                    placeholder={"573001234567\n584121234567"}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium">{t("chat.group_description", undefined, "Descripción")} ({t("common.optional", undefined, "opcional")})</label>
-                  <Input
-                    value={newGroupDesc}
-                    onChange={(e) => setNewGroupDesc(e.target.value)}
-                    placeholder={t("chat.groups_create_desc_ph", undefined, "Reglas o bienvenida del grupo")}
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <Button type="button" variant="outline" onClick={() => setCreateGroupOpen(false)}>
-                    {t("common.cancel", undefined, "Cancelar")}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={creatingGroup || !newGroupName.trim() || !newGroupNumbers.trim()}
-                    onClick={async () => {
-                      const nums = newGroupNumbers
-                        .split(/[\s,;]+/)
-                        .map((s) => s.replace(/\D/g, ""))
-                        .filter((s) => s.length >= 7);
-                      if (nums.length === 0) {
-                        toast.error(t("chat.group_invalid_phone", undefined, "Ingresa al menos un número válido con código de país."));
-                        return;
-                      }
-                      setCreatingGroup(true);
-                      try {
-                        const created = await criarGrupoFn({
-                          data: {
-                            nome: newGroupName.trim(),
-                            participantes: nums,
-                            descricao: newGroupDesc.trim() || undefined,
-                          },
-                        });
-                        toast.success(t("chat.groups_created", undefined, "Grupo creado correctamente."));
-                        setCreateGroupOpen(false);
-                        setNewGroupName("");
-                        setNewGroupNumbers("");
-                        setNewGroupDesc("");
-                        const list = await listarGruposFn().catch(() => []);
-                        setGrupos(Array.isArray(list) ? list : []);
-                        if (created?.jid) setActive(created.jid);
-                      } catch (e: any) {
-                        toast.error(e?.message ?? t("chat.group_action_error", undefined, "No se pudo crear el grupo."));
-                      } finally {
-                        setCreatingGroup(false);
-                      }
-                    }}
-                  >
-                    {creatingGroup && <Loader2 className="size-3.5 animate-spin mr-1" />}
-                    {t("chat.groups_create_submit", undefined, "Crear grupo")}
-                  </Button>
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
-
-
-
-
-
-          {(() => {
-            const renderConversationRow = (c: (typeof conversations)[number]) => {
-
-              const conversaEhGrupo = isGrupo(c.numero);
-              const grupo = conversaEhGrupo ? grupos.find((g) => g.jid === c.numero) : undefined;
-              const on = c.numero === active;
-              const u = unread[c.numero] ?? 0;
-              const iaAtiva = !(pauses[c.numero] ?? false);
-              const card = cards[c.numero];
-              const conversationSector = operationalManager && card?.department_id
-                ? sectors.find((sector) => sector.id === card.department_id)
-                : undefined;
-              const stage = card?.stage_id ? stages.find((s) => s.id === card.stage_id) : null;
-              const isMine = card?.owner_id === userId;
-              // Precisa de atendimento humano:
-              // - última mensagem é do contato (não respondida), ou
-              // - há mensagens não lidas, ou
-              // - a IA foi desligada/transferiu e ninguém assumiu o ticket
-              // Só faz sentido falar em "qualificado pela IA" se a empresa
-              // realmente usa IA em alguma etapa. Operações 100% manuais
-              // (ex.: atendimento por setores) nunca veem essa tag.
-              const transferidaPelaIa = usaIa && !iaAtiva && !card?.owner_id;
-              const precisaAtender = !on && u > 0;
-              const rowInst = c.lastNonFailedInstanceId
-                ? instances.find((inst) => inst.id === c.lastNonFailedInstanceId)
-                : undefined;
-              const rowInstOffline = Boolean(
-                rowInst && ((rowInst.status !== "connected" && rowInst.status !== "open") || rowInst.paused)
+        <ConversationListSidebar
+          active={active}
+          setActive={setActive}
+          companyId={companyId}
+          userId={userId}
+          operationalMode={operationalMode}
+          operationalManager={operationalManager}
+          resizingRef={resizingRef}
+          setInboxWidth={setInboxWidth}
+          activeFilterSubtitle={activeFilterSubtitle}
+          setNewConvOpen={setNewConvOpen}
+          setContactPickerOpen={setContactPickerOpen}
+          filterOpen={filterOpen}
+          setFilterOpen={setFilterOpen}
+          pipelineFilter={pipelineFilter}
+          setPipelineFilter={setPipelineFilter}
+          stageFilter={stageFilter}
+          setStageFilter={setStageFilter}
+          channelFilter={channelFilter}
+          setChannelFilter={setChannelFilter}
+          sectorFilter={sectorFilter}
+          setSectorFilter={setSectorFilter}
+          agentFilter={agentFilter}
+          setAgentFilter={setAgentFilter}
+          filter={filter}
+          setFilter={setFilter}
+          baseFilter={baseFilter}
+          hideAllTab={hideAllTab}
+          canViewAllChats={canViewAllChats}
+          canDeleteChats={canDeleteChats}
+          canManageConnection={canManageConnection}
+          gruposAtivos={gruposAtivos}
+          pipelines={pipelines}
+          stages={stages}
+          filteredStages={filteredStages}
+          pipelineCounts={pipelineCounts}
+          stageCounts={stageCounts}
+          channelCounts={channelCounts}
+          channelOptions={channelOptions}
+          sectors={sectors}
+          members={members}
+          notifMuted={notifMuted}
+          setNotifMuted={setNotifMuted}
+          instances={instances}
+          wppStatus={wppStatus}
+          syncingMeta={syncingMeta}
+          onSyncMeta={handleSyncMeta}
+          applySearch={applySearch}
+          search={search}
+          tabCounts={tabCounts}
+          getQuickLabel={getQuickLabel}
+          getFilterLabel={getFilterLabel}
+          currentPipelineObj={currentPipelineObj}
+          currentStageObj={currentStageObj}
+          syncingGrupos={syncingGrupos}
+          onSyncGrupos={async () => {
+            setSyncingGrupos(true);
+            try {
+              const res = await syncGruposFn();
+              setGrupos(res.groups ?? []);
+              toast.success(
+                t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
               );
-              return (
-                <li key={c.numero}>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setActive(c.numero)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setActive(c.numero);
-                      }
-                    }}
-                    aria-current={on ? "true" : undefined}
-                    className={`cc-contact relative w-full text-left flex gap-3 px-4 py-3 border-b border-border/70 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
-                      on
-                         ? "bg-accent/80"
-                        : precisaAtender
-                           ? "bg-card hover:bg-muted"
-                          : "hover:bg-[color:var(--panel-2)]"
-                    }`}
-                  >
-                    {on && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[color:var(--brand)]" />}
-                    <div className="cc-avatar relative size-[42px] shrink-0 self-start group">
-                      <InitialsAvatar name={grupo?.nome || c.nome || c.numero} size={42} src={grupo?.foto_url ?? card?.foto_url ?? undefined} />
-                      {!conversaEhGrupo && iaAtiva && (
-                        <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-[color:var(--brand)] text-white">
-                          <Bot className="size-2.5" />
-                        </span>
-                      )}
-                      <ChannelBadge canal={getChannel(card, c.last, c.fallbackMsgs)} parentSize={42} />
-                    </div>
-                    <div className="min-w-0 flex-1 flex flex-col gap-1 relative group/item">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className={`flex min-w-0 items-center gap-1.5 truncate text-[14.5px] ${precisaAtender ? "font-bold text-foreground" : "font-semibold"}`}
-                        >
-                          {conversationSector && (
-                            <span className="size-2 shrink-0 rounded-full ring-2 ring-background" style={{ backgroundColor: conversationSector.cor || "var(--brand)" }} title={conversationSector.nome} />
-                          )}
-                          <span className="truncate">
-                            {grupo?.nome ||
-                              c.nome ||
-                              (conversaEhGrupo ? "Grupo do WhatsApp" : c.numero)}
-                          </span>
-                          {conversaEhGrupo && shouldMuteGroupNotification(companyId, c.numero) && (
-                            <span title="Notificaciones silenciadas" className="shrink-0">
-                              <BellOff className="size-3 text-amber-600" />
-                            </span>
-                          )}
-                          {conversaEhGrupo && groupPrefs.groups[c.numero]?.readOnly && (
-                            <span title="Solo lectura" className="shrink-0">
-                              <Lock className="size-3 text-muted-foreground" />
-                            </span>
-                          )}
-                        </span>
-                        <div className="flex items-center gap-1.5 shrink-0 justify-end">
-                          {u > 0 && (
-                            <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-primary text-primary-foreground text-[10.5px] font-bold grid place-items-center shrink-0">
-                              {u > 99 ? "99+" : u}
-                            </span>
-                          )}
-                          <span className={`text-[10.5px] whitespace-nowrap ${precisaAtender ? "text-[color:var(--brand-strong)] font-semibold" : "text-muted-foreground"}`}>
-                            {formatListTimestamp(c.last.created_at)}
-                          </span>
-                          <div className="flex items-center opacity-60 lg:opacity-0 lg:group-hover/item:opacity-100 transition-opacity">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="size-5 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground transition-colors"
-                                  aria-label={t("chat.options", undefined, "Opciones")}
-                                >
-                                  <ChevronDown className="size-3.5" />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" sideOffset={8} className="w-40 rounded-xl shadow-lg border-[color:var(--hairline)]">
-                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); markUnread(c.numero); }}>
-                                  <MessageSquareText className="size-3.5 mr-2" /> {t("chat.mark_unread", undefined, "Marcar como no leída")}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); runAction(c.numero, "arquivar"); }}>
-                                  <Package className="size-3.5 mr-2" /> {t("chat.archive", undefined, "Archivar")}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); runAction(c.numero, pauses[c.numero] === false ? "bloquear" : "desbloquear"); }}>
-                                  <Ban className="size-3.5 mr-2" /> {pauses[c.numero] === false ? t("chat.block", undefined, "Bloquear") : t("chat.unblock", undefined, "Desbloquear")}
-                                </DropdownMenuItem>
-                                {canDeleteChats && (
-                                  <>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem 
-                                      className="text-red-500 focus:text-red-500 focus:bg-red-50"
-                                      onClick={(e) => { 
-                                        e.stopPropagation(); 
-                                        if(confirm(t("chat.confirm_remove_local", { name: c.nome || c.numero }, `¿Quitar la conversación de "${c.nome || c.numero}" solo en el sistema Capiconversa?`))) {
-                                          runAction(c.numero, "excluir_local"); 
-                                        }
-                                      }}
-                                    >
-                                      <Trash2 className="size-3.5 mr-2" /> {t("chat.remove_from_system", undefined, "Quitar del sistema")}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem 
-                                      className="text-red-500 focus:text-red-500 focus:bg-red-50 font-semibold"
-                                      onClick={(e) => { 
-                                        e.stopPropagation(); 
-                                        if(confirm(t("chat.confirm_delete_wa", { name: c.nome || c.numero }, `ATENCIÓN: Acción IRREVERSIBLE.\n\n¿Eliminar la conversación de "${c.nome || c.numero}" en WhatsApp (teléfono) y en el sistema?`))) {
-                                          runAction(c.numero, "excluir"); 
-                                        }
-                                      }}
-                                    >
-                                      <Trash className="size-3.5 mr-2" /> {t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp")}
-                                    </DropdownMenuItem>
-                                  </>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        </div>
-                      </div>
-                      <p
-                        className={`text-[13px] truncate flex items-center gap-1 ${precisaAtender ? "text-foreground/90 font-medium" : "text-muted-foreground"}`}
-                      >
-                        {c.last.direcao === "saida" && <span className="font-semibold">{t("chat.you", undefined, "Tú:")} </span>}
-                        {c.last.midia_tipo === "image" ? <><ImageIcon className="size-3 shrink-0" /><span>{t("chat.media_image", undefined, "Imagen")}</span></>
-                          : c.last.midia_tipo === "audio" ? <><MicIcon className="size-3 shrink-0" /><span>{t("chat.media_audio", undefined, "Audio")}</span></>
-                          : c.last.midia_tipo === "video" ? <><VideoIcon className="size-3 shrink-0" /><span>{t("chat.media_video", undefined, "Video")}</span></>
-                          : c.last.midia_tipo === "document" ? <><FileText className="size-3 shrink-0" /><span>{t("chat.media_document", undefined, "Documento")}</span></>
-                          : <span className="truncate">{cleanDisplayText(c.last.texto) || "…"}</span>}
-                      </p>
-                      <div className="flex items-center flex-wrap gap-1 mt-0.5">
-                        {!conversaEhGrupo && transferidaPelaIa && !on && (
-                          <span className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-md bg-[color:var(--brand)] text-white text-[10.5px] font-bold">
-                            ⚡ {t("chat.ai_qualified_action", undefined, "Calificado por IA · atender")}
-                          </span>
-                        )}
-                        {!conversaEhGrupo && isMine && (
-                          <MiniChip tone="brand">
-                            <UserRound className="size-3" />
-                            {t("chat.you_badge", undefined, "Tú")}
-                          </MiniChip>
-                        )}
-                        {conversaEhGrupo ? null : !pausesLoaded ? null : iaAtiva ? (
-                          <MiniChip tone="ai">
-                            <Bot className="size-3" /> IA
-                          </MiniChip>
-                        ) : card?.owner_id ? (
-                          <MiniChip tone="human">
-                            {members.find((m) => m.user_id === card.owner_id)?.nome || t("chat.attendant", undefined, "Atendente")}
-                          </MiniChip>
-                        ) : (
-                          <MiniChip tone="human">{t("chat.human", undefined, "Humano")}</MiniChip>
-                        )}
-                        {!conversaEhGrupo && stage && <StageChip nome={stage.nome} cor={stage.cor} />}
-                        {!conversaEhGrupo && rowInstOffline && <MiniChip tone="warn">Offline</MiniChip>}
-                      </div>
-                    </div>
-                  </div>
-                </li>
+            } catch (e: any) {
+              toast.error(e?.message ?? t("connection.groups_sync_error", undefined, "Erro ao sincronizar grupos"));
+            } finally {
+              setSyncingGrupos(false);
+            }
+          }}
+          createGroupOpen={createGroupOpen}
+          setCreateGroupOpen={setCreateGroupOpen}
+          newGroupName={newGroupName}
+          setNewGroupName={setNewGroupName}
+          newGroupNumbers={newGroupNumbers}
+          setNewGroupNumbers={setNewGroupNumbers}
+          newGroupDesc={newGroupDesc}
+          setNewGroupDesc={setNewGroupDesc}
+          creatingGroup={creatingGroup}
+          setCreatingGroup={setCreatingGroup}
+          onCreateGroup={(payload) => criarGrupoFn({ data: payload })}
+          onRefreshGroups={async () => {
+            const list = await listarGruposFn().catch(() => []);
+            setGrupos(Array.isArray(list) ? list : []);
+          }}
+          groupPrefs={groupPrefs}
+          togglingGroupSilence={togglingGroupSilence}
+          onToggleGroupSilence={async () => {
+            setTogglingGroupSilence(true);
+            try {
+              const next = await saveGlobalGroupPrefsFn({
+                data: { silenceGroupNotifications: !groupPrefs.silenceGroupNotifications },
+              });
+              setCachedGroupPreferences(companyId, next);
+              toast.success(
+                next.silenceGroupNotifications
+                  ? "Notificaciones de grupos silenciadas."
+                  : "Notificaciones de grupos activadas.",
               );
-     
-            };
-
-            const hasMoreInboxList = search
-              ? conversations.length > visibleConversations.length
-              : conversations.length > visibleConversations.length || inboxHasMore;
-
-            const conversationRows = (
-              <>
-                {visibleConversations.map(renderConversationRow)}
-                {hasMoreInboxList && (
-                  <li ref={inboxMoreSentinelRef} className="p-3 text-center">
-                    <div className="inline-flex items-center justify-center gap-2 text-xs text-muted-foreground py-1">
-                      <Loader2 className="size-3.5 animate-spin text-[color:var(--brand)]" />
-                      <span>
-                        {loadingMoreInbox
-                          ? t("chat.loading_more_conversations", undefined, "Cargando más conversaciones...")
-                          : t("chat.scroll_for_more", undefined, "Cargando...")}
-                      </span>
-                    </div>
-                  </li>
-                )}
-              </>
-            );
-
-            return search ? (
-              <div className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-                {/* 1. Coincidencias de Contactos / Leads en la base completa */}
-                <div className="border-b border-[color:var(--hairline)]">
-                  <div className="px-4 py-2 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-card/95 backdrop-blur-sm sticky top-0 z-20 border-b border-[color:var(--hairline)] flex items-center justify-between">
-                    <span>{t("chat.contacts_label", undefined, "Contactos")} ({globalContactResults.length})</span>
-                    {searching && (
-                      <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
-                        <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
-                        buscando...
-                      </span>
-                    )}
-                  </div>
-                  {searching && globalContactResults.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                      <Loader2 className="size-4 animate-spin text-[color:var(--brand)]" />
-                      <span>Buscando contactos en la base...</span>
-                    </div>
-                  ) : globalContactResults.length > 0 ? (
-                    <ul className="divide-y divide-border/50">
-                      {globalContactResults.map((contact) => (
-                        <li key={`contact-${contact.id}`}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => void handleSelectContactResult(contact)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                void handleSelectContactResult(contact);
-                              }
-                            }}
-                            className={`w-full text-left flex gap-3 px-3.5 py-2.5 hover:bg-[color:var(--panel-2)] transition-colors cursor-pointer outline-none ${
-                              active === contact.numero ? "bg-accent/40" : ""
-                            }`}
-                          >
-                            <div className="relative size-10 shrink-0 self-start">
-                              <InitialsAvatar
-                                name={contact.nome || contact.numero}
-                                size={40}
-                                src={contact.foto_url ?? undefined}
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="font-semibold text-[13px] truncate text-foreground">
-                                  {contact.nome
-                                    ? highlightMatchedTextInSnippet(contact.nome, search)
-                                    : contact.numero}
-                                </span>
-                                {contact.ultima_em && (
-                                  <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                                    {formatListTimestamp(contact.ultima_em)}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-[11px] text-muted-foreground truncate">
-                                {contact.numero}
-                              </span>
-                              {contact.ultima_mensagem && (
-                                <p className="text-[11.5px] text-muted-foreground/80 line-clamp-1 italic">
-                                  {cleanDisplayText(contact.ultima_mensagem)}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : !searching && conversations.length === 0 && globalMessageResults.length === 0 ? (
-                    null
-                  ) : (
-                    <div className="px-4 py-3 text-xs text-muted-foreground italic text-center">
-                      Ningún contacto encontrado
-                    </div>
-                  )}
-                </div>
-
-                {conversations.length > 0 && (
-                  <div className="border-b border-[color:var(--hairline)]">
-                    <div className="px-4 py-2 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-card/95 backdrop-blur-sm sticky top-0 z-20 border-b border-[color:var(--hairline)]">
-                      Conversaciones activas ({conversations.length})
-                    </div>
-                    <ul>
-                      {conversationRows}
-                    </ul>
-                  </div>
-                )}
-
-                <div>
-                  <div className="px-4 py-2 text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider bg-card/95 backdrop-blur-sm sticky top-0 z-20 border-b border-[color:var(--hairline)] flex items-center justify-between">
-                    <span>{t("chat.messages_label", undefined, "Mensajes")} ({globalMessageResults.length}{hasMoreSearchMessages ? "+" : ""})</span>
-                    {(searching || loadingMoreSearch) && (
-                      <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
-                        <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
-                        buscando...
-                      </span>
-                    )}
-                  </div>
-
-                  {searching && globalMessageResults.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
-                      <Loader2 className="size-5 animate-spin text-[color:var(--brand)]" />
-                      <span>Buscando en todo el historial de mensajes...</span>
-                    </div>
-                  ) : globalMessageResults.length === 0 && conversations.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-muted-foreground">
-                      Ninguna conversación o mensaje encontrado para &ldquo;{search}&rdquo;.
-                    </div>
-                  ) : globalMessageResults.length === 0 ? (
-                    <div className="px-4 py-6 text-xs text-muted-foreground italic text-center">
-                      Ningún mensaje con &ldquo;{search}&rdquo;
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-border/50">
-                      {globalMessageResults.map((msg) => (
-                        <li key={msg.id}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => handleSelectMessageResult(msg)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                handleSelectMessageResult(msg);
-                              }
-                            }}
-                            className={`w-full text-left flex gap-3 px-3.5 py-3 hover:bg-[color:var(--panel-2)] transition-colors cursor-pointer outline-none focus-visible:bg-accent/50 ${
-                              active === msg.numero ? "bg-accent/40" : ""
-                            }`}
-                          >
-                            <div className="relative size-10 shrink-0 self-start">
-                              <InitialsAvatar
-                                name={msg.lead_nome || msg.contato_nome || msg.numero}
-                                size={40}
-                                src={msg.lead_foto_url ?? undefined}
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="font-semibold text-[13px] truncate text-foreground">
-                                  {msg.lead_nome || msg.contato_nome || msg.numero}
-                                </span>
-                                <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                                  {formatListTimestamp(msg.created_at)}
-                                </span>
-                              </div>
-                              <p className="text-[12px] text-muted-foreground line-clamp-2 leading-relaxed">
-                                {msg.direcao === "saida" && (
-                                  <span className="font-semibold text-foreground/80 mr-1">{t("chat.you", undefined, "Tú:")}</span>
-                                )}
-                                {highlightMatchedTextInSnippet(msg.texto, search)}
-                              </p>
-                            </div>
-                          </div>
-                        </li>
-                      ))}
-                      {hasMoreSearchMessages && (
-                        <li>
-                          <div ref={searchMoreSentinelRef} className="p-3 text-center">
-                            <div className="inline-flex items-center justify-center gap-2 text-xs text-muted-foreground py-1">
-                              <Loader2 className="size-3.5 animate-spin text-[color:var(--brand)]" />
-                              <span>Cargando más mensajes...</span>
-                            </div>
-                          </div>
-                        </li>
-                      )}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <ul className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-                {conversations.length === 0 && (
-                  <li className="p-8 text-sm text-muted-foreground text-center">{t("chat.no_conversations_in_filter", undefined, "Ninguna conversación en este filtro.")}</li>
-                )}
-                {conversationRows}
-              </ul>
-            );
-          })()}
-        </aside>
+            } catch (e: any) {
+              toast.error(e?.message ?? "No se pudo guardar.");
+            } finally {
+              setTogglingGroupSilence(false);
+            }
+          }}
+          conversations={conversations}
+          visibleConversations={visibleConversations}
+          inboxHasMore={inboxHasMore}
+          loadingMoreInbox={loadingMoreInbox}
+          inboxMoreSentinelRef={inboxMoreSentinelRef}
+          grupos={grupos}
+          unread={unread}
+          pauses={pauses}
+          pausesLoaded={pausesLoaded}
+          usaIa={usaIa}
+          cards={cards}
+          onMarkUnread={markUnread}
+          onRunAction={runAction}
+          onConfirmAction={confirmInboxAction}
+          searching={searching}
+          globalContactResults={globalContactResults}
+          onSelectContactResult={handleSelectContactResult}
+          globalMessageResults={globalMessageResults}
+          hasMoreSearchMessages={hasMoreSearchMessages}
+          loadingMoreSearch={loadingMoreSearch}
+          searchMoreSentinelRef={searchMoreSentinelRef}
+          onSelectMessageResult={handleSelectMessageResult}
+        />
 
         {/* ============ CENTER — THREAD ============ */}
         <section
@@ -4307,477 +3222,142 @@ function ConversasPage() {
                   <MessageSquareText strokeWidth={1.5} />
                   <CheckCheck strokeWidth={1.8} />
                 </div>
-                <div><h3 className="text-lg font-extrabold text-foreground">{t("chat.your_inbox", undefined, "Tu bandeja de entrada")}</h3><p className="mt-1 text-sm text-muted-foreground">{t("chat.your_inbox_subtitle", undefined, "Selecciona una conversación para comenzar.")}</p></div>
+                <div>
+                  <h3 className="text-lg font-extrabold text-foreground">
+                    {t("chat.your_inbox", undefined, "Tu bandeja de entrada")}
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {t("chat.your_inbox_subtitle", undefined, "Selecciona una conversación para comenzar.")}
+                  </p>
+                </div>
               </div>
             </div>
           ) : (
             <>
-              {/* Header */}
-              <header className="cc-thread-head flex items-center gap-2 px-4 py-3 border-b border-border bg-card">
-                <div className="flex flex-1 items-center gap-2 sm:gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setActive(null)}
-                    className="lg:hidden size-9 grid place-items-center rounded-full hover:bg-[color:var(--panel-2)] shrink-0"
-                    aria-label="Voltar"
-                  >
-                    <ChevronLeft className="size-5" />
-                  </button>
-                  <div className="cc-avatar relative size-10 shrink-0">
-                    <AvatarViewer name={activeGroup?.nome || activeConv?.nome || (activeIsGrupo ? "Grupo do WhatsApp" : active)} size={40} src={activeGroup?.foto_url ?? activeCard?.foto_url ?? undefined} />
-                    {!activeIsGrupo && iaRespondeAqui && (
-                      <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-[color:var(--brand)] text-white">
-                        <Bot className="size-2.5" />
-                      </span>
-                    )}
-                    <ChannelBadge canal={activeChannel} size={18} parentSize={40} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-[15px] truncate">
-                      {activeGroup?.nome || activeConv?.nome || (activeIsGrupo ? tr("Grupo de WhatsApp", "Grupo do WhatsApp", "WhatsApp Group") : active)}
-                    </div>
-                    <div className="text-[11.5px] text-muted-foreground truncate">
-                      {activeIsGrupo
-                        ? (activeGroup?.participantes != null
-                            ? `${activeGroup.participantes} ${tr("participantes", "participantes", "participants")}`
-                            : tr("Grupo de WhatsApp", "Grupo do WhatsApp", "WhatsApp Group"))
-                        : iaRespondeAqui
-                          ? tr("⚡ Atención automatizada", "⚡ Atendimento automatizado", "⚡ Automated support")
-                          : activeCard?.owner_id === userId
-                            ? t("chat.ticketYours", tr("En atención contigo", "Em atendimento com você", "Assigned to you"))
-                            : activeCard?.owner_id
-                              ? `${t("chat.chatBelongsTo", tr("Este chat es de", "Este chat é de", "This chat belongs to"))} ${members.find((m) => m.user_id === activeCard.owner_id)?.nome ?? t("chat.anotherAgent", tr("otro agente", "outro atendente", "another agent"))}`
-                              : t("chat.noTicketOpen", tr("Sin responsable asignado", "Sem responsável", "Unassigned"))}
-                    </div>
-                  </div>
-                  {/* Painel toggle — visível ao lado do nome no mobile/tablet */}
-                  <button
-                    type="button"
-                    onClick={() => setShowDetails((v) => !v)}
-                    title={showDetails ? tr("Ocultar panel", "Ocultar painel", "Hide panel") : tr("Mostrar panel", "Mostrar painel", "Show panel")}
-                    aria-label={showDetails ? tr("Ocultar panel", "Ocultar painel", "Hide panel") : tr("Mostrar panel", "Mostrar painel", "Show panel")}
-                    className="lg:hidden shrink-0 grid size-9 place-items-center rounded-full text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)]"
-                  >
-                    {showDetails ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
-                  </button>
-                </div>
-
-                <div className="cc-thread-tools flex items-center gap-1.5 ml-auto shrink-0">
-                  {/* IA pill */}
-                  {!activeIsGrupo && !operationalMode && (
-                    <label
-                      className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[color:var(--hairline)] text-[11.5px] sm:text-[12px] font-semibold cursor-pointer bg-[color:var(--panel)] shadow-xs hover:bg-[color:var(--panel-2)] transition-colors"
-                      title={!iaDaEtapa ? "Esta etapa do funil está em atendimento manual — o agente de IA não responde aqui." : undefined}
-                    >
-                      <Bot className={`size-3.5 ${iaRespondeAqui ? "text-[color:var(--brand-text)]" : "text-muted-foreground"}`} />
-                      <span className={`hidden sm:inline ${iaRespondeAqui ? "text-[color:var(--brand-text)]" : "text-muted-foreground"}`}>
-                        {!iaDaEtapa ? "IA off" : iaAtivaAqui ? "IA ativa" : "IA pausada"}
-                      </span>
-                      <Switch checked={iaAtivaAqui} onCheckedChange={(v) => void toggleIa(v)} className="scale-75 sm:scale-90" />
-                    </label>
-                  )}
-
-                  {/* Assumir / Finalizar ticket */}
-                  {activeIsGrupo ? null : activeCard?.owner_id === userId ? (
-                    <Button
-                      size="sm"
-                      className="h-9 px-3 rounded-full text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 transition"
-                      onClick={() => setFinalizarDialogOpen(true)}
-                      title={t("chat.finishTooltip", "Finalizar atención")}
-                    >
-                      <CheckCircle2 className="size-4" />
-                      <span className="hidden sm:inline">{t("chat.finishBtn", "Finalizar")}</span>
-                    </Button>
-                  ) : (
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
-                      className="h-9 px-3 rounded-full text-xs font-semibold shadow-xs flex items-center gap-1.5 hover:bg-[color:var(--panel-2)] transition" 
-                      disabled={takingChat}
-                      onClick={() => void assumir()}
-                      title={t("chat.takeTooltip", "Aceptar / Tomar atención")}
-                    >
-                      <Hand className="size-4 text-[color:var(--brand)]" />
-                      <span className="hidden sm:inline">{t("chat.takeBtn", "Tomar")}</span>
-                    </Button>
-                  )}
-
-                  {/* Botão Buscar nesta conversa */}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className={cn(
-                      "size-9 p-0 rounded-full text-[12.5px] shadow-xs transition-colors",
-                      inChatSearchOpen
-                        ? "bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-strong)] hover:text-white"
-                        : "hover:bg-[color:var(--panel-2)] text-muted-foreground hover:text-foreground"
-                    )}
-                    onClick={() => {
-                      setInChatSearchOpen((prev) => !prev);
-                      if (!inChatSearchOpen) setInChatMatchIndex(0);
-                      else setInChatQuery("");
-                    }}
-                    title="Buscar nesta conversa (Ctrl+F)"
-                    aria-label="Buscar nesta conversa"
-                  >
-                    <Search className="size-4" />
-                  </Button>
-
-                  {/* Menu Mais Ações (Agrupa Encaminhar, CSAT, Resumo IA, Sentimento, Agendar) */}
-                  {!activeIsGrupo && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="size-9 p-0 rounded-full shadow-xs text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)] transition-colors"
-                          title={t("chat.more_actions", undefined, "Más ações")}
-                          aria-label={t("chat.more_actions", undefined, "Más ações")}
-                        >
-                          <MoreVertical className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-56 rounded-xl shadow-lg border-[color:var(--hairline)] p-1.5 z-50">
-                        {canTransfer && (
-                          <DropdownMenuItem onClick={() => setEncaminharOpen(true)} className="flex items-center gap-2 cursor-pointer py-2">
-                            <Forward className="size-4 text-primary" />
-                            <span>{t("chat.forward_conversation", undefined, "Transferir conversación")}</span>
-                          </DropdownMenuItem>
-                        )}
-                        {resumoAtivo && (
-                          <DropdownMenuItem
-                            disabled={resumoLoading}
-                            onClick={async () => {
-                              if (!active) return;
-                              const targetNumero = active;
-                              setResumoOpen(true);
-                              setResumoLoading(true);
-                              setResumoTexto("");
-                              try {
-                                const r: any = await resumirFn({ data: { numero: targetNumero, language } });
-                                if (activeRef.current !== targetNumero) return;
-                                if (r?.ok) setResumoTexto(r.resumo);
-                                else toast.warning(r?.erro ?? tr("No se pudo generar el resumen.", "Não foi possível resumir.", "Could not summarize."));
-                                if (r?.ok === false) setResumoOpen(false);
-                              } catch (e: any) {
-                                if (activeRef.current !== targetNumero) return;
-                                toast.error(e?.message ?? tr("Error al resumir", "Erro ao resumir", "Error summarizing"));
-                                setResumoOpen(false);
-                              } finally {
-                                setResumoLoading(false);
-                              }
-                            }}
-                            className="flex items-center gap-2 cursor-pointer py-2"
-                          >
-                            <Sparkles className="size-4 text-blue-500" />
-                            <span>{resumoLoading ? tr("Generando resumen...", "Gerando resumo...", "Generating summary...") : tr("Resumir con IA", "Resumir com IA", "Summarize with AI")}</span>
-                          </DropdownMenuItem>
-                        )}
-                        {sentimentoAtivo && (
-                          <DropdownMenuItem
-                            disabled={sentLoading}
-                            onClick={async () => {
-                              if (!active) return;
-                              const targetNumero = active;
-                              setSentOpen(true);
-                              setSentLoading(true);
-                              setSentRes(null);
-                              try {
-                                const r: any = await sentimentoFn({ data: { numero: targetNumero, language } });
-                                if (activeRef.current !== targetNumero) return;
-                                if (r?.ok) setSentRes(r);
-                                else {
-                                  toast.warning(r?.erro ?? tr("No se pudo analizar el sentimiento.", "Não foi possível analisar.", "Could not analyze."));
-                                  setSentOpen(false);
-                                }
-                              } catch (e: any) {
-                                if (activeRef.current !== targetNumero) return;
-                                toast.error(e?.message ?? tr("Error al analizar", "Erro ao analisar", "Error analyzing"));
-                                setSentOpen(false);
-                              } finally {
-                                setSentLoading(false);
-                              }
-                            }}
-                            className="flex items-center gap-2 cursor-pointer py-2"
-                          >
-                            <Gauge className="size-4 text-violet-500" />
-                            <span>{sentLoading ? tr("Analizando...", "Analisando...", "Analyzing...") : tr("Analizar sentimiento", "Analisar sentimento", "Analyze sentiment")}</span>
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-
-                  {!activeIsGrupo && <EncaminharDialog
-                    open={encaminharOpen}
-                    onOpenChange={setEncaminharOpen}
-                    numero={active}
-                    onDone={(r) => {
-                      if (!active) return;
-                      setCards((prev) => ({
-                        ...prev,
-                        [active]: {
-                          ...(prev[active] as any),
-                          department_id: r.department_id,
-                          stage_id: r.stage_id ?? (prev[active] as any)?.stage_id,
-                          owner_id: r.owner_id,
-                        },
-                      }));
-                      if (r.owner_id) setPauses((p) => ({ ...p, [active]: true }));
-                    }}
-                  />}
-
-
-
-
-                  {/* Painel toggle — desktop apenas (fica no canto direito) */}
-                  <button
-                    type="button"
-                    onClick={() => setShowDetails((v) => !v)}
-                    title={showDetails ? "Ocultar painel" : "Mostrar painel"}
-                    aria-label={showDetails ? "Ocultar painel" : "Mostrar painel"}
-                    className="hidden lg:grid size-8 place-items-center rounded-full text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)]"
-                  >
-                    {showDetails ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
-                  </button>
-                  {activeCard?.provider?.startsWith("meta") && activeCard?.status === "expired" && (
-                    <div className="flex-1 flex items-center justify-center">
-                      <div className="bg-red-50 text-red-600 px-4 py-1.5 rounded-full border border-red-100 flex items-center gap-2 text-xs font-medium animate-in fade-in slide-in-from-top-1">
-                        <AlertCircle className="size-3.5" />
-                        {activeCard?.provider === "meta_instagram" ? "Instagram" : "Messenger"} não conectado. Reconecte o canal em Conexões.
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </header>
-
-              {convitePendente && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3">
-                  <div className="text-[13px] text-amber-900">
-                    <span className="font-semibold">Atendimento encaminhado para você.</span>{" "}
-                    Aceite para assumir a conversa.
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" className="h-8 rounded-full" onClick={() => void responderConvite(true)}>
-                      Assumir
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 rounded-full"
-                      onClick={() => void responderConvite(false)}
-                    >
-                      Recusar
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Barra Flutuante de Busca no Chat */}
-              {inChatSearchOpen && (
-                <div className="flex items-center gap-2 px-4 py-2 bg-[color:var(--panel)]/95 backdrop-blur-md border-b border-[color:var(--hairline)] shadow-xs z-10 animate-in slide-in-from-top-2 duration-150">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                    <Input
-                      autoFocus
-                      value={inChatQuery}
-                      onChange={(e) => {
-                        setInChatQuery(e.target.value);
-                        setInChatMatchIndex(0);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          if (e.shiftKey) scrollToInChatMatch(inChatMatchIndex - 1);
-                          else scrollToInChatMatch(inChatMatchIndex + 1);
-                        } else if (e.key === "Escape") {
-                          setInChatSearchOpen(false);
-                          setInChatQuery("");
-                        }
-                      }}
-                      placeholder="Buscar nesta conversa... (Enter para navegar)"
-                      className="pl-8 pr-7 h-8 rounded-lg bg-muted/60 border-transparent text-[12.5px]"
-                    />
-                    {inChatQuery && (
-                      <button
-                        type="button"
-                        onClick={() => { setInChatQuery(""); setInChatMatchIndex(0); }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <span className="text-[11px] font-medium text-muted-foreground px-1 tabular-nums whitespace-nowrap">
-                      {inChatQuery.trim().length < 2
-                        ? "Digite 2+ letras"
-                        : inChatMatches.length === 0
-                        ? "Sem resultados"
-                        : `${inChatMatchIndex + 1} de ${inChatMatches.length}`}
-                    </span>
-
-                    <button
-                      type="button"
-                      disabled={inChatMatches.length === 0}
-                      onClick={() => scrollToInChatMatch(inChatMatchIndex - 1)}
-                      className="size-7 grid place-items-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-                      title="Anterior (Shift+Enter)"
-                    >
-                      <ChevronUp className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={inChatMatches.length === 0}
-                      onClick={() => scrollToInChatMatch(inChatMatchIndex + 1)}
-                      className="size-7 grid place-items-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-                      title="Próximo (Enter)"
-                    >
-                      <ChevronDown className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setInChatSearchOpen(false); setInChatQuery(""); }}
-                      className="size-7 grid place-items-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors ml-1"
-                      title="Fechar busca (Esc)"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Thread body */}
-              <div
-                ref={threadRef}
-                onScroll={(e) => {
-                  const el = e.currentTarget;
-                  if (el.scrollTop < 80 && hasMoreOlder[active ?? ""] && !loadingOlder) {
-                    void loadOlderMessages();
+              <ChatThreadHeader
+                active={active}
+                setActive={setActive}
+                activeIsGrupo={activeIsGrupo}
+                activeGroup={activeGroup}
+                activeConv={activeConv}
+                activeCard={activeCard}
+                activeChannel={activeChannel}
+                userId={userId}
+                members={members}
+                operationalMode={operationalMode}
+                iaRespondeAqui={iaRespondeAqui}
+                iaDaEtapa={iaDaEtapa}
+                iaAtivaAqui={iaAtivaAqui}
+                onToggleIa={(v) => void toggleIa(v)}
+                takingChat={takingChat}
+                onAssumir={() => void assumir()}
+                onOpenFinalizar={() => setFinalizarDialogOpen(true)}
+                showDetails={showDetails}
+                setShowDetails={setShowDetails}
+                canTransfer={canTransfer}
+                encaminharOpen={encaminharOpen}
+                setEncaminharOpen={setEncaminharOpen}
+                onEncaminharDone={(r) => {
+                  if (!active) return;
+                  setCards((prev) => ({
+                    ...prev,
+                    [active]: {
+                      ...(prev[active] as any),
+                      department_id: r.department_id,
+                      stage_id: r.stage_id ?? (prev[active] as any)?.stage_id,
+                      owner_id: r.owner_id,
+                    },
+                  }));
+                  if (r.owner_id) setPauses((p) => ({ ...p, [active]: true }));
+                }}
+                resumoAtivo={resumoAtivo}
+                resumoLoading={resumoLoading}
+                onRunResumo={async () => {
+                  if (!active) return;
+                  const targetNumero = active;
+                  setResumoOpen(true);
+                  setResumoLoading(true);
+                  setResumoTexto("");
+                  try {
+                    const r: any = await resumirFn({ data: { numero: targetNumero, language } });
+                    if (activeRef.current !== targetNumero) return;
+                    if (r?.ok) setResumoTexto(r.resumo);
+                    else toast.warning(r?.erro ?? tr("No se pudo generar el resumen.", "Não foi possível resumir.", "Could not summarize."));
+                    if (r?.ok === false) setResumoOpen(false);
+                  } catch (e: any) {
+                    if (activeRef.current !== targetNumero) return;
+                    toast.error(e?.message ?? tr("Error al resumir", "Erro ao resumir", "Error summarizing"));
+                    setResumoOpen(false);
+                  } finally {
+                    setResumoLoading(false);
                   }
                 }}
-                className="cc-timeline flex-1 overflow-auto flex flex-col"
-              >
-                {loadingOlder && (
-                  <div className="flex items-center justify-center py-2 text-xs text-muted-foreground gap-1.5">
-                    <Loader2 className="size-3.5 animate-spin text-[color:var(--brand)]" />
-                    <span>Carregando mensagens anteriores...</span>
-                  </div>
-                )}
-                {!loadingOlder && hasMoreOlder[active ?? ""] === false && thread.length > 0 && (
-                  <div className="text-center py-2 text-[11px] text-muted-foreground italic">
-                    {t("chat.conversation_start", undefined, "Inicio de la conversación")}
-                  </div>
-                )}
-                {timelineItems.map((item) => {
-                  if (item.kind === "note") {
-                    const sysEvt = parseChatSystemEvent(item.note.body);
-                    if (sysEvt) {
-                      return (
-                        <SystemEventPill
-                          key={`note-${item.note.id}`}
-                          event={sysEvt}
-                          createdAt={item.note.created_at}
-                        />
-                      );
+                sentimentoAtivo={sentimentoAtivo}
+                sentLoading={sentLoading}
+                onRunSentimento={async () => {
+                  if (!active) return;
+                  const targetNumero = active;
+                  setSentOpen(true);
+                  setSentLoading(true);
+                  setSentRes(null);
+                  try {
+                    const r: any = await sentimentoFn({ data: { numero: targetNumero, language } });
+                    if (activeRef.current !== targetNumero) return;
+                    if (r?.ok) setSentRes(r);
+                    else {
+                      toast.warning(r?.erro ?? tr("No se pudo analizar el sentimiento.", "Não foi possível analisar.", "Could not analyze."));
+                      setSentOpen(false);
                     }
-                    if (typeof item.note.body === "string" && item.note.body.trimStart().startsWith("__SYS_EVENT__:")) {
-                      return null;
-                    }
-                    return (
-                      <InternalNoteBubble
-                        key={`note-${item.note.id}`}
-                        note={item.note}
-                        canDelete={item.note.author_id === userId}
-                        onDelete={(id) => void handleDeleteInternalNote(id)}
-                      />
-                    );
+                  } catch (e: any) {
+                    if (activeRef.current !== targetNumero) return;
+                    toast.error(e?.message ?? tr("Error al analizar", "Erro ao analizar", "Error analyzing"));
+                    setSentOpen(false);
+                  } finally {
+                    setSentLoading(false);
                   }
-                  const m = item.msg;
-                  const i = item.msgIdx;
-                  const rp = (m as any).raw_payload?.data;
-                  const ctxRaw = rp?.context || rp?.contextInfo || rp?.message?.extendedTextMessage?.contextInfo || rp?.message?.contextInfo;
-                  const rawQuotedWamid: string | null =
-                    ctxRaw?.id || ctxRaw?.stanzaId || ctxRaw?.stanza_id || ctxRaw?.quoted_message_id || null;
-                  const quotedMsg =
-                    (m.reply_to_id ? msgsByIdMap.get(m.reply_to_id) : undefined) ??
-                    (rawQuotedWamid ? msgsByIdMap.get(rawQuotedWamid) : undefined) ??
-                    null;
-                  const quotedSnippet = quotedMsg
-                    ? {
-                        sender:
-                          quotedMsg.direcao === "saida"
-                            ? quotedMsg.autor === "ia"
-                              ? t("chat.agent_ai", undefined, "Agente IA")
-                              : (quotedMsg.remetente_nome || (quotedMsg.user_id ? membersById[quotedMsg.user_id] : null) || t("chat.you_badge", undefined, "Tú"))
-                            : isGrupo(active)
-                              ? (quotedMsg.contato_nome ?? t("chat.contact", undefined, "Contacto"))
-                              : (activeCard?.nome || activeConv?.nome || quotedMsg.contato_nome || t("chat.contact", undefined, "Contacto")),
-                        text: stripAiMediaAnalysis(quotedMsg.texto) || (quotedMsg.midia_tipo ? `[${quotedMsg.midia_tipo}]` : ""),
-                        id: quotedMsg.id,
-                        wamid: quotedMsg.whatsapp_message_id ?? rawQuotedWamid,
-                        mediaUrl: quotedMsg.midia_url ?? null,
-                        mediaType: quotedMsg.midia_tipo ?? null,
-                      }
-                    : (() => {
-                        const quotedTxt =
-                          ctxRaw?.quotedMessage?.conversation ||
-                          ctxRaw?.quotedMessage?.extendedTextMessage?.text ||
-                          ctxRaw?.quoted_content ||
-                          ctxRaw?.body ||
-                          null;
-                        if (quotedTxt || rawQuotedWamid) {
-                          return {
-                            sender: t("chat.quoted_message", undefined, "Mensagem citada"),
-                            text: quotedTxt ? stripAiMediaAnalysis(quotedTxt) : t("chat.quoted_message", undefined, "Mensagem citada"),
-                            id: null,
-                            wamid: rawQuotedWamid,
-                          };
-                        }
-                        return null;
-                      })();
-                  const prev = thread[i - 1];
-                  const showSep = !prev || !isSameDay(prev.created_at, m.created_at);
-                  return (
-                    <div key={m.id} className="contents">
-                      {showSep && (
-                        <div key={`sep-${m.id}`} className="flex items-center justify-center my-2">
-                          <span className="text-[11.5px] font-medium px-3 py-1 rounded-lg shadow-sm bg-card text-muted-foreground">
-                            {formatDaySeparator(m.created_at)}
-                          </span>
-                        </div>
-                      )}
-                      <Bubble
-                        m={m}
-                        senderName={
-                          m.remetente_nome ||
-                          (m.user_id ? (membersById[m.user_id] ?? (m.user_id === userId && ctx.user.email ? ctx.user.email.split("@")[0] : null)) : null)
-                        }
-                        isMine={
-                          Boolean(m.user_id && m.user_id === userId) &&
-                          !isExternalEchoName(m.remetente_nome)
-                        }
-                        quotedSnippet={quotedSnippet}
-                        companyId={companyId ?? ""}
-                        onReply={handleReplyMsg}
-                        onJumpToMessage={jumpToQuotedMessage}
-                        onRetry={retryFailedMessage}
-                        onConfirmAction={confirmInboxAction}
-                        retryDisabled={!activeIsGrupo && isLineDisconnected && !activeSendInstance}
-                        hasUnofficialInstance={instances.some(i => (i.provider === "dapi" || (i as any).provider_type === "dapi") && (i.status === "connected" || i.status === "open") && !i.paused)}
-                        agentTraits={agentConfig?.avatar_traits}
-                        agentAvatarUrl={agentConfig?.avatar_url}
-                        instances={instances}
-                        highlightText={inChatSearchOpen ? inChatQuery : undefined}
-                        isFlashing={flashingMessageId === m.id}
-                        canDeleteMessage={canDeleteChats}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+                }}
+                convitePendente={Boolean(convitePendente)}
+                onResponderConvite={(aceitar) => void responderConvite(aceitar)}
+                inChatSearchOpen={inChatSearchOpen}
+                setInChatSearchOpen={setInChatSearchOpen}
+                inChatQuery={inChatQuery}
+                setInChatQuery={setInChatQuery}
+                inChatMatchIndex={inChatMatchIndex}
+                setInChatMatchIndex={setInChatMatchIndex}
+                inChatMatchesCount={inChatMatches.length}
+                onScrollToInChatMatch={scrollToInChatMatch}
+              />
+
+              <ChatThreadBody
+                threadRef={threadRef}
+                active={active}
+                companyId={companyId}
+                userId={userId}
+                userEmail={ctx.user.email}
+                activeCard={activeCard}
+                activeConv={activeConv}
+                activeIsGrupo={activeIsGrupo}
+                isLineDisconnected={isLineDisconnected}
+                activeSendInstance={activeSendInstance}
+                instances={instances}
+                agentConfig={agentConfig}
+                thread={thread}
+                timelineItems={timelineItems}
+                msgsByIdMap={msgsByIdMap}
+                membersById={membersById}
+                loadingOlder={loadingOlder}
+                hasMoreOlder={hasMoreOlder}
+                onLoadOlder={() => void loadOlderMessages()}
+                onDeleteInternalNote={(id) => void handleDeleteInternalNote(id)}
+                onReplyMsg={handleReplyMsg}
+                onJumpToMessage={jumpToQuotedMessage}
+                onRetryFailedMessage={retryFailedMessage}
+                onConfirmAction={confirmInboxAction}
+                inChatSearchOpen={inChatSearchOpen}
+                inChatQuery={inChatQuery}
+                flashingMessageId={flashingMessageId}
+                canDeleteChats={canDeleteChats}
+              />
 
               {/* Composer estilo WhatsApp */}
               <Composer
@@ -4791,7 +3371,7 @@ function ConversasPage() {
                 quickReplies={quickReplies}
                 onQuickRepliesChanged={() => void reloadQuickReplies()}
                 sending={sending}
-                onSendText={(t) => void sendMsg(t)}
+                onSendText={(txt) => void sendMsg(txt)}
                 members={members}
                 onSendInternalNote={handleSendInternalNote}
                 onRefreshRecent={companyId ? () => void refreshRecent(companyId) : undefined}
@@ -4835,323 +3415,96 @@ function ConversasPage() {
                   return null;
                 })()}
               />
-
-
             </>
           )}
-
         </section>
 
         {/* ============ RIGHT — DETAILS ============ */}
-        {showDetails && active && (
-          <>
-            {/* backdrop só no mobile/tablet */}
-            <button
-              type="button"
-              aria-label="Fechar detalhes"
-              onClick={() => setShowDetails(false)}
-              className="cc-details-backdrop fixed inset-0 z-40 bg-black/30 lg:hidden animate-sheet-fade"
-            />
-            <aside
-              style={{ transform: sheetDrag ? `translateY(${sheetDrag}px)` : undefined, transition: sheetDragging ? "none" : "transform .22s ease" }}
-              className="cc-details animate-sheet-up fixed inset-x-0 bottom-0 z-50 h-[78dvh] rounded-t-2xl shadow-lg flex flex-col bg-card lg:inbox-panel lg:static lg:z-auto lg:h-auto lg:w-full lg:shadow-none overflow-hidden min-w-0 lg:!transform-none"
-            >
-            <div
-              onPointerDown={onSheetPointerDown}
-              onPointerMove={onSheetPointerMove}
-              onPointerUp={onSheetPointerUp}
-              onPointerCancel={onSheetPointerUp}
-              className="lg:hidden pt-3 pb-2 grid place-items-center touch-none cursor-grab active:cursor-grabbing"
-            >
-              <span className="h-1.5 w-12 rounded-full bg-[color:var(--hairline-strong)]" />
-            </div>
-            <header className="flex items-center justify-between px-5 py-3 lg:py-4 border-b border-[color:var(--hairline)]">
-              <h3
-                onPointerDown={onSheetPointerDown}
-                onPointerMove={onSheetPointerMove}
-                onPointerUp={onSheetPointerUp}
-                onPointerCancel={onSheetPointerUp}
-                className="flex-1 py-2 text-base font-bold text-foreground touch-none lg:touch-auto"
-              >{activeIsGrupo ? tr("Detalles del grupo", "Detalhes do grupo", "Group details") : t("chat.lead_details", undefined, tr("Detalles del lead", "Detalhes do lead", "Lead details"))}</h3>
-              <button
-                type="button"
-                onClick={() => setShowDetails(false)}
-                aria-label={t("common.close")}
-                className="size-9 grid place-items-center rounded-full text-muted-foreground hover:bg-[color:var(--panel-2)]"
-              >
-                <X className="size-4" />
-              </button>
-            </header>
-
-
-            {active && activeIsGrupo ? (
-              <GrupoDetailsPanel
-                jid={active}
-                companyId={companyId ?? undefined}
-                nomeFallback={activeGroup?.nome ?? activeConv?.nome ?? activeCard?.nome ?? null}
-                onGroupUpdated={() => {
-                  void listarGruposFn()
-                    .then((g: any) => setGrupos(Array.isArray(g) ? g : []))
-                    .catch(() => {});
-                }}
-                onLeftGroup={(leftJid) => {
-                  setGrupos((prev) => prev.filter((x) => x.jid !== leftJid));
-                  if (active === leftJid) setActive(null);
-                  setShowDetails(false);
-                }}
-                onOpenPrivate={(numero, nome) => {
-                  setActive(numero);
-                  setCards((current) => current[numero] ? current : ({ ...current, [numero]: { numero, nome, company_id: companyId } as any }));
-                  setShowDetails(false);
-                }}
-              />
-            ) : !active || !activeCard ? (
-              <p className="text-xs text-muted-foreground text-center mt-6 px-4">
-                {active ? "Sem card CRM para este contato." : "Selecione uma conversa para ver os detalhes."}
-              </p>
-            ) : (
-              <div className="cc-lead-scroll flex-1 overflow-y-auto overflow-x-hidden min-w-0">
-                <div className="cc-profile cc-avatar">
-                  <AvatarViewer name={activeCard.nome || activeCard.numero} size={52} src={activeCard.foto_url ?? undefined} />
-                  <div className="min-w-0">
-                    <h4>{activeCard.nome || activeCard.numero}</h4>
-                    <div className="cc-number">{activeCard.numero}</div>
-                  </div>
-                  <div className="cc-tags">
-                    <LeadTagsInline
-                      cardId={activeCard.id}
-                      tags={activeCard.tags ?? []}
-                      onChanged={() => { if (companyId) void refreshLeadData(companyId); }}
-                    />
-                  </div>
-                </div>
-                {companyId && (
-                  <div className="min-w-0 [&_*]:min-w-0">
-                    <LeadDetailsPanel
-                      card={activeCard}
-                      stages={stages}
-                      members={members}
-                      companyId={companyId}
-                      onChanged={() => { if (companyId) void refreshLeadData(companyId); }}
-                      onDeleted={() => {
-                        setActive(null);
-                        if (companyId) void refreshLeadData(companyId);
-                      }}
-                      hideConversation
-                      operationalMode={operationalMode}
-                    />
-                  </div>
-                )}
-              </div>
-
-            )}
-            </aside>
-          </>
-        )}
+        <ChatDetailsSidebar
+          showDetails={showDetails}
+          setShowDetails={setShowDetails}
+          active={active}
+          setActive={setActive}
+          activeIsGrupo={activeIsGrupo}
+          activeGroup={activeGroup}
+          activeConv={activeConv}
+          activeCard={activeCard}
+          companyId={companyId}
+          stages={stages}
+          members={members}
+          operationalMode={operationalMode}
+          sheetDrag={sheetDrag}
+          sheetDragging={sheetDragging}
+          onSheetPointerDown={onSheetPointerDown}
+          onSheetPointerMove={onSheetPointerMove}
+          onSheetPointerUp={onSheetPointerUp}
+          onRefreshGroups={() => {
+            void listarGruposFn()
+              .then((g: any) => setGrupos(Array.isArray(g) ? g : []))
+              .catch(() => {});
+          }}
+          onLeftGroup={(leftJid) => {
+            setGrupos((prev) => prev.filter((x) => x.jid !== leftJid));
+            if (active === leftJid) setActive(null);
+            setShowDetails(false);
+          }}
+          onOpenPrivate={(numero, nome) => {
+            setActive(numero);
+            setCards((current) =>
+              current[numero] ? current : { ...current, [numero]: { numero, nome, company_id: companyId } as any },
+            );
+            setShowDetails(false);
+          }}
+          onRefreshLeadData={(cid) => void refreshLeadData(cid)}
+        />
       </div>
 
-      <MediaLightbox />
-
-      {companyId && (
-        <LeadDrawer
-          card={drawerCard} stages={stages} members={members} companyId={companyId}
-          operationalMode={operationalMode}
-          onClose={() => setDrawerCard(null)}
-          onChanged={() => { if (companyId) void refreshLeadData(companyId); }}
-        />
-      )}
-
-      <NewConversationDialog
-        open={newConvOpen}
-        onOpenChange={setNewConvOpen}
-        onStart={(numero, nome) => {
-          setNewConvOpen(false);
+      <ConversasDialogs
+        companyId={companyId}
+        active={active}
+        activeCard={activeCard}
+        drawerCard={drawerCard}
+        setDrawerCard={setDrawerCard}
+        stages={stages}
+        members={members}
+        operationalMode={operationalMode}
+        onRefreshLeadData={(cid) => void refreshLeadData(cid)}
+        newConvOpen={newConvOpen}
+        setNewConvOpen={setNewConvOpen}
+        contactPickerOpen={contactPickerOpen}
+        setContactPickerOpen={setContactPickerOpen}
+        onStartConversation={(numero, nome) => {
           setActive(numero);
-          // Cria card placeholder na UI para aparecer na lista assim que enviar a 1ª msg
           if (nome) {
-            setCards((c) => c[numero] ? c : ({ ...c, [numero]: { numero, nome, company_id: companyId } as any }));
+            setCards((c) => (c[numero] ? c : { ...c, [numero]: { numero, nome, company_id: companyId } as any }));
           }
         }}
+        finalizarDialogOpen={finalizarDialogOpen}
+        setFinalizarDialogOpen={setFinalizarDialogOpen}
+        relatorio={relatorio}
+        setRelatorio={setRelatorio}
+        relatorioLoading={relatorioLoading}
+        setRelatorioLoading={setRelatorioLoading}
+        onSuggestRelatorio={(numero) => sugerirRelatorioFn({ data: { numero, language } })}
+        onFinalizar={(keepOwner) => (operationalMode ? finalizarComRelatorio(keepOwner) : finalizar(keepOwner))}
+        resumoOpen={resumoOpen}
+        setResumoOpen={setResumoOpen}
+        resumoLoading={resumoLoading}
+        resumoTexto={resumoTexto}
+        sentOpen={sentOpen}
+        setSentOpen={setSentOpen}
+        sentLoading={sentLoading}
+        sentRes={sentRes}
+        takeConfirmOpen={takeConfirmOpen}
+        setTakeConfirmOpen={setTakeConfirmOpen}
+        takeConfirmReason={takeConfirmReason}
+        setTakeConfirmReason={setTakeConfirmReason}
+        takingChat={takingChat}
+        setTakingChat={setTakingChat}
+        onConfirmTakeChat={(reason) => assumir({ reason, skipConfirm: true })}
       />
-
-      <ContactPickerDialog
-        open={contactPickerOpen}
-        onOpenChange={setContactPickerOpen}
-        companyId={companyId}
-        onPick={(numero, nome) => {
-          setContactPickerOpen(false);
-          setActive(numero);
-          setCards((c) => c[numero] ? c : ({ ...c, [numero]: { numero, nome, company_id: companyId } as any }));
-        }}
-      />
-
-      <Dialog open={finalizarDialogOpen} onOpenChange={setFinalizarDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("chat.finishModalTitle", "Finalizar Atención")}</DialogTitle>
-          </DialogHeader>
-          <div className="py-4 space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {operationalMode
-                ? t("chat.finishOperationalDesc", "Revisa el registro de esta atención antes de finalizar.")
-                : t("chat.finishStandardDesc", "¿Cómo deseas finalizar esta atención? Elige si quieres seguir siendo el responsable de este lead para próximos contactos.")}
-            </p>
-            {operationalMode && (
-              <div className="space-y-3 rounded-lg border border-border p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">{t("chat.dailyReportTitle", "Registro diario")}</span>
-                  <Button type="button" variant="outline" size="sm" disabled={relatorioLoading} onClick={async () => {
-                    if (!active) return;
-                    setRelatorioLoading(true);
-                    try {
-                      const s = await sugerirRelatorioFn({ data: { numero: active, language } });
-                      setRelatorio((r) => ({ ...r, ...s, aiSugerido: true }));
-                    } catch (e: any) { toast.error(e?.message ?? t("chat.aiAnalyzeError", "No se pudo analizar.")); }
-                    finally { setRelatorioLoading(false); }
-                  }}><Sparkles className="mr-1.5 size-3.5" />{t("chat.suggestWithAi", "Sugerir con IA")}</Button>
-                </div>
-                <div><label className="text-xs font-medium">{t("chat.reportClientRequest", "Solicitud del cliente")}</label><textarea className="mt-1 min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm" value={relatorio.solicitacao} onChange={(e) => setRelatorio({ ...relatorio, solicitacao: e.target.value })} /></div>
-                <div><label className="text-xs font-medium">{t("chat.reportResolution", "Solución o seguimiento")}</label><textarea className="mt-1 min-h-20 w-full rounded-md border border-input bg-background p-2 text-sm" value={relatorio.resolucao} onChange={(e) => setRelatorio({ ...relatorio, resolucao: e.target.value })} /></div>
-                <div className="grid grid-cols-2 gap-2">
-                  <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={relatorio.situacao} onChange={(e) => setRelatorio({ ...relatorio, situacao: e.target.value as AtendimentoSituacao })}><option value="resolvido">{t("chat.reportResolved", "Resuelto")}</option><option value="pendente">{t("chat.reportPending", "Pendiente")}</option></select>
-                  {relatorio.situacao === "pendente" && <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={relatorio.pendenteCom} onChange={(e) => setRelatorio({ ...relatorio, pendenteCom: e.target.value })}><option value="">{t("chat.reportCurrentOwner", "Responsable actual")}</option>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.nome || m.email || t("common.user", "Usuario")}</option>)}</select>}
-                </div>
-              </div>
-            )}
-            <div className="grid grid-cols-1 gap-3">
-              <Button 
-                variant="outline" 
-                className="justify-start h-auto py-3 px-4 border-emerald-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
-                disabled={relatorioLoading}
-                onClick={() => void (operationalMode ? finalizarComRelatorio(true) : finalizar(true))}
-              >
-                <div className="text-left">
-                  <div className="font-semibold text-sm">{t("chat.finishKeepOwnerTitle", "Finalizar y mantener como responsable")}</div>
-                  <div className="text-[11px] opacity-80">{t("chat.finishKeepOwnerDesc", "El próximo contacto de este lead llegará directo a ti.")}</div>
-                </div>
-              </Button>
-              <Button 
-                variant="outline" 
-                className="justify-start h-auto py-3 px-4 border-blue-100 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200"
-                disabled={relatorioLoading}
-                onClick={() => void (operationalMode ? finalizarComRelatorio(false) : finalizar(false))}
-              >
-                <div className="text-left">
-                  <div className="font-semibold text-sm">{t("chat.finishReleaseOwnerTitle", "Finalizar y liberar responsable")}</div>
-                  <div className="text-[11px] opacity-80">{t("chat.finishReleaseOwnerDesc", "El lead volverá a triaje (IA o cola) en el próximo contacto.")}</div>
-                </div>
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={resumoOpen} onOpenChange={setResumoOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4" /> Resumo da conversa</DialogTitle>
-          </DialogHeader>
-          {resumoLoading ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-              <RefreshCw className="size-4 animate-spin" /> Analisando a conversa…
-            </div>
-          ) : (
-            <div className="text-sm whitespace-pre-wrap leading-relaxed">{resumoTexto}</div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={sentOpen} onOpenChange={setSentOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Gauge className="size-4" /> Sentimento do cliente</DialogTitle>
-          </DialogHeader>
-          {sentLoading ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-              <RefreshCw className="size-4 animate-spin" /> Analisando a conversa…
-            </div>
-          ) : sentRes ? (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Badge
-                  className={
-                    sentRes.humor === "positivo"
-                      ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/30"
-                      : sentRes.humor === "negativo"
-                        ? "bg-red-500/15 text-red-600 border-red-500/30"
-                        : "bg-amber-500/15 text-amber-600 border-amber-500/30"
-                  }
-                >
-                  {sentRes.humor === "positivo" ? "Satisfeito" : sentRes.humor === "negativo" ? "Insatisfeito" : "Neutro"}
-                </Badge>
-                <span className="text-xs text-muted-foreground">Nota {sentRes.nota}/10</span>
-                {sentRes.risco && (
-                  <Badge variant="destructive" className="text-[11px]">Risco de perda</Badge>
-                )}
-              </div>
-              {sentRes.motivo && <p className="text-sm leading-relaxed">{sentRes.motivo}</p>}
-              {!!sentRes.sinais?.length && (
-                <ul className="space-y-1">
-                  {sentRes.sinais.map((s: string, i: number) => (
-                    <li key={i} className="text-xs text-muted-foreground border-l-2 border-border pl-2 italic">“{s}”</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={takeConfirmOpen} onOpenChange={(o) => { if (!takingChat) setTakeConfirmOpen(o); }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Hand className="size-4 text-[color:var(--brand)]" />
-              {t("chat.takeConfirmTitle", "Tomar chat asignado")}
-            </DialogTitle>
-            <DialogDescription>
-              {`${t("chat.chatBelongsTo", "Este chat es de")} ${members.find((m) => m.user_id === activeCard?.owner_id)?.nome || t("chat.anotherAgent", "otro atendente")}. ${t("chat.takeConfirmDesc", "Si lo tomas, pasará a tu bandeja, se registrará en el chat y se notificará al responsable anterior.")}`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 py-2">
-            <label className="text-xs font-medium text-foreground">
-              {t("chat.takeReasonLabel", "Motivo (opcional)")}
-            </label>
-            <Input
-              value={takeConfirmReason}
-              onChange={(e) => setTakeConfirmReason(e.target.value)}
-              placeholder={t("chat.takeReasonPlaceholder", "Ej.: Cliente pidió seguimiento urgente / compañero en pausa")}
-              maxLength={400}
-              disabled={takingChat}
-            />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" disabled={takingChat} onClick={() => setTakeConfirmOpen(false)}>
-              {t("common.cancel", "Cancelar")}
-            </Button>
-            <Button
-              type="button"
-              disabled={takingChat}
-              className="bg-[color:var(--brand)] text-primary-foreground hover:bg-[color:var(--brand-strong)]"
-              onClick={async () => {
-                setTakingChat(true);
-                try {
-                  setTakeConfirmOpen(false);
-                  await assumir({ reason: takeConfirmReason.trim() || undefined, skipConfirm: true });
-                } finally {
-                  setTakingChat(false);
-                }
-              }}
-            >
-              {takingChat ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : <Hand className="size-3.5 mr-1.5" />}
-              {t("chat.takeConfirmAction", "Sí, tomar chat")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {InboxConfirmModal}
     </div>
-
   );
 }
