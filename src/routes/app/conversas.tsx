@@ -108,7 +108,8 @@ import {
   NewConversationDialog,
   ContactPickerDialog,
 } from "@/components/conversas/chat-dialogs";
-import { insertMessageSorted, pruneMessagesMemory, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { compareIsoDesc, insertMessageSorted, pruneMessagesMemory, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
 import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
 
 export const Route = createFileRoute("/app/conversas")({
@@ -152,6 +153,7 @@ export const Route = createFileRoute("/app/conversas")({
 
 function ConversasPage() {
   const { t, tr, language, formatDate, formatTime } = useLanguage();
+  const { confirm: confirmInboxAction, ConfirmModal: InboxConfirmModal } = useConfirmDialog();
   const getFilterLabel = (f: Filter) => {
     switch (f) {
       case "todas": return t("chat.filter_all", undefined, "Todas las Conversaciones");
@@ -780,7 +782,7 @@ function ConversasPage() {
       (ev) => {
         const m = ev.new as Msg | null;
         if (!m) return;
-        if (m.created_at && (!lastMsgIsoRef.current || m.created_at > lastMsgIsoRef.current)) {
+        if (m.created_at && (!lastMsgIsoRef.current || compareIsoDesc(m.created_at, lastMsgIsoRef.current) < 0)) {
           lastMsgIsoRef.current = m.created_at;
         }
         setMsgs((p) => reconcileOptimisticMessage(p, m));
@@ -854,7 +856,7 @@ function ConversasPage() {
       }
       const row = ev.new as LeadCard | null;
       if (!row?.numero) { void loadCards(companyId); return; }
-      if (row.ultima_em && (!lastCardIsoRef.current || row.ultima_em > lastCardIsoRef.current)) {
+      if (row.ultima_em && (!lastCardIsoRef.current || compareIsoDesc(row.ultima_em, lastCardIsoRef.current) < 0)) {
         lastCardIsoRef.current = row.ultima_em;
       }
       setCards((prev) => ({
@@ -1414,13 +1416,13 @@ function ConversasPage() {
 
       if (data && data.length > 0) {
         const newestMsg = (data as any[])[0]?.created_at as string | undefined;
-        if (newestMsg && (!lastMsgIsoRef.current || newestMsg > lastMsgIsoRef.current)) {
+        if (newestMsg && (!lastMsgIsoRef.current || compareIsoDesc(newestMsg, lastMsgIsoRef.current) < 0)) {
           lastMsgIsoRef.current = newestMsg;
         }
       }
       if (cds && cds.length > 0) {
         const newestCard = (cds as any[])[0]?.ultima_em as string | undefined;
-        if (newestCard && (!lastCardIsoRef.current || newestCard > lastCardIsoRef.current)) {
+        if (newestCard && (!lastCardIsoRef.current || compareIsoDesc(newestCard, lastCardIsoRef.current) < 0)) {
           lastCardIsoRef.current = newestCard;
         }
       }
@@ -4826,6 +4828,7 @@ function ConversasPage() {
                         onReply={handleReplyMsg}
                         onJumpToMessage={jumpToQuotedMessage}
                         onRetry={retryFailedMessage}
+                        onConfirmAction={confirmInboxAction}
                         retryDisabled={!activeIsGrupo && isLineDisconnected && !activeSendInstance}
                         hasUnofficialInstance={instances.some(i => (i.provider === "dapi" || (i as any).provider_type === "dapi") && (i.status === "connected" || i.status === "open") && !i.paused)}
                         agentTraits={agentConfig?.avatar_traits}
@@ -5212,6 +5215,7 @@ function ConversasPage() {
         </DialogContent>
       </Dialog>
 
+      {InboxConfirmModal}
     </div>
 
   );

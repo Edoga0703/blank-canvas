@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import { Loader2, Save, CreditCard, Sparkles, AlertTriangle, Download, Shield, Wallet, Lock, User, Palette, Users, Clock, Star, ChevronDown, Search, MapPin, KeyRound, Upload, Webhook, Lightbulb, Send, Link2, ImageIcon, X, Tag, Building2, FileText, ListOrdered, Infinity as InfinityIcon, Coins } from "lucide-react";
 import { submitFeedback } from "@/lib/admin-broadcast.functions";
@@ -1382,6 +1383,7 @@ function CancelSubscriptionButton({
   onChanged: () => void;
 }) {
   const { formatDate, tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const cancelFn = useServerFn(cancelMySubscription);
   const reactivateFn = useServerFn(reactivateMySubscription);
 
@@ -1403,7 +1405,15 @@ function CancelSubscriptionButton({
           `Cancelar sua assinatura? Você mantém acesso até ${endLabel} e não haverá nova cobrança.`,
           `Cancel your subscription? You will keep access until ${endLabel} with no further charges.`,
         );
-    if (!window.confirm(msg)) return;
+    const ok = await confirmDialog({
+      title: isTrial
+        ? tr("Cancelar prueba", "Cancelar teste", "Cancel trial")
+        : tr("Cancelar suscripción", "Cancelar assinatura", "Cancel subscription"),
+      description: msg,
+      confirmLabel: tr("Sí, cancelar", "Sim, cancelar", "Yes, cancel"),
+      destructive: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       const r: any = await cancelFn({ data: { companyId } });
@@ -1448,12 +1458,15 @@ function CancelSubscriptionButton({
   }
 
   return (
-    <Button variant="ghost" size="sm" onClick={handleCancel} disabled={busy} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-      {busy ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : <X className="size-3.5 mr-1.5" />}
-      {isTrial
-        ? tr("Cancelar prueba", "Cancelar teste", "Cancel trial")
-        : tr("Cancelar suscripción", "Cancelar assinatura", "Cancel subscription")}
-    </Button>
+    <>
+      <Button variant="ghost" size="sm" onClick={handleCancel} disabled={busy} className="text-red-600 hover:text-red-700 hover:bg-red-50">
+        {busy ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : <X className="size-3.5 mr-1.5" />}
+        {isTrial
+          ? tr("Cancelar prueba", "Cancelar teste", "Cancel trial")
+          : tr("Cancelar suscripción", "Cancelar assinatura", "Cancel subscription")}
+      </Button>
+      {ConfirmModal}
+    </>
   );
 }
 

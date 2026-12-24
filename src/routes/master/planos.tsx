@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogContent,
@@ -166,6 +167,7 @@ const CATEGORY_LABELS: Record<PlanModuleDef["category"], string> = {
 
 function MasterPlanosPage() {
   const { mt } = useMasterT();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const fetchPlans = useServerFn(listPlansMasterFn);
   const savePlan = useServerFn(savePlanMasterFn);
   const togglePlan = useServerFn(togglePlanActiveMasterFn);
@@ -279,7 +281,13 @@ function MasterPlanosPage() {
   };
 
   const handleDelete = async (plan: any) => {
-    if (!window.confirm(`Excluir o plano "${plan.nome}"?`)) return;
+    const ok = await confirmDialog({
+      title: mt("Excluir plano"),
+      description: `${mt("Excluir o plano")} "${plan.nome}"?`,
+      confirmLabel: mt("Excluir"),
+      destructive: true,
+    });
+    if (!ok) return;
     setBusyId(plan.id);
     try {
       await deletePlan({ data: { id: plan.id } });
@@ -723,6 +731,7 @@ function MasterPlanosPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {ConfirmModal}
     </div>
   );
 }

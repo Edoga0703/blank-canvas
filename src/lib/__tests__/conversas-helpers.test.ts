@@ -33,6 +33,11 @@ describe("conversas-helpers", () => {
     const same = insertMessageSorted(list, m3);
     expect(same).toBe(list);
     expect(compareIsoDesc(m2.created_at, m1.created_at)).toBeLessThan(0);
+
+    // AUD-01: mixed precision (with/without fractional ms) and +00:00 vs Z must compare chronologically
+    expect(compareIsoDesc("2026-12-24T10:00:00.500Z", "2026-12-24T10:00:00Z")).toBeLessThan(0);
+    expect(compareIsoDesc("2026-12-24T10:00:00Z", "2026-12-24T10:00:00.500Z")).toBeGreaterThan(0);
+    expect(compareIsoDesc("2026-12-24T10:00:01+00:00", "2026-12-24T10:00:00.500Z")).toBeLessThan(0);
   });
 
   it("reconcileOptimisticMessage removes ONLY the 1 matching optimistic message during fast bursts (fixes || true bug)", () => {

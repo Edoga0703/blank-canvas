@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import type { ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/sonner";
 import { FormattedMessageText } from "@/components/chat/formatted-message-text";
 import { WhatsappAudio } from "@/components/chat/whatsapp-audio";
@@ -46,6 +47,7 @@ export const Bubble = memo(function Bubble({
   onReply,
   onJumpToMessage,
   onRetry,
+  onConfirmAction,
   retryDisabled,
   agentTraits,
   agentAvatarUrl,
@@ -63,6 +65,7 @@ export const Bubble = memo(function Bubble({
   onReply?: (m: Msg) => void;
   onJumpToMessage?: (targetId?: string | null, fallbackWamid?: string | null) => void;
   onRetry?: (m: Msg) => Promise<void> | void;
+  onConfirmAction?: (opts: ConfirmOptions) => Promise<boolean>;
   retryDisabled?: boolean;
   agentTraits?: any;
   agentAvatarUrl?: string;
@@ -98,11 +101,17 @@ export const Bubble = memo(function Bubble({
 
   async function removeMessage() {
     if (busy) return;
-    const ok = window.confirm(
-      isOut
-        ? t("chat.confirm_delete_message_wa", undefined, "Apagar esta mensagem no WhatsApp e no sistema?")
-        : t("chat.confirm_delete_message_sys", undefined, "Remover esta mensagem do histórico do sistema?"),
-    );
+    const desc = isOut
+      ? t("chat.confirm_delete_message_wa", undefined, "Apagar esta mensagem no WhatsApp e no sistema?")
+      : t("chat.confirm_delete_message_sys", undefined, "Remover esta mensagem do histórico do sistema?");
+    const ok = onConfirmAction
+      ? await onConfirmAction({
+          title: tr("¿Eliminar mensaje?", "Apagar mensagem?", "Delete message?"),
+          description: desc,
+          confirmLabel: tr("Eliminar", "Apagar", "Delete"),
+          destructive: true,
+        })
+      : false;
     if (!ok) return;
     setBusy(true);
     try {

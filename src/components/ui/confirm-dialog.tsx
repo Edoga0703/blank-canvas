@@ -59,7 +59,7 @@ export function useConfirmDialog() {
     });
   }, []);
 
-  const ConfirmModal = (
+  const ConfirmModal = state.open ? (
     <AlertDialog
       open={state.open}
       onOpenChange={(open) => {
@@ -92,7 +92,7 @@ export function useConfirmDialog() {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
+  ) : null;
 
   return { confirm, ConfirmModal };
 }

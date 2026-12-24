@@ -516,8 +516,8 @@ export async function processAiResponse(
              .limit(1)
              .maybeSingle();
            
-           const umaHoraAtras = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-           if (!lastMsg || lastMsg.created_at < umaHoraAtras) {
+           const umaHoraAtrasMs = Date.now() - 60 * 60 * 1000;
+           if (!lastMsg || (Date.parse(lastMsg.created_at) || 0) < umaHoraAtrasMs) {
               const inst = await resolveRequiredInstance();
               if (!inst) return;
               await waSendText(inst, number, msgFora);

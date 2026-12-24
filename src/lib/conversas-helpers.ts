@@ -33,8 +33,8 @@ export function compareIsoDesc(a?: string | null, b?: string | null): number {
   const sa = a ?? "";
   const sb = b ?? "";
   if (sa === sb) return 0;
-  // Ambos ISO terminando em Z (padrão PostgreSQL/PostgREST UTC): comparação direta O(1)
-  if (sa.length >= 20 && sb.length >= 20 && sa.endsWith("Z") && sb.endsWith("Z")) {
+  // Ambos ISO terminando em Z com mesmo comprimento (ex.: mesma precisão de frações): comparação direta O(1)
+  if (sa.length >= 20 && sa.length === sb.length && sa.endsWith("Z") && sb.endsWith("Z")) {
     return sb > sa ? 1 : -1;
   }
   const ta = Date.parse(sa) || 0;

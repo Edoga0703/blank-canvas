@@ -326,8 +326,16 @@ function AgendamentosPage() {
         data: { id: item.id, agendado_para: inicio.toISOString(), duracao_min: duracao, profissional_id: profId ?? item.profissional_id },
       });
       if (r?.ok === false) {
-        const forcar = isManager && window.confirm(`${r.conflitos?.[0]?.mensagem || "Conflito de horário."}\n\nDeseja salvar mesmo assim?`);
-        if (!forcar) { toast.error(r.conflitos?.[0]?.mensagem || "Conflito de horário."); return; }
+        const conflictMsg = r.conflitos?.[0]?.mensagem || tr("Conflicto de horario.", "Conflito de horário.", "Schedule conflict.");
+        const forcar = isManager
+          ? await confirmDialog({
+              title: tr("Conflicto de horario", "Conflito de horário", "Schedule conflict"),
+              description: `${conflictMsg} ${tr("¿Deseas guardar de todos modos?", "Deseja salvar mesmo assim?", "Do you want to save anyway?")}`,
+              confirmLabel: tr("Guardar igual", "Salvar mesmo assim", "Save anyway"),
+              destructive: false,
+            })
+          : false;
+        if (!forcar) { toast.error(conflictMsg); return; }
         await _mover({ data: { id: item.id, agendado_para: inicio.toISOString(), duracao_min: duracao, profissional_id: profId ?? item.profissional_id, forcar: true } });
       }
       toast.success("Compromisso reagendado.");

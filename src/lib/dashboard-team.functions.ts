@@ -217,11 +217,13 @@ export const getTeamOps = createServerFn({ method: "POST" })
     };
 
     // ---------- Ranking de atendimento ----------
+    const desdeMs = Date.parse(desdeIso) || 0;
+    const hastaMs = hastaIso ? (Date.parse(hastaIso) || 0) : null;
     const atual = new Map<string, { msgs: number; conversas: Set<string> }>();
     const anterior = new Map<string, Set<string>>();
     for (const m of msgs) {
       if (!m.user_id) continue;
-      if (m.created_at >= desdeIso) {
+      if ((Date.parse(m.created_at) || 0) >= desdeMs) {
         const e = atual.get(m.user_id) ?? { msgs: 0, conversas: new Set<string>() };
         e.msgs += 1;
         if (m.numero) e.conversas.add(m.numero);
@@ -235,7 +237,8 @@ export const getTeamOps = createServerFn({ method: "POST" })
     const concluidasPorUser = new Map<string, number>();
     for (const c of cards) {
       if (!c.owner_id || stageById.get(c.stage_id)?.tipo !== "ganho") continue;
-      if (!c.updated_at || c.updated_at < desdeIso || (hastaIso && c.updated_at > hastaIso)) continue;
+      const updMs = c.updated_at ? (Date.parse(c.updated_at) || 0) : 0;
+      if (!updMs || updMs < desdeMs || (hastaMs !== null && updMs > hastaMs)) continue;
       concluidasPorUser.set(c.owner_id, (concluidasPorUser.get(c.owner_id) ?? 0) + 1);
     }
 
@@ -266,13 +269,17 @@ export const getTeamOps = createServerFn({ method: "POST" })
     for (const m of msgsRecentes) {
       if (!m.numero) continue;
       const prev = ultimaPorNumero.get(m.numero);
-      if (!prev || m.created_at > prev.created_at) ultimaPorNumero.set(m.numero, { direcao: m.direcao, created_at: m.created_at });
+      if (!prev || (Date.parse(m.created_at) || 0) > (Date.parse(prev.created_at) || 0)) {
+        ultimaPorNumero.set(m.numero, { direcao: m.direcao, created_at: m.created_at });
+      }
     }
     const ultimaAtividade = new Map<string, string>();
     for (const m of msgs) {
       if (!m.user_id) continue;
       const prev = ultimaAtividade.get(m.user_id);
-      if (!prev || m.created_at > prev) ultimaAtividade.set(m.user_id, m.created_at);
+      if (!prev || (Date.parse(m.created_at) || 0) > (Date.parse(prev) || 0)) {
+        ultimaAtividade.set(m.user_id, m.created_at);
+      }
     }
 
     const abertosPorUser = new Map<string, any[]>();
@@ -322,7 +329,8 @@ export const getTeamOps = createServerFn({ method: "POST" })
     // ---------- Tickets por atendente (tempo real) ----------
     const inicioHoje = new Date(); inicioHoje.setUTCHours(0, 0, 0, 0);
     const hojeIso = inicioHoje.toISOString();
-    const limite24h = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    const limite24hMs = Date.now() - 24 * 3600 * 1000;
+    const hojeMs = Date.parse(hojeIso) || 0;
 
     const monitorById = new Map(monitor.map((m) => [m.userId, m]));
     const tickets: TicketItem[] = elegiveis.map((id) => {
@@ -332,14 +340,14 @@ export const getTeamOps = createServerFn({ method: "POST" })
       for (const c of abertos) {
         const ult = c.numero ? ultimaPorNumero.get(c.numero) : undefined;
         if (!ult) continue;
-        if (ult.created_at >= limite24h) emAndamento += 1;
+        if ((Date.parse(ult.created_at) || 0) >= limite24hMs) emAndamento += 1;
         if (ult.direcao === "entrada") aguardando += 1;
       }
       let concluidosHoje = 0;
       for (const c of cards) {
         if (c.owner_id !== id) continue;
         if (stageById.get(c.stage_id)?.tipo !== "ganho") continue;
-        if (c.updated_at && c.updated_at >= hojeIso) concluidosHoje += 1;
+        if (c.updated_at && (Date.parse(c.updated_at) || 0) >= hojeMs) concluidosHoje += 1;
       }
       return {
         userId: id,

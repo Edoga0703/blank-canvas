@@ -260,7 +260,12 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
     // entrada por hora / dia da semana
     const porHora = new Map<string, number>();
     const porDia = new Map<string, number>();
-    const novos = cards.filter((c: any) => c.created_at && c.created_at >= desdeIso && (!hastaIso || c.created_at <= hastaIso));
+    const desdeMs = Date.parse(desdeIso) || 0;
+    const hastaMs = hastaIso ? (Date.parse(hastaIso) || 0) : null;
+    const novos = cards.filter((c: any) => {
+      const createdMs = c.created_at ? (Date.parse(c.created_at) || 0) : 0;
+      return createdMs > 0 && createdMs >= desdeMs && (hastaMs === null || createdMs <= hastaMs);
+    });
     for (const c of novos) {
       const d = new Date(c.created_at);
       const hh = `${String(d.getHours()).padStart(2, "0")}h`;
@@ -312,7 +317,7 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
     // ---------- Carga e prazos ----------
     const mSetor = new Map<string, number>();
     const mSetorAtivo = new Map<string, number>();
-    const ativoDesdeIso = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+    const ativoDesdeMs = Date.now() - 48 * 3600 * 1000;
     const mAtend = new Map<string, number>();
     const mSemResp = new Map<string, number>();
     let noPrazo = 0, atrasadas = 0, semPrazo = 0, venceHoje = 0, vence24h = 0;
@@ -326,7 +331,7 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
       const setor = setorDoCard(c) ?? "Sem setor";
       mSetor.set(setor, (mSetor.get(setor) ?? 0) + 1);
       const ultimaAtividade = c.ultima_em ?? c.updated_at ?? null;
-      if (ultimaAtividade && ultimaAtividade >= ativoDesdeIso) {
+      if (ultimaAtividade && (Date.parse(ultimaAtividade) || 0) >= ativoDesdeMs) {
         mSetorAtivo.set(setor, (mSetorAtivo.get(setor) ?? 0) + 1);
       }
       if (c.owner_id) {
@@ -471,7 +476,8 @@ export const getOpsMetrics = createServerFn({ method: "POST" })
       .slice(0, 30);
 
     // ---------- Rotinas do mês ----------
-    const rotinaHist = historico.filter((h: any) => h.created_at >= inicioMes.toISOString());
+    const inicioMesMs = inicioMes.getTime();
+    const rotinaHist = historico.filter((h: any) => (Date.parse(h.created_at) || 0) >= inicioMesMs);
     const rotinaSetor = new Map<string, number>();
     let feitas = 0;
     for (const h of rotinaHist) {

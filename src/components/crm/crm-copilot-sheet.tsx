@@ -10,6 +10,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -73,6 +74,7 @@ export function CrmCopilotSheet({
   onLeadMoved,
 }: CrmCopilotSheetProps) {
   const { t, tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const askCopilot = useServerFn(askCrmCopilot);
   const execAction = useServerFn(executeCrmCopilotAction);
   const execAllActions = useServerFn(executeAllCrmCopilotActions);
@@ -180,13 +182,16 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
       const name = isPipe
         ? action.payload?.nome || action.payload?.name || tr("este embudo", "este funil", "this pipeline")
         : action.payload?.stageName || action.payload?.stageId || tr("esta etapa", "esta etapa", "this stage");
-      const confirmed = window.confirm(
-        tr(
-          `⚠️ CONFIRMACIÓN DE SEGURIDAD:\n\n¿Estás seguro de que deseas eliminar ${name}?\nEsta acción no se puede deshacer.`,
-          `⚠️ CONFIRMAÇÃO DE SEGURANÇA:\n\nTem certeza de que deseja excluir ${name}?\nEsta ação não pode ser desfeita.`,
-          `⚠️ SECURITY CONFIRMATION:\n\nAre you sure you want to delete ${name}?\nThis action cannot be undone.`
-        )
-      );
+      const confirmed = await confirmDialog({
+        title: tr("Confirmación de seguridad", "Confirmação de segurança", "Security confirmation"),
+        description: tr(
+          `¿Estás seguro de que deseas eliminar ${name}? Esta acción no se puede deshacer.`,
+          `Tem certeza de que deseja excluir ${name}? Esta ação não pode ser desfeita.`,
+          `Are you sure you want to delete ${name}? This action cannot be undone.`
+        ),
+        confirmLabel: tr("Eliminar", "Excluir", "Delete"),
+        destructive: true,
+      });
       if (!confirmed) {
         setExecutingIdx(null);
         return;
@@ -250,13 +255,16 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
 
     const hasDestructive = pending.some((p) => p.type === "delete_stage" || p.type === "delete_pipeline");
     if (hasDestructive) {
-      const confirmed = window.confirm(
-        tr(
-          "⚠️ ATENCIÓN:\n\nLa lista de acciones incluye la eliminación de una etapa o embudo.\n¿Estás seguro de que deseas aplicar todos los cambios incluyendo las eliminaciones?",
-          "⚠️ ATENÇÃO:\n\nA lista de ações inclui a exclusão de uma etapa ou funil.\nTem certeza de que deseja aplicar todas as alterações, incluindo as exclusões?",
-          "⚠️ WARNING:\n\nThis action list includes deleting a stage or pipeline.\nAre you sure you want to apply all changes including deletions?"
-        )
-      );
+      const confirmed = await confirmDialog({
+        title: tr("Aplicar acciones destructivas", "Aplicar ações destrutivas", "Apply destructive actions"),
+        description: tr(
+          "La lista de acciones incluye la eliminación de una etapa o embudo. ¿Estás seguro de que deseas aplicar todos los cambios incluyendo las eliminaciones?",
+          "A lista de ações inclui a exclusão de uma etapa ou funil. Tem certeza de que deseja aplicar todas as alterações, incluindo as exclusões?",
+          "This action list includes deleting a stage or pipeline. Are you sure you want to apply all changes including deletions?"
+        ),
+        confirmLabel: tr("Aplicar todo", "Aplicar tudo", "Apply all"),
+        destructive: true,
+      });
       if (!confirmed) return;
     }
 
@@ -306,6 +314,7 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
   }
 
   return (
+    <>
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
@@ -661,5 +670,7 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
         </div>
       </SheetContent>
     </Sheet>
+    {ConfirmModal}
+    </>
   );
 }
