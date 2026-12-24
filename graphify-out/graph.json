@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T06:35:48.776547+00:00",
+  "generated_at": "2026-12-24T07:00:03.141163+00:00",
   "files": [
     {
       "path": "package.json",
@@ -911,7 +911,7 @@
     },
     {
       "path": "src/routes/reset-senha.tsx",
-      "bytes": 2895
+      "bytes": 3052
     },
     {
       "path": "src/routes/crm-whatsapp-clinicas-salud-venezuela.tsx",
@@ -923,7 +923,7 @@
     },
     {
       "path": "src/routes/trocar-senha.tsx",
-      "bytes": 4283
+      "bytes": 4614
     },
     {
       "path": "src/routes/wa.callback.tsx",
@@ -979,7 +979,7 @@
     },
     {
       "path": "src/routes/esqueci-senha.tsx",
-      "bytes": 2703
+      "bytes": 2877
     },
     {
       "path": "src/routes/terms.ts",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "src/routes/entrar.tsx",
-      "bytes": 17403
+      "bytes": 17842
     },
     {
       "path": "src/routes/__root.tsx",
@@ -1039,7 +1039,7 @@
     },
     {
       "path": "src/routes/master.tsx",
-      "bytes": 15995
+      "bytes": 15908
     },
     {
       "path": "src/routes/registro.ts",
@@ -1211,7 +1211,7 @@
     },
     {
       "path": "src/lib/team.functions.ts",
-      "bytes": 47184
+      "bytes": 47752
     },
     {
       "path": "src/lib/lead-forms-types.ts",
@@ -2471,7 +2471,7 @@
     },
     {
       "path": "src/routes/app/integracoes.tsx",
-      "bytes": 26174
+      "bytes": 26653
     },
     {
       "path": "src/routes/app/conteudo.tsx",
@@ -2483,7 +2483,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 383100
+      "bytes": 383461
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2491,7 +2491,7 @@
     },
     {
       "path": "src/routes/app/respostas-rapidas.tsx",
-      "bytes": 35934
+      "bytes": 36068
     },
     {
       "path": "src/routes/app/checkout.tsx",
@@ -2519,7 +2519,7 @@
     },
     {
       "path": "src/routes/app/meu-plano.tsx",
-      "bytes": 457
+      "bytes": 518
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
@@ -2527,7 +2527,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 42494
+      "bytes": 42621
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -2539,15 +2539,15 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 55960
+      "bytes": 56788
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 192492
+      "bytes": 193152
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 93909
+      "bytes": 95445
     },
     {
       "path": "src/routes/app/comercial.tsx",
@@ -2555,7 +2555,7 @@
     },
     {
       "path": "src/routes/app/templates.tsx",
-      "bytes": 19244
+      "bytes": 19379
     },
     {
       "path": "src/routes/app/agente.tsx",
@@ -2599,7 +2599,7 @@
     },
     {
       "path": "src/routes/master/suporte.tsx",
-      "bytes": 51381
+      "bytes": 51579
     },
     {
       "path": "src/routes/master/sistema.tsx",
@@ -3019,7 +3019,7 @@
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
-      "bytes": 94240
+      "bytes": 94726
     },
     {
       "path": "src/components/crm/crm-bulk-analyzer-dialog.tsx",
@@ -3199,7 +3199,7 @@
     },
     {
       "path": "src/components/billing/meu-plano-panel.tsx",
-      "bytes": 18330
+      "bytes": 19096
     },
     {
       "path": "src/components/chat/grupo-details-panel.tsx",
@@ -5309,7 +5309,15 @@
     },
     {
       "source": "src/routes/trocar-senha.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/routes/trocar-senha.tsx",
       "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/routes/trocar-senha.tsx",
+      "target": "@/lib/team.functions"
     },
     {
       "source": "src/routes/trocar-senha.tsx",
@@ -6342,6 +6350,10 @@
     {
       "source": "src/lib/team.functions.ts",
       "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/team.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/team.functions.ts",
@@ -14685,6 +14697,10 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
+      "target": "@/lib/route-guards"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/ensure-session"
     },
     {
@@ -14774,6 +14790,10 @@
     {
       "source": "src/routes/app/respostas-rapidas.tsx",
       "target": "@/config/brand"
+    },
+    {
+      "source": "src/routes/app/respostas-rapidas.tsx",
+      "target": "@/lib/route-guards"
     },
     {
       "source": "src/routes/app/respostas-rapidas.tsx",
@@ -15397,6 +15417,10 @@
     },
     {
       "source": "src/routes/app/contatos.tsx",
+      "target": "@/lib/route-guards"
+    },
+    {
+      "source": "src/routes/app/contatos.tsx",
       "target": "exceljs"
     },
     {
@@ -15809,6 +15833,10 @@
     },
     {
       "source": "src/routes/app/crm.tsx",
+      "target": "@/lib/route-guards"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
       "target": "@/lib/csat.functions"
     },
     {
@@ -16170,6 +16198,10 @@
     {
       "source": "src/routes/app/templates.tsx",
       "target": "@/components/templates/template-detail-dialog"
+    },
+    {
+      "source": "src/routes/app/templates.tsx",
+      "target": "@/lib/route-guards"
     },
     {
       "source": "src/routes/app/agente.tsx",
