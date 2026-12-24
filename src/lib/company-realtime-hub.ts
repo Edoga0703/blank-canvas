@@ -1,3 +1,6 @@
+// NO-REINTRODUCIR: No abrir supabase.channel() sueltos en src/routes/app/*.
+// Todas las pantallas de /app/* deben suscribirse a este hub único por empresa
+// y NO añadir canales Presence de "escribiendo..." (ver docs/PROHIBICIONES_AGENTES.md).
 import { supabase as defaultSupabase } from "@/integrations/supabase/client";
 import { registerTenantCacheReset } from "@/lib/tenant-cache-reset";
 

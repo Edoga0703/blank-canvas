@@ -49,6 +49,8 @@ async function resolveSenderDisplayName(sbAdmin: any, userId: string): Promise<s
   return null;
 }
 
+// NO-REINTRODUCIR: Proveedores retirados (uazapi, lovable_whatsapp, evolution, wablast).
+// Mantener bloqueados aquí; solo operar proveedores oficiales/activos (ver docs/PROHIBICIONES_AGENTES.md).
 const LEGACY_WA_PROVIDERS = new Set(["evolution", "uazapi", "wablast", "lovable_whatsapp"]);
 const ALLOWED_INSTANCE_PROVIDERS = new Set([
   "dapi",

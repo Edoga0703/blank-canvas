@@ -199,6 +199,8 @@ function SuportePage() {
   });
   const macros: any[] = (macrosQ.data as any)?.rows ?? [];
 
+  // NO-REINTRODUCIR: No añadir canal Presence de "escribiendo..." (support-typing:*) aquí;
+  // satura el rate-limit de Realtime (ver docs/PROHIBICIONES_AGENTES.md).
   useEffect(() => {
     const ch = supabase
       .channel("master:support")

@@ -93,6 +93,7 @@ export const listStorePlugins = createServerFn({ method: "GET" })
     if (error) throw new Error(error.message);
 
     const byPlugin = new Map<string, any>((installed ?? []).map((r: any) => [r.plugin_id, r]));
+    // NO-REINTRODUCIR: Mantener bloqueados los slugs retirados (whatsapp-uazapi, whatsapp-evolution).
     return (plugins ?? []).filter((p: any) => !["whatsapp-evolution", "whatsapp-uazapi", "google-drive", "google-sheets"].includes(p.slug)).map((p: any) => {
       const cp = byPlugin.get(p.id);
       const forcado = SEMPRE_DISPONIVEIS.has(p.slug);

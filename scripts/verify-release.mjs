@@ -605,6 +605,97 @@ try {
   report("Candado supabaseAdmin", false, e.message);
 }
 
+// ── Check #9: Candado Anti-Regresión (docs/PROHIBICIONES_AGENTES.md) ──
+// Impide que cualquier agente reintroduzca funcionalidades eliminadas/rechazadas:
+// Presence typing, canales Realtime sueltos, módulos/proveedores retirados,
+// diálogos nativos bloqueantes o DELETE sobre public.mensagens.
+try {
+  const walkAll = (dir, exts, out = []) => {
+    if (!fs.existsSync(dir)) return out;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkAll(full, exts, out);
+      else if (exts.test(entry.name)) out.push(full);
+    }
+    return out;
+  };
+
+  const antiRegViolations = [];
+  const srcFiles = walkAll(path.join(rootDir, "src"), /\.(ts|tsx)$/);
+
+  // 9a. Archivos zombi de módulos retirados definitivamente
+  const bannedFileRe = /(?:^|\/)(?:olist[^/]*|parceiro[^/]*|treinamentos[^/]*|uazapi[^/]*)\.(?:ts|tsx)$/i;
+  // 9b. Allowlists explícitas para reglas con excepciones legítimas conocidas
+  const channelAllowlist = new Set([
+    "src/lib/company-realtime-hub.ts",
+    "src/routes/master/suporte.tsx",
+  ]);
+  const legacyProviderAllowlist = new Set([
+    "src/integrations/supabase/types.ts",
+    "src/lib/whatsapp.functions.ts",
+    "src/lib/addons.functions.ts",
+    "src/lib/plugin-store.functions.ts",
+    "src/components/master/clientes-lista.tsx",
+  ]);
+
+  for (const abs of srcFiles) {
+    const rel = path.relative(rootDir, abs).replace(/\\/g, "/");
+    if (bannedFileRe.test(rel)) {
+      antiRegViolations.push(`[archivo-retirado] ${rel}`);
+    }
+    const text = fs.readFileSync(abs, "utf8");
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      // Ignorar líneas de comentario puro (ej. // NO-REINTRODUCIR: ...)
+      if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
+
+      if (/\b(?:presence:chat:|support-typing:)/.test(line)) {
+        antiRegViolations.push(`[presence-typing] ${rel}:${i + 1}`);
+      }
+      if (/\bwindow\.(?:confirm|alert)\s*\(/.test(line)) {
+        antiRegViolations.push(`[dialogo-nativo] ${rel}:${i + 1}`);
+      }
+      if (/\.channel\s*\(/.test(line) && !channelAllowlist.has(rel)) {
+        antiRegViolations.push(`[realtime-channel-suelto] ${rel}:${i + 1}`);
+      }
+      if (/\b(?:uazapi|lovable_whatsapp)\b/i.test(line) && !legacyProviderAllowlist.has(rel)) {
+        antiRegViolations.push(`[proveedor-retirado] ${rel}:${i + 1}`);
+      }
+    }
+  }
+
+  // 9c. Prohibido DELETE FROM [public.]mensagens en migraciones SQL
+  const sqlDirs = [
+    path.join(rootDir, "supabase", "migrations"),
+    path.join(rootDir, "docs", "sql"),
+  ];
+  for (const dir of sqlDirs) {
+    for (const abs of walkAll(dir, /\.sql$/)) {
+      const rel = path.relative(rootDir, abs).replace(/\\/g, "/");
+      const lines = fs.readFileSync(abs, "utf8").split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.trim().startsWith("--")) continue;
+        if (/\bDELETE\s+FROM\s+(?:public\.)?mensagens\b/i.test(line)) {
+          antiRegViolations.push(`[delete-mensagens-sql] ${rel}:${i + 1}`);
+        }
+      }
+    }
+  }
+
+  report(
+    "Candado Anti-Regresión (docs/PROHIBICIONES_AGENTES.md)",
+    antiRegViolations.length === 0,
+    antiRegViolations.length === 0
+      ? `0 violaciones en ${srcFiles.length} archivos src/ + migraciones SQL`
+      : `${antiRegViolations.length} violación(es):\n      ${antiRegViolations.slice(0, 15).join("\n      ")}`
+  );
+} catch (e) {
+  report("Candado Anti-Regresión", false, e.message);
+}
+
 console.log("==================================================================");
 if (hasErrors) {
   console.error(" STATUS: FALHA NA VERIFICAÇÃO PRÉ-DEPLOY ");
