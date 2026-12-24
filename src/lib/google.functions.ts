@@ -32,8 +32,12 @@ export const startGoogleOAuth = createServerFn({ method: "POST" })
       .from("company_user").select("company_id").eq("user_id", userId).eq("ativo", true)
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (!cu) return { ok: false as const, error: "Sem empresa." };
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, cu.company_id, userId, "integracoes.manage");
+    await assertCompanyCanWrite(cu.company_id);
 
     const isContacts = data?.intent === "contacts";
     if (!isContacts) {
@@ -229,6 +233,12 @@ export const testGoogleCalendar = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { resolveCompanyIdCached } = await import("./company-cache");
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getValidAccessToken } = await import("./google.server");
     const auth = await getValidAccessToken(supabaseAdmin, companyId);
@@ -278,6 +288,12 @@ export const startCalendarSync = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await companyOf(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { startCalendarWatch } = await import("./google.server");
     const origin = await buildOrigin();
@@ -289,6 +305,12 @@ export const syncGoogleNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await companyOf(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(context.supabase, companyId, context.userId, "integracoes.manage");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { pullCalendarChanges } = await import("./google.server");
     return pullCalendarChanges(supabaseAdmin, companyId);
@@ -310,8 +332,12 @@ export const gerarLinkMeet = createServerFn({ method: "POST" })
       .from("company_user").select("company_id").eq("user_id", userId).eq("ativo", true)
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (!cu) return { ok: false as const, error: "Sem empresa." };
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, cu.company_id, userId, "integracoes.manage");
+    await assertCompanyCanWrite(cu.company_id);
 
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(supabase, cu.company_id, "google-meet"))) {

@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 function getSigningSecret(): string {
   const secret = process.env.EXTERNAL_SERVICE_ROLE_KEY || process.env.APP_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.APP_SECRET;
@@ -12,16 +12,26 @@ export function signState(payload: string) {
   return `${payload}.${sig}`;
 }
 
+const GOOGLE_OAUTH_STATE_TTL_MS = 15 * 60_000;
+const GOOGLE_OAUTH_STATE_FUTURE_SKEW_MS = 60_000;
+
 export function verifyState(state: string): { companyId: string; redirectTo?: string } | null {
   const parts = state.split(".");
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
   const secret = getSigningSecret();
   const expected = createHmac("sha256", secret).update(payload).digest("hex").slice(0, 16);
-  if (sig !== expected) return null;
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expBuf = Buffer.from(expected, "utf8");
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
   try {
     const obj = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (!obj.companyId) return null;
+    const issuedAt = Number(obj.t);
+    const now = Date.now();
+    if (!Number.isFinite(issuedAt) || now - issuedAt > GOOGLE_OAUTH_STATE_TTL_MS || issuedAt - now > GOOGLE_OAUTH_STATE_FUTURE_SKEW_MS) {
+      return null;
+    }
     return { companyId: obj.companyId as string, redirectTo: obj.redirectTo as string | undefined };
   } catch {
     return null;
