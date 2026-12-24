@@ -1080,12 +1080,26 @@ const ALLOWED_AUTOMATION_MEDIA_MIMES = new Set([
   "video/mp4",
   "video/quicktime",
   "video/webm",
+  "video/3gpp",
   "audio/mpeg",
+  "audio/mp3",
   "audio/ogg",
+  "audio/opus",
+  "audio/webm",
   "audio/wav",
+  "audio/x-wav",
   "audio/mp4",
+  "audio/x-m4a",
   "audio/aac",
+  "audio/amr",
   "application/pdf",
+  "text/plain",
+  "text/csv",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ]);
 const MAX_AUTOMATION_MEDIA_BYTES = 15 * 1024 * 1024;
 
@@ -1093,7 +1107,10 @@ export const uploadAutomationMediaFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { fileName: string; mimeType: string; base64: string }) => ({
     fileName: typeof data?.fileName === "string" ? data.fileName.trim().slice(0, 200) : "upload.bin",
-    mimeType: typeof data?.mimeType === "string" ? data.mimeType.trim().toLowerCase().slice(0, 100) : "",
+    mimeType:
+      typeof data?.mimeType === "string"
+        ? data.mimeType.split(";")[0].trim().toLowerCase().slice(0, 100)
+        : "",
     base64: typeof data?.base64 === "string" ? data.base64 : "",
   }))
   .handler(async ({ data, context }) => {
