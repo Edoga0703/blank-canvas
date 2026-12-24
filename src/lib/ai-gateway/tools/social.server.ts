@@ -197,6 +197,10 @@ export const socialTools: ToolDefinition[] = [
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const admin = supabaseAdmin as any;
 
+      if (!ctx.userId) {
+        throw new Error("El token no tiene usuario propietario activo para crear borradores de contenido.");
+      }
+
       const mediaType = ["video", "image", "text"].includes(String(args.media_type || ""))
         ? String(args.media_type)
         : "text";
@@ -207,16 +211,8 @@ export const socialTools: ToolDefinition[] = [
         if (rawMediaUrl.length > 2048) {
           throw new Error("media_url excede el límite de 2048 caracteres.");
         }
-        let parsedMediaUrl: URL;
-        try {
-          parsedMediaUrl = new URL(rawMediaUrl);
-        } catch {
-          throw new Error("media_url debe ser una URL válida.");
-        }
-        if (parsedMediaUrl.protocol !== "https:") {
-          throw new Error("media_url debe usar protocolo https://.");
-        }
-        mediaUrl = parsedMediaUrl.toString();
+        const { assertSafeWebhookUrl } = await import("@/lib/automations/http-security.server");
+        mediaUrl = assertSafeWebhookUrl(rawMediaUrl).toString();
       }
       const primaryAssetId = typeof args.asset_id === "string" && args.asset_id.trim() ? args.asset_id.trim() : null;
       const idempotencyKey = typeof args.idempotency_key === "string" && args.idempotency_key.trim()

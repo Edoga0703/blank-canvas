@@ -178,7 +178,10 @@ export const chatTools: ToolDefinition[] = [
       if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar mensajes.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
+      const { phoneVariants } = await import("@/lib/br-phone");
+      const optCandidates = Array.from(
+        new Set([rawNumero, numero, ...phoneVariants(rawNumero)].filter((v) => v.length >= 6)),
+      );
       const [{ data: optedOut }, { data: blocked }] = await Promise.all([
         (supabaseAdmin as any)
           .from("campaign_optout")
@@ -206,6 +209,24 @@ export const chatTools: ToolDefinition[] = [
         (await getActiveInstanceForContact(ctx.companyId, numero, ctx.userId)) ||
         (await getActiveInstance(ctx.companyId));
       if (!inst) throw new Error("No hay ninguna conexión de WhatsApp activa en esta empresa.");
+
+      if (inst.provider === "oficial_meta" || inst.provider === "dapi_official") {
+        const { assertMetaResponseWindow } = await import("@/lib/meta-response-window.server");
+        try {
+          await assertMetaResponseWindow(supabaseAdmin, {
+            companyId: ctx.companyId,
+            provider: inst.provider,
+            contactId: numero,
+          });
+        } catch (winErr: any) {
+          if (winErr instanceof Error && winErr.message.includes("janela de resposta")) {
+            throw winErr;
+          }
+          throw new Error(
+            "No se pudo verificar la ventana oficial de 24 horas de Meta. Usa send_whatsapp_template con una plantilla HSM aprobada.",
+          );
+        }
+      }
 
       const resp = await waSendText(inst, numero, texto);
       const waId = extractWhatsappMessageId(resp);
@@ -267,7 +288,10 @@ export const chatTools: ToolDefinition[] = [
       if (!ctx.userId) throw new Error("El token no tiene usuario propietario activo para enviar plantillas.");
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
+      const { phoneVariants } = await import("@/lib/br-phone");
+      const optCandidates = Array.from(
+        new Set([rawNumero, numero, ...phoneVariants(rawNumero)].filter((v) => v.length >= 6)),
+      );
       const [{ data: optedOut }, { data: blocked }] = await Promise.all([
         (supabaseAdmin as any)
           .from("campaign_optout")
@@ -536,6 +560,10 @@ export const chatTools: ToolDefinition[] = [
         if (error) throw new Error(`Error al actualizar respuesta rápida: ${error.message}`);
         if (!data) throw new Error("Respuesta rápida no encontrada en esta empresa.");
         return { ok: true, created: false, quick_reply: data };
+      }
+
+      if (!ctx.userId) {
+        throw new Error("El token no tiene usuario propietario activo para crear respuestas rápidas.");
       }
 
       const { data, error } = await (supabaseAdmin as any)

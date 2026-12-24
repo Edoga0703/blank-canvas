@@ -130,11 +130,15 @@ export const createApiToken = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (!data.label) throw new Error("Debes indicar un nombre para el token.");
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+    const [{ assertPermission, getUserEffectivePermissions }, { assertCompanyCanWrite }] = await Promise.all([
       import("./permissions.server"),
       import("./billing/access.server"),
     ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    const eff = await getUserEffectivePermissions(context.supabase, cid, context.userId);
+    if (!eff.isSuperAdmin && eff.role !== "owner" && eff.role !== "admin") {
+      throw new Error("Apenas proprietários ou administradores podem criar tokens de API / MCP.");
+    }
     await assertCompanyCanWrite(cid);
     const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
     const { sanitizeMcpScopes } = await import("@/lib/ai-gateway/scopes");
@@ -229,11 +233,15 @@ export const rotateApiToken = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+    const [{ assertPermission, getUserEffectivePermissions }, { assertCompanyCanWrite }] = await Promise.all([
       import("./permissions.server"),
       import("./billing/access.server"),
     ]);
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    const eff = await getUserEffectivePermissions(context.supabase, cid, context.userId);
+    if (!eff.isSuperAdmin && eff.role !== "owner" && eff.role !== "admin") {
+      throw new Error("Apenas proprietários ou administradores podem rotacionar tokens de API / MCP.");
+    }
     await assertCompanyCanWrite(cid);
     const { generateApiToken } = await import("@/lib/ai-gateway/auth.server");
     const { sanitizeMcpScopes, MCP_DEFAULT_SCOPES } = await import("@/lib/ai-gateway/scopes");

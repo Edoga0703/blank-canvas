@@ -103,17 +103,82 @@ export async function resolveApiTokenByRaw(rawToken: string): Promise<{
   };
 }
 
+export async function readBoundedRequestText(request: Request, maxBytes: number): Promise<string> {
+  const declaredLen = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    throw new GatewayHttpError(
+      413,
+      "payload_too_large",
+      `Payload too large (max ${maxBytes} bytes).`,
+    );
+  }
+  const reader = request.body?.getReader();
+  if (!reader) {
+    const text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new GatewayHttpError(
+        413,
+        "payload_too_large",
+        `Payload too large (max ${maxBytes} bytes).`,
+      );
+    }
+    return text;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => null);
+          throw new GatewayHttpError(
+            413,
+            "payload_too_large",
+            `Payload too large (max ${maxBytes} bytes).`,
+          );
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(merged);
+}
+
 export async function resolveEffectiveUserId(companyId: string, preferredUserId: string | null): Promise<string | null> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (preferredUserId) {
-    const { data: member } = await (supabaseAdmin as any)
-      .from("company_user")
-      .select("user_id")
-      .eq("company_id", companyId)
-      .eq("user_id", preferredUserId)
-      .eq("ativo", true)
-      .maybeSingle();
-    return member?.user_id ?? null;
+    const [{ data: member }, { data: superRole }] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("company_user")
+        .select("user_id, role")
+        .eq("company_id", companyId)
+        .eq("user_id", preferredUserId)
+        .eq("ativo", true)
+        .maybeSingle(),
+      (supabaseAdmin as any)
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", preferredUserId)
+        .eq("role", "super_admin")
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    if (superRole?.role === "super_admin") return preferredUserId;
+    if (member?.user_id && (member.role === "owner" || member.role === "admin")) {
+      return member.user_id;
+    }
+    return null;
   }
   const { data } = await (supabaseAdmin as any)
     .from("company_user")
@@ -233,7 +298,7 @@ export async function authenticateGatewayRequest(
     throw new GatewayHttpError(
       401,
       "creator_inactive",
-      "The user who created this API token is no longer active in this company. Rotate the token.",
+      "The administrator who created this API token is no longer an active owner/admin in this company. Rotate the token.",
     );
   }
   return {

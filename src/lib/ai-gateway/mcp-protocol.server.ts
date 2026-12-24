@@ -3,6 +3,7 @@ import {
   buildRateLimitHeaders,
   consumeRateLimit,
   GatewayHttpError,
+  readBoundedRequestText,
   type GatewayAuthContext,
 } from "./auth.server";
 import { executeGatewayTool, listToolsForScopes } from "./registry.server";
@@ -165,12 +166,14 @@ async function handleSingleRpc(
           .from("crm_pipeline")
           .select("id, nome, tipo, ativo, ordem, agent_id")
           .eq("company_id", auth.companyId)
-          .order("ordem", { ascending: true }),
+          .order("ordem", { ascending: true })
+          .limit(100),
         (supabaseAdmin as any)
           .from("crm_stage")
           .select("id, pipeline_id, nome, ordem, tipo, modo_atendimento, bloqueada_para_ia, sla_horas")
           .eq("company_id", auth.companyId)
-          .order("ordem", { ascending: true }),
+          .order("ordem", { ascending: true })
+          .limit(500),
       ]);
 
       if (pipeErr || stageErr) {
@@ -395,21 +398,18 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
 
   const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
   const MAX_MCP_BODY_BYTES = 512 * 1024;
-  const contentLength = Number(request.headers.get("content-length") || "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_MCP_BODY_BYTES) {
-    return jsonResponse(
-      rpcError(null, -32013, `Payload too large (max ${MAX_MCP_BODY_BYTES} bytes).`, { code: "payload_too_large" }),
-      413,
-      rlHeaders,
-    );
-  }
-  const rawBody = await request.text();
-  if (new TextEncoder().encode(rawBody).byteLength > MAX_MCP_BODY_BYTES) {
-    return jsonResponse(
-      rpcError(null, -32013, `Payload too large (max ${MAX_MCP_BODY_BYTES} bytes).`, { code: "payload_too_large" }),
-      413,
-      rlHeaders,
-    );
+  let rawBody: string;
+  try {
+    rawBody = await readBoundedRequestText(request, MAX_MCP_BODY_BYTES);
+  } catch (err: any) {
+    if (err instanceof GatewayHttpError && err.status === 413) {
+      return jsonResponse(
+        rpcError(null, -32013, err.message, { code: "payload_too_large" }),
+        413,
+        rlHeaders,
+      );
+    }
+    return jsonResponse(rpcError(null, -32700, "Parse error: unreadable body"), 400, rlHeaders);
   }
   let body: any;
   try {

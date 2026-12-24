@@ -7,13 +7,28 @@ const CORS_HEADERS = {
   "Access-Control-Expose-Headers": "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After",
 };
 
-function parseQueryArgs(url: URL): Record<string, any> {
+function parseQueryArgs(url: URL, inputSchema?: { properties?: Record<string, any> }): Record<string, any> {
+  const props = inputSchema?.properties ?? {};
   const args: Record<string, any> = {};
   for (const [k, v] of url.searchParams.entries()) {
-    if (v === "true") args[k] = true;
-    else if (v === "false") args[k] = false;
-    else if (/^-?\d+(\.\d+)?$/.test(v) && !["numero", "phone", "query", "q", "id", "agent_id", "lead_id", "stage_id", "pipeline_id", "job_id", "workflow_id", "version_id", "post_id", "external_post_id", "appointment_id", "account_id", "card_id"].includes(k)) {
+    const def = props[k];
+    const rawTypes = def?.type ? (Array.isArray(def.type) ? def.type : [def.type]) : [];
+    const nonNullTypes = rawTypes.filter((t: string) => t !== "null");
+
+    if (nonNullTypes.includes("boolean") && (v === "true" || v === "false")) {
+      args[k] = v === "true";
+    } else if (
+      (nonNullTypes.includes("integer") || nonNullTypes.includes("number")) &&
+      !nonNullTypes.includes("string") &&
+      /^-?\d+(\.\d+)?$/.test(v)
+    ) {
       args[k] = Number(v);
+    } else if (nonNullTypes.includes("string")) {
+      args[k] = v;
+    } else if (v === "true") {
+      args[k] = true;
+    } else if (v === "false") {
+      args[k] = false;
     } else {
       args[k] = v;
     }
@@ -26,6 +41,7 @@ async function handleToolHttp(request: Request, toolName: string) {
     authenticateGatewayRequest,
     buildRateLimitHeaders,
     GatewayHttpError,
+    readBoundedRequestText,
   } = await import("@/lib/ai-gateway/auth.server");
   const { executeGatewayTool, getToolByName } = await import("@/lib/ai-gateway/registry.server");
 
@@ -78,28 +94,23 @@ async function handleToolHttp(request: Request, toolName: string) {
 
   let rawArgs: Record<string, any>;
   if (method === "GET") {
-    rawArgs = parseQueryArgs(new URL(request.url));
+    rawArgs = parseQueryArgs(new URL(request.url), toolDef.inputSchema);
   } else {
     const MAX_TOOL_BODY_BYTES = 512 * 1024;
-    const contentLength = Number(request.headers.get("content-length") || "0");
-    if (Number.isFinite(contentLength) && contentLength > MAX_TOOL_BODY_BYTES) {
-      return new Response(
-        JSON.stringify({ ok: false, code: "payload_too_large", error: `Payload too large (max ${MAX_TOOL_BODY_BYTES} bytes).` }),
-        {
-          status: 413,
+    let bodyText: string;
+    try {
+      bodyText = await readBoundedRequestText(request, MAX_TOOL_BODY_BYTES);
+    } catch (err: any) {
+      if (err instanceof GatewayHttpError) {
+        return new Response(JSON.stringify({ ok: false, code: err.code, error: err.message }), {
+          status: err.status,
           headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
-        },
-      );
-    }
-    const bodyText = await request.text();
-    if (new TextEncoder().encode(bodyText).byteLength > MAX_TOOL_BODY_BYTES) {
-      return new Response(
-        JSON.stringify({ ok: false, code: "payload_too_large", error: `Payload too large (max ${MAX_TOOL_BODY_BYTES} bytes).` }),
-        {
-          status: 413,
-          headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
-        },
-      );
+        });
+      }
+      return new Response(JSON.stringify({ ok: false, code: "invalid_json", error: "Unreadable request body." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS, ...rlHeaders },
+      });
     }
     if (!bodyText.trim()) {
       rawArgs = {};

@@ -1,11 +1,20 @@
 // API pública /api/public/v1/* — autenticación via Bearer token con scopes y rate limit fail-closed
 import { createFileRoute } from "@tanstack/react-router";
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, X-API-Key, Content-Type",
+  "Access-Control-Expose-Headers": "X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After",
+};
+
 async function handle(request: Request) {
   const {
+    auditGatewayTool,
     authenticateGatewayRequest,
     buildRateLimitHeaders,
     GatewayHttpError,
+    readBoundedRequestText,
   } = await import("@/lib/ai-gateway/auth.server");
 
   let auth: Awaited<ReturnType<typeof authenticateGatewayRequest>>;
@@ -15,16 +24,16 @@ async function handle(request: Request) {
     if (err instanceof GatewayHttpError) {
       return new Response(JSON.stringify({ error: err.message, code: err.code }), {
         status: err.status,
-        headers: { "Content-Type": "application/json", ...err.headers },
+        headers: { "Content-Type": "application/json", ...CORS_HEADERS, ...err.headers },
       });
     }
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
     });
   }
 
-  const rlHeaders = buildRateLimitHeaders(auth.rateLimit);
+  const rlHeaders = { ...CORS_HEADERS, ...buildRateLimitHeaders(auth.rateLimit) };
   const jsonHeaders = { "Content-Type": "application/json", ...rlHeaders };
   const hasScope = (scope: string) => auth.scopes.includes(scope);
   const forbidden = (scope: string) =>
@@ -67,19 +76,17 @@ async function handle(request: Request) {
 
   if (request.method === "POST") {
     const MAX_V1_BODY_BYTES = 256 * 1024;
-    const contentLength = Number(request.headers.get("content-length") || "0");
-    if (Number.isFinite(contentLength) && contentLength > MAX_V1_BODY_BYTES) {
-      return new Response(JSON.stringify({ error: "Payload too large", code: "payload_too_large" }), {
-        status: 413,
-        headers: jsonHeaders,
-      });
-    }
-    const rawText = await request.text();
-    if (new TextEncoder().encode(rawText).byteLength > MAX_V1_BODY_BYTES) {
-      return new Response(JSON.stringify({ error: "Payload too large", code: "payload_too_large" }), {
-        status: 413,
-        headers: jsonHeaders,
-      });
+    let rawText: string;
+    try {
+      rawText = await readBoundedRequestText(request, MAX_V1_BODY_BYTES);
+    } catch (err: any) {
+      if (err instanceof GatewayHttpError) {
+        return new Response(JSON.stringify({ error: err.message, code: err.code }), {
+          status: err.status,
+          headers: jsonHeaders,
+        });
+      }
+      return new Response(JSON.stringify({ error: "Unreadable body" }), { status: 400, headers: jsonHeaders });
     }
     let body: any = {};
     if (rawText.trim()) {
@@ -110,7 +117,10 @@ async function handle(request: Request) {
       if (texto.length > 4096) {
         return new Response(JSON.stringify({ error: "texto excede o limite máximo de 4096 caracteres." }), { status: 400, headers: jsonHeaders });
       }
-      const optCandidates = Array.from(new Set([rawNumero, numero].filter((v) => v.length >= 6)));
+      const { phoneVariants } = await import("@/lib/br-phone");
+      const optCandidates = Array.from(
+        new Set([rawNumero, numero, ...phoneVariants(rawNumero)].filter((v) => v.length >= 6)),
+      );
       const [{ data: optedOut }, { data: blocked }] = await Promise.all([
         (supabaseAdmin as any)
           .from("campaign_optout")
@@ -138,6 +148,20 @@ async function handle(request: Request) {
       if (!userId) {
         return new Response(JSON.stringify({ error: "Token sem owner; recrie o token." }), { status: 400, headers: jsonHeaders });
       }
+      if (inst.provider === "oficial_meta" || inst.provider === "dapi_official") {
+        try {
+          const { assertMetaResponseWindow } = await import("@/lib/meta-response-window.server");
+          await assertMetaResponseWindow(supabaseAdmin, {
+            companyId,
+            provider: inst.provider,
+            contactId: numero,
+          });
+        } catch (winErr: any) {
+          const msg = String(winErr?.message || "Fuera de la ventana oficial de 24 horas de Meta. Usa una plantilla HSM.");
+          void auditGatewayTool(auth, "rest_v1:send_message", { numero }, false, msg);
+          return new Response(JSON.stringify({ error: msg }), { status: 403, headers: jsonHeaders });
+        }
+      }
       try {
         const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
         const resp = await waSendText(inst, numero, texto);
@@ -157,9 +181,11 @@ async function handle(request: Request) {
         if (insErr && insErr.code !== "23505") {
           console.warn("[api/public/v1] mensagens insert warning:", insErr.message);
         }
+        void auditGatewayTool(auth, "rest_v1:send_message", { numero }, true);
         return Response.json({ ok: true, whatsapp_message_id: waId }, { headers: rlHeaders });
       } catch (e: any) {
         console.error("[api/public/v1 messages]", e?.message ?? e);
+        void auditGatewayTool(auth, "rest_v1:send_message", { numero }, false, e?.message ?? String(e));
         return new Response(JSON.stringify({ error: "Internal error" }), { status: 500, headers: jsonHeaders });
       }
     }
@@ -172,6 +198,7 @@ async function handle(request: Request) {
 export const Route = createFileRoute("/api/public/v1/$")({
   server: {
     handlers: {
+      OPTIONS: () => new Response(null, { status: 204, headers: CORS_HEADERS }),
       GET: ({ request }) => handle(request),
       POST: ({ request }) => handle(request),
     },

@@ -66,7 +66,6 @@ export const MCP_SCOPE_PRESETS: Record<
       "agents:read",
       "agents:write",
       "agents:test",
-      "agents:publish",
       "catalog:read",
       "catalog:write",
       "chats:read",

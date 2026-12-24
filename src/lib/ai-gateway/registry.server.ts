@@ -87,7 +87,7 @@ function matchesSchemaType(value: unknown, expectedType: string): boolean {
   return true;
 }
 
-function validateToolArgs(schema: JsonSchemaObject, args: Record<string, any>, toolName: string): void {
+export function validateToolArgs(schema: JsonSchemaObject, args: Record<string, any>, toolName: string): void {
   const props = schema.properties ?? {};
   const required = Array.isArray(schema.required) ? schema.required : [];
 
