@@ -223,6 +223,18 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
     };
   });
 
+type StatusCheckResult = {
+  status: string;
+  state: string | null;
+  numero: string | null;
+  qrBase64: string | null;
+  code: string | null;
+};
+const STATUS_CACHE_TTL_MS = 15_000;
+const STATUS_CACHE_MAX_ENTRIES = 1_000;
+const statusCheckCache = new Map<string, { at: number; value: StatusCheckResult }>();
+const statusCheckInflight = new Map<string, Promise<StatusCheckResult>>();
+
 export const checkWhatsappStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d?: { instanceName?: string | null }) => ({ instanceName: (typeof d?.instanceName === "string" ? d.instanceName.trim() : "") || null }))
@@ -235,51 +247,87 @@ export const checkWhatsappStatus = createServerFn({ method: "POST" })
       return { status: "disconnected", state: null, numero: null, qrBase64: null, code: null };
     }
 
-    const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
-    const query = (sbAdminTok as any)
-      .from("whatsapp_instances")
-      .select("instance_name,status,numero,webhook_token,webhook_configured_at,last_state_at,provider")
-      .eq("company_id", companyId)
-      .in("provider", ["dapi", "dapi_official"]);
-    const { data: rows } = await (data.instanceName
-      ? query.eq("instance_name", data.instanceName).limit(1)
-      : query.order("updated_at", { ascending: false }));
-    const row = sortInstances(rows ?? [])[0] ?? null;
-    if (!row) return { status: "disconnected", state: null, numero: null, qrBase64: null, code: null };
+    // Cache curta em servidor (15s por empresa) apenas para verificações gerais em background
+    // (instanceName === null). Fluxos de pareamento/QR passam instanceName explícito e ficam 100% live.
+    const useCache = !data.instanceName;
+    if (useCache) {
+      const hit = statusCheckCache.get(companyId);
+      if (hit && Date.now() - hit.at < STATUS_CACHE_TTL_MS) {
+        return hit.value;
+      }
+      const pending = statusCheckInflight.get(companyId);
+      if (pending) return pending;
+    }
 
-    const { dapiGetStatus, dapiGetQr } = await import("./dapi.server");
-    const dStatus = await dapiGetStatus(row.instance_name);
-    let currentQr = dStatus.qrcode || null;
-    if (dStatus.status === "connecting" && !currentQr && row.provider === "dapi") {
-      const qrRes = await dapiGetQr(row.instance_name);
-      currentQr = qrRes.qrcode || null;
-    }
-    if (dStatus.status === "connected") {
-      const needsWebhook = !row.webhook_configured_at;
-      if (needsWebhook && row.webhook_token) {
-        const { dapiSetWebhookConfig } = await import("./dapi.server");
-        const webhookUrl = buildWebhookUrl(row.webhook_token, "dapi");
-        await dapiSetWebhookConfig(row.instance_name, webhookUrl).catch(() => null);
+    const computeStatus = async (): Promise<StatusCheckResult> => {
+      const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
+      const query = (sbAdminTok as any)
+        .from("whatsapp_instances")
+        .select("instance_name,status,numero,webhook_token,webhook_configured_at,last_state_at,provider")
+        .eq("company_id", companyId)
+        .in("provider", ["dapi", "dapi_official"]);
+      const { data: rows } = await (data.instanceName
+        ? query.eq("instance_name", data.instanceName).limit(1)
+        : query.order("updated_at", { ascending: false }));
+      const row = sortInstances(rows ?? [])[0] ?? null;
+      if (!row) return { status: "disconnected", state: null, numero: null, qrBase64: null, code: null };
+
+      const { dapiGetStatus, dapiGetQr } = await import("./dapi.server");
+      const dStatus = await dapiGetStatus(row.instance_name);
+      let currentQr = dStatus.qrcode || null;
+      if (dStatus.status === "connecting" && !currentQr && row.provider === "dapi") {
+        const qrRes = await dapiGetQr(row.instance_name);
+        currentQr = qrRes.qrcode || null;
       }
-      if (row.status !== "connected" || (dStatus.numero && dStatus.numero !== row.numero) || needsWebhook) {
-        await (sbAdminTok as any)
-          .from("whatsapp_instances")
-          .update({
-            status: "connected",
-            numero: dStatus.numero || row.numero,
-            webhook_configured_at: row.webhook_configured_at || new Date().toISOString(),
-            last_state_at: new Date().toISOString(),
-          })
-          .eq("instance_name", row.instance_name);
+      if (dStatus.status === "connected") {
+        const needsWebhook = !row.webhook_configured_at;
+        if (needsWebhook && row.webhook_token) {
+          const { dapiSetWebhookConfig } = await import("./dapi.server");
+          const webhookUrl = buildWebhookUrl(row.webhook_token, "dapi");
+          await dapiSetWebhookConfig(row.instance_name, webhookUrl).catch(() => null);
+        }
+        if (row.status !== "connected" || (dStatus.numero && dStatus.numero !== row.numero) || needsWebhook) {
+          await (sbAdminTok as any)
+            .from("whatsapp_instances")
+            .update({
+              status: "connected",
+              numero: dStatus.numero || row.numero,
+              webhook_configured_at: row.webhook_configured_at || new Date().toISOString(),
+              last_state_at: new Date().toISOString(),
+            })
+            .eq("instance_name", row.instance_name);
+        }
       }
-    }
-    return {
-      status: dStatus.status || row.status || "disconnected",
-      state: dStatus.status,
-      numero: dStatus.numero || row.numero || null,
-      qrBase64: dStatus.status === "connecting" ? currentQr : null,
-      code: null,
+      return {
+        status: dStatus.status || row.status || "disconnected",
+        state: dStatus.status,
+        numero: dStatus.numero || row.numero || null,
+        qrBase64: dStatus.status === "connecting" ? currentQr : null,
+        code: null,
+      };
     };
+
+    if (!useCache) {
+      return computeStatus();
+    }
+
+    const promise = computeStatus()
+      .then((res) => {
+        if (res.status !== "connecting") {
+          if (statusCheckCache.size >= STATUS_CACHE_MAX_ENTRIES) {
+            const oldestKey = statusCheckCache.keys().next().value;
+            if (oldestKey) statusCheckCache.delete(oldestKey);
+          }
+          statusCheckCache.set(companyId, { at: Date.now(), value: res });
+        }
+        return res;
+      })
+      .finally(() => {
+        statusCheckInflight.delete(companyId);
+      });
+
+    statusCheckInflight.set(companyId, promise);
+    return promise;
   });
 
 export const listWhatsappInstances = createServerFn({ method: "POST" })

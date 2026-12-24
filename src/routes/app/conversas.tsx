@@ -108,7 +108,7 @@ import {
   NewConversationDialog,
   ContactPickerDialog,
 } from "@/components/conversas/chat-dialogs";
-import { insertMessageSorted, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
+import { insertMessageSorted, pruneMessagesMemory, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
 import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
 
 export const Route = createFileRoute("/app/conversas")({
@@ -1011,6 +1011,16 @@ function ConversasPage() {
     setReplyTo(null);
     setInChatSearchOpen(false);
     setInChatQuery("");
+    // Janela deslizante de memória (PERF-010): em sessões longas (8h+), poda threads inativos
+    // mantendo até 250 msgs da conversa ativa e a última msg de cada conversa inativa.
+    setMsgs((prev) => {
+      const { pruned, droppedNumeros, didPrune } = pruneMessagesMemory(prev, active, 250, 1, 600);
+      if (!didPrune) return prev;
+      for (const num of droppedNumeros) {
+        if (num !== active) loadedThreads.current.delete(num);
+      }
+      return pruned;
+    });
     // Busca foto de perfil do WhatsApp se ainda não temos (evita repetição se o contato não tiver foto)
     if (active && !cards[active]?.foto_url && !checkedProfilePicsRef.current.has(active)) {
       checkedProfilePicsRef.current.add(active);
