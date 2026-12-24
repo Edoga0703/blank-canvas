@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T22:30:58.704437+00:00",
+  "generated_at": "2026-12-24T23:05:55.877438+00:00",
   "files": [
     {
       "path": "package.json",
@@ -344,6 +344,10 @@
     {
       "path": "docs/sql/20261127070000_grant_agent_v2_tables_and_rpcs.sql",
       "bytes": 560
+    },
+    {
+      "path": "docs/sql/20261224200000_perf_rls_initplan_and_indexes.sql",
+      "bytes": 4515
     },
     {
       "path": "docs/sql/20261223010000_sec037_revoke_automation_rpcs.sql",
@@ -4032,6 +4036,10 @@
     {
       "path": "supabase/migrations/20261022190000_storage_buckets_and_cron_parity.sql",
       "bytes": 2342
+    },
+    {
+      "path": "supabase/migrations/20261224200000_perf_rls_initplan_and_indexes.sql",
+      "bytes": 4515
     },
     {
       "path": "supabase/migrations/20261223010000_sec037_revoke_automation_rpcs.sql",
