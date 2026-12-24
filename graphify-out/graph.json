@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T07:31:09.012226+00:00",
+  "generated_at": "2026-12-24T07:39:55.136488+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "src/routes/app.tsx",
-      "bytes": 13058
+      "bytes": 13407
     },
     {
       "path": "src/routes/reembolso.tsx",
@@ -2143,7 +2143,7 @@
     },
     {
       "path": "src/lib/i18n/context.tsx",
-      "bytes": 24819
+      "bytes": 25116
     },
     {
       "path": "src/lib/email-templates/magic-link.tsx",
@@ -2539,11 +2539,11 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 56788
+      "bytes": 57025
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 193152
+      "bytes": 194047
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
@@ -2563,7 +2563,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 51062
+      "bytes": 51136
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2903,7 +2903,7 @@
     },
     {
       "path": "src/components/agenda/list-view.tsx",
-      "bytes": 26883
+      "bytes": 27142
     },
     {
       "path": "src/components/agenda/overview.tsx",
@@ -3271,7 +3271,7 @@
     },
     {
       "path": "src/components/master/clientes-lista.tsx",
-      "bytes": 65398
+      "bytes": 65648
     },
     {
       "path": "src/components/master/openai-spend-panel.tsx",
@@ -15809,14 +15809,6 @@
     },
     {
       "source": "src/routes/app/crm.tsx",
-      "target": "@/components/agenda/quick-schedule-dialog"
-    },
-    {
-      "source": "src/routes/app/crm.tsx",
-      "target": "@/components/chat/encaminhar-dialog"
-    },
-    {
-      "source": "src/routes/app/crm.tsx",
       "target": "@/hooks/use-feature-flags"
     },
     {
@@ -15830,6 +15822,18 @@
     {
       "source": "src/routes/app/crm.tsx",
       "target": "@/lib/crm-kanban.functions"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/agenda/quick-schedule-dialog"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/chat/encaminhar-dialog"
     },
     {
       "source": "src/routes/app/crm.tsx",
@@ -19037,11 +19041,11 @@
     },
     {
       "source": "src/components/agenda/list-view.tsx",
-      "target": "./export-pdf"
+      "target": "./shared"
     },
     {
       "source": "src/components/agenda/list-view.tsx",
-      "target": "./shared"
+      "target": "./export-pdf"
     },
     {
       "source": "src/components/agenda/overview.tsx",
