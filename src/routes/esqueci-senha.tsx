@@ -25,12 +25,20 @@ function Page() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-senha`,
-    });
-    setLoading(false);
-    if (error) return toast.error(error.message);
-    setSent(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-senha`,
+      });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setSent(true);
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao enviar e-mail de recuperação.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

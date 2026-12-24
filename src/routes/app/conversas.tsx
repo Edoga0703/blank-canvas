@@ -115,7 +115,10 @@ import { syncMetaNow } from "@/lib/meta-content.functions";
 import { backfillMetaProfiles } from "@/lib/meta.functions";
 
 
+import { requirePermission } from "@/lib/route-guards";
+
 export const Route = createFileRoute("/app/conversas")({
+  beforeLoad: ({ context }) => requirePermission(context, "conversas.view"),
   errorComponent: ({ error }) => {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.includes("500") || msg.includes("Você ainda não possui uma empresa")) {
@@ -5536,23 +5539,31 @@ const Bubble = memo(function Bubble({
   async function rate(rating: "up" | "down") {
     if (busy || feedback || !companyId) return;
     setBusy(true);
-    let nota: string | null = null;
-    if (rating === "down") {
-      const r = window.prompt(tr("¿Qué estuvo mal? (opcional)", "O que estava errado? (opcional)", "What was wrong? (optional)"));
-      nota = r?.trim() || null;
+    try {
+      let nota: string | null = null;
+      if (rating === "down") {
+        const r = window.prompt(tr("¿Qué estuvo mal? (opcional)", "O que estava errado? (opcional)", "What was wrong? (optional)"));
+        nota = r?.trim() || null;
+      }
+      const { error } = await supabase.from("agent_feedback").insert({
+        company_id: companyId, rating, nota,
+        mensagem_texto: m.texto || "", mensagem_id: m.id, numero: m.numero,
+      });
+      if (error) {
+        toast.error(tr("No se pudo guardar el feedback", "Não foi possível salvar o feedback", "Could not save feedback"));
+        return;
+      }
+      setFeedback(rating);
+      toast.success(
+        rating === "up"
+          ? tr("¡Gracias! La IA mantendrá este estándar.", "Obrigado! A IA vai manter esse padrão.", "Thanks! The AI will keep this pattern.")
+          : tr("Anotado. La IA evitará este tipo de respuesta.", "Anotado. A IA vai evitar esse tipo de respuesta.", "Noted. The AI will avoid this type of response."),
+      );
+    } catch {
+      toast.error(tr("No se pudo guardar el feedback", "Não foi possível salvar o feedback", "Could not save feedback"));
+    } finally {
+      setBusy(false);
     }
-    const { error } = await supabase.from("agent_feedback").insert({
-      company_id: companyId, rating, nota,
-      mensagem_texto: m.texto || "", mensagem_id: m.id, numero: m.numero,
-    });
-    setBusy(false);
-    if (error) { toast.error(tr("No se pudo guardar el feedback", "Não foi possível salvar o feedback", "Could not save feedback")); return; }
-    setFeedback(rating);
-    toast.success(
-      rating === "up"
-        ? tr("¡Gracias! La IA mantendrá este estándar.", "Obrigado! A IA vai manter esse padrão.", "Thanks! The AI will keep this pattern.")
-        : tr("Anotado. La IA evitará este tipo de respuesta.", "Anotado. A IA vai evitar esse tipo de resposta.", "Noted. The AI will avoid this type of response."),
-    );
   }
 
   async function react(emoji: string) {

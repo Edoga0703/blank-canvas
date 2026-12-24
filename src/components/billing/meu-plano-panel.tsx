@@ -278,18 +278,32 @@ export function MeuPlanoPanel() {
                   {charge.pix_copia_cola ?? "—"}
                 </div>
                 <div className="flex gap-2 flex-wrap">
-                  <Button size="sm" onClick={() => { navigator.clipboard.writeText(charge.pix_copia_cola ?? ""); toast.success("Código copiado"); }}>
+                  <Button size="sm" onClick={() => {
+                    navigator.clipboard.writeText(charge.pix_copia_cola ?? "")
+                      .then(() => toast.success("Código copiado"))
+                      .catch(() => toast.error("Não foi possível copiar o código."));
+                  }}>
                     <Copy className="size-4 mr-1.5" /> Copiar código
                   </Button>
                   <Button size="sm" variant="outline" onClick={async () => {
-                    const res: any = await checkFn({ data: { id: charge.id } });
-                    if (res?.status === "paid") { toast.success("Pagamento confirmado!"); setCharge(null); await load(); }
-                    else toast.info("Ainda não identificamos o pagamento.");
+                    try {
+                      const res: any = await checkFn({ data: { id: charge.id } });
+                      if (res?.status === "paid") { toast.success("Pagamento confirmado!"); setCharge(null); await load(); }
+                      else toast.info("Ainda não identificamos o pagamento.");
+                    } catch (e: any) {
+                      toast.error(e?.message || "Erro ao verificar pagamento.");
+                    }
                   }}>
                     Já paguei
                   </Button>
                   <Button size="sm" variant="ghost" onClick={async () => {
-                    await cancelFn({ data: { id: charge.id } }); setCharge(null); await load();
+                    try {
+                      await cancelFn({ data: { id: charge.id } });
+                      setCharge(null);
+                      await load();
+                    } catch (e: any) {
+                      toast.error(e?.message || "Erro ao cancelar cobrança.");
+                    }
                   }}>Cancelar cobrança</Button>
                 </div>
                 <p className="text-xs text-muted-foreground">A liberação é automática assim que o pagamento cair.</p>
@@ -300,7 +314,15 @@ export function MeuPlanoPanel() {
               {charge.payment_url && (
                 <Button asChild><a href={charge.payment_url} target="_blank" rel="noreferrer"><ExternalLink className="size-4 mr-1.5" /> Pagar com cartão</a></Button>
               )}
-              <Button variant="ghost" onClick={async () => { await cancelFn({ data: { id: charge.id } }); setCharge(null); await load(); }}>
+              <Button variant="ghost" onClick={async () => {
+                try {
+                  await cancelFn({ data: { id: charge.id } });
+                  setCharge(null);
+                  await load();
+                } catch (e: any) {
+                  toast.error(e?.message || "Erro ao cancelar cobrança.");
+                }
+              }}>
                 Cancelar cobrança
               </Button>
             </div>

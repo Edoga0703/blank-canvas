@@ -5,7 +5,7 @@ import { brand } from "@/config/brand";
 import {
   LogOut, BarChart3, Building2, Settings, ArrowLeft, Package, CreditCard,
   ChevronDown, Shield, HeadsetIcon, ChevronsLeft, ChevronsRight,
-  GraduationCap, Users, Send, Lightbulb, Radar
+  Users, Send, Lightbulb, Radar
 } from "lucide-react";
 
 
@@ -92,7 +92,6 @@ const mobileItems: MobileNavItem[] = [
   { to: "/master/planos", label: "Catálogo", icon: Package },
   { to: "/master/suporte", label: "Suporte", icon: HeadsetIcon },
   { to: "/master/sistema", label: "Sistema", icon: Settings },
-  { to: "/master/treinamentos", label: "Cursos", icon: GraduationCap },
 ];
 
 

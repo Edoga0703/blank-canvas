@@ -860,8 +860,12 @@ function SuportePage() {
                         <button
                           className="hover:text-red-600"
                           onClick={async () => {
-                            await delNoteFn({ data: { id: n.id } });
-                            qc.invalidateQueries({ queryKey: ["master", "support", "notes", activeId] });
+                            try {
+                              await delNoteFn({ data: { id: n.id } });
+                              qc.invalidateQueries({ queryKey: ["master", "support", "notes", activeId] });
+                            } catch (e: any) {
+                              toast.error(e?.message || "Falha ao excluir nota.");
+                            }
                           }}
                         >
                           <Trash2 className="size-3" />

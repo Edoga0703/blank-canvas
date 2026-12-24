@@ -239,8 +239,12 @@ function WebhooksTab() {
                     aria-label={tr("Eliminar webhook", "Excluir webhook", "Delete webhook")}
                     onClick={async () => {
                       if (confirm(tr("¿Eliminar webhook?", "Excluir webhook?", "Delete webhook?"))) {
-                        await del({ data: { id: w.id } });
-                        await refresh();
+                        try {
+                          await del({ data: { id: w.id } });
+                          await refresh();
+                        } catch (e: any) {
+                          toast.error(e?.message || tr("Error al eliminar webhook.", "Erro ao excluir webhook.", "Failed to delete webhook."));
+                        }
                       }
                     }}
                   >
@@ -442,8 +446,12 @@ function ApiTab({ isBusiness }: { isBusiness: boolean }) {
                   aria-label={tr("Revocar token", "Revogar token", "Revoke token")}
                   onClick={async () => {
                     if (confirm(tr("¿Revocar token?", "Revogar token?", "Revoke token?"))) {
-                      await revoke({ data: { id: t.id } });
-                      await refresh();
+                      try {
+                        await revoke({ data: { id: t.id } });
+                        await refresh();
+                      } catch (e: any) {
+                        toast.error(e?.message || tr("Error al revocar token.", "Erro ao revogar token.", "Failed to revoke token."));
+                      }
                     }
                   }}
                 >

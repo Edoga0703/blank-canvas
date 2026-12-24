@@ -1366,17 +1366,34 @@ function NotasTab({ cardId, companyId }: { cardId: string; companyId: string }) 
   async function add() {
     if (!texto.trim()) return;
     setBusy(true);
-    const { data: u } = await supabase.auth.getUser();
-    const { error } = await supabase.from("lead_nota").insert({
-      company_id: companyId, card_id: cardId, autor_id: u.user?.id ?? null, texto: texto.trim(),
-    });
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    setTexto(""); reload();
+    try {
+      const { data: u } = await supabase.auth.getUser();
+      const { error } = await supabase.from("lead_nota").insert({
+        company_id: companyId, card_id: cardId, autor_id: u.user?.id ?? null, texto: texto.trim(),
+      });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setTexto("");
+      reload();
+    } catch (err: any) {
+      toast.error(err?.message || tr("No se pudo guardar la nota.", "Erro ao salvar nota.", "Failed to save note."));
+    } finally {
+      setBusy(false);
+    }
   }
   async function del(id: string) {
-    await supabase.from("lead_nota").delete().eq("id", id);
-    reload();
+    try {
+      const { error } = await supabase.from("lead_nota").delete().eq("id", id);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      reload();
+    } catch (err: any) {
+      toast.error(err?.message || tr("No se pudo eliminar la nota.", "Erro ao excluir nota.", "Failed to delete note."));
+    }
   }
   return (
     <div className="space-y-3">

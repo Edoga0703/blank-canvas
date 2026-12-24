@@ -57,7 +57,10 @@ import { useLanguage, translateDefaultStageName, translateDefaultPipelineName } 
 import { hasPermission } from "@/lib/permissions";
 
 
+import { requirePermission } from "@/lib/route-guards";
+
 export const Route = createFileRoute("/app/crm")({
+  beforeLoad: ({ context }) => requirePermission(context, "crm.view"),
   head: () => ({ meta: [{ title: `${brand.name} — CRM Kanban` }] }),
   component: KanbanPage,
 });
@@ -890,7 +893,12 @@ function KanbanPage() {
     if (s) setStageToDelete(s);
   }
   async function reorderStages(orderedIds: string[]) {
-    await Promise.all(orderedIds.map((sid, i) => supabase.from("crm_stage").update({ ordem: i }).eq("id", sid)));
+    const results = await Promise.all(orderedIds.map((sid, i) => supabase.from("crm_stage").update({ ordem: i }).eq("id", sid)));
+    const firstErr = results.find((r) => r.error)?.error;
+    if (firstErr) {
+      toast.error(firstErr.message || "Não foi possível reordenar as etapas.");
+      if (companyId) await loadAll(companyId);
+    }
   }
 
   async function setStageTipo(stageId: string, tipo: "normal" | "ganho" | "perda" | "formulario" | "sem-formulario") {
@@ -959,11 +967,12 @@ function KanbanPage() {
       .select("id").maybeSingle();
     if (error || !data) return toast.error(error?.message ?? "Falha ao criar funil");
     // Cria etapas iniciais
-    await supabase.from("crm_stage").insert([
+    const { error: stagesErr } = await supabase.from("crm_stage").insert([
       { company_id: companyId, pipeline_id: data.id, nome: "A fazer", ordem: 0, cor: "#8AA89A", tipo: "normal" },
       { company_id: companyId, pipeline_id: data.id, nome: "Em andamento", ordem: 1, cor: "#FFB020", tipo: "normal" },
       { company_id: companyId, pipeline_id: data.id, nome: "Concluído", ordem: 2, cor: "#22B85F", tipo: "ganho" },
     ]);
+    if (stagesErr) toast.error(stagesErr.message || "Funil criado, mas houve erro ao criar as etapas iniciais.");
     toast.success("Funil criado");
     setActivePipelineId(data.id);
     await loadAll(companyId);
@@ -1282,9 +1291,13 @@ function KanbanPage() {
               className="size-4 p-0 text-blue-600 hover:bg-blue-100 rounded-full ml-0.5"
               title="Pausar subtarea en servidor"
               onClick={async () => {
-                await pauseWorkerFn();
-                toast.info("Subtarea en servidor pausada.");
-                setServerWorkerStatus((prev: any) => prev ? { ...prev, status: "paused" } : null);
+                try {
+                  await pauseWorkerFn();
+                  toast.info("Subtarea en servidor pausada.");
+                  setServerWorkerStatus((prev: any) => prev ? { ...prev, status: "paused" } : null);
+                } catch (e: any) {
+                  toast.error(e?.message || "No se pudo pausar la subtarea.");
+                }
               }}
             >
               <Pause className="size-3" />

@@ -39,7 +39,10 @@ function maskSensitivePreview(text: string): string {
   return out;
 }
 
+import { requirePermission } from "@/lib/route-guards";
+
 export const Route = createFileRoute("/app/respostas-rapidas")({
+  beforeLoad: ({ context }) => requirePermission(context, "conversas.view"),
   head: () => ({ meta: [{ title: `${brand.name} — Respostas Rápidas` }] }),
   component: Page,
 });

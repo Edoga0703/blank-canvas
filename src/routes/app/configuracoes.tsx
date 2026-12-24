@@ -53,6 +53,9 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/app/configuracoes")({
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
+    tab: typeof search?.tab === "string" ? search.tab : undefined,
+  }),
   head: () => ({ meta: [{ title: `${brand.name} — Configurações` }] }),
   component: ConfigPage,
 });
@@ -221,8 +224,9 @@ function ConfigPage() {
 
       if (selectedIdioma) {
         await setLanguage(selectedIdioma as any);
-        if (companyId) {
-          await supabase.from("agent_config").update({ idioma: selectedIdioma } as any).eq("company_id", companyId);
+        if (companyId && (Boolean((ctx as any)?.isSuperAdmin) || ctx.membership?.role === "owner" || ctx.membership?.role === "admin")) {
+          const { error: agentLangErr } = await supabase.from("agent_config").update({ idioma: selectedIdioma } as any).eq("company_id", companyId);
+          if (agentLangErr) console.warn("[config] agent_config idioma sync:", agentLangErr.message);
         }
       }
 
@@ -343,6 +347,25 @@ function ConfigPage() {
   const canViewAiUsage = Boolean((ctx as any)?.isSuperAdmin) || hasPermission(effectivePerms, "ai_usage.view");
   const canDangerZone = Boolean((ctx as any)?.isSuperAdmin) || hasPermission(effectivePerms, "configuracoes.danger_zone");
   const formulariosOn = useFeatureEnabled("feature.formularios", { isSuperAdmin: (ctx as any)?.isSuperAdmin });
+  const routeSearch = Route.useSearch();
+  const resolveAllowedTab = (raw?: string): string => {
+    const allowed = new Set<string>(["perfil", "idioma", "csat", "sugestoes"]);
+    if (!isAtendente) {
+      allowed.add("tags");
+      allowed.add("departamentos");
+      allowed.add("horarios");
+      allowed.add("integracoes");
+      allowed.add("distribuicao");
+      if (formulariosOn) allowed.add("formularios");
+    }
+    if (canBilling) allowed.add("plano");
+    else if (canViewAiUsage) allowed.add("consumo-ia");
+    return raw && allowed.has(raw) ? raw : "perfil";
+  };
+  const [activeTab, setActiveTab] = useState<string>(() => resolveAllowedTab(routeSearch?.tab));
+  useEffect(() => {
+    if (routeSearch?.tab) setActiveTab(resolveAllowedTab(routeSearch.tab));
+  }, [routeSearch?.tab, isAtendente, canBilling, canViewAiUsage, formulariosOn]);
 
   return (
     <div className="space-y-4">
@@ -350,7 +373,7 @@ function ConfigPage() {
         <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2">{t("config.title", undefined, "Configurações")} <HelpTip text={t("config.helptip", undefined, "Perfil, empresa, identidade, templates, horários, satisfação, segurança, integrações e plano.")} /></h1>
         <p className="text-xs sm:text-sm text-muted-foreground">{t("config.subtitle", undefined, "Gerencie sua conta, sua empresa e o funcionamento do sistema.")}</p>
       </div>
-      <Tabs defaultValue="perfil">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex h-auto gap-1 bg-transparent p-0 border-b border-border rounded-none w-full justify-start overflow-x-auto no-scrollbar flex-nowrap md:flex-wrap">
           <StyledTab value="perfil" icon={<User className="size-4" />}>{t("config.profile_tab", undefined, "Perfil")}</StyledTab>
           <StyledTab value="idioma" icon={<Globe className="size-4" />}>{t("config.language_tab", undefined, "Idioma")}</StyledTab>
@@ -743,14 +766,18 @@ function ConfigPage() {
                       key={c.code}
                       type="button"
                       onClick={async () => {
-                        await setCurrency(c.code);
-                        toast.success(
-                          language === "es"
-                            ? `Moneda cambiada a ${c.code} (${c.symbol})`
-                            : language === "en"
-                            ? `Currency changed to ${c.code} (${c.symbol})`
-                            : `Moeda alterada para ${c.code} (${c.symbol})`
-                        );
+                        try {
+                          await setCurrency(c.code);
+                          toast.success(
+                            language === "es"
+                              ? `Moneda cambiada a ${c.code} (${c.symbol})`
+                              : language === "en"
+                              ? `Currency changed to ${c.code} (${c.symbol})`
+                              : `Moeda alterada para ${c.code} (${c.symbol})`
+                          );
+                        } catch (e: any) {
+                          toast.error(e?.message || tr("Error al cambiar la moneda.", "Erro ao alterar a moeda.", "Failed to change currency."));
+                        }
                       }}
                       className={`flex flex-col items-start p-2.5 rounded-lg border text-left transition-all ${
                         isSelected

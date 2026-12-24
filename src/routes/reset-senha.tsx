@@ -33,11 +33,19 @@ function Page() {
     if (pwd.length < 6) return toast.error(t("auth.new_min"));
     if (pwd !== pwd2) return toast.error(t("auth.err_passwords_mismatch"));
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password: pwd });
-    setLoading(false);
-    if (error) return toast.error(error.message);
-    toast.success(t("auth.new_saved"));
-    navigate({ to: "/app/dashboard", replace: true });
+    try {
+      const { error } = await supabase.auth.updateUser({ password: pwd });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      toast.success(t("auth.new_saved"));
+      navigate({ to: "/app/dashboard", replace: true });
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao atualizar senha.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (

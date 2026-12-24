@@ -25,8 +25,10 @@ import { brand } from "@/config/brand";
 import { HelpTip } from "@/components/help-tip";
 import { TemplateFormDialog } from "@/components/templates/template-form-dialog";
 import { TemplateDetailDialog } from "@/components/templates/template-detail-dialog";
+import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/templates")({
+  beforeLoad: ({ context }) => requirePermission(context, "campanhas.manage"),
   head: () => ({
     meta: [
       { title: `${brand.name} — Templates` },

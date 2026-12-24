@@ -30,8 +30,10 @@ import { PlanUsageBadge } from "@/components/plan-usage-badge";
 import { Download, RefreshCw } from "lucide-react";
 
 import { usePlanFeatures } from "@/hooks/use-plan-features";
+import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/contatos")({
+  beforeLoad: ({ context }) => requirePermission(context, "crm.view"),
   head: () => ({ meta: [{ title: `${brand.name} — Contatos` }] }),
   component: ContatosPage,
 });

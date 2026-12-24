@@ -112,15 +112,21 @@ function EntrarPage() {
       return toast.error(t("auth.err_password_required", undefined, "Ingresa tu contraseña."));
     setRememberChoice(remember);
     setLoading(true);
-
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error)
-      return toast.error(
-        t("auth.err_invalid_login", undefined, "Correo o contraseña incorrectos."),
-      );
-    toast.success(t("auth.welcome_back", undefined, "¡Bienvenido de nuevo!"));
-    routeAfterAuth(search.ref);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        toast.error(
+          t("auth.err_invalid_login", undefined, "Correo o contraseña incorrectos."),
+        );
+        return;
+      }
+      toast.success(t("auth.welcome_back", undefined, "¡Bienvenido de nuevo!"));
+      routeAfterAuth(search.ref);
+    } catch (err: any) {
+      toast.error(err?.message || t("auth.err_invalid_login", undefined, "Correo o contraseña incorrectos."));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleSignup(e: React.FormEvent) {
@@ -267,10 +273,18 @@ function EntrarPage() {
             variant="ghost"
             onClick={async () => {
               setLoading(true);
-              const { error } = await supabase.auth.resend({ type: "signup", email: signupSentTo });
-              setLoading(false);
-              if (error) return toast.error(t("auth.err_resend_failed"));
-              toast.success(t("auth.resend_sent"));
+              try {
+                const { error } = await supabase.auth.resend({ type: "signup", email: signupSentTo });
+                if (error) {
+                  toast.error(t("auth.err_resend_failed"));
+                  return;
+                }
+                toast.success(t("auth.resend_sent"));
+              } catch (err: any) {
+                toast.error(err?.message || t("auth.err_resend_failed"));
+              } finally {
+                setLoading(false);
+              }
             }}
             disabled={loading}
             className="w-full whitespace-normal text-sm"

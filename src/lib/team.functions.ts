@@ -1012,6 +1012,20 @@ export const deleteCompanyRole = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// ============ Troca de senha obrigatória ============
+
+export const clearForcePasswordChange = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any)
+      .from("company_user")
+      .update({ forcar_troca_senha: false })
+      .eq("user_id", context.userId);
+    if (error) throw new Error("Não foi possível atualizar o status da senha.");
+    return { ok: true };
+  });
+
 // ============ Auth log ============
 
 export const recordLogin = createServerFn({ method: "POST" })

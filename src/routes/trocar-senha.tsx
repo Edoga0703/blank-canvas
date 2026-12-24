@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { clearForcePasswordChange } from "@/lib/team.functions";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useLanguage } from "@/lib/i18n/context";
@@ -23,6 +25,7 @@ function Page() {
   const [show2, setShow2] = useState(false);
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+  const clearForcePwd = useServerFn(clearForcePasswordChange);
 
   useEffect(() => {
     void supabase.auth.getUser().then(({ data }) => {
@@ -60,23 +63,28 @@ function Page() {
       );
     }
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password: pwd });
-    if (error) {
+    try {
+      const { error } = await supabase.auth.updateUser({ password: pwd });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      if (userId) {
+        await clearForcePwd();
+      }
+      toast.success(
+        t(
+          "auth.new_saved",
+          undefined,
+          tr("¡Contraseña actualizada!", "Senha atualizada!", "Password updated!"),
+        ),
+      );
+      navigate({ to: "/app/dashboard", replace: true });
+    } catch (err: any) {
+      toast.error(err?.message || tr("No se pudo actualizar la contraseña.", "Não foi possível atualizar a senha.", "Could not update password."));
+    } finally {
       setLoading(false);
-      return toast.error(error.message);
     }
-    if (userId) {
-      await supabase.from("company_user").update({ forcar_troca_senha: false }).eq("user_id", userId);
-    }
-    setLoading(false);
-    toast.success(
-      t(
-        "auth.new_saved",
-        undefined,
-        tr("¡Contraseña actualizada!", "Senha atualizada!", "Password updated!"),
-      ),
-    );
-    navigate({ to: "/app/dashboard", replace: true });
   }
 
   return (

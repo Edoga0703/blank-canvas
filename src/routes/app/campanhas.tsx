@@ -565,12 +565,34 @@ function CampanhasPage() {
                       </Button>
                     )}
                     {c.status === "enviando" && (
-                      <Button size="icon" variant="ghost" onClick={async () => { await pause({ data: { id: c.id, pause: true } }); await refresh(); }}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            await pause({ data: { id: c.id, pause: true } });
+                            await refresh();
+                          } catch (e: any) {
+                            toast.error(e?.message || t("campaigns.err_pause", undefined, "Não foi possível pausar a campanha."));
+                          }
+                        }}
+                      >
                         <Pause className="size-4" />
                       </Button>
                     )}
                     {c.status === "pausada" && (
-                      <Button size="icon" variant="ghost" onClick={async () => { await pause({ data: { id: c.id, pause: false } }); await refresh(); }}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            await pause({ data: { id: c.id, pause: false } });
+                            await refresh();
+                          } catch (e: any) {
+                            toast.error(e?.message || t("campaigns.err_resume", undefined, "Não foi possível retomar a campanha."));
+                          }
+                        }}
+                      >
                         <Play className="size-4" />
                       </Button>
                     )}

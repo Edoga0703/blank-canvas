@@ -583,6 +583,7 @@ try {
   "src/lib/support.functions.ts:submitTicketCsat",
   "src/lib/team.functions.ts:listTeam",
   "src/lib/team.functions.ts:listCompanyInstances",
+  "src/lib/team.functions.ts:clearForcePasswordChange",
   "src/lib/team.functions.ts:recordLogin",
   "src/lib/test-disparo.functions.ts:sendTestMessageToClient",
   "src/lib/whatsapp.functions.ts:checkWhatsappStatus"
