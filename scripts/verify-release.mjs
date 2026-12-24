@@ -584,7 +584,6 @@ try {
   "src/lib/team.functions.ts:listTeam",
   "src/lib/team.functions.ts:listCompanyInstances",
   "src/lib/team.functions.ts:recordLogin",
-  "src/lib/telegram-mtproto.functions.ts:checkTelegramQrStatus",
   "src/lib/test-disparo.functions.ts:sendTestMessageToClient",
   "src/lib/whatsapp.functions.ts:checkWhatsappStatus"
 ]);

@@ -19,8 +19,12 @@ export const startTelegramQrSession = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
 
     const { requireCapacidade } = await import("./plugin-gate.server");
     await requireCapacidade(supabase, companyId, "telegram");
@@ -99,7 +103,20 @@ export const checkTelegramQrStatus = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: ownedConn } = await (supabaseAdmin as any)
+      .from("telegram_connections")
+      .select("id")
+      .eq("id", data.connectionId)
+      .eq("company_id", companyId)
+      .eq("transport", "mtproto_account")
+      .maybeSingle();
+    if (!ownedConn) {
+      throw new Error("Conexão Telegram MTProto não autorizada ou não pertence a esta empresa.");
+    }
 
     const { checkQrAuthStatus } = await import("./telegram/mtproto-client.server");
     const result = await checkQrAuthStatus(companyId, data.sessionId);
@@ -142,14 +159,29 @@ export const submitTelegram2faPassword = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: ownedConn } = await (supabaseAdmin as any)
+      .from("telegram_connections")
+      .select("id")
+      .eq("id", data.connectionId)
+      .eq("company_id", companyId)
+      .eq("transport", "mtproto_account")
+      .maybeSingle();
+    if (!ownedConn) {
+      throw new Error("Conexão Telegram MTProto não autorizada ou não pertence a esta empresa.");
+    }
 
     const { submit2FaPassword } = await import("./telegram/mtproto-client.server");
     const result = await submit2FaPassword(companyId, data.sessionId, data.password);
 
     if (result.status === "authorized") {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       await (supabaseAdmin as any)
         .from("telegram_connections")
         .update({
@@ -172,7 +204,21 @@ export const listTelegramAdminChannels = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // SEC-050: validar posse estrita da conexão na empresa antes de chamar gateway (anti-IDOR)
+    const { data: ownedConn } = await (supabaseAdmin as any)
+      .from("telegram_connections")
+      .select("id, status")
+      .eq("id", data.connectionId)
+      .eq("company_id", companyId)
+      .eq("transport", "mtproto_account")
+      .maybeSingle();
+    if (!ownedConn || ownedConn.status !== "active") {
+      throw new Error("Conexão Telegram MTProto não autorizada ou não pertence a esta empresa.");
+    }
 
     // Obtener canales de Telegram a través del MTProto client
     const { fetchAdminChannels } = await import("./telegram/mtproto-client.server");
@@ -231,8 +277,12 @@ export const linkTelegramChannels = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
-    const { assertPermission } = await import("./permissions.server");
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     // 0. Validação estrita de posse da conexão na empresa (P1.7)
@@ -420,6 +470,18 @@ export const disconnectTelegramQrAccount = createServerFn({ method: "POST" })
     await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    // SEC-050: validar posse antes de derrubar sessão no gateway MTProto (anti-IDOR)
+    const { data: ownedConn } = await (supabaseAdmin as any)
+      .from("telegram_connections")
+      .select("id")
+      .eq("id", data.connectionId)
+      .eq("company_id", companyId)
+      .eq("transport", "mtproto_account")
+      .maybeSingle();
+    if (!ownedConn) {
+      throw new Error("Conexão Telegram MTProto não encontrada ou não pertence a esta empresa.");
+    }
+
     const { logoutGatewaySession } = await import("./telegram/mtproto-client.server");
     const gwOk = await logoutGatewaySession(companyId, data.connectionId);
     if (!gwOk) {
@@ -491,6 +553,12 @@ export const syncTelegramChannelHistory = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }] = await Promise.all([
+      import("./permissions.server"),
+      import("./billing/access.server"),
+    ]);
+    await assertPermission(supabase, companyId, userId, "conteudo.publish");
+    await assertCompanyCanWrite(companyId);
 
     const { syncTelegramChannelContent } = await import("./telegram-content-sync.server");
     return await syncTelegramChannelContent(companyId, data.socialAccountId, { full: data.full });
