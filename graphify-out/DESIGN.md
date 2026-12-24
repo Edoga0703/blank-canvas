@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-24T23:05:55.877438+00:00
+Generated: 2026-12-24T23:41:33.389709+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -374,8 +374,16 @@ Generated: 2026-12-24T23:05:55.877438+00:00
 - src/components/content/omnichannel-publisher.tsx
 - src/components/conversas/chat-bubbles.tsx
 - src/components/conversas/chat-composer.tsx
+- src/components/conversas/chat-details-sidebar.tsx
 - src/components/conversas/chat-dialogs.tsx
+- src/components/conversas/chat-thread-body.tsx
+- src/components/conversas/chat-thread-header.tsx
 - src/components/conversas/chat-ui-helpers.tsx
+- src/components/conversas/conversas-dialogs.tsx
+- src/components/conversas/conversation-list-sidebar.tsx
+- src/components/conversas/create-group-dialog.tsx
+- src/components/conversas/inbox-filter-popover.tsx
+- src/components/conversas/inbox-folders-nav.tsx
 - src/components/crm/contacts-import-dialog.tsx
 - src/components/crm/crm-bulk-analyzer-dialog.tsx
 - src/components/crm/crm-copilot-sheet.tsx

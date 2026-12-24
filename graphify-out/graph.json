@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T23:05:55.877438+00:00",
+  "generated_at": "2026-12-24T23:41:33.389709+00:00",
   "files": [
     {
       "path": "package.json",
@@ -132,6 +132,10 @@
     {
       "path": "docs/R2_SETUP.md",
       "bytes": 1362
+    },
+    {
+      "path": "docs/PROHIBICIONES_AGENTES.md",
+      "bytes": 5297
     },
     {
       "path": "docs/contexto-arquitectura-crm-para-agente.md",
@@ -1487,7 +1491,7 @@
     },
     {
       "path": "src/lib/plugin-store.functions.ts",
-      "bytes": 13397
+      "bytes": 13500
     },
     {
       "path": "src/lib/agent-sandbox.server.ts",
@@ -1583,7 +1587,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 103256
+      "bytes": 103455
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1899,7 +1903,7 @@
     },
     {
       "path": "src/lib/company-realtime-hub.ts",
-      "bytes": 8588
+      "bytes": 8836
     },
     {
       "path": "src/lib/webhooks.server.ts",
@@ -2547,7 +2551,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 243572
+      "bytes": 143327
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2663,7 +2667,7 @@
     },
     {
       "path": "src/routes/master/suporte.tsx",
-      "bytes": 49990
+      "bytes": 50159
     },
     {
       "path": "src/routes/master/sistema.tsx",
@@ -3578,8 +3582,20 @@
       "bytes": 2820
     },
     {
+      "path": "src/components/conversas/chat-thread-body.tsx",
+      "bytes": 8362
+    },
+    {
+      "path": "src/components/conversas/chat-details-sidebar.tsx",
+      "bytes": 6039
+    },
+    {
       "path": "src/components/conversas/chat-composer.tsx",
       "bytes": 86907
+    },
+    {
+      "path": "src/components/conversas/create-group-dialog.tsx",
+      "bytes": 5040
     },
     {
       "path": "src/components/conversas/chat-dialogs.tsx",
@@ -3590,8 +3606,28 @@
       "bytes": 17013
     },
     {
+      "path": "src/components/conversas/inbox-folders-nav.tsx",
+      "bytes": 9674
+    },
+    {
+      "path": "src/components/conversas/conversation-list-sidebar.tsx",
+      "bytes": 49465
+    },
+    {
+      "path": "src/components/conversas/inbox-filter-popover.tsx",
+      "bytes": 15343
+    },
+    {
+      "path": "src/components/conversas/chat-thread-header.tsx",
+      "bytes": 17824
+    },
+    {
       "path": "src/components/conversas/chat-bubbles.tsx",
       "bytes": 35398
+    },
+    {
+      "path": "src/components/conversas/conversas-dialogs.tsx",
+      "bytes": 15571
     },
     {
       "path": "src/components/plugins/ia-resumo-panel.tsx",
@@ -15441,6 +15477,30 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/inbox-folders-nav"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/conversation-list-sidebar"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-thread-header"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-thread-body"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/chat-details-sidebar"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/conversas-dialogs"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
       "target": "@/components/ui/confirm-dialog"
     },
     {
@@ -24740,6 +24800,58 @@
       "target": "@/lib/utils"
     },
     {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "@/lib/chat-notes.functions"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "@/components/conversas/chat-bubbles"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "@/components/ui/avatar-viewer"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "@/components/chat/grupo-details-panel"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
       "source": "src/components/conversas/chat-composer.tsx",
       "target": "react"
     },
@@ -24852,6 +24964,30 @@
       "target": "@/lib/audio-remux-browser"
     },
     {
+      "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "@/components/ui/sonner"
+    },
+    {
+      "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/conversas/chat-dialogs.tsx",
       "target": "react"
     },
@@ -24922,6 +25058,162 @@
     {
       "source": "src/components/conversas/chat-ui-helpers.tsx",
       "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/ui/dropdown-menu"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/ui/initials-avatar"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/ui/sonner"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/ui/channel-icons"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/conversas/inbox-filter-popover"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/conversas/create-group-dialog"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/lib/message-search.functions"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/lib/sectors.functions"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/lib/group-prefs"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "@/components/ui/popover"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "@/lib/sectors.functions"
+    },
+    {
+      "source": "src/components/conversas/inbox-filter-popover.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/ui/avatar-viewer"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/ui/dropdown-menu"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/chat/encaminhar-dialog"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/conversas/chat-bubbles.tsx",
@@ -25010,6 +25302,54 @@
     {
       "source": "src/components/conversas/chat-bubbles.tsx",
       "target": "./chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/ui/sonner"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/chat/media-lightbox"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/conversas/chat-dialogs"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/lib/atendimento-relatorios.functions"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "@/components/conversas/chat-ui-helpers"
     },
     {
       "source": "src/components/plugins/ia-resumo-panel.tsx",
