@@ -55,10 +55,23 @@ function maskConfigToken(cfg: MetaCapiConfig) {
   };
 }
 
+async function assertCanReadMetaCapi(supabase: any, companyId: string, userId: string) {
+  const { getUserEffectivePermissions } = await import("./permissions.server");
+  const { hasPermission } = await import("./permissions");
+  const resolved = await getUserEffectivePermissions(supabase, companyId, userId);
+  if (
+    !hasPermission(resolved.permissions, "conexao.manage") &&
+    !hasPermission(resolved.permissions, "integracoes.manage")
+  ) {
+    throw new Error("Sem permissão para acessar a configuração da API de Conversões (Meta CAPI).");
+  }
+}
+
 export const getMetaCapiConfigFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertCanReadMetaCapi(context.supabase, companyId, context.userId);
     const { getMetaCapiConfig } = await import("./meta-capi.server");
     const cfg = await getMetaCapiConfig(companyId);
     return maskConfigToken(cfg);
@@ -70,6 +83,8 @@ export const saveMetaCapiConfigFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdminOrOwner(companyId, context.userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { saveMetaCapiConfig } = await import("./meta-capi.server");
     const saved = await saveMetaCapiConfig(companyId, data);
     return maskConfigToken(saved);
@@ -81,6 +96,8 @@ export const autoDiscoverMetaDatasetFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdminOrOwner(companyId, context.userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { getMetaCapiConfig, discoverOrCreateMetaDataset, saveMetaCapiConfig } = await import("./meta-capi.server");
     const cfg = await getMetaCapiConfig(companyId);
 
@@ -122,6 +139,8 @@ export const testMetaCapiConnectionFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertCompanyAdminOrOwner(companyId, context.userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { getMetaCapiConfig, discoverOrCreateMetaDataset, saveMetaCapiConfig, sendSyntheticMetaTestEvent, META_CAPI_GRAPH_VERSION } = await import("./meta-capi.server");
     const cfg = await getMetaCapiConfig(companyId);
 
@@ -207,6 +226,8 @@ export const sendManualLeadConversionFn = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "crm.view", "Sem permissão para enviar conversões Meta CAPI.");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { sendMetaConversionForLead, META_BUSINESS_MESSAGING_EVENTS } = await import("./meta-capi.server");
     if (!META_BUSINESS_MESSAGING_EVENTS.includes(data.eventName)) {
       throw new Error(`Evento Meta CAPI inválido: ${data.eventName}`);
@@ -225,6 +246,7 @@ export const listMetaCapiLogsFn = createServerFn({ method: "GET" })
   .inputValidator((d?: { cardId?: string; limit?: number }) => d || {})
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertCanReadMetaCapi(context.supabase, companyId, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const rawLimit = Number(data?.limit);
     const safeLimit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(Math.floor(rawLimit), 100)) : 30;

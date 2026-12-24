@@ -16,18 +16,22 @@ function base64UrlToBuffer(input: string): Buffer {
   return Buffer.from(padded, "base64");
 }
 
+const MAX_SIGNED_REQUEST_BYTES = 64 * 1024;
+
 export async function extractSignedRequestFromBody(request: Request): Promise<string> {
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (contentLength > MAX_SIGNED_REQUEST_BYTES) return "";
+  const rawText = await request.text();
+  if (!rawText || Buffer.byteLength(rawText, "utf8") > MAX_SIGNED_REQUEST_BYTES) return "";
   const contentType = (request.headers.get("content-type") || "").toLowerCase();
   if (contentType.includes("application/json")) {
     try {
-      const json = (await request.json()) as Record<string, unknown>;
+      const json = JSON.parse(rawText) as Record<string, unknown>;
       return String(json?.signed_request || "").trim();
     } catch {
       return "";
     }
   }
-  const rawText = await request.text();
-  if (!rawText) return "";
   const params = new URLSearchParams(rawText);
   const fromForm = params.get("signed_request");
   if (fromForm) return fromForm.trim();

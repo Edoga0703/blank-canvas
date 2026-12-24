@@ -110,7 +110,15 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
       },
 
       POST: async ({ request }) => {
+        const MAX_META_WEBHOOK_BYTES = 5 * 1024 * 1024;
+        const contentLength = Number(request.headers.get("content-length") ?? 0);
+        if (contentLength > MAX_META_WEBHOOK_BYTES) {
+          return new Response("Payload too large", { status: 413 });
+        }
         const rawBuf = Buffer.from(await request.arrayBuffer());
+        if (rawBuf.byteLength > MAX_META_WEBHOOK_BYTES) {
+          return new Response("Payload too large", { status: 413 });
+        }
         const raw = rawBuf.toString("utf8");
         const { getMetaAppSecrets, isMetaAllowUnsigned } = await import("@/lib/meta-config.server");
         const secrets = (await getMetaAppSecrets()).map(clean).filter(Boolean);
@@ -185,12 +193,18 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               const readWatermark = Number(ev?.read?.watermark ?? 0);
               if (/delivery|read|message_deliveries|message_reads|message_status/i.test(field) || statuses.length || readWatermark) {
                 const { data: statusRows } = await (supabaseAdmin as any).from("whatsapp_instances")
-                  .select("company_id,provider")
+                  .select("company_id,provider,status")
                   .eq("phone_number_id", pageId)
                   .like("provider", "meta%")
+                  .neq("status", "disconnected")
                   .order("updated_at", { ascending: false })
                   .limit(5);
-                const statusInst = (statusRows ?? []).find((row: any) => row.provider === eventProvider) ?? (statusRows ?? [])[0] ?? null;
+                const statusInst =
+                  (statusRows ?? []).find((row: any) => row.provider === eventProvider && row.status === "connected") ??
+                  (statusRows ?? []).find((row: any) => row.provider === eventProvider) ??
+                  (statusRows ?? []).find((row: any) => row.status === "connected") ??
+                  (statusRows ?? [])[0] ??
+                  null;
                 if (statusInst?.company_id) {
                   companyId = statusInst.company_id;
                   const { applyMetaMessageStatus, applyMetaReadWatermark } = await import("@/lib/meta-message-status.server");
@@ -247,13 +261,16 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 if (targetMessageId && reactionPageId) {
                   const { data: reactionRows } = await (supabaseAdmin as any)
                     .from("whatsapp_instances")
-                    .select("company_id,provider")
+                    .select("company_id,provider,status")
                     .eq("phone_number_id", reactionPageId)
                     .like("provider", "meta%")
+                    .neq("status", "disconnected")
                     .order("updated_at", { ascending: false })
                     .limit(5);
                   const reactionInst =
+                    (reactionRows ?? []).find((r: any) => r.provider === eventProvider && r.status === "connected") ??
                     (reactionRows ?? []).find((r: any) => r.provider === eventProvider) ??
+                    (reactionRows ?? []).find((r: any) => r.status === "connected") ??
                     (reactionRows ?? [])[0] ??
                     null;
                   if (reactionInst?.company_id) {
@@ -289,13 +306,16 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 const action = String(value?.verb ?? value?.action ?? "add").toLowerCase();
                 const { data: contentReactionRows } = await (supabaseAdmin as any)
                   .from("whatsapp_instances")
-                  .select("company_id,instance_name,provider")
+                  .select("company_id,instance_name,provider,status")
                   .eq("phone_number_id", pageId)
                   .like("provider", "meta%")
+                  .neq("status", "disconnected")
                   .order("updated_at", { ascending: false })
                   .limit(5);
                 const reactionInst =
+                  (contentReactionRows ?? []).find((r: any) => r.provider === eventProvider && r.status === "connected") ??
                   (contentReactionRows ?? []).find((r: any) => r.provider === eventProvider) ??
+                  (contentReactionRows ?? []).find((r: any) => r.status === "connected") ??
                   (contentReactionRows ?? [])[0] ??
                   null;
                 if (reactionInst?.company_id) {
@@ -325,36 +345,32 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               const shouldForwardToAttention = field === "messaging" || isComment;
               if ((!shouldForwardToAttention && !isMention) || !pageId) continue;
 
-              // Prefere o canal do mesmo tipo do evento e tolera linhas duplicadas de reconexões.
+              // Prefere o canal conectado do mesmo tipo do evento e ignora canais desconectados/revogados.
               const { data: instRows } = await (supabaseAdmin as any)
                 .from("whatsapp_instances")
-                .select("id,instance_name,webhook_token,provider,company_id,instance_token,user_id,phone_number_id,updated_at")
+                .select("id,instance_name,webhook_token,provider,company_id,instance_token,user_id,phone_number_id,status,updated_at")
                 .eq("phone_number_id", pageId)
                 .like("provider", "meta%")
+                .neq("status", "disconnected")
                 .order("updated_at", { ascending: false })
                 .limit(5);
-              let inst: any = (instRows ?? []).find((r: any) => r.provider === `meta_${channel}`) ?? (instRows ?? [])[0] ?? null;
+              let inst: any =
+                (instRows ?? []).find((r: any) => r.provider === `meta_${channel}` && r.status === "connected") ??
+                (instRows ?? []).find((r: any) => r.provider === `meta_${channel}`) ??
+                (instRows ?? []).find((r: any) => r.status === "connected") ??
+                (instRows ?? [])[0] ??
+                null;
 
               if (!inst && /^\d+$/.test(pageId)) {
                 const { data: byName } = await (supabaseAdmin as any)
                   .from("whatsapp_instances")
-                  .select("id,instance_name,webhook_token,provider,company_id,instance_token,user_id,phone_number_id")
+                  .select("id,instance_name,webhook_token,provider,company_id,instance_token,user_id,phone_number_id,status")
                   .eq("instance_name", `meta_${channel}_${pageId}`)
-                  .limit(1)
-                  .maybeSingle();
-                if (byName) inst = byName;
-              }
-
-              if (!inst && Boolean(payload?.sample)) {
-                const { data: fallback } = await (supabaseAdmin as any)
-                  .from("whatsapp_instances")
-                  .select("id,instance_name,webhook_token,provider,company_id,instance_token,user_id,phone_number_id")
-                  .eq("provider", `meta_${channel}`)
-                  .eq("status", "connected")
+                  .neq("status", "disconnected")
                   .order("updated_at", { ascending: false })
                   .limit(1)
                   .maybeSingle();
-                if (fallback) inst = fallback;
+                if (byName) inst = byName;
               }
 
               if (inst && channel === "instagram" && inst.provider !== "meta_instagram") {

@@ -129,8 +129,6 @@ export const getChannelFeed = createServerFn({ method: "GET" })
     const companyId = await resolveCompanyIdCached(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conteudo.publish");
-    const { assertCompanyCanWrite } = await import("./billing/access.server");
-    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: inst } = await (supabaseAdmin as any)

@@ -36,7 +36,15 @@ export const Route = createFileRoute("/api/public/meta-leads-webhook")({
       },
 
       POST: async ({ request }) => {
+        const MAX_META_LEADS_BYTES = 1 * 1024 * 1024;
+        const contentLength = Number(request.headers.get("content-length") ?? 0);
+        if (contentLength > MAX_META_LEADS_BYTES) {
+          return new Response("Payload too large", { status: 413 });
+        }
         const rawBody = await request.text();
+        if (Buffer.byteLength(rawBody, "utf8") > MAX_META_LEADS_BYTES) {
+          return new Response("Payload too large", { status: 413 });
+        }
         const signature = request.headers.get("x-hub-signature-256") || "";
         const { getMetaAppSecrets, isMetaAllowUnsigned } = await import("@/lib/meta-config.server");
         const [secrets, allowUnsigned] = await Promise.all([getMetaAppSecrets(), isMetaAllowUnsigned()]);

@@ -490,35 +490,86 @@ export async function persistContentComment(admin: Admin, input: {
 
 const MAX_MEDIA_ARCHIVE_BYTES = 50 * 1024 * 1024; // Limite de 50MB para buffer em memória
 
+async function readResponseBytesWithLimit(res: Response, maxBytes: number): Promise<Uint8Array | null> {
+  if (!res.body) {
+    const buffer = await res.arrayBuffer();
+    return buffer.byteLength > maxBytes ? null : new Uint8Array(buffer);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+
+async function fetchSafePublicMedia(rawUrl: string, timeoutMs: number): Promise<Response | null> {
+  const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+  let currentUrl = rawUrl;
+  for (let hop = 0; hop < 4; hop += 1) {
+    let safeUrl: URL;
+    try {
+      safeUrl = await assertSafeWebhookUrlWithDns(currentUrl);
+    } catch {
+      return null;
+    }
+    const res = await fetch(safeUrl.toString(), {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      await res.body?.cancel().catch(() => {});
+      if (!location) return null;
+      currentUrl = new URL(location, safeUrl).toString();
+      continue;
+    }
+    return res;
+  }
+  return null;
+}
+
 async function archiveToR2(companyId: string, url: string | null, name: string, occurredAt?: string | null) {
   if (!url) return null;
   const { isR2Configured, storeMediaObject } = await import("@/lib/storage/r2.server");
   if (!isR2Configured()) return null;
 
-  // Verificação preliminar de tamanho via HEAD para não carregar arquivos gigantescos
-  const headRes = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10_000) }).catch(() => null);
-  if (headRes && headRes.ok) {
-    const contentLength = Number(headRes.headers.get("content-length"));
-    if (contentLength && contentLength > MAX_MEDIA_ARCHIVE_BYTES) {
-      // Arquivo excede teto seguro de RAM; mantido via URL remota oficial
-      return null;
-    }
+  const res = await fetchSafePublicMedia(url, 45_000);
+  if (!res) return null;
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new Error(`download ${res.status}`);
   }
-
-  const res = await fetch(url, { signal: AbortSignal.timeout(45_000) });
-  if (!res.ok) throw new Error(`download ${res.status}`);
 
   const headerLen = Number(res.headers.get("content-length"));
   if (headerLen && headerLen > MAX_MEDIA_ARCHIVE_BYTES) {
+    await res.body?.cancel().catch(() => {});
     return null;
   }
 
-  const buffer = await res.arrayBuffer();
-  if (buffer.byteLength > MAX_MEDIA_ARCHIVE_BYTES) {
-    return null;
-  }
+  const bytes = await readResponseBytesWithLimit(res, MAX_MEDIA_ARCHIVE_BYTES);
+  if (!bytes) return null;
 
-  const bytes = new Uint8Array(buffer);
   const stored = await storeMediaObject({ companyId, bytes, mimeType: res.headers.get("content-type"), fileName: name, occurredAt });
   return stored.storageKey;
 }

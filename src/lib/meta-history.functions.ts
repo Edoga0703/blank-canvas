@@ -12,6 +12,8 @@ export const listMetaSocialAccounts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await (supabaseAdmin as any).from("meta_social_accounts")
       .select("id,network,provider,external_id,page_id,ig_user_id,username,display_name,picture_url,status,last_synced_at,last_error,capabilities,instance_id")
@@ -30,6 +32,8 @@ export const reconcileMetaAssets = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { reconcileSocialAccounts } = await import("./meta-content-sync.server");
     try {
@@ -48,6 +52,8 @@ export const syncMetaContentHistory = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { reconcileSocialAccounts, syncAccountContent } = await import("./meta-content-sync.server");
     try {
@@ -120,6 +126,8 @@ export const listStoredMetaPosts = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let q = (supabaseAdmin as any).from("meta_content_posts")
       .select("id,social_account_id,network,external_post_id,format,caption,permalink,media_url,thumbnail_url,archived_media_key,archived_thumbnail_key,published_at,expires_at,metrics_latest,last_synced_at", { count: "exact" })
@@ -169,6 +177,8 @@ export const getStoredMetaPost = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
     const [snap, media, comments] = await Promise.all([
@@ -207,6 +217,8 @@ export const refreshPostMediaUrls = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -245,6 +257,8 @@ export const getMetaProfileGrowth = createServerFn({ method: "POST" })
   .inputValidator((d: { accountId?: string }) => ({ accountId: d?.accountId || undefined }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
     let q = admin.from("meta_profile_metric_snapshots").select("social_account_id,snapshot_date,followers,follows,media_count,reach,impressions,profile_views,accounts_engaged").eq("company_id", companyId).order("snapshot_date").limit(400);
@@ -265,6 +279,8 @@ export const runMetaChannelDiagnostics = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: inst } = await (supabaseAdmin as any).from("whatsapp_instances")
       .select("instance_token,phone_number_id,provider")
@@ -281,6 +297,8 @@ export const getMetaOperationalHealth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
     const providers = ["meta_instagram", "meta_messenger"];
@@ -406,6 +424,8 @@ export const archivePendingMetaMedia = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { archivePendingMetaMessageMedia } = await import("./meta-message-media.server");
     const [instagram, messenger] = await Promise.all([

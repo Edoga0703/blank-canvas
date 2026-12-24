@@ -4,7 +4,7 @@ const GRAPH = "https://graph.facebook.com/v25.0";
 
 export const META_OAUTH_CALLBACK_PATH = "/api/public/meta-oauth/callback";
 
-const PLATFORM_HOST_SUFFIXES = [".lovable.app", ".lovableproject.com"];
+const ALLOW_LOOPBACK_ORIGIN = process.env.NODE_ENV !== "production";
 
 function configuredOrigins() {
   return String(process.env["META_ALLOWED_ORIGINS"] || process.env["PUBLIC_APP_URL"] || "")
@@ -37,12 +37,7 @@ export function sanitizeOrigin(raw: string | null | undefined): string {
       return `https://${host}`;
     }
 
-    // Se é plataforma Lovable
-    if (PLATFORM_HOST_SUFFIXES.some((s) => host === s.replace(/^\./, "") || host.endsWith(s))) {
-      return `https://${host}`;
-    }
-
-    if (loopback) {
+    if (loopback && ALLOW_LOOPBACK_ORIGIN) {
       return url.origin;
     }
 

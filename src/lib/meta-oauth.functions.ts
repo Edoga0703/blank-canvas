@@ -11,6 +11,8 @@ export const startMetaOAuth = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { ensureMetaSecrets, sanitizeOrigin, signState, buildAuthUrl } = await import("./meta-oauth.server");
 
     await ensureMetaSecrets();
@@ -30,19 +32,22 @@ export const listMetaOAuthTargets = createServerFn({ method: "POST" })
     return { session };
   })
   .handler(async ({ context, data }) => {
-    const { userId } = context;
+    const { supabase, userId } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { discoverTargets } = await import("./meta-oauth.server");
 
     const { data: row } = await (supabaseAdmin as any)
       .from("meta_oauth_session")
-      .select("user_token,user_id,expires_at,consumed")
+      .select("user_token,user_id,company_id,expires_at,consumed")
       .eq("handle", data.session)
       .maybeSingle();
 
     if (!row || row.user_id !== userId || row.consumed || new Date(row.expires_at) < new Date()) {
       return { ok: false as const, error: "Sessão expirada. Conecte novamente." };
     }
+
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, row.company_id as string, userId, "conexao.manage");
 
     try {
       const targets = await discoverTargets(row.user_token);
@@ -93,6 +98,8 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
     const companyId = row.company_id as string;
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const all = await discoverTargets(row.user_token);
     const { fetchMetaAppUserId } = await import("./meta-oauth.server");
     const metaAppUserId = await fetchMetaAppUserId(row.user_token).catch(() => null);    const chosen = data.pageIds.length ? all.filter((t) => data.pageIds.includes(t.pageId)) : all;
@@ -139,14 +146,28 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
           skipped.push(item.name);
           continue;
         }
-        const { data: existing } = await (supabaseAdmin as any)
-          .from("whatsapp_instances")
-          .select("id, webhook_token")
-          .eq("company_id", companyId)
-          .eq("instance_name", instanceName)
-          .maybeSingle();
-
-
+        const [{ data: byNameRows }, { data: byPhoneRows }] = await Promise.all([
+          (supabaseAdmin as any)
+            .from("whatsapp_instances")
+            .select("id, company_id, webhook_token, status")
+            .eq("instance_name", instanceName)
+            .limit(5),
+          (supabaseAdmin as any)
+            .from("whatsapp_instances")
+            .select("id, company_id, webhook_token, status")
+            .eq("phone_number_id", item.externalId)
+            .eq("provider", item.provider)
+            .limit(5),
+        ]);
+        const combinedRows = [...(byNameRows ?? []), ...(byPhoneRows ?? [])];
+        const ownedByOther = combinedRows.find(
+          (r: any) => r.company_id !== companyId && r.status !== "disconnected",
+        );
+        if (ownedByOther) {
+          warnings.push(`${item.name}: este canal Meta já está conectado a outra empresa.`);
+          continue;
+        }
+        const existing = combinedRows.find((r: any) => r.company_id === companyId) ?? null;
 
         const payload = {
           company_id: companyId,
@@ -159,14 +180,22 @@ export const connectMetaOAuthTargets = createServerFn({ method: "POST" })
           instance_token: target.pageToken,
           status: "connected",
           webhook_token: existing?.webhook_token || crypto.randomUUID(),
-          meta_app_user_id: metaAppUserId,          last_state_at: new Date().toISOString(),
+          meta_app_user_id: metaAppUserId,
+          last_state_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
 
-        if (existing?.id) {
-          await (supabaseAdmin as any).from("whatsapp_instances").update(payload).eq("id", existing.id);
-        } else {
-          await (supabaseAdmin as any).from("whatsapp_instances").insert(payload);
+        const { error: saveErr } = existing?.id
+          ? await (supabaseAdmin as any)
+              .from("whatsapp_instances")
+              .update(payload)
+              .eq("id", existing.id)
+              .eq("company_id", companyId)
+          : await (supabaseAdmin as any).from("whatsapp_instances").insert(payload);
+        if (saveErr) {
+          console.error("[meta-oauth] Erro ao salvar canal Meta:", saveErr.message);
+          warnings.push(`${item.name}: não foi possível salvar a conexão no servidor.`);
+          continue;
         }
         connected.push({ canal: item.provider, name: item.name });
         existentes[item.provider]?.add(instanceName);

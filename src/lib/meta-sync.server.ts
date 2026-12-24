@@ -527,6 +527,8 @@ export async function syncMetaChannels(admin: Admin, options?: { full?: boolean;
     .from("whatsapp_instances")
     .select("id,company_id,user_id,instance_name,instance_token,provider,phone_number_id")
     .in("provider", ["meta_instagram", "meta_messenger"])
+    .eq("status", "connected")
+    .not("instance_token", "is", null)
     .limit(options?.limit ?? 50);
   if (error) throw error;
   const results: SyncResult[] = [];

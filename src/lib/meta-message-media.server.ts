@@ -2,6 +2,39 @@
 import { storeMediaObject } from "@/lib/storage/r2.server";
 
 const META_MEDIA_HOSTS = ["fbcdn.net", "cdninstagram.com", "facebook.com", "fbsbx.com"];
+const MAX_META_MESSAGE_MEDIA_BYTES = 50 * 1024 * 1024;
+
+async function readMetaMediaBytesWithLimit(res: Response, maxBytes: number): Promise<Uint8Array | null> {
+  if (!res.body) {
+    const buffer = await res.arrayBuffer();
+    return buffer.byteLength > maxBytes ? null : new Uint8Array(buffer);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
 
 function safeMetaMediaUrl(value: string) {
   try {
@@ -75,15 +108,46 @@ export async function archivePendingMetaMessageMedia(admin: any, options?: {
       continue;
     }
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: "follow" });
-      if (!response.ok) throw new Error(`download HTTP ${response.status}`);
+      let currentUrl: URL = url;
+      let response: Response | null = null;
+      for (let hop = 0; hop < 4; hop += 1) {
+        const res = await fetch(currentUrl, { signal: AbortSignal.timeout(15_000), redirect: "manual" });
+        if (res.status >= 300 && res.status < 400) {
+          const loc = res.headers.get("location");
+          await res.body?.cancel().catch(() => {});
+          const next = loc ? safeMetaMediaUrl(new URL(loc, currentUrl).toString()) : null;
+          if (!next) throw new Error("Redirecionamento fora dos domínios permitidos da Meta.");
+          currentUrl = next;
+          continue;
+        }
+        response = res;
+        break;
+      }
+      if (!response) throw new Error("Excesso de redirecionamentos ao baixar mídia da Meta.");
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`download HTTP ${response.status}`);
+      }
+      const headerLen = Number(response.headers.get("content-length"));
+      if (headerLen && headerLen > MAX_META_MESSAGE_MEDIA_BYTES) {
+        await response.body?.cancel().catch(() => {});
+        skipped += 1;
+        errors.push(`${row.id}: arquivo excede o limite de 50 MB.`);
+        continue;
+      }
+      const bytes = await readMetaMediaBytesWithLimit(response, MAX_META_MESSAGE_MEDIA_BYTES);
+      if (!bytes) {
+        skipped += 1;
+        errors.push(`${row.id}: arquivo excede o limite de 50 MB.`);
+        continue;
+      }
       const message = byMessage.get(row.mensagem_id);
       const stored = await storeMediaObject({
         companyId: row.company_id,
         occurredAt: message?.provider_timestamp ?? message?.created_at ?? row.created_at ?? new Date().toISOString(),
-        bytes: new Uint8Array(await response.arrayBuffer()),
+        bytes,
         mimeType: response.headers.get("content-type") ?? row.mime_type ?? null,
-        fileName: fileNameFor(row, url),
+        fileName: fileNameFor(row, currentUrl),
       });
       const { error: updateError } = await admin.from("message_attachments").update({
         storage_key: stored.storageKey,

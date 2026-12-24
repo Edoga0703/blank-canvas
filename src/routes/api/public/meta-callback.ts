@@ -12,8 +12,12 @@ export const Route = createFileRoute("/api/public/meta-callback")({
 
         const target = new URL("/app/conexao", url.origin);
         target.searchParams.set("meta", error ? "erro" : "ok");
-        if (error) target.searchParams.set("msg", error);
-        else if (code) target.searchParams.set("code", code);
+        if (error) {
+          console.warn("[meta-callback] OAuth error:", String(error).slice(0, 200));
+          target.searchParams.set("msg", "Não foi possível concluir a autenticação com a Meta.");
+        } else if (code) {
+          target.searchParams.set("code", code);
+        }
 
         return new Response(null, { status: 302, headers: { Location: target.toString() } });
       },

@@ -51,6 +51,8 @@ export const connectMetaChannel = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
 
     if (data.pageToken.length < 20) {
       return { ok: false as const, error: "Token de acesso inválido ou incompleto." };
@@ -107,11 +109,18 @@ export const connectMetaChannel = createServerFn({ method: "POST" })
       const { error } = await (sbAdminTok as any)
         .from("whatsapp_instances")
         .update(payload)
-        .eq("id", existing.id);
-      if (error) throw new Error(error.message);
+        .eq("id", existing.id)
+        .eq("company_id", companyId);
+      if (error) {
+        console.error("[connectMetaChannel] update error:", error.message);
+        throw new Error("Não foi possível atualizar o canal Meta.");
+      }
     } else {
       const { error } = await (sbAdminTok as any).from("whatsapp_instances").insert(payload);
-      if (error) throw new Error(error.message);
+      if (error) {
+        console.error("[connectMetaChannel] insert error:", error.message);
+        throw new Error("Não foi possível salvar o canal Meta.");
+      }
     }
 
     const { metaSubscribePage } = await import("./meta.server");
@@ -143,7 +152,11 @@ export const listMetaPages = createServerFn({ method: "POST" })
       .replace(/^["']|["']$/g, "")
       .replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, ""),
   }))
-  .handler(async ({ data }) => {
+  .handler(async ({ context, data }) => {
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyId(supabase, userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(supabase, companyId, userId, "conexao.manage");
     if (data.pageToken.length < 20) return { pages: [] as { id: string; name: string | null }[] };
     const { metaListPages } = await import("./meta.server");
     return { pages: await metaListPages(data.pageToken) };
@@ -169,7 +182,10 @@ export const disconnectMetaChannel = createServerFn({ method: "POST" })
       .eq("company_id", companyId)
       .eq("instance_name", data.instanceName)
       .like("provider", "meta%");
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[disconnectMetaChannel] delete error:", error.message);
+      throw new Error("Não foi possível desconectar o canal Meta.");
+    }
     return { ok: true };
   });
 
@@ -181,6 +197,8 @@ export const backfillMetaProfiles = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conexao.manage");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { metaFetchProfile } = await import("./meta.server");
 
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");

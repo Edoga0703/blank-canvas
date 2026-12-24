@@ -86,6 +86,8 @@ export const listMetaContent = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaListPagePosts } = await import("./meta.server");
@@ -104,6 +106,8 @@ export const listMetaPostComments = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaListPostComments } = await import("./meta.server");
@@ -122,6 +126,8 @@ export const getMetaContentPost = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaGetPost } = await import("./meta.server");
@@ -138,6 +144,8 @@ export const getMetaInsights = createServerFn({ method: "POST" })
   }))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaListPageInsights } = await import("./meta.server");
@@ -148,6 +156,8 @@ export const listMetaAdAccounts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: channel } = await supabaseAdmin.from("whatsapp_instances").select("instance_token").eq("company_id", companyId).like("provider", "meta%").not("instance_token", "is", null).limit(1).maybeSingle();
     if (!channel?.instance_token) throw new Error("Nenhum token Meta conectado.");
@@ -161,6 +171,8 @@ export const listMetaAdCampaigns = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (!data.adAccountId) throw new Error("Conta de anúncios obrigatória.");
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaListAdCampaigns } = await import("./meta.server");
@@ -197,6 +209,8 @@ export const getMetaAdInsights = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     if (!data.adAccountId) throw new Error("Conta de anúncios obrigatória.");
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { metaListAdInsights } = await import("./meta.server");
@@ -509,7 +523,10 @@ export const moderateMetaComment = createServerFn({ method: "POST" })
       ? q.or(`id.eq.${data.commentId},external_comment_id.eq.${data.commentId}`)
       : q.eq("external_comment_id", data.commentId);
     const { data: rows, error: findErr } = await q.limit(1);
-    if (findErr) throw new Error(findErr.message);
+    if (findErr) {
+      console.error("[moderateMetaComment] findErr:", findErr.message);
+      throw new Error("Não foi possível consultar o comentário.");
+    }
     const row = rows?.[0] ?? null;
     if (!row) throw new Error("Comentario no encontrado.");
 
@@ -608,6 +625,8 @@ export const syncMetaNow = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const { syncMetaChannel } = await import("./meta-sync.server");
@@ -622,6 +641,8 @@ export const syncAllMetaChannelsNow = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin as any;
 
@@ -676,6 +697,8 @@ export const getMetaPostInsights = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyId(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const channel = await channelFor(supabaseAdmin, companyId, data.instanceName);
     const standardMetrics = [
