@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T08:29:09.439445+00:00",
+  "generated_at": "2026-12-24T08:44:54.630292+00:00",
   "files": [
     {
       "path": "package.json",
@@ -823,7 +823,7 @@
     },
     {
       "path": "src/components/app-shell.tsx",
-      "bytes": 44547
+      "bytes": 42802
     },
     {
       "path": "src/components/onboarding-tour.tsx",
@@ -843,11 +843,11 @@
     },
     {
       "path": "src/components/notifications-bell.tsx",
-      "bytes": 12335
+      "bytes": 12954
     },
     {
       "path": "src/hooks/use-capacidades.ts",
-      "bytes": 1681
+      "bytes": 3271
     },
     {
       "path": "src/hooks/use-mobile.tsx",
@@ -855,11 +855,11 @@
     },
     {
       "path": "src/hooks/use-whatsapp-status.ts",
-      "bytes": 2347
+      "bytes": 3620
     },
     {
       "path": "src/hooks/use-feature-flags.ts",
-      "bytes": 1716
+      "bytes": 3324
     },
     {
       "path": "src/hooks/use-standalone.tsx",
@@ -867,11 +867,11 @@
     },
     {
       "path": "src/hooks/use-realtime-sounds.ts",
-      "bytes": 3414
+      "bytes": 3248
     },
     {
       "path": "src/hooks/use-unread-conversations.ts",
-      "bytes": 6991
+      "bytes": 14555
     },
     {
       "path": "src/hooks/use-plan-features.ts",
@@ -1027,7 +1027,7 @@
     },
     {
       "path": "src/routes/app.tsx",
-      "bytes": 13407
+      "bytes": 14115
     },
     {
       "path": "src/routes/reembolso.tsx",
@@ -1240,6 +1240,10 @@
     {
       "path": "src/lib/transcribe.functions.ts",
       "bytes": 12096
+    },
+    {
+      "path": "src/lib/conversas-helpers.ts",
+      "bytes": 5807
     },
     {
       "path": "src/lib/sentimento.functions.ts",
@@ -1571,7 +1575,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 98186
+      "bytes": 99880
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1886,6 +1890,10 @@
       "bytes": 999
     },
     {
+      "path": "src/lib/company-realtime-hub.ts",
+      "bytes": 8588
+    },
+    {
       "path": "src/lib/webhooks.server.ts",
       "bytes": 2726
     },
@@ -1924,6 +1932,10 @@
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
       "bytes": 18574
+    },
+    {
+      "path": "src/lib/tenant-cache-reset.ts",
+      "bytes": 661
     },
     {
       "path": "src/lib/crm-lead-context.server.ts",
@@ -2310,8 +2322,20 @@
       "bytes": 1871
     },
     {
+      "path": "src/lib/__tests__/company-realtime-hub.test.ts",
+      "bytes": 5991
+    },
+    {
+      "path": "src/lib/__tests__/conversas-helpers.test.ts",
+      "bytes": 4375
+    },
+    {
       "path": "src/lib/__tests__/cleanup-telemetry.test.ts",
       "bytes": 5228
+    },
+    {
+      "path": "src/lib/__tests__/use-unread-conversations.test.ts",
+      "bytes": 4401
     },
     {
       "path": "src/lib/__tests__/business-hours.test.ts",
@@ -2483,7 +2507,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 242937
+      "bytes": 246023
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2531,7 +2555,7 @@
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 26180
+      "bytes": 26704
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
@@ -2539,11 +2563,11 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 57025
+      "bytes": 57658
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 194047
+      "bytes": 193615
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
@@ -2551,7 +2575,7 @@
     },
     {
       "path": "src/routes/app/comercial.tsx",
-      "bytes": 58790
+      "bytes": 58380
     },
     {
       "path": "src/routes/app/templates.tsx",
@@ -2643,7 +2667,7 @@
     },
     {
       "path": "src/routes/master/painel.tsx",
-      "bytes": 17682
+      "bytes": 17003
     },
     {
       "path": "src/routes/master/index.tsx",
@@ -3051,7 +3075,7 @@
     },
     {
       "path": "src/components/dashboard-v2/ops-data.tsx",
-      "bytes": 6479
+      "bytes": 7359
     },
     {
       "path": "src/components/dashboard-v2/PeriodFilterButton.tsx",
@@ -3068,6 +3092,10 @@
     {
       "path": "src/components/comercial/period-filter.tsx",
       "bytes": 4885
+    },
+    {
+      "path": "src/components/comercial/sales-summary-chart.tsx",
+      "bytes": 839
     },
     {
       "path": "src/components/comercial/venda-dialog.tsx",
@@ -3280,6 +3308,10 @@
     {
       "path": "src/components/master/signup-welcome-card.tsx",
       "bytes": 4117
+    },
+    {
+      "path": "src/components/master/painel-growth-chart.tsx",
+      "bytes": 1321
     },
     {
       "path": "src/components/master/billing-panel.tsx",
@@ -4981,15 +5013,15 @@
     },
     {
       "source": "src/components/app-shell.tsx",
-      "target": "@/hooks/use-whatsapp-status"
-    },
-    {
-      "source": "src/components/app-shell.tsx",
       "target": "@/hooks/use-unread-conversations"
     },
     {
       "source": "src/components/app-shell.tsx",
       "target": "@/hooks/use-realtime-sounds"
+    },
+    {
+      "source": "src/components/app-shell.tsx",
+      "target": "@/lib/tenant-cache-reset"
     },
     {
       "source": "src/components/app-shell.tsx",
@@ -5112,12 +5144,28 @@
       "target": "@/integrations/supabase/client"
     },
     {
+      "source": "src/components/notifications-bell.tsx",
+      "target": "@/lib/company-realtime-hub"
+    },
+    {
+      "source": "src/components/notifications-bell.tsx",
+      "target": "@/lib/conversas-helpers"
+    },
+    {
+      "source": "src/components/notifications-bell.tsx",
+      "target": "@/lib/tenant-cache-reset"
+    },
+    {
       "source": "src/hooks/use-capacidades.ts",
       "target": "react"
     },
     {
       "source": "src/hooks/use-capacidades.ts",
       "target": "@/lib/plugin-store.functions"
+    },
+    {
+      "source": "src/hooks/use-capacidades.ts",
+      "target": "@/lib/tenant-cache-reset"
     },
     {
       "source": "src/hooks/use-mobile.tsx",
@@ -5144,12 +5192,24 @@
       "target": "@/integrations/supabase/client"
     },
     {
+      "source": "src/hooks/use-whatsapp-status.ts",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/hooks/use-whatsapp-status.ts",
+      "target": "@/lib/conversas-helpers"
+    },
+    {
       "source": "src/hooks/use-feature-flags.ts",
       "target": "react"
     },
     {
       "source": "src/hooks/use-feature-flags.ts",
       "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/hooks/use-feature-flags.ts",
+      "target": "@/lib/tenant-cache-reset"
     },
     {
       "source": "src/hooks/use-standalone.tsx",
@@ -5165,10 +5225,6 @@
     },
     {
       "source": "src/hooks/use-realtime-sounds.ts",
-      "target": "@/integrations/supabase/client"
-    },
-    {
-      "source": "src/hooks/use-realtime-sounds.ts",
       "target": "@/lib/alert-sounds"
     },
     {
@@ -5180,12 +5236,28 @@
       "target": "@/lib/grupos.functions"
     },
     {
+      "source": "src/hooks/use-realtime-sounds.ts",
+      "target": "@/lib/company-realtime-hub"
+    },
+    {
       "source": "src/hooks/use-unread-conversations.ts",
       "target": "react"
     },
     {
       "source": "src/hooks/use-unread-conversations.ts",
       "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/hooks/use-unread-conversations.ts",
+      "target": "@/lib/company-realtime-hub"
+    },
+    {
+      "source": "src/hooks/use-unread-conversations.ts",
+      "target": "@/lib/conversas-helpers"
+    },
+    {
+      "source": "src/hooks/use-unread-conversations.ts",
+      "target": "@/lib/tenant-cache-reset"
     },
     {
       "source": "src/hooks/use-plan-features.ts",
@@ -5834,6 +5906,14 @@
     {
       "source": "src/routes/app.tsx",
       "target": "@/lib/permissions"
+    },
+    {
+      "source": "src/routes/app.tsx",
+      "target": "@/lib/tenant-cache-reset"
+    },
+    {
+      "source": "src/routes/app.tsx",
+      "target": "@/lib/conversas-helpers"
     },
     {
       "source": "src/routes/app.tsx",
@@ -11480,6 +11560,14 @@
       "target": "./permissions.server"
     },
     {
+      "source": "src/lib/company-realtime-hub.ts",
+      "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/lib/company-realtime-hub.ts",
+      "target": "@/lib/tenant-cache-reset"
+    },
+    {
       "source": "src/lib/webhooks.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
@@ -13592,6 +13680,22 @@
       "target": "../cron-auth.server"
     },
     {
+      "source": "src/lib/__tests__/company-realtime-hub.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/company-realtime-hub.test.ts",
+      "target": "../company-realtime-hub"
+    },
+    {
+      "source": "src/lib/__tests__/conversas-helpers.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/conversas-helpers.test.ts",
+      "target": "../conversas-helpers"
+    },
+    {
       "source": "src/lib/__tests__/cleanup-telemetry.test.ts",
       "target": "vitest"
     },
@@ -13602,6 +13706,14 @@
     {
       "source": "src/lib/__tests__/cleanup-telemetry.test.ts",
       "target": "@/lib/telemetry-retention.server"
+    },
+    {
+      "source": "src/lib/__tests__/use-unread-conversations.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/use-unread-conversations.test.ts",
+      "target": "../../hooks/use-unread-conversations"
     },
     {
       "source": "src/lib/__tests__/business-hours.test.ts",
@@ -14697,6 +14809,14 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
+      "target": "@/lib/conversas-helpers"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/lib/company-realtime-hub"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/ensure-session"
     },
     {
@@ -15469,6 +15589,10 @@
     },
     {
       "source": "src/routes/app/relatorios.tsx",
+      "target": "@/lib/conversas-helpers"
+    },
+    {
+      "source": "src/routes/app/relatorios.tsx",
       "target": "@/config/brand"
     },
     {
@@ -15665,6 +15789,10 @@
     },
     {
       "source": "src/routes/app/campanhas.tsx",
+      "target": "@/lib/conversas-helpers"
+    },
+    {
+      "source": "src/routes/app/campanhas.tsx",
       "target": "@/lib/route-guards"
     },
     {
@@ -15694,6 +15822,14 @@
     {
       "source": "src/routes/app/crm.tsx",
       "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/lib/company-realtime-hub"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/lib/tenant-cache-reset"
     },
     {
       "source": "src/routes/app/crm.tsx",
@@ -16089,7 +16225,7 @@
     },
     {
       "source": "src/routes/app/comercial.tsx",
-      "target": "recharts"
+      "target": "@/components/comercial/sales-summary-chart"
     },
     {
       "source": "src/routes/app/comercial.tsx",
@@ -17405,7 +17541,7 @@
     },
     {
       "source": "src/routes/master/painel.tsx",
-      "target": "recharts"
+      "target": "@/components/master/painel-growth-chart"
     },
     {
       "source": "src/routes/master/painel.tsx",
@@ -20613,7 +20749,11 @@
     },
     {
       "source": "src/components/dashboard-v2/ops-data.tsx",
-      "target": "@/integrations/supabase/client"
+      "target": "@/lib/company-realtime-hub"
+    },
+    {
+      "source": "src/components/dashboard-v2/ops-data.tsx",
+      "target": "@/lib/tenant-cache-reset"
     },
     {
       "source": "src/components/dashboard-v2/ops-data.tsx",
@@ -20762,6 +20902,10 @@
     {
       "source": "src/components/comercial/period-filter.tsx",
       "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/comercial/sales-summary-chart.tsx",
+      "target": "recharts"
     },
     {
       "source": "src/components/comercial/venda-dialog.tsx",
@@ -22962,6 +23106,10 @@
     {
       "source": "src/components/master/signup-welcome-card.tsx",
       "target": "@/lib/i18n/master-translations"
+    },
+    {
+      "source": "src/components/master/painel-growth-chart.tsx",
+      "target": "recharts"
     },
     {
       "source": "src/components/master/billing-panel.tsx",

@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-24T08:29:09.439445+00:00
+Generated: 2026-12-24T08:44:54.630292+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -336,6 +336,7 @@ Generated: 2026-12-24T08:29:09.439445+00:00
 - src/components/comercial/comercial-widgets.tsx
 - src/components/comercial/meta-dialog.tsx
 - src/components/comercial/period-filter.tsx
+- src/components/comercial/sales-summary-chart.tsx
 - src/components/comercial/venda-dialog.tsx
 - src/components/conexao/group-manager-dialog.tsx
 - src/components/conexao/meta-connect-dialog.tsx
@@ -418,6 +419,7 @@ Generated: 2026-12-24T08:29:09.439445+00:00
 - src/components/master/crm-admin/overview-tab.tsx
 - src/components/master/nova-empresa-form.tsx
 - src/components/master/openai-spend-panel.tsx
+- src/components/master/painel-growth-chart.tsx
 - src/components/master/revenue-projection-panel.tsx
 - src/components/master/signup-welcome-card.tsx
 - src/components/master/whatsapp-fleet-panel.tsx
