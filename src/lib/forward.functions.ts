@@ -51,7 +51,7 @@ export const listarDestinosEncaminhamento = createServerFn({ method: "POST" })
     const perfil = await carregarPerfil(supabase, userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const busca = (typeof data?.busca === "string" ? data.busca : "").trim().toLowerCase();
+    const busca = (typeof data?.busca === "string" ? data.busca : "").trim().toLowerCase().slice(0, 120);
     const buscaDigits = busca.replace(/\D/g, "");
 
     const [{ data: cards }, { data: company }] = await Promise.all([
@@ -107,10 +107,10 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await (await import("./billing/access.server")).assertCompanyCanWrite(perfil.companyId);
 
-    const messageId = typeof data?.messageId === "string" ? data.messageId.trim() : "";
+    const messageId = typeof data?.messageId === "string" ? data.messageId.trim().slice(0, 64) : "";
     if (!messageId) throw new Error("Mensagem inválida.");
     const rawDestinos = Array.isArray(data?.destinos) ? data.destinos : [];
-    const destinos = Array.from(new Set(rawDestinos.map((n) => (typeof n === "string" ? n.trim() : "")).filter(Boolean)));
+    const destinos = Array.from(new Set(rawDestinos.slice(0, 100).map((n) => (typeof n === "string" ? n.trim().slice(0, 64) : "")).filter(Boolean)));
     if (!destinos.length) throw new Error("Escolha pelo menos um destino.");
     if (destinos.length > 20) throw new Error("Encaminhe para no máximo 20 conversas por vez.");
 

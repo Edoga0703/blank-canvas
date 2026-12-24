@@ -36,7 +36,10 @@ async function fetchAll(url: string, key: string) {
   let page: string | null = null;
   for (let i = 0; i < 20; i++) {
     const u = page ? `${url}&page=${encodeURIComponent(page)}` : url;
-    const res = await fetch(u, { headers: { Authorization: `Bearer ${key}` } });
+    const res = await fetch(u, {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(15000),
+    });
     if (!res.ok) {
       const body = await res.text();
       const err: any = new Error(body.slice(0, 300));
@@ -52,9 +55,15 @@ async function fetchAll(url: string, key: string) {
 }
 
 /** Gasto e tokens reais da conta OpenAI (requer chave de administrador). */
+const ALLOWED_OPENAI_RANGES = new Set<OpenAiRange>(["mes", "mes_anterior", "7d", "30d", "90d"]);
+
 export const getOpenAiSpend = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { range?: OpenAiRange }) => input ?? {})
+  .inputValidator((input?: { range?: OpenAiRange }) => {
+    const raw = typeof input?.range === "string" ? input.range : "mes";
+    const range: OpenAiRange = ALLOWED_OPENAI_RANGES.has(raw as OpenAiRange) ? (raw as OpenAiRange) : "mes";
+    return { range };
+  })
   .handler(async ({ data, context }) => {
     await assertSuper(context.supabase, context.userId);
 
@@ -120,12 +129,13 @@ export const getOpenAiSpend = createServerFn({ method: "POST" })
           .sort((a, b) => b.input + b.output - (a.input + a.output)),
       };
     } catch (e: any) {
+      console.error("[getOpenAiSpend] OpenAI API error:", e?.status, e?.message || e);
       return {
         configurado: false as const,
         motivo:
           e?.status === 401 || e?.status === 403
             ? "A chave informada não tem permissão de leitura de uso/custos (precisa ser uma chave de administrador)."
-            : `Falha ao consultar a OpenAI: ${e?.message ?? "erro desconhecido"}`,
+            : "Falha ao consultar a OpenAI no momento.",
       };
     }
   });
@@ -133,16 +143,29 @@ export const getOpenAiSpend = createServerFn({ method: "POST" })
 /** Salva o crédito total adicionado na conta OpenAI (ex.: recarga de US$ 5). */
 export const setOpenAiCredit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { totalUsd: number; desde: string }) => input)
+  .inputValidator((input: { totalUsd: number; desde: string }) => {
+    const totalUsd = Number(input?.totalUsd);
+    if (!Number.isFinite(totalUsd) || totalUsd < 0 || totalUsd > 1_000_000) {
+      throw new Error("Valor de crédito inválido.");
+    }
+    const desde = typeof input?.desde === "string" ? input.desde.trim() : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || Number.isNaN(Date.parse(`${desde}T00:00:00Z`))) {
+      throw new Error("Data de recarga inválida (use AAAA-MM-DD).");
+    }
+    return { totalUsd, desde };
+  })
   .handler(async ({ data, context }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await (supabaseAdmin as any).from("master_settings").upsert({
       key: "openai_credit_config",
-      value: { total_usd: Number(data.totalUsd) || 0, desde: data.desde },
+      value: { total_usd: data.totalUsd, desde: data.desde },
       updated_at: new Date().toISOString(),
     });
-    if (error) throw error;
+    if (error) {
+      console.error("[setOpenAiCredit] upsert error:", error.message);
+      throw new Error("Não foi possível salvar a configuração de crédito.");
+    }
     return { ok: true };
   });
 

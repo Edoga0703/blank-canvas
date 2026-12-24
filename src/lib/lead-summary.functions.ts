@@ -7,7 +7,7 @@ export const requestLeadSummary = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({
     cardId: z.string(),
     companyId: z.string().uuid(),
-    numero: z.string(),
+    numero: z.string().trim().min(1),
   }).parse(data))
   .handler(async ({ data, context }) => {
     const { companyId, numero } = data;
@@ -17,7 +17,28 @@ export const requestLeadSummary = createServerFn({ method: "POST" })
       .rpc("has_company_access", { _company_id: companyId });
     if (!acesso) throw new Error("Acesso negado a esta empresa.");
 
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(
+      context.supabase,
+      companyId,
+      context.userId,
+      "crm.view",
+      "Sem permissão para gerar resumo de conversas no CRM.",
+    );
+
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      throw new Error("Saldo de créditos de IA insuficiente para gerar o resumo.");
+    }
+
     const { gerarResumoHandoff } = await import("./handoff-summary.server");
 
     // Busca histórico de mensagens

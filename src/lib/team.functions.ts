@@ -606,7 +606,16 @@ export const setMemberActive = createServerFn({ method: "POST" })
       ativo: boolean;
       reassignStrategy?: OffboardingStrategy;
       targetAssigneeUserId?: string | null;
-    }) => d,
+    }) => ({
+      memberId: typeof d?.memberId === "string" ? d.memberId.trim() : "",
+      ativo: d?.ativo === true,
+      reassignStrategy: (["none", "unassign", "user", "round_robin"] as const).includes(d?.reassignStrategy as any)
+        ? d.reassignStrategy
+        : undefined,
+      targetAssigneeUserId: typeof d?.targetAssigneeUserId === "string" && d.targetAssigneeUserId.trim()
+        ? d.targetAssigneeUserId.trim()
+        : null,
+    }),
   )
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -652,7 +661,12 @@ export const setMemberActive = createServerFn({ method: "POST" })
 
 export const setMemberRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { memberId: string; role: "owner" | "admin" | "supervisor" | "marketing" | "atendente" }) => d)
+  .inputValidator((d: { memberId: string; role: "owner" | "admin" | "supervisor" | "marketing" | "atendente" }) => {
+    if (!(["owner", "admin", "supervisor", "marketing", "atendente"] as const).includes(d?.role as any)) {
+      throw new Error("Papel inválido.");
+    }
+    return { memberId: typeof d?.memberId === "string" ? d.memberId.trim() : "", role: d.role };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { companyId, role } = await getOwnedCompanyId(supabase, userId);
@@ -752,7 +766,21 @@ export const updateMember = createServerFn({ method: "POST" })
     department_ids?: string[];
     instance_ids?: string[];
     pipeline_ids?: string[];
-  }) => d)
+  }) => ({
+    memberId: typeof d?.memberId === "string" ? d.memberId.trim() : "",
+    nome: typeof d?.nome === "string" ? d.nome : undefined,
+    password: typeof d?.password === "string" ? d.password : undefined,
+    role: (["admin", "supervisor", "marketing", "atendente"] as const).includes(d?.role as any) ? d.role : undefined,
+    avatarBase64: typeof d?.avatarBase64 === "string" ? d.avatarBase64 : null,
+    max_chats: typeof d?.max_chats === "number" && Number.isFinite(d.max_chats) ? d.max_chats : undefined,
+    custom_role_id: typeof d?.custom_role_id === "string" ? d.custom_role_id : d?.custom_role_id === null ? null : undefined,
+    permissions_override: d?.permissions_override && typeof d.permissions_override === "object" && !Array.isArray(d.permissions_override)
+      ? d.permissions_override
+      : d?.permissions_override === null ? null : undefined,
+    department_ids: Array.isArray(d?.department_ids) ? d.department_ids.filter((v): v is string => typeof v === "string") : undefined,
+    instance_ids: Array.isArray(d?.instance_ids) ? d.instance_ids.filter((v): v is string => typeof v === "string") : undefined,
+    pipeline_ids: Array.isArray(d?.pipeline_ids) ? d.pipeline_ids.filter((v): v is string => typeof v === "string") : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const memberInfo = await getOwnedCompanyId(supabase, userId);
@@ -932,7 +960,15 @@ export const saveCompanyRole = createServerFn({ method: "POST" })
     base_role: "admin" | "atendente";
     permissions: Record<string, any>;
     ativo?: boolean;
-  }) => d)
+  }) => ({
+    id: typeof d?.id === "string" && d.id.trim() ? d.id.trim() : undefined,
+    nome: typeof d?.nome === "string" ? d.nome.trim().slice(0, 120) : "",
+    descricao: typeof d?.descricao === "string" ? d.descricao.trim().slice(0, 500) : undefined,
+    cor: typeof d?.cor === "string" && /^#[0-9a-fA-F]{6}$/.test(d.cor.trim()) ? d.cor.trim() : undefined,
+    base_role: d?.base_role === "admin" ? "admin" as const : "atendente" as const,
+    permissions: d?.permissions && typeof d.permissions === "object" && !Array.isArray(d.permissions) ? d.permissions : {},
+    ativo: d?.ativo !== false,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { companyId, role } = await getOwnedCompanyId(supabase, userId);
@@ -999,7 +1035,9 @@ export const recordLogin = createServerFn({ method: "POST" })
 
 export const listAuthLogs = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { limit?: number } | undefined) => d ?? {})
+  .inputValidator((d: { limit?: number } | undefined) => ({
+    limit: typeof d?.limit === "number" && Number.isFinite(d.limit) ? Math.floor(d.limit) : 200,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { companyId, role } = await getOwnedCompanyId(supabase, userId);
@@ -1082,7 +1120,10 @@ export const listAuditLogs = createServerFn({ method: "POST" })
 
 export const assertAndLogContactsExport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { formato: "meta" | "completo"; count?: number }) => d)
+  .inputValidator((d: { formato: "meta" | "completo"; count?: number }) => ({
+    formato: d?.formato === "completo" ? "completo" as const : "meta" as const,
+    count: typeof d?.count === "number" && Number.isFinite(d.count) ? Math.max(0, Math.floor(d.count)) : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { companyId } = await getOwnedCompanyId(supabase, userId);

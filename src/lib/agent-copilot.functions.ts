@@ -14,6 +14,22 @@ async function requireAdminCompany(supabase: any, userId: string): Promise<strin
   );
   return companyId as string;
 }
+
+async function assertCopilotWriteGate(companyId: string, requireAiCredits = false): Promise<void> {
+  const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+  await assertCompanyCanWrite(companyId);
+  if (requireAiCredits) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      throw new Error("Saldo de créditos de IA insuficiente para usar o Copiloto do Agente.");
+    }
+  }
+}
 import type {
   CopilotActionProposal,
   CopilotTurnResult,
@@ -487,16 +503,17 @@ export const askAgentCopilot = createServerFn({ method: "POST" })
       });
 
     return {
-      messages: d.messages,
-      agentId: d.agentId || null,
+      messages: d.messages.slice(-40),
+      agentId: typeof d.agentId === "string" ? d.agentId.trim() || null : null,
       tipo: d.tipo || "qualificacao",
-      sessionId: d.sessionId ? String(d.sessionId).trim() : null,
+      sessionId: typeof d.sessionId === "string" ? d.sessionId.trim() || null : null,
       attachments,
     };
   })
   .handler(async ({ context, data }): Promise<CopilotTurnResult> => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    await assertCopilotWriteGate(companyId, true);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const {
@@ -730,16 +747,17 @@ export const enqueueAgentCopilotJob = createServerFn({ method: "POST" })
         };
       });
     return {
-      messages: d.messages,
-      agentId: d.agentId || null,
+      messages: d.messages.slice(-40),
+      agentId: typeof d.agentId === "string" ? d.agentId.trim() || null : null,
       tipo: d.tipo || "qualificacao",
-      sessionId: d.sessionId ? String(d.sessionId).trim() : null,
+      sessionId: typeof d.sessionId === "string" ? d.sessionId.trim() || null : null,
       attachments,
     };
   })
   .handler(async ({ context, data }): Promise<{ jobId: string; sessionId?: string }> => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    await assertCopilotWriteGate(companyId, true);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
 
@@ -927,6 +945,7 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    await assertCopilotWriteGate(companyId, false);
     const { action } = data;
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -948,15 +967,23 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
             draft_updated_at: nowIso,
             draft_updated_by: userId,
           })
-          .eq("id", cfg.id);
-        if (draftErr) throw new Error(draftErr.message);
+          .eq("id", cfg.id)
+          .eq("company_id", companyId);
+        if (draftErr) {
+          console.error("[executeCopilotAction] draft update error:", draftErr.message);
+          throw new Error("Não foi possível salvar o rascunho do agente.");
+        }
         return;
       }
       const { error: upErr } = await (supabaseAdmin as any)
         .from("agent_config")
         .update({ ...updates, updated_at: nowIso })
-        .eq("id", cfg.id);
-      if (upErr) throw new Error(upErr.message);
+        .eq("id", cfg.id)
+        .eq("company_id", companyId);
+      if (upErr) {
+        console.error("[executeCopilotAction] live update error:", upErr.message);
+        throw new Error("Não foi possível atualizar a configuração do agente.");
+      }
       try {
         const { recordAgentConfigVersion } = await import("./agent-versions.server");
         await recordAgentConfigVersion(supabaseAdmin, {
@@ -1675,12 +1702,13 @@ export const executeCopilotAction = createServerFn({ method: "POST" })
 export const auditAgentRules = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { agentId?: string | null; tipo?: string }) => ({
-    agentId: d?.agentId || null,
-    tipo: d?.tipo || "qualificacao",
+    agentId: typeof d?.agentId === "string" ? d.agentId.trim() || null : null,
+    tipo: typeof d?.tipo === "string" ? d.tipo.trim() || "qualificacao" : "qualificacao",
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    await assertCopilotWriteGate(companyId, true);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
@@ -1784,17 +1812,19 @@ export const listAgentTools = createServerFn({ method: "POST" })
 export const toggleAgentTool = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { toolId: string; active: boolean }) => {
-    if (!d?.toolId) throw new Error("El ID de la herramienta es obligatorio.");
+    if (!d?.toolId || typeof d.toolId !== "string" || !d.toolId.trim()) {
+      throw new Error("El ID de la herramienta es obligatorio.");
+    }
     return {
-      toolId: String(d.toolId).trim(),
+      toolId: d.toolId.trim(),
       active: Boolean(d.active),
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    await assertCopilotWriteGate(companyId, false);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
 
     const { data: updated, error } = await (supabaseAdmin as any)
       .from("agent_tools")
@@ -1808,7 +1838,8 @@ export const toggleAgentTool = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (error) {
-      throw new Error(error.message || "Error al actualizar herramienta.");
+      console.error("[toggleAgentTool] DB error:", error.message);
+      throw new Error("Error al actualizar herramienta.");
     }
     if (!updated) {
       throw new Error("Herramienta no encontrada.");
@@ -1823,16 +1854,18 @@ export const toggleAgentTool = createServerFn({ method: "POST" })
 export const deleteAgentTool = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { toolId: string }) => {
-    if (!d?.toolId) throw new Error("El ID de la herramienta es obligatorio.");
+    if (!d?.toolId || typeof d.toolId !== "string" || !d.toolId.trim()) {
+      throw new Error("El ID de la herramienta es obligatorio.");
+    }
     return {
-      toolId: String(d.toolId).trim(),
+      toolId: d.toolId.trim(),
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAdminCompany(supabase, userId);
+    await assertCopilotWriteGate(companyId, false);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { getAgentCopilotContext, buildCopilotSystemPrompt } = await import("./agent-copilot.server");
 
     const { error } = await (supabaseAdmin as any)
       .from("agent_tools")
@@ -1841,7 +1874,8 @@ export const deleteAgentTool = createServerFn({ method: "POST" })
       .eq("id", data.toolId);
 
     if (error) {
-      throw new Error(error.message || "Error al eliminar herramienta.");
+      console.error("[deleteAgentTool] DB error:", error.message);
+      throw new Error("Error al eliminar herramienta.");
     }
 
     return { ok: true };

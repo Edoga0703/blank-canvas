@@ -214,6 +214,20 @@ export function MetaWhatsAppCoexistencePanel({
 
   const signupDataRef = useRef<{ wabaId?: string; phoneNumberId?: string }>({});
   const signupWaiterRef = useRef<(() => void) | null>(null);
+  const signupTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (signupTimerRef.current !== null) {
+        window.clearTimeout(signupTimerRef.current);
+        signupTimerRef.current = null;
+      }
+      signupWaiterRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -280,12 +294,20 @@ export function MetaWhatsAppCoexistencePanel({
       return Promise.resolve();
     }
     return new Promise((resolve) => {
+      if (signupTimerRef.current !== null) {
+        window.clearTimeout(signupTimerRef.current);
+      }
       const timer = window.setTimeout(() => {
+        signupTimerRef.current = null;
         signupWaiterRef.current = null;
         resolve();
       }, timeoutMs);
+      signupTimerRef.current = timer;
       signupWaiterRef.current = () => {
-        window.clearTimeout(timer);
+        if (signupTimerRef.current !== null) {
+          window.clearTimeout(signupTimerRef.current);
+          signupTimerRef.current = null;
+        }
         resolve();
       };
     });
@@ -315,6 +337,7 @@ export function MetaWhatsAppCoexistencePanel({
       window.FB.login(
         (response: any) => {
           void (async () => {
+            if (!mountedRef.current) return;
             const code = String(response?.authResponse?.code || "").trim();
             if (!code) {
               setBusy(false);
@@ -326,6 +349,7 @@ export function MetaWhatsAppCoexistencePanel({
             if (!signupDataRef.current.wabaId || !signupDataRef.current.phoneNumberId) {
               setStatusMsg(copy.waitingMetaIds);
               await waitForSignupData(5000);
+              if (!mountedRef.current) return;
             }
 
             const { wabaId, phoneNumberId } = signupDataRef.current;
@@ -346,13 +370,15 @@ export function MetaWhatsAppCoexistencePanel({
                   displayName: displayName.trim() || copy.defaultDisplayName,
                 },
               });
+              if (!mountedRef.current) return;
               setStatusMsg(null);
               await onSuccess();
             } catch (err: any) {
+              if (!mountedRef.current) return;
               setStatusMsg(null);
               setError(err?.message || copy.completeError);
             } finally {
-              setBusy(false);
+              if (mountedRef.current) setBusy(false);
             }
           })();
         },

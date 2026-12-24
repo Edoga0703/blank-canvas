@@ -103,7 +103,7 @@ export async function insertChatSystemEventServer(
 export const listChatInternalNotes = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; limit?: number }) => ({
-    numero: String(d?.numero ?? "").trim(),
+    numero: (typeof d?.numero === "string" ? d.numero : "").trim().slice(0, 64),
     limit: d?.limit,
   }))
   .handler(async ({ context, data }): Promise<ChatInternalNote[]> => {
@@ -132,10 +132,10 @@ export const createChatInternalNote = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     (d: { numero: string; body: string; mentionedUserIds?: string[]; contatoNome?: string | null }) => ({
-      numero: String(d?.numero ?? "").trim(),
-      body: String(d?.body ?? ""),
-      mentionedUserIds: Array.isArray(d?.mentionedUserIds) ? d.mentionedUserIds : [],
-      contatoNome: d?.contatoNome ?? null,
+      numero: (typeof d?.numero === "string" ? d.numero : "").trim().slice(0, 64),
+      body: typeof d?.body === "string" ? d.body : "",
+      mentionedUserIds: Array.isArray(d?.mentionedUserIds) ? d.mentionedUserIds.slice(0, 100) : [],
+      contatoNome: typeof d?.contatoNome === "string" ? d.contatoNome.trim().slice(0, 120) || null : null,
     }),
   )
   .handler(async ({ context, data }): Promise<ChatInternalNote> => {
@@ -260,12 +260,12 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
       prevOwnerName?: string | null;
       reason?: string | null;
     }) => ({
-      numero: String(d?.numero ?? "").trim(),
-      cardId: d?.cardId ? String(d.cardId).trim() : null,
-      contatoNome: d?.contatoNome ? String(d.contatoNome).trim() : null,
-      prevOwnerId: d?.prevOwnerId ? String(d.prevOwnerId).trim() : null,
-      prevOwnerName: d?.prevOwnerName ? String(d.prevOwnerName).trim() : null,
-      reason: d?.reason ? String(d.reason).trim().slice(0, 400) : null,
+      numero: (typeof d?.numero === "string" ? d.numero : "").trim().slice(0, 64),
+      cardId: typeof d?.cardId === "string" ? d.cardId.trim().slice(0, 64) || null : null,
+      contatoNome: typeof d?.contatoNome === "string" ? d.contatoNome.trim().slice(0, 120) || null : null,
+      prevOwnerId: typeof d?.prevOwnerId === "string" && UUID_RE.test(d.prevOwnerId.trim()) ? d.prevOwnerId.trim() : null,
+      prevOwnerName: typeof d?.prevOwnerName === "string" ? d.prevOwnerName.trim().slice(0, 120) || null : null,
+      reason: typeof d?.reason === "string" ? d.reason.trim().slice(0, 400) || null : null,
     }),
   )
   .handler(async ({ context, data }) => {
@@ -460,8 +460,8 @@ export const takeChatWithAudit = createServerFn({ method: "POST" })
 export const recordCloseChatAudit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; keepOwner: boolean }) => ({
-    numero: String(d?.numero ?? "").trim(),
-    keepOwner: Boolean(d?.keepOwner),
+    numero: (typeof d?.numero === "string" ? d.numero : "").trim().slice(0, 64),
+    keepOwner: d?.keepOwner === true,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -487,8 +487,8 @@ export const recordCloseChatAudit = createServerFn({ method: "POST" })
 export const releaseChatWithAudit = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; cardId?: string | null }) => ({
-    numero: String(d?.numero ?? "").trim(),
-    cardId: d?.cardId ? String(d.cardId) : null,
+    numero: (typeof d?.numero === "string" ? d.numero : "").trim().slice(0, 64),
+    cardId: typeof d?.cardId === "string" ? d.cardId.trim().slice(0, 64) || null : null,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;

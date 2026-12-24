@@ -43,7 +43,34 @@ export const updateCsatConfig = createServerFn({ method: "POST" })
     destinoPipelineId?: string | null; destinoStageId?: string | null;
     formato?: string; pedirComentario?: boolean; textoComentario?: string | null;
     textoAgradecimento?: string | null; enviarAoFinalizar?: boolean;
-  }) => d)
+  }) => {
+    const bool = (v: unknown, name: string) => {
+      if (typeof v !== "boolean") throw new Error(`Valor inválido: ${name}`);
+      return v;
+    };
+    const optBool = (v: unknown, name: string) =>
+      v === undefined ? undefined : bool(v, name);
+    const optText = (v: unknown, max: number) =>
+      v === undefined || v === null ? v
+        : typeof v === "string" ? v.trim().slice(0, max) : null;
+    const optId = (v: unknown) =>
+      v === undefined || v === null ? v
+        : typeof v === "string" && v.trim() ? v.trim().slice(0, 64) : null;
+    return {
+      pergunta: typeof d?.pergunta === "string" ? d.pergunta.trim().slice(0, 500) : "",
+      ativo: bool(d?.ativo, "ativo"),
+      moverPosVenda: bool(d?.moverPosVenda, "moverPosVenda"),
+      autoGanho: bool(d?.autoGanho, "autoGanho"),
+      destinoPipelineId: optId(d?.destinoPipelineId),
+      destinoStageId: optId(d?.destinoStageId),
+      formato: d?.formato === undefined ? undefined
+        : d.formato === "chat" ? "chat" : "link",
+      pedirComentario: optBool(d?.pedirComentario, "pedirComentario"),
+      textoComentario: optText(d?.textoComentario, 1000),
+      textoAgradecimento: optText(d?.textoAgradecimento, 1000),
+      enviarAoFinalizar: optBool(d?.enviarAoFinalizar, "enviarAoFinalizar"),
+    };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);

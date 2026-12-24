@@ -23,7 +23,7 @@ export const buscarContatosAgenda = createServerFn({ method: "POST" })
       resolvedPerms.isSuperAdmin ||
       hasPermission(resolvedPerms.permissions, "crm.view_all") ||
       hasPermission(resolvedPerms.permissions, "relatorios.view");
-    const q = String(data?.q || data?.busca || "").trim();
+    const q = (typeof data?.q === "string" ? data.q : typeof data?.busca === "string" ? data.busca : "").trim().slice(0, 120);
 
     let query = supabase
       .from("crm_cards")
@@ -74,13 +74,13 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
     await (await import("./billing/access.server")).assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const nome = String(data?.cartaoNome ?? "").trim();
-    const digitos = String(data?.cartaoNumero ?? "").replace(/\D/g, "");
+    const nome = (typeof data?.cartaoNome === "string" ? data.cartaoNome : "").trim().slice(0, 120);
+    const digitos = (typeof data?.cartaoNumero === "string" ? data.cartaoNumero : "").replace(/\D/g, "");
     if (!nome) throw new Error("Informe o nome do contato.");
     if (digitos.length < 8 || digitos.length > 15) throw new Error("Informe um número de telefone válido.");
     const telefone = `+${digitos}`;
 
-    const destino = String(data.numero ?? "").trim();
+    const destino = (typeof data?.numero === "string" ? data.numero : "").trim().slice(0, 64);
     if (!destino) throw new Error("Conversa inválida.");
     if (destino.includes("@g.us")) {
       throw new Error("O envio para grupos não está habilitado.");
@@ -135,7 +135,7 @@ export const enviarCartaoContato = createServerFn({ method: "POST" })
       company_id: companyId,
       user_id: userId,
       numero: destino,
-      contato_nome: data?.contatoNome ?? null,
+      contato_nome: typeof data?.contatoNome === "string" ? data.contatoNome.trim().slice(0, 120) || null : null,
       direcao: "saida",
       autor: "humano",
       texto: `👤 ${nome}\n${telefone}`,

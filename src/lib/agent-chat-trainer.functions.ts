@@ -51,18 +51,37 @@ export const getChatTrainingSampleFn = createServerFn({ method: "POST" })
     return { contacts };
   });
 
+async function assertTrainerWriteGate(companyId: string, requireAiCredits = false): Promise<void> {
+  const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+  await assertCompanyCanWrite(companyId);
+  if (requireAiCredits) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      throw new Error("Saldo de créditos de IA insuficiente para entrenar el agente.");
+    }
+  }
+}
+
 export const analyzeChatTrainingBatchFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { agentId: string; contacts: ChatTrainingSampleCard[] }) => {
-    if (!d?.agentId) throw new Error("agentId requerido.");
+    if (!d?.agentId || typeof d.agentId !== "string" || !d.agentId.trim()) {
+      throw new Error("agentId requerido.");
+    }
     return {
-      agentId: String(d.agentId).trim(),
+      agentId: d.agentId.trim(),
       contacts: Array.isArray(d?.contacts) ? d.contacts.slice(0, 6) : [],
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAgentManagerCompany(supabase, userId);
+    await assertTrainerWriteGate(companyId, true);
     const { analyzeChatTrainingBatch } = await import("./agent-chat-trainer.server");
     return await analyzeChatTrainingBatch({
       companyId,
@@ -79,16 +98,19 @@ export const synthesizeChatTrainingFn = createServerFn({ method: "POST" })
     mode: ChatTrainingMode;
     batches: ChatTrainingBatchOutput[];
   }) => {
-    if (!d?.agentId) throw new Error("agentId requerido.");
+    if (!d?.agentId || typeof d.agentId !== "string" || !d.agentId.trim()) {
+      throw new Error("agentId requerido.");
+    }
     return {
-      agentId: String(d.agentId).trim(),
+      agentId: d.agentId.trim(),
       mode: (d?.mode === "won" || d?.mode === "human_intervention" ? d.mode : "recent") as ChatTrainingMode,
-      batches: Array.isArray(d?.batches) ? d.batches : [],
+      batches: Array.isArray(d?.batches) ? d.batches.slice(0, 20) : [],
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAgentManagerCompany(supabase, userId);
+    await assertTrainerWriteGate(companyId, true);
     const { synthesizeChatTraining } = await import("./agent-chat-trainer.server");
     return await synthesizeChatTraining({
       companyId,
@@ -102,15 +124,18 @@ export const synthesizeChatTrainingFn = createServerFn({ method: "POST" })
 export const applyChatTrainingToDraftFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { agentId: string; proposals: ChatTrainingProposal[] }) => {
-    if (!d?.agentId) throw new Error("agentId requerido.");
+    if (!d?.agentId || typeof d.agentId !== "string" || !d.agentId.trim()) {
+      throw new Error("agentId requerido.");
+    }
     return {
-      agentId: String(d.agentId).trim(),
-      proposals: Array.isArray(d?.proposals) ? d.proposals : [],
+      agentId: d.agentId.trim(),
+      proposals: Array.isArray(d?.proposals) ? d.proposals.slice(0, 50) : [],
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAgentManagerCompany(supabase, userId);
+    await assertTrainerWriteGate(companyId, false);
     const { applyChatTrainingProposalsToDraft } = await import("./agent-chat-trainer.server");
     return await applyChatTrainingProposalsToDraft({
       companyId,

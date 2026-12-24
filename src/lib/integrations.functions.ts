@@ -24,14 +24,22 @@ export const saveWebhook = createServerFn({ method: "POST" })
   .inputValidator((d: { id?: string; nome: string; url: string; eventos: string[]; ativo: boolean }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    if (!/^https?:\/\//.test(data.url)) throw new Error("URL deve começar com http(s)://");
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim().slice(0, 120);
+    if (!nome) throw new Error("Nome obrigatório.");
+    const url = (typeof data?.url === "string" ? data.url : "").trim().slice(0, 2048);
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) throw new Error("URL deve começar com http(s)://");
+    const EVENTOS_OK = new Set(["message.received", "message.sent", "lead.created", "lead.won", "lead.lost", "csat.responded"]);
+    const eventos = Array.isArray(data?.eventos)
+      ? Array.from(new Set(data.eventos.filter((e): e is string => typeof e === "string" && EVENTOS_OK.has(e))))
+      : [];
     const { capacidadeAtiva } = await import("@/lib/plugin-gate.server");
     if (!(await capacidadeAtiva(context.supabase, cid, "webhooks-out"))) {
       throw new Error("Instale o plugin Webhooks na Loja de Plugins para configurar webhooks.");
     }
-    const payload = { company_id: cid, nome: data.nome, url: data.url, eventos: data.eventos, ativo: data.ativo };
-    if (data.id) {
-      const { error } = await context.supabase.from("webhook_endpoint").update(payload).eq("id", data.id).eq("company_id", cid);
+    const payload = { company_id: cid, nome, url, eventos, ativo: data?.ativo === true };
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (id) {
+      const { error } = await context.supabase.from("webhook_endpoint").update(payload).eq("id", id).eq("company_id", cid);
       if (error) throw new Error(error.message);
     } else {
       const { error } = await context.supabase.from("webhook_endpoint").insert(payload);
@@ -45,7 +53,9 @@ export const deleteWebhook = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
-    const { error } = await context.supabase.from("webhook_endpoint").delete().eq("id", data.id).eq("company_id", cid);
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("Webhook inválido.");
+    const { error } = await context.supabase.from("webhook_endpoint").delete().eq("id", id).eq("company_id", cid);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -280,10 +290,12 @@ export const revokeApiToken = createServerFn({ method: "POST" })
     const cid = await resolveCompanyId(context.supabase, context.userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(context.supabase, cid, context.userId, "integracoes.manage");
+    const tokenId = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!tokenId) throw new Error("Token inválido.");
     const { data: revoked, error } = await (context.supabase as any)
       .from("api_token")
       .update({ revogado: true, updated_at: new Date().toISOString() })
-      .eq("id", data.id)
+      .eq("id", tokenId)
       .eq("company_id", cid)
       .eq("revogado", false)
       .select("id")
@@ -295,7 +307,7 @@ export const revokeApiToken = createServerFn({ method: "POST" })
         company_id: cid,
         user_id: context.userId,
         acao: "api_token_revoked",
-        detalhes: { token_id: data.id },
+        detalhes: { token_id: tokenId },
       });
     } catch {}
     return { ok: true };
@@ -307,13 +319,15 @@ export const testWebhook = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyId(context.supabase, context.userId);
+    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    if (!id) throw new Error("Webhook inválido.");
     const { emitWebhook } = await import("./webhooks.server");
-    await emitWebhook(cid, "message.received", { teste: true, mensagem: "Disparo de teste do Capiconversa CRM" }, data.id);
+    await emitWebhook(cid, "message.received", { teste: true, mensagem: "Disparo de teste do Capiconversa CRM" }, id);
     const { data: log } = await context.supabase
       .from("webhook_delivery_log")
       .select("status_code, erro")
       .eq("company_id", cid)
-      .eq("endpoint_id", data.id)
+      .eq("endpoint_id", id)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();

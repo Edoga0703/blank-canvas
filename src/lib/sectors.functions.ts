@@ -47,7 +47,7 @@ export const transferToSector = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      numero: z.string().min(3),
+      numero: z.string().trim().min(3).max(64),
       department_id: z.string().uuid().nullable(),
     }),
   )
@@ -164,7 +164,7 @@ export const encaminharCard = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      numero: z.string().min(3),
+      numero: z.string().trim().min(3).max(64),
       department_id: z.string().uuid().nullable().optional(),
       stage_id: z.string().uuid().nullable(),
       owner_id: z.string().uuid().nullable().optional(),
@@ -322,7 +322,7 @@ export const encaminharCard = createServerFn({ method: "POST" })
 /** Atendente aceita ou recusa um convite de atendimento encaminhado para ele. */
 export const responderTransferencia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ numero: z.string().min(3), aceitar: z.boolean() }))
+  .inputValidator(z.object({ numero: z.string().trim().min(3).max(64), aceitar: z.boolean() }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);

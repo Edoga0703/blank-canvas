@@ -410,7 +410,7 @@ export const gerarTextoAgendamento = createServerFn({ method: "POST" })
       console.error("[agendamentos] gerarTextoAgendamento error:", err?.message || err);
       return {
         texto: "",
-        error: String(err?.message || "No se pudo generar el texto con IA.").slice(0, 260),
+        error: "No se pudo generar el texto con IA.",
       };
     }
   });

@@ -35,7 +35,7 @@ export const saveTemplate = createServerFn({ method: "POST" })
       throw new Error("Atalho: 2-40 caracteres, só letras, números, _ ou -");
     }
     if (texto.length < 1) throw new Error("Texto obrigatório");
-    return { id: d?.id, atalho: atalho.toLowerCase(), texto };
+    return { id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) || undefined : undefined, atalho: atalho.toLowerCase(), texto };
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
@@ -58,8 +58,8 @@ export const saveTemplate = createServerFn({ method: "POST" })
 export const deleteTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => {
-    if (!d?.id) throw new Error("id obrigatório");
-    return { id: d.id };
+    if (typeof d?.id !== "string" || !d.id.trim()) throw new Error("id obrigatório");
+    return { id: d.id.trim().slice(0, 64) };
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
@@ -78,8 +78,20 @@ export const saveBusinessHours = createServerFn({ method: "POST" })
     const m = (typeof d?.mensagem === "string" ? d?.mensagem : "").trim().slice(0, 600);
     if (!m) throw new Error("Mensagem fora do horário obrigatória");
     const h = d?.horarios;
-    if (!h || typeof h !== "object") throw new Error("Horários inválidos");
-    return { horarios: h, mensagem: m };
+    if (!h || typeof h !== "object" || Array.isArray(h)) throw new Error("Horários inválidos");
+    const hhmm = (v: unknown) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+    let timezone = typeof h.timezone === "string" ? h.timezone.trim().slice(0, 64) : "America/Sao_Paulo";
+    try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }); } catch { timezone = "America/Sao_Paulo"; }
+    const diasIn = h.dias && typeof h.dias === "object" && !Array.isArray(h.dias) ? h.dias : {};
+    const dias: Record<string, any> = {};
+    for (const k of ["0", "1", "2", "3", "4", "5", "6"]) {
+      const day = diasIn[k];
+      if (!day || typeof day !== "object" || Array.isArray(day)) { dias[k] = null; continue; }
+      const abre = hhmm(day.abre); const fecha = hhmm(day.fecha);
+      if (!abre || !fecha) { dias[k] = null; continue; }
+      dias[k] = { abre, fecha, pausa_ativa: day.pausa_ativa === true, pausa_abre: hhmm(day.pausa_abre) ?? "12:00", pausa_fecha: hhmm(day.pausa_fecha) ?? "13:00" };
+    }
+    return { horarios: { enabled: h.enabled === true, timezone, dias }, mensagem: m };
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);

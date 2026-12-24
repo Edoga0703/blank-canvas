@@ -26,7 +26,7 @@ export const addAgentExample = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
 
     const query = supabase
       .from("agent_config")
@@ -56,8 +56,12 @@ export const addAgentExample = createServerFn({ method: "POST" })
           draft_updated_at: new Date().toISOString(),
           draft_updated_by: userId,
         })
-        .eq("id", cfg.id);
-      if (error) throw new Error(error.message);
+        .eq("id", cfg.id)
+        .eq("company_id", companyId);
+      if (error) {
+        console.error("[addAgentExample] draft update error:", error.message);
+        throw new Error("Não foi possível salvar o exemplo no rascunho.");
+      }
       return { ok: true, total: next.length, savedToDraft: true };
     }
 
@@ -66,8 +70,12 @@ export const addAgentExample = createServerFn({ method: "POST" })
     const { error } = await supabase
       .from("agent_config")
       .update({ exemplos_few_shot: next as any })
-      .eq("id", cfg.id);
-    if (error) throw new Error(error.message);
+      .eq("id", cfg.id)
+      .eq("company_id", companyId);
+    if (error) {
+      console.error("[addAgentExample] update error:", error.message);
+      throw new Error("Não foi possível salvar o exemplo do agente.");
+    }
     return { ok: true, total: next.length, savedToDraft: false };
   });
 
@@ -176,7 +184,7 @@ export const analyzeBusinessBrief = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true, requireCredits: true });
     const { lovableAiChat } = await import("./lovable-ai.server");
     const lang = await resolveBriefLanguage(supabase, companyId, data.language, data.agentId);
 
@@ -323,7 +331,7 @@ export const generateAgentConfig = createServerFn({ method: "POST" })
 
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true, requireCredits: true });
     const { lovableAiChat } = await import("./lovable-ai.server");
     const { buildSystemPrompt } = await import("./ai-prompt");
     const lang = await resolveBriefLanguage(supabase, companyId, data.language, data.agentId);
@@ -450,24 +458,33 @@ export const listAgents = createServerFn({ method: "GET" })
 
 export const deleteAgent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => {
+    const id = typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "";
+    if (!id) throw new Error("ID do agente é obrigatório.");
+    return { id };
+  })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { error } = await supabase.from("agent_config").delete().eq("id", data.id).eq("company_id", companyId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[deleteAgent] error:", error.message);
+      throw new Error("Não foi possível excluir o agente.");
+    }
     return { ok: true };
   });
 
 export const updateAgentAvatar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { agentId: string; traits: any; avatarUrl?: string }) => {
-    if (!d.agentId) throw new Error("ID do agente é obrigatório.");
-    return d;
+    const agentId = typeof d?.agentId === "string" ? d.agentId.trim().slice(0, 64) : "";
+    if (!agentId) throw new Error("ID do agente é obrigatório.");
+    const avatarUrl = typeof d?.avatarUrl === "string" ? d.avatarUrl.trim().slice(0, 2000) : undefined;
+    return { agentId, traits: d?.traits ?? null, avatarUrl };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     
     // 1. Atualiza o avatar_url no banco de dados
     const { error } = await supabase
@@ -479,7 +496,10 @@ export const updateAgentAvatar = createServerFn({ method: "POST" })
       .eq("id", data.agentId)
       .eq("company_id", companyId);
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[updateAgentAvatar] error:", error.message);
+      throw new Error("Não foi possível atualizar o avatar do agente.");
+    }
     
     // 2. Resolve o userId do agente (ou da empresa) para invalidar o cache
     // Buscamos o user_id dono dessa config para garantir que o cache de resolveCompanyIdCached seja limpo
@@ -487,7 +507,8 @@ export const updateAgentAvatar = createServerFn({ method: "POST" })
       .from("agent_config")
       .select("user_id, company_id")
       .eq("id", data.agentId)
-      .single();
+      .eq("company_id", companyId)
+      .maybeSingle();
 
     if (config?.user_id) {
       const { invalidateCompanyCache } = await import("./company-cache");
@@ -504,12 +525,14 @@ export const generateAgentAvatar = createServerFn({ method: "POST" })
     customPrompt?: string; 
     traits?: any 
   }) => {
-    if (!d.agentId) throw new Error("ID do agente é obrigatório.");
-    return d;
+    const agentId = typeof d?.agentId === "string" ? d.agentId.trim().slice(0, 64) : "";
+    if (!agentId) throw new Error("ID do agente é obrigatório.");
+    const customPrompt = typeof d?.customPrompt === "string" ? d.customPrompt.trim().slice(0, 1000) : undefined;
+    return { agentId, customPrompt, traits: d?.traits ?? null };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true, requireCredits: true });
 
     // 1. Busca info do agente para compor o prompt se não houver um customizado
     const { data: agent } = await supabase
@@ -546,7 +569,7 @@ export const generateAgentAvatar = createServerFn({ method: "POST" })
 
     let blob: Blob;
     try {
-      const imgRes = await fetch(avatarImgUrl);
+      const imgRes = await fetch(avatarImgUrl, { signal: AbortSignal.timeout(15000) });
       if (!imgRes.ok) throw new Error("Falha ao obter imagem");
       blob = await imgRes.blob();
     } catch {
@@ -561,7 +584,10 @@ export const generateAgentAvatar = createServerFn({ method: "POST" })
       .from("agent-avatars")
       .upload(fileName, blob, { contentType: "image/png", upsert: true });
 
-    if (uploadError) throw new Error(`Falha no upload: ${uploadError.message}`);
+    if (uploadError) {
+      console.error("[generateAgentAvatar] upload error:", uploadError.message);
+      throw new Error("Não foi possível salvar o avatar gerado.");
+    }
 
     // bucket é privado → URL assinada de longa duração
     const { data: signed } = await supabase.storage
@@ -577,10 +603,14 @@ export const generateAgentAvatar = createServerFn({ method: "POST" })
         avatar_prompt: basePrompt,
         avatar_traits: data.traits || null
       } as any)
-      .eq("id", data.agentId);
+      .eq("id", data.agentId)
+      .eq("company_id", companyId);
 
 
-    if (updateError) throw new Error(updateError.message);
+    if (updateError) {
+      console.error("[generateAgentAvatar] update error:", updateError.message);
+      throw new Error("Não foi possível atualizar o avatar do agente.");
+    }
 
     return { avatarUrl: publicUrl };
   });
@@ -593,7 +623,7 @@ export const updateAgentKnowledgeFiles = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { error } = await supabase
       .from("agent_config")
       .update({ 
@@ -602,7 +632,10 @@ export const updateAgentKnowledgeFiles = createServerFn({ method: "POST" })
       .eq("id", data.agentId)
       .eq("company_id", companyId);
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[updateAgentKnowledgeFiles] error:", error.message);
+      throw new Error("Não foi possível atualizar os arquivos de conhecimento.");
+    }
 
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -631,7 +664,7 @@ export const indexAgentKnowledge = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { extractKnowledgeText } = await import("./knowledge-extract.server");
 
     const { data: agent, error: agErr } = await supabase
@@ -640,7 +673,10 @@ export const indexAgentKnowledge = createServerFn({ method: "POST" })
       .eq("id", data.agentId)
       .eq("company_id", companyId)
       .maybeSingle();
-    if (agErr) throw new Error(agErr.message);
+    if (agErr) {
+      console.error("[indexAgentKnowledge] error:", agErr.message);
+      throw new Error("Não foi possível carregar os arquivos de conhecimento.");
+    }
 
     const files: any[] = Array.isArray((agent as any)?.knowledge_files)
       ? ((agent as any).knowledge_files as any[])
@@ -704,7 +740,11 @@ export const indexAgentKnowledge = createServerFn({ method: "POST" })
 // papel do usuário antes de gravar — evita erros de RLS por contexto
 // desatualizado no navegador.
 // ────────────────────────────────────────────────────────────────────────
-async function requireAdminCompany(supabase: any, userId: string) {
+async function requireAdminCompany(
+  supabase: any,
+  userId: string,
+  opts?: { requireWrite?: boolean; requireCredits?: boolean },
+) {
   const { resolveCompanyIdCached } = await import("./company-cache");
   const companyId = await resolveCompanyIdCached(supabase, userId);
   const { assertPermission } = await import("./permissions.server");
@@ -715,6 +755,21 @@ async function requireAdminCompany(supabase: any, userId: string) {
     "agente.manage",
     "Sem permissão para gerenciar agentes de IA e base de conhecimento.",
   );
+  if (opts?.requireWrite || opts?.requireCredits) {
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
+  }
+  if (opts?.requireCredits) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: compBilling } = await (supabaseAdmin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", companyId)
+      .maybeSingle();
+    if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+      throw new Error("Saldo de créditos de IA esgotado. Recarregue seus créditos para continuar.");
+    }
+  }
   return companyId as string;
 }
 
@@ -730,7 +785,7 @@ export const saveAgentConfig = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
 
     const {
       id: _i,
@@ -891,7 +946,7 @@ export const updateAgentChannels = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
 
     const { data: existing, error: fetchErr } = await supabase
       .from("agent_config")
@@ -947,7 +1002,7 @@ export const createAgent = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const lang = await resolveBriefLanguage(supabase, companyId, data.language, null);
     const defaultStyle =
       lang === "en"
@@ -1068,7 +1123,7 @@ export const applyAgentSuggestion = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
 
     let query = supabase.from("agent_config").select("id, regras_rigidas").eq("company_id", companyId);
     if (data.agentId) {
@@ -1089,8 +1144,12 @@ export const applyAgentSuggestion = createServerFn({ method: "POST" })
     const { error: upErr } = await supabase
       .from("agent_config")
       .update({ regras_rigidas: updatedRegras, updated_at: new Date().toISOString() })
-      .eq("id", cfg.id);
-    if (upErr) throw new Error(`Falha ao atualizar regras do agente: ${upErr.message}`);
+      .eq("id", cfg.id)
+      .eq("company_id", companyId);
+    if (upErr) {
+      console.error("[applyAgentSuggestion] update error:", upErr.message);
+      throw new Error("Falha ao atualizar regras do agente.");
+    }
 
     const { data: auditRow } = await supabase
       .from("audit_log")
@@ -1109,7 +1168,8 @@ export const applyAgentSuggestion = createServerFn({ method: "POST" })
             approved_at: new Date().toISOString(),
           },
         })
-        .eq("id", data.suggestionId);
+        .eq("id", data.suggestionId)
+        .eq("company_id", companyId);
     }
 
     return { ok: true, regras_rigidas: updatedRegras };
@@ -1123,7 +1183,7 @@ export const dismissAgentSuggestion = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
 
     const { data: auditRow } = await supabase
       .from("audit_log")
@@ -1142,7 +1202,8 @@ export const dismissAgentSuggestion = createServerFn({ method: "POST" })
             dismissed_at: new Date().toISOString(),
           },
         })
-        .eq("id", data.suggestionId);
+        .eq("id", data.suggestionId)
+        .eq("company_id", companyId);
     }
 
     return { ok: true };
@@ -1325,7 +1386,7 @@ export const simulateSuggestionFix = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true, requireCredits: true });
     return executeSuggestionSimulation(supabase, companyId, data);
   });
 
@@ -1334,7 +1395,7 @@ export const runAutoRegressionTests = createServerFn({ method: "POST" })
   .inputValidator((d?: { agentId?: string | null; tipo?: string }) => d || {})
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true, requireCredits: true });
 
     const { data: suggestions, error } = await supabase
       .from("audit_log")
@@ -1368,9 +1429,10 @@ export const runAutoRegressionTests = createServerFn({ method: "POST" })
         if (sim?.doubt_resolved) resolvedCount++;
         results.push(sim);
       } catch (err: any) {
+        console.error("[runAutoRegressionTests] simulation error:", err?.message || err);
         results.push({
           suggestionId: sug.id,
-          error: err?.message || "Falha na simulação",
+          error: "Falha na simulação",
           doubt_resolved: false,
         });
       }
@@ -1417,7 +1479,7 @@ export const rollbackAgentVersion = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: ver, error: verErr } = await (supabaseAdmin as any)
@@ -1479,7 +1541,7 @@ export const publishAgentDraft = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { DRAFT_ALLOWED_FIELDS, recordAgentConfigVersion } = await import("./agent-versions.server");
 
@@ -1491,7 +1553,8 @@ export const publishAgentDraft = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (fetchErr || !liveRow) {
-      throw new Error(fetchErr?.message || "Agente no encontrado.");
+      if (fetchErr) console.error("[publishAgentDraft] fetch error:", fetchErr.message);
+      throw new Error("Agente no encontrado.");
     }
 
     const draft = liveRow.draft_config;
@@ -1558,7 +1621,7 @@ export const discardAgentDraft = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: refreshed, error } = await (supabaseAdmin as any)
@@ -1573,7 +1636,10 @@ export const discardAgentDraft = createServerFn({ method: "POST" })
       .select("*")
       .maybeSingle();
 
-    if (error) throw new Error(`Error al descartar borrador: ${error.message}`);
+    if (error) {
+      console.error("[discardAgentDraft] error:", error.message);
+      throw new Error("Error al descartar borrador.");
+    }
     return { ok: true, config: refreshed };
   });
 
@@ -1590,7 +1656,7 @@ export const setAgentStudioMode = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
-    const companyId = await requireAdminCompany(supabase, userId);
+    const companyId = await requireAdminCompany(supabase, userId, { requireWrite: true });
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: current } = await (supabaseAdmin as any)

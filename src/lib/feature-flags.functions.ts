@@ -34,7 +34,24 @@ export const updateFeatureFlag = createServerFn({ method: "POST" })
     key: string;
     rollout?: FeatureRollout;
     beta_company_ids?: string[];
-  }) => input)
+  }) => {
+    if (typeof input?.key !== "string" || !input.key.trim()) {
+      throw new Error("Flag inválida");
+    }
+    if (input.rollout !== undefined &&
+        !(["interno", "beta", "publico"] as const).includes(input.rollout as any)) {
+      throw new Error("Rollout inválido");
+    }
+    let betaIds: string[] | undefined;
+    if (input.beta_company_ids !== undefined) {
+      if (!Array.isArray(input.beta_company_ids) || input.beta_company_ids.length > 500 ||
+          input.beta_company_ids.some((id) => typeof id !== "string" || !id.trim())) {
+        throw new Error("Empresas beta inválidas");
+      }
+      betaIds = [...new Set(input.beta_company_ids.map((id) => id.trim()))];
+    }
+    return { key: input.key.trim(), rollout: input.rollout, beta_company_ids: betaIds };
+  })
   .handler(async ({ data, context }) => {
     const { data: isSuper } = await context.supabase.rpc("is_super_admin");
     if (!isSuper) throw new Error("Acesso negado");

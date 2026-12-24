@@ -39,6 +39,11 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
   const [pairCode, setPairCode] = useState<string | null>(null);
   const [requestingCode, setRequestingCode] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const openRef = useRef(open);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     setQr(initialQr && initialQr.startsWith("data:image/") ? initialQr : null);
@@ -53,9 +58,14 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
       if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
       return;
     }
+    let cancelled = false;
+    let inFlight = false;
     const tick = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const r: any = await check({ data: { instanceName } });
+        if (cancelled) return;
         if (r?.qrBase64 && typeof r.qrBase64 === "string") {
           const formatted = r.qrBase64.startsWith("data:image/")
             ? r.qrBase64
@@ -64,15 +74,23 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
         }
         if (r?.status) setStatus(r.status);
         if (r?.status === "connected") {
+          cancelled = true;
+          if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
           toast.success(tr("¡WhatsApp conectado con éxito!", "WhatsApp conectado com sucesso!", "WhatsApp connected successfully!"));
           onConnected?.();
           onOpenChange(false);
         }
       } catch {}
+      finally {
+        inFlight = false;
+      }
     };
     void tick();
-    pollRef.current = setInterval(tick, 2500);
-    return () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } };
+    pollRef.current = setInterval(() => { void tick(); }, 2500);
+    return () => {
+      cancelled = true;
+      if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+    };
   }, [open, instanceName]);
 
   async function refreshQr() {
@@ -116,7 +134,9 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
       let lastQr: string | null = null;
       // Alguns servidores demoram a emitir o código; tenta por alguns segundos.
       for (let attempt = 0; attempt < 4; attempt++) {
+        if (!openRef.current) return;
         const r: any = await connect({ data: { instanceName, createNew: false, phone: normalized } });
+        if (!openRef.current) return;
         if (r?.qrBase64) lastQr = r.qrBase64;
         const code = r?.pairingCode || null;
         if (code) {
@@ -133,6 +153,7 @@ export function QrCodeDialog({ open, instanceName, initialQr, onOpenChange, onCo
         }
         await new Promise((res) => setTimeout(res, 2500));
       }
+      if (!openRef.current) return;
       // Servidor não emite código de pareamento: cai para o QR Code automaticamente.
       if (lastQr) setQr(lastQr);
       setMode("qr");

@@ -71,20 +71,21 @@ export const saveQuickReply = createServerFn({ method: "POST" })
     }
     const texto = (typeof d.texto === "string" ? d.texto : "").slice(0, 4000) || null;
     if (tipo === "texto" && !texto) throw new Error("Texto obrigatório");
-    if (tipo !== "texto" && !d.media_url) throw new Error("Mídia obrigatória");
+    const mediaUrl = typeof d.media_url === "string" ? d.media_url.trim().slice(0, 4096) : "";
+    if (tipo !== "texto" && !/^https:\/\//i.test(mediaUrl)) throw new Error("Mídia obrigatória");
     const categoriaRaw = (typeof d.categoria === "string" && d.categoria ? d.categoria : "Geral").trim().slice(0, 60) || "Geral";
     const categoria = RESERVED_QUICK_REPLY_CATEGORIES.has(categoriaRaw) ? "Geral" : categoriaRaw;
     return {
-      id: d.id,
+      id: typeof d.id === "string" ? d.id.trim().slice(0, 64) || undefined : undefined,
       atalho,
       titulo: (typeof d.titulo === "string" ? d.titulo : "").trim().slice(0, 120) || null,
       categoria,
       tipo,
       texto,
-      media_url: d.media_url || null,
-      media_mime: d.media_mime || null,
-      media_nome: d.media_nome || null,
-      favorito: !!d.favorito,
+      media_url: mediaUrl || null,
+      media_mime: typeof d.media_mime === "string" ? d.media_mime.trim().slice(0, 120) || null : null,
+      media_nome: typeof d.media_nome === "string" ? d.media_nome.trim().slice(0, 255) || null : null,
+      favorito: d.favorito === true,
     };
   })
   .handler(async ({ data, context }) => {
@@ -138,8 +139,8 @@ export const saveQuickReply = createServerFn({ method: "POST" })
 export const deleteQuickReply = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string }) => {
-    if (!d?.id) throw new Error("id obrigatório");
-    return { id: d.id };
+    if (typeof d?.id !== "string" || !d.id.trim()) throw new Error("id obrigatório");
+    return { id: d.id.trim().slice(0, 64) };
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);
@@ -161,8 +162,8 @@ export const deleteQuickReply = createServerFn({ method: "POST" })
 export const toggleQuickReplyFavorito = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string; favorito: boolean }) => {
-    if (!d?.id) throw new Error("id obrigatório");
-    return { id: d.id, favorito: !!d.favorito };
+    if (typeof d?.id !== "string" || !d.id.trim()) throw new Error("id obrigatório");
+    return { id: d.id.trim().slice(0, 64), favorito: d.favorito === true };
   })
   .handler(async ({ data, context }) => {
     const cid = await currentCompanyId(context.supabase, context.userId);

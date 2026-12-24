@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/public/hooks/process-content-posts")(
           return new Response(
             JSON.stringify({
               ok: false,
-              error: error?.message || "Erro interno no processamento da fila de conteúdo.",
+              error: "Erro interno no processamento da fila de conteúdo.",
             }),
             {
               status: 500,

@@ -3,15 +3,19 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
+const annLink = z.string().trim().max(2048)
+  .refine((v) => /^https:\/\/[^\s]+$/i.test(v) || /^\/(?!\/)[^\s]*$/.test(v), "Link inválido");
 const annSchema = z.object({
-  title: z.string(),
-  content: z.string().optional().nullable(),
-  image_url: z.string().optional().nullable(),
-  button_text: z.string().optional().nullable(),
-  button_link: z.string().optional().nullable(),
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().max(5000).optional().nullable(),
+  image_url: annLink.optional().nullable(),
+  button_text: z.string().trim().max(80).optional().nullable(),
+  button_link: annLink.optional().nullable(),
   size: z.enum(['sm', 'md', 'lg', 'full']).default('md'),
-  expires_at: z.string().optional().nullable(),
-  display_time_seconds: z.number().optional().default(10),
+  expires_at: z.string().trim().max(64)
+    .refine((v) => !Number.isNaN(Date.parse(v)), "Data de expiração inválida")
+    .optional().nullable(),
+  display_time_seconds: z.number().int().min(1).max(3600).optional().default(10),
   show_frequency: z.enum(['once', 'always', 'daily']).default('once'),
 });
 
@@ -83,7 +87,7 @@ export const updateAnnouncement = createServerFn({ method: "POST" })
 
 export const setAnnouncementActive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.string(), is_active: z.boolean() }).parse(d))
+  .inputValidator((d) => z.object({ id: z.string().trim().min(1).max(64), is_active: z.boolean() }).parse(d))
   .handler(async ({ context, data }) => {
     await assertSuper(context);
     const { data: rows, error } = await context.supabase
@@ -98,7 +102,7 @@ export const setAnnouncementActive = createServerFn({ method: "POST" })
 
 export const deleteAnnouncement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => z.object({ id: z.string() }).parse(data))
+  .inputValidator((data) => z.object({ id: z.string().trim().min(1).max(64) }).parse(data))
   .handler(async ({ context, data }) => {
     await assertSuper(context);
     const { data: rows, error } = await context.supabase

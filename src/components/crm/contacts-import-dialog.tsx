@@ -39,6 +39,7 @@ import {
   syncGoogleContactsNowFn,
 } from "@/lib/crm-contacts-import.functions";
 import { startGoogleOAuth } from "@/lib/google.functions";
+import { useLanguage } from "@/lib/i18n/context";
 import type { ContactsImportPreviewResult, RawContactInput } from "@/lib/crm-contacts-import.server";
 
 interface ContactsImportDialogProps {
@@ -62,6 +63,8 @@ const COUNTRY_OPTIONS = [
 ];
 
 export function ContactsImportDialog({ open, onOpenChange, onSuccess }: ContactsImportDialogProps) {
+  const { tr } = useLanguage();
+  const mountedRef = useRef(true);
   const [activeTab, setActiveTab] = useState<"file" | "google">("file");
   const [defaultCountry, setDefaultCountry] = useState("58");
   const [isParsing, setIsParsing] = useState(false);
@@ -84,11 +87,18 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
   const syncGoogleContacts = useServerFn(syncGoogleContactsNowFn);
   const startOAuth = useServerFn(startGoogleOAuth);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   // Cargar estado de Google al abrir el diálogo
   const checkGoogleConnection = useCallback(async () => {
     try {
       const res = await getGoogleStatus();
-      setGoogleStatus(res);
+      if (mountedRef.current) setGoogleStatus(res);
     } catch (e) {
       console.warn("Error cargando estado de Google:", e);
     }
@@ -96,7 +106,7 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
 
   useEffect(() => {
     if (open) {
-      checkGoogleConnection();
+      void checkGoogleConnection();
     } else {
       // Limpiar estado al cerrar
       setPreview(null);
@@ -106,18 +116,25 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
     }
   }, [open, checkGoogleConnection]);
 
-  // Listener para cuando se completa la ventana de Google OAuth
+  // Listener para cuando se completa la ventana de Google OAuth (solo mientras el diálogo está abierto)
   useEffect(() => {
+    if (!open) return;
     function handleOAuthMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === "GOOGLE_AUTH_SUCCESS") {
-        toast.success("Cuenta de Google conectada exitosamente.");
-        checkGoogleConnection();
+        toast.success(
+          tr(
+            "Cuenta de Google conectada exitosamente.",
+            "Conta do Google conectada com sucesso.",
+            "Google account connected successfully."
+          )
+        );
+        void checkGoogleConnection();
       }
     }
     window.addEventListener("message", handleOAuthMessage);
     return () => window.removeEventListener("message", handleOAuthMessage);
-  }, [checkGoogleConnection]);
+  }, [open, checkGoogleConnection, tr]);
 
   /** Normaliza encabezados removiendo acentos, caracteres invisibles y mayúsculas */
   function normalizeHeaderKey(key: string): string {
@@ -302,7 +319,13 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
       const extractedContacts = extractContactsFromRows(rawRows);
 
       if (extractedContacts.length === 0) {
-        throw new Error("No se detectaron contactos con número de teléfono en el archivo. Revise las columnas.");
+        throw new Error(
+          tr(
+            "No se detectaron contactos con número de teléfono en el archivo. Revisa las columnas.",
+            "Nenhum contato com número de telefone foi detectado no arquivo. Verifique as colunas.",
+            "No contacts with phone numbers were detected in the file. Check the columns."
+          )
+        );
       }
 
       // Enviar a la vista previa del servidor
@@ -316,7 +339,10 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
       setPreview(previewRes);
     } catch (err: any) {
       console.error("[contacts-dialog] error parsing file:", err);
-      toast.error(err?.message || "Error al procesar el archivo.");
+      toast.error(
+        err?.message ||
+          tr("Error al procesar el archivo.", "Erro ao processar o arquivo.", "Failed to process the file.")
+      );
       setPreview(null);
     } finally {
       setIsParsing(false);
@@ -335,7 +361,14 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
       });
 
       if (!res.ok) {
-        toast.error(res.error || "No fue posible iniciar autenticación con Google.");
+        toast.error(
+          res.error ||
+            tr(
+              "No fue posible iniciar autenticación con Google.",
+              "Não foi possível iniciar a autenticação com o Google.",
+              "Could not start Google authentication."
+            )
+        );
         return;
       }
 
@@ -350,7 +383,14 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
         `width=${width},height=${height},top=${top},left=${left},scrollbars=yes,resizable=yes`,
       );
     } catch (e: any) {
-      toast.error(e?.message || "Error al iniciar conexión con Google.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al iniciar conexión con Google.",
+            "Erro ao iniciar conexão com o Google.",
+            "Error starting Google connection."
+          )
+      );
     } finally {
       setIsGoogleLoading(false);
     }
@@ -367,19 +407,51 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
 
       if (!res.ok) {
         if (res.needsConnect || res.needsScope) {
-          toast.info("Se requiere autorizar el acceso a Google Contacts.");
+          toast.info(
+            tr(
+              "Se requiere autorizar el acceso a Google Contacts.",
+              "É necessário autorizar o acesso ao Google Contacts.",
+              "Authorization is required to access Google Contacts."
+            )
+          );
           await handleConnectGoogle();
         } else {
-          toast.error(res.error || "Error al sincronizar con Google Contacts.");
+          toast.error(
+            res.error ||
+              tr(
+                "Error al sincronizar con Google Contacts.",
+                "Erro ao sincronizar com o Google Contacts.",
+                "Error syncing with Google Contacts."
+              )
+          );
         }
         return;
       }
 
-      setFileName(`Google Contacts (${res.totalFetched} contactos descargados)`);
+      setFileName(
+        tr(
+          `Google Contacts (${res.totalFetched} contactos descargados)`,
+          `Google Contacts (${res.totalFetched} contatos baixados)`,
+          `Google Contacts (${res.totalFetched} contacts fetched)`
+        )
+      );
       setPreview(res.preview);
-      toast.success(`Se descargaron ${res.totalFetched} contactos desde Google.`);
+      toast.success(
+        tr(
+          `Se descargaron ${res.totalFetched} contactos desde Google.`,
+          `${res.totalFetched} contatos baixados do Google.`,
+          `Fetched ${res.totalFetched} contacts from Google.`
+        )
+      );
     } catch (e: any) {
-      toast.error(e?.message || "Fallo en la sincronización con Google.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Fallo en la sincronización con Google.",
+            "Falha na sincronização com o Google.",
+            "Google sync failed."
+          )
+      );
     } finally {
       setIsGoogleLoading(false);
     }
@@ -390,7 +462,13 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
     if (!preview || preview.normalizedContacts.length === 0) return;
 
     setIsExecuting(true);
-    const tId = toast.loading("Aplicando actualización quirúrgica de contactos...");
+    const tId = toast.loading(
+      tr(
+        "Aplicando actualización de contactos...",
+        "Aplicando atualização de contatos...",
+        "Applying contact updates..."
+      )
+    );
 
     try {
       const res = await executeContacts({
@@ -401,16 +479,36 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
 
       if (res.ok) {
         toast.success(
-          `¡Sincronización completada! ${res.updatedCount} nombres actualizados en CRM y chat, ${res.insertedCount} contactos nuevos registrados.${res.skippedDuplicatesCount ? ` ${res.skippedDuplicatesCount} duplicado(s) saltado(s).` : ""}${res.errorsCount ? ` ${res.errorsCount} con error.` : ""}`,
+          tr(
+            `¡Sincronización completada! ${res.updatedCount} nombres actualizados en CRM y chat, ${res.insertedCount} contactos nuevos registrados.${res.skippedDuplicatesCount ? ` ${res.skippedDuplicatesCount} duplicado(s) omitido(s).` : ""}${res.errorsCount ? ` ${res.errorsCount} con error.` : ""}`,
+            `Sincronização concluída! ${res.updatedCount} nomes atualizados no CRM e chat, ${res.insertedCount} novos contatos registrados.${res.skippedDuplicatesCount ? ` ${res.skippedDuplicatesCount} duplicado(s) ignorado(s).` : ""}${res.errorsCount ? ` ${res.errorsCount} com erro.` : ""}`,
+            `Sync completed! ${res.updatedCount} names updated in CRM and chat, ${res.insertedCount} new contacts added.${res.skippedDuplicatesCount ? ` ${res.skippedDuplicatesCount} duplicate(s) skipped.` : ""}${res.errorsCount ? ` ${res.errorsCount} with errors.` : ""}`
+          ),
           { id: tId, duration: 6000 },
         );
         onOpenChange(false);
         if (onSuccess) onSuccess();
       } else {
-        toast.error(res.error || "Hubo errores durante la importación.", { id: tId });
+        toast.error(
+          res.error ||
+            tr(
+              "Hubo errores durante la importación.",
+              "Ocorreram erros durante a importação.",
+              "Errors occurred during import."
+            ),
+          { id: tId }
+        );
       }
     } catch (err: any) {
-      toast.error(err?.message || "Error al ejecutar la sincronización.", { id: tId });
+      toast.error(
+        err?.message ||
+          tr(
+            "Error al ejecutar la sincronización.",
+            "Erro ao executar a sincronização.",
+            "Failed to execute sync."
+          ),
+        { id: tId }
+      );
     } finally {
       setIsExecuting(false);
     }
@@ -431,7 +529,7 @@ export function ContactsImportDialog({ open, onOpenChange, onSuccess }: Contacts
     a.download = "plantilla-contactos-crm.csv";
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Plantilla descargada.");
+    toast.success(tr("Plantilla descargada.", "Modelo baixado.", "Template downloaded."));
   }
 
   return (

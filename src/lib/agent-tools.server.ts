@@ -213,20 +213,22 @@ export async function executeVerifiedTool(
       .maybeSingle();
 
     if (error || !data) {
+      if (error) console.warn("[agent-tools] Error consultando herramienta:", error.message);
       return {
         ok: false,
         status: 404,
         latencyMs: 0,
-        error: error?.message || "Herramienta no encontrada o no verificada.",
+        error: "Herramienta no encontrada o no verificada.",
       };
     }
     tool = data as AgentToolRecord;
   } catch (err: any) {
+    console.warn("[agent-tools] Excepcion consultando herramienta:", err?.message);
     return {
       ok: false,
       status: 500,
       latencyMs: 0,
-      error: err?.message || "Error consultando herramienta.",
+      error: "Error consultando herramienta.",
     };
   }
 
@@ -360,6 +362,7 @@ export async function executeVerifiedTool(
   } catch (err: any) {
     const latencyMs = Date.now() - startedAt;
     const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
+    if (!isTimeout) console.warn("[agent-tools] Fallo ejecutando herramienta:", err?.message);
     return {
       ok: false,
       status: isTimeout ? 408 : 500,
@@ -367,7 +370,7 @@ export async function executeVerifiedTool(
       data: null,
       error: isTimeout
         ? "Tiempo de espera agotado (8000ms)."
-        : err?.message || "Fallo de conexión ejecutando herramienta.",
+        : "Fallo de conexión ejecutando herramienta.",
     };
   }
 }
@@ -508,12 +511,13 @@ export async function dispatchWebhookOutboxItem(
         .eq("id", outboxId);
     } catch {}
 
+    console.warn("[agent-tools] Fallo dispatch webhook outbox:", errorMsg);
     return {
       ok: false,
       outboxId,
       status: "failed",
       httpStatus,
-      error: errorMsg,
+      error: isTimeout ? "Timeout 6000ms" : "Fallo de conexión enviando webhook.",
     };
   }
 }
@@ -587,23 +591,25 @@ export async function enqueueAndDispatchAgentWebhook(
       .single();
 
     if (insErr || !inserted) {
+      if (insErr) console.warn("[agent-tools] Error insertando en outbox:", insErr.message);
       return {
         ok: false,
         outboxId: "",
         status: "failed",
         httpStatus: null,
-        error: insErr?.message || "No se pudo insertar en outbox.",
+        error: "No se pudo insertar en outbox.",
       };
     }
 
     return await dispatchWebhookOutboxItem(admin, inserted);
   } catch (err: any) {
+    console.warn("[agent-tools] Excepcion encolando webhook en outbox:", err?.message);
     return {
       ok: false,
       outboxId: "",
       status: "failed",
       httpStatus: null,
-      error: err?.message || "Excepción al encolar webhook en outbox.",
+      error: "Excepción al encolar webhook en outbox.",
     };
   }
 }

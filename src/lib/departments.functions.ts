@@ -43,13 +43,14 @@ export const saveDepartment = createServerFn({ method: "POST" })
     const companyId = await cid(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "configuracoes.team", "Sem permissão para gerenciar departamentos.");
-    const nome = (typeof data?.nome === "string" ? data.nome : "").trim();
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim().slice(0, 120);
     if (!nome) throw new Error("Nome obrigatório.");
+    const corRaw = typeof data?.cor === "string" ? data.cor.trim() : "";
     const payload: any = {
       nome,
-      descricao: typeof data?.descricao === "string" ? data.descricao.trim() || null : null,
-      cor: typeof data?.cor === "string" && data.cor.trim() ? data.cor.trim() : "#8AA89A",
-      ativo: data?.ativo ?? true,
+      descricao: typeof data?.descricao === "string" ? data.descricao.trim().slice(0, 500) || null : null,
+      cor: /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(corRaw) ? corRaw : "#8AA89A",
+      ativo: typeof data?.ativo === "boolean" ? data.ativo : true,
     };
     const id = typeof data?.id === "string" ? data.id.trim() : "";
     if (id) {
@@ -76,7 +77,7 @@ export const toggleDepartment = createServerFn({ method: "POST" })
     const companyId = await cid(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "configuracoes.team", "Sem permissão para gerenciar departamentos.");
-    const { error } = await supabase.from("department").update({ ativo: Boolean(data.ativo) }).eq("id", id).eq("company_id", companyId);
+    const { error } = await supabase.from("department").update({ ativo: data.ativo === true }).eq("id", id).eq("company_id", companyId);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -101,10 +102,12 @@ export const listDepartmentMembers = createServerFn({ method: "POST" })
   .inputValidator((d: { department_id: string }) => d)
   .handler(async ({ context, data }): Promise<string[]> => {
     const { supabase, userId } = context;
+    const departmentId = typeof data?.department_id === "string" ? data.department_id.trim() : "";
+    if (!departmentId) return [];
     const companyId = await cid(supabase, userId);
-    const { data: dept } = await supabase.from("department").select("id").eq("id", data.department_id).eq("company_id", companyId).maybeSingle();
+    const { data: dept } = await supabase.from("department").select("id").eq("id", departmentId).eq("company_id", companyId).maybeSingle();
     if (!dept) return [];
-    const { data: rows } = await supabase.from("department_member").select("user_id").eq("department_id", data.department_id);
+    const { data: rows } = await supabase.from("department_member").select("user_id").eq("department_id", departmentId);
     return (rows ?? []).map((r: any) => r.user_id);
   });
 
@@ -122,7 +125,7 @@ export const setDepartmentMembers = createServerFn({ method: "POST" })
     if (!dept) throw new Error("Departamento inválido.");
 
     const uniqueUserIds: string[] = Array.isArray(data.user_ids)
-      ? Array.from(new Set(data.user_ids.filter((u): u is string => typeof u === "string" && u.trim().length > 0).map((u) => u.trim())))
+      ? Array.from(new Set(data.user_ids.filter((u): u is string => typeof u === "string" && u.trim().length > 0).map((u) => u.trim()))).slice(0, 500)
       : [];
 
     let validUserIds: string[] = [];

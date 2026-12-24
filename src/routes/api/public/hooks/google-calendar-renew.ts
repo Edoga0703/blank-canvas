@@ -42,7 +42,8 @@ export const Route = createFileRoute("/api/public/hooks/google-calendar-renew")(
             }
             await pullCalendarChanges(supabaseAdmin as any, gi.company_id);
           } catch (e: any) {
-            results.push({ company: gi.company_id, error: e?.message || String(e) });
+            console.error("[google-calendar-renew] empresa", gi.company_id, e?.message ?? e);
+            results.push({ company: gi.company_id, error: "Erro interno ao renovar canal do Google Calendar." });
           }
         }
         return Response.json({ ok: true, processados: results.length, total: (rows ?? []).length, timedOutBudget, results });

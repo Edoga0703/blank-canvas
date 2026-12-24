@@ -72,7 +72,19 @@ export const createAdminWorkspace = createServerFn({ method: "POST" })
   });
 
 export const saveAdminAutomation = createServerFn({ method: "POST" })
-  .inputValidator((d: { id: string; ativo?: boolean; template?: string; offset_dias?: number }) => d)
+  .inputValidator((d: { id: string; ativo?: boolean; template?: string; offset_dias?: number }) => {
+    if (typeof d?.id !== "string" || !d.id.trim()) throw new Error("Automação inválida");
+    if (d.ativo !== undefined && typeof d.ativo !== "boolean") throw new Error("Ativo inválido");
+    if (d.template !== undefined &&
+        (typeof d.template !== "string" || d.template.length > 4000)) {
+      throw new Error("Template inválido");
+    }
+    if (d.offset_dias !== undefined &&
+        (!Number.isInteger(d.offset_dias) || d.offset_dias < -365 || d.offset_dias > 365)) {
+      throw new Error("Offset inválido");
+    }
+    return { id: d.id.trim(), ativo: d.ativo, template: d.template, offset_dias: d.offset_dias };
+  })
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }) => {
     await assertSuper(context as never);
@@ -103,7 +115,11 @@ export const runAdminAutomationsNow = createServerFn({ method: "POST" })
   });
 
 export const previewAdminBroadcast = createServerFn({ method: "POST" })
-  .inputValidator((d: { segmento: string }) => d)
+  .inputValidator((d: { segmento: string }) => {
+    if (!(["todos", "trial", "ativos", "inadimplentes", "inativos"] as const)
+        .includes(d?.segmento as any)) throw new Error("Segmento inválido");
+    return { segmento: d.segmento };
+  })
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }) => {
     await assertSuper(context as never);
@@ -113,7 +129,14 @@ export const previewAdminBroadcast = createServerFn({ method: "POST" })
   });
 
 export const sendAdminBroadcastNow = createServerFn({ method: "POST" })
-  .inputValidator((d: { segmento: string; texto: string }) => d)
+  .inputValidator((d: { segmento: string; texto: string }) => {
+    if (!(["todos", "trial", "ativos", "inadimplentes", "inativos"] as const)
+        .includes(d?.segmento as any)) throw new Error("Segmento inválido");
+    if (typeof d?.texto !== "string" || !d.texto.trim() || d.texto.length > 4000) {
+      throw new Error("Mensagem inválida");
+    }
+    return { segmento: d.segmento, texto: d.texto };
+  })
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }) => {
     await assertSuper(context as never);
@@ -143,7 +166,11 @@ export const getAdminOverviewData = createServerFn({ method: "POST" })
   });
 
 export const listAdminBaseRows = createServerFn({ method: "POST" })
-  .inputValidator((d: { filtro?: string; busca?: string }) => d)
+  .inputValidator((d: { filtro?: string; busca?: string }) => ({
+    filtro: (["todos", "trial", "ativos", "inadimplentes", "inativos"] as const)
+      .includes(d?.filtro as any) ? (d.filtro as string) : "todos",
+    busca: typeof d?.busca === "string" ? d.busca.slice(0, 120) : "",
+  }))
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }): Promise<AdminBaseRow[]> => {
     await assertSuper(context as never);
@@ -152,7 +179,13 @@ export const listAdminBaseRows = createServerFn({ method: "POST" })
   });
 
 export const listAdminLogRows = createServerFn({ method: "POST" })
-  .inputValidator((d: { status?: string; tipo?: string; dias?: number }) => d)
+  .inputValidator((d: { status?: string; tipo?: string; dias?: number }) => ({
+    status: typeof d?.status === "string" ? d.status.slice(0, 40) : undefined,
+    tipo: (["disparo", "automacao"] as const).includes(d?.tipo as any)
+      ? (d.tipo as string) : undefined,
+    dias: Number.isFinite(d?.dias)
+      ? Math.min(365, Math.max(1, Math.trunc(d.dias as number))) : undefined,
+  }))
   .middleware([requireSupabaseAuth])
   .handler(async ({ data, context }) => {
     await assertSuper(context as never);

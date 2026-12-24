@@ -64,9 +64,9 @@ export const Route = createFileRoute("/api/public/hooks/process-automation-jobs"
             { headers: { "Content-Type": "application/json" } }
           );
         } catch (e: any) {
-          console.error("[process-automation-jobs] Error en ciclo cron:", e?.message);
+          console.error("[process-automation-jobs] Error en ciclo cron:", e?.message ?? e);
           return new Response(
-            JSON.stringify({ ok: false, error: e?.message }),
+            JSON.stringify({ ok: false, error: "Error interno procesando cola de automatizaciones." }),
             { status: 500, headers: { "Content-Type": "application/json" } }
           );
         }

@@ -13,9 +13,9 @@ export const reactMessage = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const messageId = typeof data?.messageId === "string" ? data.messageId.trim() : "";
+    const messageId = typeof data?.messageId === "string" ? data.messageId.trim().slice(0, 64) : "";
     if (!messageId) throw new Error("Mensagem inválida.");
-    const emoji = typeof data?.emoji === "string" ? (data.emoji.trim() || null) : null;
+    const emoji = typeof data?.emoji === "string" ? (data.emoji.trim().slice(0, 32) || null) : null;
 
     const { data: msg } = await supabase
       .from("mensagens")
@@ -62,9 +62,9 @@ export const editMessage = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const messageId = typeof data?.messageId === "string" ? data.messageId.trim() : "";
+    const messageId = typeof data?.messageId === "string" ? data.messageId.trim().slice(0, 64) : "";
     if (!messageId) throw new Error("Mensagem inválida.");
-    const novo = (typeof data?.texto === "string" ? data.texto : "").trim();
+    const novo = (typeof data?.texto === "string" ? data.texto : "").trim().slice(0, 10000);
     if (!novo) throw new Error("Texto vazio.");
 
     const { data: cur } = await supabase
@@ -119,7 +119,7 @@ export const deleteMessage = createServerFn({ method: "POST" })
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, cid, userId, "conversas.delete", "Você não tem permissão para excluir mensagens.");
 
-    const messageId = typeof data?.messageId === "string" ? data.messageId.trim() : "";
+    const messageId = typeof data?.messageId === "string" ? data.messageId.trim().slice(0, 64) : "";
     if (!messageId) throw new Error("Mensagem inválida.");
 
     const { data: cur } = await supabase

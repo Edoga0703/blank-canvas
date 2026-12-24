@@ -46,13 +46,17 @@ export function MetaOAuthHandler({ onConnected }: { onConnected?: () => void }) 
           tr("Error al conectar con Meta.", "Falha ao conectar com a Meta.", "Failed to connect with Meta."),
       );
     }
+    let timerId: ReturnType<typeof setTimeout> | null = null;
     if (meta === "selecionar" && params.get("session")) {
       const handle = params.get("session")!;
-      setTimeout(() => void openSelection(handle), 100);
+      timerId = setTimeout(() => void openSelection(handle), 100);
     }
     const clean = new URL(window.location.href);
     ["meta", "msg", "session", "code"].forEach((k) => clean.searchParams.delete(k));
     window.history.replaceState({}, "", clean.toString());
+    return () => {
+      if (timerId) clearTimeout(timerId);
+    };
   }, []);
 
   async function openSelection(handle: string) {

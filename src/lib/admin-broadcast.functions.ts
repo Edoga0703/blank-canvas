@@ -36,12 +36,24 @@ export const createBroadcast = createServerFn({ method: "POST" })
     if (titulo.length < 2 || titulo.length > 120) throw new Error("Título inválido");
     if (mensagem.length < 2 || mensagem.length > 2000) throw new Error("Mensagem inválida");
     if (!["all", "plan", "status"].includes(d.target_type)) throw new Error("Target inválido");
-    return {
-      titulo, mensagem,
-      link: d.link ? String(d.link).slice(0, 500) : null,
-      target_type: d.target_type,
-      target_value: d.target_type === "all" ? null : (d.target_value ? String(d.target_value) : null),
-    };
+    let link: string | null = null;
+    if (d.link != null && d.link !== "") {
+      if (typeof d.link !== "string") throw new Error("Link inválido");
+      const raw = d.link.trim().slice(0, 500);
+      if (/^\/(?!\/)[^\s]*$/.test(raw)) link = raw;
+      else {
+        try {
+          const u = new URL(raw);
+          if (!/^https?:$/.test(u.protocol)) throw new Error("invalid");
+          link = u.toString();
+        } catch { throw new Error("Link inválido"); }
+      }
+    }
+    const targetValue = d.target_type === "all" ? null
+      : (typeof d.target_value === "string" && d.target_value.trim()
+          ? d.target_value.trim().slice(0, 120) : null);
+    if (d.target_type !== "all" && !targetValue) throw new Error("Target inválido");
+    return { titulo, mensagem, link, target_type: d.target_type, target_value: targetValue };
   })
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -55,7 +67,9 @@ export const createBroadcast = createServerFn({ method: "POST" })
 
 export const deleteBroadcast = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => ({ id: String(d.id) }))
+  .inputValidator((d: { id: string }) => ({
+    id: typeof d?.id === "string" ? d.id.trim() : "",
+  }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -68,7 +82,8 @@ export const deleteBroadcast = createServerFn({ method: "POST" })
 export const listFeedback = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { status?: "aberto" | "respondido" | "arquivado" | "todos" }) => ({
-    status: d.status ?? "aberto",
+    status: (["aberto", "respondido", "arquivado", "todos"] as const).includes(d?.status as any)
+      ? (d.status as "aberto" | "respondido" | "arquivado" | "todos") : "aberto",
   }))
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -109,7 +124,7 @@ export const replyFeedback = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string; reply: string }) => {
     const reply = String(d.reply || "").trim();
     if (reply.length < 2 || reply.length > 4000) throw new Error("Resposta inválida");
-    return { id: String(d.id), reply };
+    return { id: typeof d?.id === "string" ? d.id.trim() : "", reply };
   })
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
@@ -129,7 +144,12 @@ export const replyFeedback = createServerFn({ method: "POST" })
 
 export const setFeedbackStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; status: "aberto" | "respondido" | "arquivado" }) => d)
+  .inputValidator((d: { id: string; status: "aberto" | "respondido" | "arquivado" }) => {
+    if (!(["aberto", "respondido", "arquivado"] as const).includes(d?.status as any)) {
+      throw new Error("Status inválido");
+    }
+    return { id: typeof d.id === "string" ? d.id.trim() : "", status: d.status };
+  })
   .handler(async ({ context, data }) => {
     await assertSuper(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

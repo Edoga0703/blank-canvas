@@ -113,9 +113,22 @@ function ConexoesPage() {
   const [search, setSearch] = useState("");
   const [qrDialog, setQrDialog] = useState<{ instanceName: string; qr: string | null } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const mountedRef = useRef(true);
+  const refreshInFlightRef = useRef(false);
 
   const routeSearch = Route.useSearch();
   const [activeTab, setActiveTab] = useState<string>(routeSearch?.tab === "tracking" ? "tracking" : "canais");
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (routeSearch?.tab === "tracking") {
@@ -128,6 +141,7 @@ function ConexoesPage() {
     void loadPlugins();
     void fetchGruposStatus()
       .then((st) => {
+        if (!mountedRef.current) return;
         setGruposAtivos(st.gruposAtivos);
         if (st.prefs) {
           setGroupPrefs(st.prefs);
@@ -139,7 +153,6 @@ function ConexoesPage() {
     else if (routeSearch?.tab === "facebook" || routeSearch?.tab === "messenger") setMetaDialog("facebook");
     else if (routeSearch?.tab === "telegram") setTelegramOpen(true);
     else if (routeSearch?.tab === "whatsapp") { setInitialProvider(null); setNewConnOpen(true); }
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, [routeSearch?.tab]);
 
   useEffect(() => {
@@ -147,22 +160,30 @@ function ConexoesPage() {
       (i) => i.status !== "connected" && (i.provider === "dapi" || !i.provider),
     );
     if (anyPending) {
-      if (!pollRef.current) pollRef.current = setInterval(() => { void refresh(true); }, 5000);
-    } else {
-      if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+      if (!pollRef.current) {
+        pollRef.current = setInterval(() => {
+          if (!refreshInFlightRef.current) void refresh(true);
+        }, 5000);
+      }
+    } else if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
     }
   }, [instances]);
 
   async function loadPlugins() {
     try {
       const p = await listPlugins();
-      setPlugins(p);
+      if (mountedRef.current) setPlugins(p);
     } catch {}
   }
 
   async function refresh(silent = false) {
+    if (silent && refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     try {
       const listed: any = await listInstances();
+      if (!mountedRef.current) return;
       const list: Instance[] = (listed?.instances ?? []).map((i: any) => {
         const status = i.status === "expired" ? "disconnected" : i.status;
         return {
@@ -180,10 +201,12 @@ function ConexoesPage() {
       });
       setInstances(list);
       for (const inst of list) {
+        if (!mountedRef.current) return;
         if (inst.provider !== "dapi") continue;
         if (inst.status !== "connected") {
           try {
             const r: any = await check({ data: { instanceName: inst.instance_name } });
+            if (!mountedRef.current) return;
             if (r?.qrBase64 && typeof r.qrBase64 === "string" && r.qrBase64.startsWith("data:image/")) {
               setQrByInstance((prev) => ({ ...prev, [inst.instance_name]: r.qrBase64 }));
             }
@@ -193,7 +216,13 @@ function ConexoesPage() {
           setQrByInstance((prev) => ({ ...prev, [inst.instance_name]: null }));
         }
       }
-    } catch (e: any) { if (!silent) toast.error(e?.message || "Erro ao carregar conexões"); }
+    } catch (e: any) {
+      if (!silent && mountedRef.current) {
+        toast.error(e?.message || tr("Error al cargar las conexiones", "Erro ao carregar conexões", "Failed to load connections"));
+      }
+    } finally {
+      refreshInFlightRef.current = false;
+    }
   }
 
   async function doCreate(displayName: string) {
@@ -209,7 +238,7 @@ function ConexoesPage() {
       }
       void plan.refresh();
       void refresh(true);
-    } catch (e: any) { toast.error(e?.message || "Falha ao criar conexão"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error al crear la conexión", "Falha ao criar conexão", "Failed to create connection")); }
     finally { setCreating(false); }
   }
 
@@ -230,7 +259,7 @@ function ConexoesPage() {
       if (r?.qrBase64) setQrByInstance((prev) => ({ ...prev, [targetName]: r.qrBase64 }));
       setQrDialog({ instanceName: targetName, qr: r?.qrBase64 ?? null });
       await refresh(true);
-    } catch (e: any) { toast.error(e?.message || "Falha ao reconectar"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error al reconectar", "Falha ao reconectar", "Failed to reconnect")); }
     finally { setBusy(null); }
   }
 
@@ -239,14 +268,25 @@ function ConexoesPage() {
     try {
       await setPaused({ data: { instanceName: inst.instance_name, paused: !inst.paused } });
       await refresh(true);
-      toast.success(inst.paused ? "Conexão retomada" : "Conexão pausada — a IA não vai responder");
-    } catch (e: any) { toast.error(e?.message || "Falha ao pausar"); }
+      toast.success(
+        inst.paused
+          ? tr("Conexión reanudada", "Conexão retomada", "Connection resumed")
+          : tr("Conexión pausada — la IA no responderá", "Conexão pausada — a IA não vai responder", "Connection paused — AI will not reply"),
+      );
+    } catch (e: any) { toast.error(e?.message || tr("Error al pausar la conexión", "Falha ao pausar", "Failed to pause connection")); }
     finally { setBusy(null); }
   }
 
   async function doDisconnect(inst: Instance) {
     const isConn = inst.status === "connecting";
-    if (!confirm(isConn ? "Cancelar tentativa de conexão?" : `Desconectar "${inst.numero || inst.instance_name}"?`)) return;
+    const label = inst.numero || inst.instance_name;
+    if (
+      !confirm(
+        isConn
+          ? tr("¿Cancelar intento de conexión?", "Cancelar tentativa de conexão?", "Cancel connection attempt?")
+          : tr(`¿Desconectar "${label}"?`, `Desconectar "${label}"?`, `Disconnect "${label}"?`),
+      )
+    ) return;
     setBusy(inst.instance_name);
     setInstances((prev) =>
       prev.map((i) =>
@@ -256,9 +296,13 @@ function ConexoesPage() {
     try {
       await disconnect({ data: { instanceName: inst.instance_name } });
       await refresh(true);
-      toast.success(isConn ? "Conexão cancelada" : "Desconectado");
+      toast.success(
+        isConn
+          ? tr("Conexión cancelada", "Conexão cancelada", "Connection cancelled")
+          : tr("Desconectado", "Desconectado", "Disconnected"),
+      );
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao desconectar");
+      toast.error(e?.message || tr("Error al desconectar", "Falha ao desconectar", "Failed to disconnect"));
       await refresh(true);
     } finally {
       setBusy(null);
@@ -266,7 +310,15 @@ function ConexoesPage() {
   }
 
   async function doDelete(inst: Instance) {
-    if (!confirm("Excluir conexão? A instância será removida e você precisará reconectar.")) return;
+    if (
+      !confirm(
+        tr(
+          "¿Eliminar conexión? La instancia se quitará y tendrás que volver a conectarla.",
+          "Excluir conexão? A instância será removida e você precisará reconectar.",
+          "Delete connection? The instance will be removed and you will need to reconnect it.",
+        ),
+      )
+    ) return;
     setBusy(inst.instance_name);
     // Remoção otimista imediata para que o card suma da tela sem atrasos
     setInstances((prev) =>
@@ -284,9 +336,9 @@ function ConexoesPage() {
       await refresh(true);
       await plan.refresh();
       if (expanded === inst.instance_name) setExpanded(null);
-      toast.success("Conexão excluída");
+      toast.success(tr("Conexión eliminada", "Conexão excluída", "Connection deleted"));
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao excluir conexão");
+      toast.error(e?.message || tr("Error al eliminar la conexión", "Falha ao excluir conexão", "Failed to delete connection"));
       await refresh(true);
     } finally {
       setBusy(null);
@@ -297,8 +349,8 @@ function ConexoesPage() {
     setBusy(inst.instance_name);
     try {
       await reconfWebhook({ data: { instanceName: inst.instance_name } as any });
-      toast.success("Webhook D-API sincronizado.");
-    } catch (e: any) { toast.error(e?.message || "Falha ao sincronizar webhook"); }
+      toast.success(tr("Webhook D-API sincronizado.", "Webhook D-API sincronizado.", "D-API webhook synchronized."));
+    } catch (e: any) { toast.error(e?.message || tr("Error al sincronizar el webhook", "Falha ao sincronizar webhook", "Failed to synchronize webhook")); }
     finally { setBusy(null); }
   }
 
@@ -308,12 +360,33 @@ function ConexoesPage() {
       const res: any = await syncCoexHistory({ data: { instanceName: inst.instance_name } });
       await refresh(true);
       if (res?.ok) {
-        toast.success(res.message || "Sincronização de 6 meses (Coexistência) solicitada com sucesso!");
+        toast.success(
+          res.message ||
+            tr(
+              "¡Sincronización de 6 meses (Coexistencia) solicitada con éxito!",
+              "Sincronização de 6 meses (Coexistência) solicitada com sucesso!",
+              "6-month history sync (Coexistence) requested successfully!",
+            ),
+        );
       } else {
-        toast.warning(res?.message || "Não foi possível solicitar a sincronização retroativa.");
+        toast.warning(
+          res?.message ||
+            tr(
+              "No se pudo solicitar la sincronización retroactiva.",
+              "Não foi possível solicitar a sincronização retroativa.",
+              "Could not request retroactive history sync.",
+            ),
+        );
       }
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao sincronizar histórico Coexistência");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al sincronizar el historial de Coexistencia",
+            "Erro ao sincronizar histórico Coexistência",
+            "Error synchronizing Coexistence history",
+          ),
+      );
     } finally {
       setBusy(null);
     }
@@ -654,9 +727,13 @@ function ConexoesPage() {
                                           });
                                           setGroupPrefs(next);
                                           if (company?.id) setCachedGroupPreferences(company.id, next);
-                                          toast.success(checked ? "Grupos activados en esta línea." : "Grupos desactivados en esta línea.");
+                                          toast.success(
+                                            checked
+                                              ? tr("Grupos activados en esta línea.", "Grupos ativados nesta linha.", "Groups enabled on this line.")
+                                              : tr("Grupos desactivados en esta línea.", "Grupos desativados nesta linha.", "Groups disabled on this line."),
+                                          );
                                         } catch (e: any) {
-                                          toast.error(e?.message || "No se pudo actualizar esta línea.");
+                                          toast.error(e?.message || tr("No se pudo actualizar esta línea.", "Não foi possível atualizar esta linha.", "Could not update this line."));
                                         } finally {
                                           setSavingGroupPrefs(false);
                                         }
@@ -710,7 +787,11 @@ function ConexoesPage() {
                       size="sm"
                       className={`h-8 gap-1.5 text-xs ${groupPrefs.silenceGroupNotifications ? "text-amber-700 dark:text-amber-300 border-amber-400/60" : ""}`}
                       disabled={savingGroupPrefs}
-                      title="Apagar sonidos y alertas de escritorio solo para grupos"
+                      title={tr(
+                        "Apagar sonidos y alertas de escritorio solo para grupos",
+                        "Desativar sons e alertas de área de trabalho apenas para grupos",
+                        "Mute sounds and desktop alerts for groups only",
+                      )}
                       onClick={async () => {
                         setSavingGroupPrefs(true);
                         try {
@@ -721,18 +802,20 @@ function ConexoesPage() {
                           if (company?.id) setCachedGroupPreferences(company.id, next);
                           toast.success(
                             next.silenceGroupNotifications
-                              ? "Notificaciones de grupos silenciadas."
-                              : "Notificaciones de grupos activadas.",
+                              ? tr("Notificaciones de grupos silenciadas.", "Notificações de grupos silenciadas.", "Group notifications muted.")
+                              : tr("Notificaciones de grupos activadas.", "Notificações de grupos ativadas.", "Group notifications enabled."),
                           );
                         } catch (e: any) {
-                          toast.error(e?.message || "No se pudo guardar.");
+                          toast.error(e?.message || tr("No se pudo guardar.", "Não foi possível salvar.", "Could not save."));
                         } finally {
                           setSavingGroupPrefs(false);
                         }
                       }}
                     >
                       {groupPrefs.silenceGroupNotifications ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
-                      {groupPrefs.silenceGroupNotifications ? "Grupos silenciados" : "Silenciar grupos"}
+                      {groupPrefs.silenceGroupNotifications
+                        ? tr("Grupos silenciados", "Grupos silenciados", "Groups muted")
+                        : tr("Silenciar grupos", "Silenciar grupos", "Mute groups")}
                     </Button>
                     <Button
                       type="button"
@@ -801,13 +884,21 @@ function ConexoesPage() {
         {!isUnlimited && !canAdd && (
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-center space-y-2 max-w-md mx-auto">
             <p className="text-sm font-semibold text-foreground">
-              Límite de conexiones alcanzado ({waUsed}/{waLimit})
+              {tr(
+                `Límite de conexiones alcanzado (${waUsed}/${waLimit})`,
+                `Limite de conexões atingido (${waUsed}/${waLimit})`,
+                `Connection limit reached (${waUsed}/${waLimit})`,
+              )}
             </p>
             <p className="text-xs text-muted-foreground">
-              Tu plan actual incluye {waLimit} línea{waLimit === 1 ? "" : "s"}. Puedes añadir conexiones adicionales por separado o subir de plan para conectar más números.
+              {tr(
+                `Tu plan actual incluye ${waLimit} ${waLimit === 1 ? "línea" : "líneas"}. Puedes añadir conexiones adicionales por separado o subir de plan para conectar más números.`,
+                `Seu plano atual inclui ${waLimit} ${waLimit === 1 ? "linha" : "linhas"}. Você pode adicionar conexões extras ou fazer upgrade para conectar mais números.`,
+                `Your current plan includes ${waLimit} ${waLimit === 1 ? "line" : "lines"}. You can add extra connections or upgrade your plan to connect more numbers.`,
+              )}
             </p>
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.location.href = "/app/configuracoes"}>
-              <Plus className="size-3.5" /> Adquirir línea adicional
+              <Plus className="size-3.5" /> {tr("Adquirir línea adicional", "Adquirir linha adicional", "Add extra line")}
             </Button>
           </div>
         )}
@@ -870,9 +961,22 @@ function ConexoesPage() {
               setNewConnOpen(false);
               await refresh(true);
               await plan.refresh();
-              toast.success("WhatsApp Oficial (Meta Cloud API) conectado via D-API!");
+              toast.success(
+                tr(
+                  "¡WhatsApp Oficial (Meta Cloud API) conectado vía D-API!",
+                  "WhatsApp Oficial (Meta Cloud API) conectado via D-API!",
+                  "Official WhatsApp (Meta Cloud API) connected via D-API!",
+                ),
+              );
             } catch (e: any) {
-              toast.error(e?.message || "Falha ao conectar WhatsApp Oficial");
+              toast.error(
+                e?.message ||
+                  tr(
+                    "Error al conectar WhatsApp Oficial",
+                    "Falha ao conectar WhatsApp Oficial",
+                    "Failed to connect Official WhatsApp",
+                  ),
+              );
             } finally {
               setCreating(false);
             }
@@ -881,7 +985,13 @@ function ConexoesPage() {
             setNewConnOpen(false);
             await refresh(true);
             await plan.refresh();
-            toast.success("WhatsApp Oficial (Meta Coexistência) conectado!");
+            toast.success(
+              tr(
+                "¡WhatsApp Oficial (Meta Coexistencia) conectado!",
+                "WhatsApp Oficial (Meta Coexistência) conectado!",
+                "Official WhatsApp (Meta Coexistence) connected!",
+              ),
+            );
           }}
         />
 

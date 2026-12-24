@@ -59,6 +59,8 @@ export const saveSecretaryConfig = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAgentManager(supabase, userId);
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: updated, error } = await (supabaseAdmin as any)
@@ -76,7 +78,8 @@ export const saveSecretaryConfig = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (error) {
-      throw new Error(error.message || "Error al guardar la configuración del Secretario.");
+      console.error("[saveSecretaryConfig] DB error:", error.message);
+      throw new Error("Error al guardar la configuración del Secretario.");
     }
     if (!updated) {
       throw new Error("Agente no encontrado para esta empresa.");
@@ -108,7 +111,8 @@ export const listPendingApprovals = createServerFn({ method: "POST" })
 
     const { data: rows, error } = await query;
     if (error) {
-      throw new Error(error.message || "Error al listar aprobaciones.");
+      console.error("[listPendingApprovals] DB error:", error.message);
+      throw new Error("Error al listar aprobaciones.");
     }
 
     const sorted = [...(rows ?? [])].sort((a: any, b: any) => {
@@ -126,18 +130,22 @@ export const listPendingApprovals = createServerFn({ method: "POST" })
 export const resolveApprovalFromPanel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { approvalId: string; decision: "approved" | "rejected" }) => {
-    if (!d?.approvalId) throw new Error("El ID de la aprobación es obligatorio.");
+    if (!d?.approvalId || typeof d.approvalId !== "string" || !d.approvalId.trim()) {
+      throw new Error("El ID de la aprobación es obligatorio.");
+    }
     if (d.decision !== "approved" && d.decision !== "rejected") {
       throw new Error("Decisión inválida.");
     }
     return {
-      approvalId: String(d.approvalId).trim(),
+      approvalId: d.approvalId.trim(),
       decision: d.decision,
     };
   })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await requireAgentManager(supabase, userId);
+    const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { resolveApprovalRequest } = await import("@/lib/ai-secretary.server");
 

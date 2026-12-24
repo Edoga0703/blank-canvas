@@ -25,7 +25,10 @@ export const Route = createFileRoute("/api/public/meta-oauth/callback")({
         };
 
         if (!state) return back({ meta: "erro", msg: "Sessão de login inválida ou expirada." });
-        if (error) return back({ meta: "erro", msg: error });
+        if (error) {
+          console.error("[meta-oauth] callback error param:", error);
+          return back({ meta: "erro", msg: "A Meta retornou um erro no login. Tente novamente." });
+        }
         if (!code) return back({ meta: "erro", msg: "A Meta não retornou o código de autorização." });
 
         try {
@@ -41,7 +44,7 @@ export const Route = createFileRoute("/api/public/meta-oauth/callback")({
           return back({ meta: "selecionar", session: state.n, source: "oauth" });
         } catch (e) {
           console.error("[meta-oauth] callback error", e);
-          return back({ meta: "erro", msg: e instanceof Error ? e.message : "Falha ao concluir o login." });
+          return back({ meta: "erro", msg: "Falha ao concluir o login." });
         }
       },
     },

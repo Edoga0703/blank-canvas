@@ -90,9 +90,10 @@ export const updateTag = createServerFn({ method: "POST" })
     const cidv = await resolveCompanyId(supabase, userId);
     const id = typeof data?.id === "string" ? data.id.trim() : "";
     if (!id) throw new Error("Etiqueta inválida.");
-    const nome = (typeof data?.nome === "string" ? data.nome : "").trim();
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim().slice(0, 80);
     if (!nome) throw new Error("Nome vazio.");
-    const cor = typeof data?.cor === "string" && data.cor.trim() ? data.cor.trim() : null;
+    const corRaw = typeof data?.cor === "string" ? data.cor.trim() : "";
+    const cor = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(corRaw) ? corRaw : null;
 
     const { data: currentTag } = await supabase
       .from("company_tag")
@@ -165,9 +166,10 @@ export const createTag = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<CompanyTag> => {
     const { supabase, userId } = context;
     const cid = await resolveCompanyId(supabase, userId);
-    const nome = (typeof data?.nome === "string" ? data.nome : "").trim();
+    const nome = (typeof data?.nome === "string" ? data.nome : "").trim().slice(0, 80);
     if (!nome) throw new Error("Nome vazio.");
-    const cor = typeof data?.cor === "string" && data.cor.trim() ? data.cor.trim() : "#8AA89A";
+    const corRaw = typeof data?.cor === "string" ? data.cor.trim() : "";
+    const cor = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(corRaw) ? corRaw : "#8AA89A";
     const { data: existing } = await supabase.from("company_tag").select("id,nome,cor").eq("company_id", cid).ilike("nome", nome.replace(/[\\%_]/g, (m: string) => `\\${m}`)).maybeSingle();
     if (existing) return existing as CompanyTag;
     const { data: row, error } = await supabase.from("company_tag").insert({ company_id: cid, nome, cor } as any).select("id,nome,cor").maybeSingle();

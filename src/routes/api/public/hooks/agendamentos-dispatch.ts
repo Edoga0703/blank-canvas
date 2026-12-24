@@ -15,7 +15,8 @@ export const Route = createFileRoute("/api/public/hooks/agendamentos-dispatch")(
             headers: { "Content-Type": "application/json" },
           });
         } catch (e: any) {
-          return new Response(JSON.stringify({ ok: false, error: e?.message }), {
+          console.error("[agendamentos-dispatch] Erro no ciclo cron:", e?.message ?? e);
+          return new Response(JSON.stringify({ ok: false, error: "Erro interno ao processar agendamentos." }), {
             status: 500,
             headers: { "Content-Type": "application/json" },
           });

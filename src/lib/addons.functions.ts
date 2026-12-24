@@ -73,26 +73,31 @@ export const saveAddon = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const checkoutUrl = (typeof data.checkout_url === "string" ? data.checkout_url : "").trim();
+    if (checkoutUrl && !/^https:\/\/[^\s]+$/i.test(checkoutUrl)) {
+      throw new Error("URL de checkout inválida");
+    }
     const payload: any = {
-      slug: (typeof data.slug === "string" ? data.slug : "").toLowerCase().trim(),
-      nome: (typeof data.nome === "string" ? data.nome : "").trim(),
-      descricao: data.descricao ?? null,
-      tipo: data.tipo || "custom",
+      slug: (typeof data.slug === "string" ? data.slug : "").toLowerCase().trim().slice(0, 80),
+      nome: (typeof data.nome === "string" ? data.nome : "").trim().slice(0, 160),
+      descricao: typeof data.descricao === "string" && data.descricao.trim() ? data.descricao.trim().slice(0, 1000) : null,
+      tipo: (["whatsapp_uazapi", "whatsapp_meta", "custom"] as const).includes(data.tipo as any) ? data.tipo : "custom",
       preco_cents: Number.isFinite(Number(data.preco_cents ?? 0)) ? Math.max(0, Math.floor(Number(data.preco_cents ?? 0))) : 0,
-      moeda: data.moeda || "BRL",
-      intervalo: data.intervalo || "month",
-      checkout_url: (typeof data.checkout_url === "string" ? data.checkout_url : "").trim() || null,
-      provider: data.provider || "manual",
+      moeda: typeof data.moeda === "string" && /^[A-Za-z]{3}$/.test(data.moeda.trim()) ? data.moeda.trim().toUpperCase() : "BRL",
+      intervalo: data.intervalo === "year" ? "year" : "month",
+      checkout_url: checkoutUrl || null,
+      provider: typeof data.provider === "string" && data.provider.trim() ? data.provider.trim().slice(0, 60) : "manual",
       external_product_id: (typeof data.external_product_id === "string" ? data.external_product_id : "").trim() || null,
-      ativo: data.ativo ?? true,
+      ativo: data.ativo === false ? false : true,
       ordem: Number.isFinite(Number(data.ordem ?? 0)) ? Math.floor(Number(data.ordem ?? 0)) : 0,
       concede_usuarios: Number.isFinite(Number(data.concede_usuarios ?? 0)) ? Math.max(0, Math.floor(Number(data.concede_usuarios ?? 0))) : 0,
       concede_conexoes: Number.isFinite(Number(data.concede_conexoes ?? 0)) ? Math.max(0, Math.floor(Number(data.concede_conexoes ?? 0))) : 0,
     };
     if (!payload.slug || !payload.nome) throw new Error("Slug e nome são obrigatórios");
-    if (data.id) {
+    const addonId = typeof data.id === "string" && data.id.trim() ? data.id.trim() : null;
+    if (addonId) {
       const { data: row, error } = await supabaseAdmin
-        .from("addon_product").update(payload).eq("id", data.id).select().maybeSingle();
+        .from("addon_product").update(payload).eq("id", addonId).select().maybeSingle();
       if (error) throw new Error(error.message);
       return row;
     }
@@ -104,7 +109,7 @@ export const saveAddon = createServerFn({ method: "POST" })
 
 export const deleteAddon = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim() : "" }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -129,7 +134,12 @@ export const listMyAddons = createServerFn({ method: "GET" })
 
 export const hasAddonTipo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { tipo: "whatsapp_uazapi" | "whatsapp_meta" | "custom" }) => d)
+  .inputValidator((d: { tipo: "whatsapp_uazapi" | "whatsapp_meta" | "custom" }) => {
+    if (!(["whatsapp_uazapi", "whatsapp_meta", "custom"] as const).includes(d?.tipo as any)) {
+      throw new Error("Tipo de add-on inválido");
+    }
+    return { tipo: d.tipo };
+  })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     const { data: r, error } = await context.supabase.rpc("has_active_addon", {
@@ -143,7 +153,7 @@ export const hasAddonTipo = createServerFn({ method: "GET" })
 // ---------- Master: cancelar addon de empresa ----------
 export const cancelCompanyAddon = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim() : "" }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -158,7 +168,7 @@ export const cancelCompanyAddon = createServerFn({ method: "POST" })
 // ---------- Master: liberar/revogar tipos de conexão por empresa (cortesia) ----------
 export const listCompanyAddonsMaster = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { companyId: string }) => d)
+  .inputValidator((d: { companyId: string }) => ({ companyId: typeof d?.companyId === "string" ? d.companyId.trim() : "" }))
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -178,7 +188,18 @@ export const setCompanyAddonAccess = createServerFn({ method: "POST" })
     tipo: "whatsapp_uazapi" | "whatsapp_meta" | "custom";
     enable: boolean;
     cortesia?: boolean;
-  }) => d)
+  }) => {
+    if (!(["whatsapp_uazapi", "whatsapp_meta", "custom"] as const).includes(d?.tipo as any)) {
+      throw new Error("Tipo de add-on inválido");
+    }
+    if (typeof d?.enable !== "boolean") throw new Error("Estado de acceso inválido");
+    return {
+      companyId: typeof d.companyId === "string" ? d.companyId.trim() : "",
+      tipo: d.tipo,
+      enable: d.enable,
+      cortesia: typeof d.cortesia === "boolean" ? d.cortesia : undefined,
+    };
+  })
   .handler(async ({ context, data }) => {
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

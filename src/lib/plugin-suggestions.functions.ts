@@ -16,8 +16,8 @@ export type PluginSuggestion = {
 export const suggestPlugin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    titulo: z.string().min(1, "O título é obrigatório"),
-    descricao: z.string().optional(),
+    titulo: z.string().trim().min(1, "O título é obrigatório").max(160),
+    descricao: z.string().trim().max(2000).optional(),
   }))
   .handler(async ({ context, data }) => {
     const cid = await resolveCompanyIdCached(context.supabase, context.userId);
@@ -56,7 +56,7 @@ export const listSuggestionsMaster = createServerFn({ method: "GET" })
 export const updateSuggestionStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    id: z.string(),
+    id: z.string().uuid(),
     status: z.enum(['pendente', 'analise', 'aprovado', 'recusado'])
   }))
   .handler(async ({ context, data }) => {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   Dialog,
   DialogContent,
@@ -59,6 +60,7 @@ export function TelegramConnectDialog({
   onOpenChange: (v: boolean) => void;
   onConnected?: () => void;
 }) {
+  const { tr } = useLanguage();
   const connect = useServerFn(connectTelegram);
   const startQrFn = useServerFn(startTelegramQrSession);
   const checkQrFn = useServerFn(checkTelegramQrStatus);
@@ -95,8 +97,19 @@ export function TelegramConnectDialog({
   const [loadingChannels, setLoadingChannels] = useState(false);
   const [savingChannels, setSavingChannels] = useState(false);
 
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollInFlightRef = useRef(false);
+  const pollTokenRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      limparIntervalos();
+    };
+  }, []);
 
   // Carregar contas MTProto ao abrir o modal ou mudar para aba MTProto
   useEffect(() => {
@@ -116,6 +129,8 @@ export function TelegramConnectDialog({
   }, [open]);
 
   function limparIntervalos() {
+    pollTokenRef.current += 1;
+    pollInFlightRef.current = false;
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -157,25 +172,28 @@ export function TelegramConnectDialog({
       setQrExpiresAt(res.expiresAt);
 
       const expiresTs = new Date(res.expiresAt).getTime();
-      const initialDiff = Math.max(0, Math.floor((expiresTs - Date.now()) / 1000));
+      const targetTs = Number.isFinite(expiresTs) && expiresTs > Date.now() ? expiresTs : Date.now() + 60_000;
+      const initialDiff = Math.max(0, Math.floor((targetTs - Date.now()) / 1000));
       setSecondsLeft(initialDiff || 60);
 
-      // Iniciar contador regressivo
+      // Iniciar contador regressivo (sin side effects dentro de setState)
       countdownIntervalRef.current = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            setIsQrExpired(true);
-            limparIntervalos();
-            return 0;
-          }
-          return prev - 1;
-        });
+        if (!mountedRef.current) {
+          limparIntervalos();
+          return;
+        }
+        const remaining = Math.max(0, Math.floor((targetTs - Date.now()) / 1000));
+        setSecondsLeft(remaining);
+        if (remaining <= 0) {
+          setIsQrExpired(true);
+          limparIntervalos();
+        }
       }, 1000);
 
       // Iniciar polling de status a cada 2.5s
       iniciarPolling(res.sessionId, res.connectionId);
     } catch (err: any) {
-      toast.error(err?.message || "Falha ao gerar QR Code MTProto");
+      toast.error(err?.message || tr("Error al generar el código QR MTProto", "Falha ao gerar QR Code MTProto", "Failed to generate MTProto QR code"));
       setMtprotoStep("list");
     } finally {
       setBusy(false);
@@ -184,12 +202,16 @@ export function TelegramConnectDialog({
 
   function iniciarPolling(sessId: string, connId: string) {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    const activeToken = pollTokenRef.current;
 
     pollIntervalRef.current = setInterval(async () => {
+      if (pollInFlightRef.current || !mountedRef.current || pollTokenRef.current !== activeToken) return;
+      pollInFlightRef.current = true;
       try {
         const statusRes = await checkQrFn({
           data: { sessionId: sessId, connectionId: connId },
         });
+        if (!mountedRef.current || pollTokenRef.current !== activeToken) return;
 
         if (statusRes.status === "waiting_password") {
           limparIntervalos();
@@ -198,8 +220,12 @@ export function TelegramConnectDialog({
           limparIntervalos();
           toast.success(
             statusRes.displayName
-              ? `Conta "${statusRes.displayName}" conectada via MTProto!`
-              : "Conta conectada com sucesso!",
+              ? tr(
+                  `¡Cuenta "${statusRes.displayName}" conectada vía MTProto!`,
+                  `Conta "${statusRes.displayName}" conectada via MTProto!`,
+                  `Account "${statusRes.displayName}" connected via MTProto!`,
+                )
+              : tr("¡Cuenta conectada con éxito!", "Conta conectada com sucesso!", "Account connected successfully!"),
           );
           carregarCanais(connId);
         } else if (statusRes.status === "expired") {
@@ -208,6 +234,8 @@ export function TelegramConnectDialog({
         }
       } catch {
         /* best-effort polling */
+      } finally {
+        pollInFlightRef.current = false;
       }
     }, 2500);
   }
@@ -225,13 +253,13 @@ export function TelegramConnectDialog({
       });
 
       if (res.status === "authorized") {
-        toast.success("Autenticação 2FA concluída com sucesso!");
+        toast.success(tr("¡Autenticación 2FA completada con éxito!", "Autenticação 2FA concluída com sucesso!", "2FA authentication completed successfully!"));
         carregarCanais(connectionId);
       } else {
-        toast.error("Senha incorreta ou pendente no Telegram.");
+        toast.error(tr("Contraseña incorrecta o pendiente en Telegram.", "Senha incorreta ou pendente no Telegram.", "Incorrect or pending Telegram password."));
       }
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao validar senha 2FA");
+      toast.error(err?.message || tr("Error al validar la contraseña 2FA", "Erro ao validar senha 2FA", "Failed to validate 2FA password"));
     } finally {
       setBusy(false);
     }
@@ -254,7 +282,7 @@ export function TelegramConnectDialog({
       }
       setSelectedChannels(initialSelected);
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao buscar canais administrados");
+      toast.error(err?.message || tr("Error al buscar los canales administrados", "Erro ao buscar canais administrados", "Error fetching managed channels"));
     } finally {
       setLoadingChannels(false);
     }
@@ -276,13 +304,17 @@ export function TelegramConnectDialog({
       });
 
       toast.success(
-        `${res.linkedCount} canais vinculados com sucesso ao Capiconversa CRM!`,
+        tr(
+          `¡${res.linkedCount} canales vinculados con éxito a Capiconversa CRM!`,
+          `${res.linkedCount} canais vinculados com sucesso ao Capiconversa CRM!`,
+          `${res.linkedCount} channels linked successfully to Capiconversa CRM!`,
+        ),
       );
       await carregarContas();
       setMtprotoStep("list");
       onConnected?.();
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao vincular canais");
+      toast.error(err?.message || tr("Error al vincular canales", "Erro ao vincular canais", "Error linking channels"));
     } finally {
       setSavingChannels(false);
     }
@@ -292,11 +324,11 @@ export function TelegramConnectDialog({
     setBusy(true);
     try {
       await disconnectQrFn({ data: { connectionId: connId } });
-      toast.success("Conta MTProto desconectada com sucesso");
+      toast.success(tr("Cuenta MTProto desconectada con éxito", "Conta MTProto desconectada com sucesso", "MTProto account disconnected successfully"));
       await carregarContas();
       onConnected?.();
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao desconectar conta");
+      toast.error(err?.message || tr("Error al desconectar la cuenta", "Erro ao desconectar conta", "Error disconnecting account"));
     } finally {
       setBusy(false);
     }
@@ -310,8 +342,16 @@ export function TelegramConnectDialog({
       });
       toast.info(
         r?.username
-          ? `Bot @${r.username} registrado! Para concluir a ativação, acesse o app Telegram: Configurações > Telegram Business > Chatbots e selecione o bot.`
-          : "Bot registrado! Para concluir a ativação, acesse o app Telegram: Configurações > Telegram Business > Chatbots.",
+          ? tr(
+              `¡Bot @${r.username} registrado! Para completar la activación, abre Telegram: Ajustes > Telegram Business > Chatbots y selecciona el bot.`,
+              `Bot @${r.username} registrado! Para concluir a ativação, acesse o app Telegram: Configurações > Telegram Business > Chatbots e selecione o bot.`,
+              `Bot @${r.username} registered! To finish activation, open Telegram: Settings > Telegram Business > Chatbots and select the bot.`,
+            )
+          : tr(
+              "¡Bot registrado! Para completar la activación, abre Telegram: Ajustes > Telegram Business > Chatbots.",
+              "Bot registrado! Para concluir a ativação, acesse o app Telegram: Configurações > Telegram Business > Chatbots.",
+              "Bot registered! To finish activation, open Telegram: Settings > Telegram Business > Chatbots.",
+            ),
         { duration: 8000 },
       );
       setToken("");
@@ -319,7 +359,7 @@ export function TelegramConnectDialog({
       onOpenChange(false);
       onConnected?.();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao conectar o bot do Telegram");
+      toast.error(e?.message || tr("Error al conectar el bot de Telegram", "Falha ao conectar o bot do Telegram", "Failed to connect Telegram bot"));
     } finally {
       setBusy(false);
     }
@@ -334,9 +374,15 @@ export function TelegramConnectDialog({
               <Bot className="size-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg">Conectar Telegram</DialogTitle>
+              <DialogTitle className="text-lg">
+                {tr("Conectar Telegram", "Conectar Telegram", "Connect Telegram")}
+              </DialogTitle>
               <DialogDescription className="text-xs">
-                Integração oficial dual: Business 1 a 1 e Canais de Conteúdo por QR Code.
+                {tr(
+                  "Integración oficial dual: Business 1 a 1 y Canales de Contenido por código QR.",
+                  "Integração oficial dual: Business 1 a 1 e Canais de Conteúdo por QR Code.",
+                  "Official dual integration: 1-on-1 Business and Content Channels via QR code.",
+                )}
               </DialogDescription>
             </div>
           </div>
@@ -357,7 +403,7 @@ export function TelegramConnectDialog({
             </TabsTrigger>
             <TabsTrigger value="mtproto" className="flex items-center gap-1.5 text-xs">
               <QrCode className="size-3.5 text-amber-600" />
-              <span>Canais por QR</span>
+              <span>{tr("Canales por QR", "Canais por QR", "QR Channels")}</span>
               <Badge variant="secondary" className="text-[10px] py-0 px-1 ml-1 bg-emerald-500/10 text-emerald-700 font-semibold">
                 MTProto
               </Badge>

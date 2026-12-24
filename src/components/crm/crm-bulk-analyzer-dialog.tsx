@@ -57,7 +57,7 @@ export function CrmBulkAnalyzerDialog({
   stages = [],
   onCompleted,
 }: CrmBulkAnalyzerDialogProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const getCardsFn = useServerFn(getStageCardsForBulkFn);
   const processChunkFn = useServerFn(processBulkAnalyzeChunkFn);
   const startBackgroundFn = useServerFn(startBackgroundReanalysisFn);
@@ -112,9 +112,20 @@ export function CrmBulkAnalyzerDialog({
   });
   const [recentLogs, setRecentLogs] = useState<BulkChunkResultItem[]>([]);
 
-  // Referencias para control de pausa / abortar
+  // Referencias para control de pausa / abortar y ciclo de vida
   const isRunningRef = useRef(false);
   const isPausedRef = useRef(false);
+  const stoppedByUserRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      isRunningRef.current = false;
+      isPausedRef.current = false;
+    };
+  }, []);
 
   // Cargar lista de cards cuando cambia el alcance o la etapa
   useEffect(() => {
@@ -142,9 +153,16 @@ export function CrmBulkAnalyzerDialog({
       });
       setCardPool(res.cards || []);
     } catch (err: any) {
-      toast.error(err?.message || "No se pudo cargar la lista de leads");
+      toast.error(
+        err?.message ||
+          tr(
+            "No se pudo cargar la lista de leads",
+            "Não foi possível carregar a lista de leads",
+            "Could not load the leads list"
+          )
+      );
     } finally {
-      setLoadingCards(false);
+      if (mountedRef.current) setLoadingCards(false);
     }
   }
 
@@ -175,12 +193,26 @@ export function CrmBulkAnalyzerDialog({
         onOpenChange(false);
         if (onCompleted) onCompleted();
       } else {
-        toast.error(res.message || "No se pudo iniciar la tarea en segundo plano");
+        toast.error(
+          res.message ||
+            tr(
+              "No se pudo iniciar la tarea en segundo plano",
+              "Não foi possível iniciar a tarefa em segundo plano",
+              "Could not start the background task"
+            )
+        );
       }
     } catch (err: any) {
-      toast.error(err?.message || "Error al comunicarse con el servidor");
+      toast.error(
+        err?.message ||
+          tr(
+            "Error al comunicarse con el servidor",
+            "Erro ao comunicar com o servidor",
+            "Error communicating with the server"
+          )
+      );
     } finally {
-      setStartingServerWorker(false);
+      if (mountedRef.current) setStartingServerWorker(false);
     }
   }
 
@@ -189,6 +221,7 @@ export function CrmBulkAnalyzerDialog({
     setStatus("running");
     isRunningRef.current = true;
     isPausedRef.current = false;
+    stoppedByUserRef.current = false;
     setCurrentIndex(0);
     setStats({ analyzed: 0, moved: 0, metaEvents: 0, purchases: 0, errors: 0 });
     setRecentLogs([]);
@@ -251,12 +284,20 @@ export function CrmBulkAnalyzerDialog({
         setStats({ ...localStats });
       }
 
+      if (!mountedRef.current || !isRunningRef.current) break;
       await new Promise((r) => setTimeout(r, 500));
     }
 
     isRunningRef.current = false;
+    if (!mountedRef.current || stoppedByUserRef.current) return;
     setStatus("completed");
-    toast.success("¡Reanálisis completado con éxito!");
+    toast.success(
+      tr(
+        "¡Reanálisis completado con éxito!",
+        "Reanálise concluída com sucesso!",
+        "Re-analysis completed successfully!"
+      )
+    );
     if (onCompleted) onCompleted();
   }
 
@@ -271,6 +312,7 @@ export function CrmBulkAnalyzerDialog({
   }
 
   function handleStop() {
+    stoppedByUserRef.current = true;
     isRunningRef.current = false;
     isPausedRef.current = false;
     setStatus("completed");
@@ -315,7 +357,15 @@ export function CrmBulkAnalyzerDialog({
       open={open}
       onOpenChange={(o) => {
         if (status === "running") {
-          if (confirm("El reanálisis está en curso. ¿Deseas detenerlo y cerrar?")) {
+          if (
+            confirm(
+              tr(
+                "El reanálisis está en curso. ¿Deseas detenerlo y cerrar?",
+                "A reanálise está em andamento. Deseja interromper e fechar?",
+                "Re-analysis is in progress. Do you want to stop and close?"
+              )
+            )
+          ) {
             handleStop();
             onOpenChange(false);
           }

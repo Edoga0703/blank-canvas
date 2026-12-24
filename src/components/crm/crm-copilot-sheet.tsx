@@ -72,7 +72,7 @@ export function CrmCopilotSheet({
   onStageUpdated,
   onLeadMoved,
 }: CrmCopilotSheetProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const askCopilot = useServerFn(askCrmCopilot);
   const execAction = useServerFn(executeCrmCopilotAction);
   const execAllActions = useServerFn(executeAllCrmCopilotActions);
@@ -141,12 +141,23 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
 
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err: any) {
-      toast.error(err?.message || "Error al consultar al Copilot del CRM");
+      toast.error(
+        err?.message ||
+          tr(
+            "Error al consultar al Copilot del CRM",
+            "Erro ao consultar o Copilot do CRM",
+            "Error querying CRM Copilot"
+          )
+      );
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Disculpa, ocurrió un error temporal al procesar tu solicitud. Por favor intenta de nuevo.",
+          content: tr(
+            "Disculpa, ocurrió un error temporal al procesar tu solicitud. Por favor intenta de nuevo.",
+            "Desculpe, ocorreu um erro temporário ao processar sua solicitação. Tente novamente.",
+            "Sorry, a temporary error occurred while processing your request. Please try again."
+          ),
         },
       ]);
     } finally {
@@ -166,9 +177,15 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
     // Confirmación de seguridad estricta para acciones destructivas
     if (action.type === "delete_stage" || action.type === "delete_pipeline") {
       const isPipe = action.type === "delete_pipeline";
-      const name = isPipe ? (action.payload?.nome || action.payload?.name || "este embudo") : (action.payload?.stageName || action.payload?.stageId || "esta etapa");
+      const name = isPipe
+        ? action.payload?.nome || action.payload?.name || tr("este embudo", "este funil", "this pipeline")
+        : action.payload?.stageName || action.payload?.stageId || tr("esta etapa", "esta etapa", "this stage");
       const confirmed = window.confirm(
-        `⚠️ CONFIRMACIÓN DE SEGURIDAD:\n\n¿Estás seguro de que deseas eliminar ${name}?\nEsta acción no se puede deshacer.`
+        tr(
+          `⚠️ CONFIRMACIÓN DE SEGURIDAD:\n\n¿Estás seguro de que deseas eliminar ${name}?\nEsta acción no se puede deshacer.`,
+          `⚠️ CONFIRMAÇÃO DE SEGURANÇA:\n\nTem certeza de que deseja excluir ${name}?\nEsta ação não pode ser desfeita.`,
+          `⚠️ SECURITY CONFIRMATION:\n\nAre you sure you want to delete ${name}?\nThis action cannot be undone.`
+        )
       );
       if (!confirmed) {
         setExecutingIdx(null);
@@ -195,21 +212,31 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
 
       toast.success(res.message);
 
-      setMessages((prev) => {
-        const copy = [...prev];
-        const msg = copy[mIdx];
-        if (msg && msg.proposals && msg.proposals[pIdx]) {
-          msg.proposals[pIdx].status = "applied";
-        }
-        return copy;
-      });
+      setMessages((prev) =>
+        prev.map((msg, idx) => {
+          if (idx !== mIdx || !msg.proposals) return msg;
+          return {
+            ...msg,
+            proposals: msg.proposals.map((p, pidx) =>
+              pidx === pIdx ? { ...p, status: "applied" } : p
+            ),
+          };
+        })
+      );
 
       onStageUpdated?.();
       if (action.type === "move_lead") {
         onLeadMoved?.();
       }
     } catch (err: any) {
-      toast.error(err?.message || "Error al aplicar la acción.");
+      toast.error(
+        err?.message ||
+          tr(
+            "Error al aplicar la acción.",
+            "Erro ao aplicar a ação.",
+            "Failed to apply the action."
+          )
+      );
     } finally {
       setExecutingIdx(null);
     }
@@ -224,7 +251,11 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
     const hasDestructive = pending.some((p) => p.type === "delete_stage" || p.type === "delete_pipeline");
     if (hasDestructive) {
       const confirmed = window.confirm(
-        "⚠️ ATENCIÓN:\n\nLa lista de acciones incluye la eliminación de una etapa o embudo.\n¿Estás seguro de que deseas aplicar todos los cambios incluyendo las eliminaciones?"
+        tr(
+          "⚠️ ATENCIÓN:\n\nLa lista de acciones incluye la eliminación de una etapa o embudo.\n¿Estás seguro de que deseas aplicar todos los cambios incluyendo las eliminaciones?",
+          "⚠️ ATENÇÃO:\n\nA lista de ações inclui a exclusão de uma etapa ou funil.\nTem certeza de que deseja aplicar todas as alterações, incluindo as exclusões?",
+          "⚠️ WARNING:\n\nThis action list includes deleting a stage or pipeline.\nAre you sure you want to apply all changes including deletions?"
+        )
       );
       if (!confirmed) return;
     }
@@ -243,24 +274,32 @@ ${leadName ? `\nActualmente estamos revisando el caso del lead **${leadName}**.`
         t("crm.all_actions_applied", undefined, `Se aplicaron ${res.appliedCount} cambio(s) exitosamente al embudo.`)
       );
 
-      setMessages((prev) => {
-        const copy = [...prev];
-        const targetMsg = copy[mIdx];
-        if (targetMsg && targetMsg.proposals) {
-          targetMsg.proposals = targetMsg.proposals.map((p) => ({
-            ...p,
-            status: "applied",
-          }));
-        }
-        return copy;
-      });
+      setMessages((prev) =>
+        prev.map((targetMsg, idx) => {
+          if (idx !== mIdx || !targetMsg.proposals) return targetMsg;
+          return {
+            ...targetMsg,
+            proposals: targetMsg.proposals.map((p) => ({
+              ...p,
+              status: "applied",
+            })),
+          };
+        })
+      );
 
       onStageUpdated?.();
       if (pending.some((p) => p.type === "move_lead")) {
         onLeadMoved?.();
       }
     } catch (err: any) {
-      toast.error(err?.message || "Error al aplicar las acciones.");
+      toast.error(
+        err?.message ||
+          tr(
+            "Error al aplicar las acciones.",
+            "Erro ao aplicar as ações.",
+            "Failed to apply the actions."
+          )
+      );
     } finally {
       setExecutingAllIdx(null);
     }

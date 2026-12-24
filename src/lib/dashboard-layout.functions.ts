@@ -7,7 +7,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  */
 export const getWorkspaceBaseLayout = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { workspaceId: string }) => d)
+  .inputValidator((d: { workspaceId: string }) => ({
+    workspaceId: typeof d?.workspaceId === "string" ? d.workspaceId.trim() : "",
+  }))
   .handler(async ({ data, context }) => {
     const { data: me } = await context.supabase
       .from("company_user")

@@ -49,12 +49,13 @@ export const Route = createFileRoute("/api/public/ai-health")({
             gateway: "independent-direct",
           });
         } catch (e: any) {
+          console.error("[ai-health] proveedor IA:", e?.message ?? e);
           return Response.json({
             ok: false,
             provider,
             model,
             ms: Date.now() - t0,
-            error: String(e?.message || e).slice(0, 300),
+            error: "Erro interno ao verificar o provedor de IA.",
             gateway: "independent-direct",
           });
         }

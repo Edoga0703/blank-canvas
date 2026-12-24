@@ -64,9 +64,9 @@ export async function requireConversationAccess(
 export const searchMessagesGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
-    query: (typeof d?.query === "string" ? d?.query : "").trim(),
+    query: (typeof d?.query === "string" ? d?.query : "").trim().slice(0, 200),
     limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 35, 5), 100),
-    offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
+    offset: Math.min(Math.max(Number(d?.offset ?? 0) || 0, 0), 100000),
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -242,9 +242,9 @@ export interface ContactSearchResult {
 export const searchContactsGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
-    query: (typeof d?.query === "string" ? d?.query : "").trim(),
+    query: (typeof d?.query === "string" ? d?.query : "").trim().slice(0, 200),
     limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 35, 5), 100),
-    offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
+    offset: Math.min(Math.max(Number(d?.offset ?? 0) || 0, 0), 100000),
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -325,13 +325,13 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       beforeId?: string | null;
       limit?: number;
     }) => ({
-      filter: String(d?.filter || "todas"),
-      agentFilter: d?.agentFilter ? String(d.agentFilter) : null,
-      sectorFilter: d?.sectorFilter ? String(d.sectorFilter) : null,
-      channelFilter: d?.channelFilter ? String(d.channelFilter) : null,
-      pipelineFilter: d?.pipelineFilter ? String(d.pipelineFilter) : null,
-      stageFilter: d?.stageFilter ? String(d.stageFilter) : null,
-      offset: Math.max(Number(d?.offset ?? 0) || 0, 0),
+      filter: typeof d?.filter === "string" ? d.filter.slice(0, 32) || "todas" : "todas",
+      agentFilter: typeof d?.agentFilter === "string" ? d.agentFilter.slice(0, 64) || null : null,
+      sectorFilter: typeof d?.sectorFilter === "string" ? d.sectorFilter.slice(0, 64) || null : null,
+      channelFilter: typeof d?.channelFilter === "string" ? d.channelFilter.slice(0, 64) || null : null,
+      pipelineFilter: typeof d?.pipelineFilter === "string" ? d.pipelineFilter.slice(0, 64) || null : null,
+      stageFilter: typeof d?.stageFilter === "string" ? d.stageFilter.slice(0, 64) || null : null,
+      offset: Math.min(Math.max(Number(d?.offset ?? 0) || 0, 0), 100000),
       beforeUltimaEm: (() => {
         const raw = typeof d?.beforeUltimaEm === "string" ? d.beforeUltimaEm.trim() : "";
         if (!raw) return null;
@@ -458,9 +458,9 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
 export const fetchMessagesForContact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { numero: string; limit?: number; before?: string | null }) => ({
-    numero: (typeof d?.numero === "string" ? d?.numero : "").trim(),
+    numero: (typeof d?.numero === "string" ? d?.numero : "").trim().slice(0, 64),
     limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 50, 10), 200),
-    before: d?.before ? String(d.before).trim() : null,
+    before: typeof d?.before === "string" ? d.before.trim().slice(0, 64) || null : null,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;

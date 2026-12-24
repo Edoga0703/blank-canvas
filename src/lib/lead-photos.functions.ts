@@ -7,9 +7,15 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  */
 export const backfillLeadPhotos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { companyId: string; limit?: number }) => d)
+  .inputValidator((d: { companyId: string; limit?: number }) => ({
+    companyId: typeof d?.companyId === "string" ? d.companyId.trim() : "",
+    limit: typeof d?.limit === "number" ? d.limit : undefined,
+  }))
   .handler(async ({ data, context }) => {
     const { companyId } = data;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(companyId)) {
+      throw new Error("companyId inválido.");
+    }
     const limit = Math.max(1, Math.min(Number.isFinite(data.limit) ? Math.floor(data.limit as number) : 200, 500));
 
     const { data: allowed } = await context.supabase
@@ -17,9 +23,23 @@ export const backfillLeadPhotos = createServerFn({ method: "POST" })
       .select("id")
       .eq("company_id", companyId)
       .eq("user_id", context.userId)
+      .eq("ativo", true)
       .maybeSingle();
     const { data: isSuper } = await context.supabase.rpc("is_super_admin");
     if (!allowed && !isSuper) throw new Error("Acesso negado");
+
+    if (!isSuper) {
+      const { assertPermission } = await import("@/lib/permissions.server");
+      await assertPermission(
+        context.supabase,
+        companyId,
+        context.userId,
+        "crm.view",
+        "Sem permissão para sincronizar fotos de contatos no CRM.",
+      );
+      const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+      await assertCompanyCanWrite(companyId);
+    }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { syncLeadPhoto, leadPhotoSignature } = await import("@/lib/lead-photo.server");
@@ -43,7 +63,7 @@ export const backfillLeadPhotos = createServerFn({ method: "POST" })
       const n = String(r.numero || "").replace(/\D/g, "");
       if (!n) continue;
       const url = `/api/public/lead-photo?c=${companyId}&n=${n}&s=${leadPhotoSignature(companyId, n)}&v=${Date.now()}`;
-      await (supabaseAdmin as any).from("crm_cards").update({ foto_url: url }).eq("id", r.id);
+      await (supabaseAdmin as any).from("crm_cards").update({ foto_url: url }).eq("id", r.id).eq("company_id", companyId);
       resigned++;
     }
 

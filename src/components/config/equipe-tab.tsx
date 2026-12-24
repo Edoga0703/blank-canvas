@@ -228,7 +228,7 @@ function UsuariosPanel({
         activeQueueMemberships: res.activeQueueMemberships,
       });
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao consultar carteira do membro");
+      toast.error(e?.message || tr("Error al consultar la cartera del miembro", "Erro ao consultar carteira do membro", "Error loading member portfolio"));
     } finally {
       setOffboardLoading(false);
     }
@@ -237,7 +237,7 @@ function UsuariosPanel({
   async function confirmOffboard() {
     if (!offboardTarget) return;
     if (offboardStrategy === "user" && !offboardAssigneeId) {
-      toast.error("Selecione o membro que receberá a carteira.");
+      toast.error(tr("Selecciona al miembro que recibirá la cartera.", "Selecione o membro que receberá a carteira.", "Select the member who will receive the portfolio."));
       return;
     }
     setOffboardBusy(true);
@@ -254,13 +254,13 @@ function UsuariosPanel({
       const count = Number((res as any)?.reassignedCount ?? 0);
       toast.success(
         mode === "deactivate"
-          ? `Usuário desativado (${count} lead(s) reatribuído(s)).`
-          : `Usuário removido (${count} lead(s) reatribuído(s)).`,
+          ? tr(`Usuario desactivado (${count} lead(s) reasignado(s)).`, `Usuário desativado (${count} lead(s) reatribuído(s)).`, `User deactivated (${count} lead(s) reassigned).`)
+          : tr(`Usuario eliminado (${count} lead(s) reasignado(s)).`, `Usuário removido (${count} lead(s) reatribuído(s)).`, `User removed (${count} lead(s) reassigned).`),
       );
       setOffboardTarget(null);
       await Promise.all([reload(), plan.refresh()]);
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao concluir offboarding");
+      toast.error(e?.message || tr("Error al completar la baja del miembro", "Falha ao concluir offboarding", "Failed to complete offboarding"));
     } finally {
       setOffboardBusy(false);
     }
@@ -331,7 +331,13 @@ function UsuariosPanel({
     const used = seatsInfo.max > 0 ? seatsInfo.used : plan.usage.usuarios;
     const limit = seatsInfo.max > 0 ? seatsInfo.max : plan.limites.usuarios;
     if (limit < 999999 && used >= limit) {
-      toast.error("Limite de usuários do plano atingido. Faça upgrade em Configurações → Plano.");
+      toast.error(
+        tr(
+          "Límite de usuarios del plan alcanzado. Sube de plan en Configuración → Plan.",
+          "Limite de usuários do plano atingido. Faça upgrade em Configurações → Plano.",
+          "Plan user limit reached. Upgrade in Settings → Plan.",
+        ),
+      );
       return;
     }
     resetForm();
@@ -368,7 +374,7 @@ function UsuariosPanel({
 
   function onPickPhoto(f: File | null) {
     if (!f) return;
-    if (f.size > 3 * 1024 * 1024) return toast.error("Foto máx. 3MB");
+    if (f.size > 3 * 1024 * 1024) return toast.error(tr("Foto máx. 3 MB", "Foto máx. 3MB", "Max photo size 3 MB"));
     const r = new FileReader();
     r.onload = () => setAvatarPreview(r.result as string);
     r.readAsDataURL(f);
@@ -390,10 +396,10 @@ function UsuariosPanel({
       };
       if (editing) {
         await update({ data: { memberId: editing.id, password: password || undefined, ...payload } });
-        toast.success("Usuário atualizado");
+        toast.success(tr("Usuario actualizado", "Usuário atualizado", "User updated"));
       } else {
         await invite({ data: { email, password, ...payload } });
-        toast.success("Usuário cadastrado");
+        toast.success(tr("Usuario registrado", "Usuário cadastrado", "User created"));
       }
       setDlgOpen(false); resetForm();
       await Promise.all([reload(), plan.refresh()]);
@@ -534,7 +540,9 @@ function UsuariosPanel({
         {loading ? (
           <div className="p-12 grid place-items-center"><Loader2 className="animate-spin text-muted-foreground" /></div>
         ) : filtered.length === 0 ? (
-          <div className="p-12 text-center text-sm text-muted-foreground">Nenhum usuário encontrado.</div>
+          <div className="p-12 text-center text-sm text-muted-foreground">
+            {tr("No se encontraron usuarios.", "Nenhum usuário encontrado.", "No users found.")}
+          </div>
         ) : (
           <>
           {/* Mobile cards */}
@@ -598,13 +606,13 @@ function UsuariosPanel({
                   </div>
                   <div className="flex flex-col items-center gap-0.5 shrink-0">
                     {(userRole === "owner" || userRole === "admin") && (
-                      <button aria-label="Editar" onClick={() => openEdit(m)}
+                      <button aria-label={tr("Editar", "Editar", "Edit")} onClick={() => openEdit(m)}
                         className="size-8 rounded-md grid place-items-center hover:bg-muted text-muted-foreground">
                         <Pencil className="size-4" />
                       </button>
                     )}
                     {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
-                      <button aria-label={m.ativo ? "Desativar" : "Ativar"}
+                      <button aria-label={m.ativo ? tr("Desactivar", "Desativar", "Deactivate") : tr("Activar", "Ativar", "Activate")}
                         onClick={() => {
                           if (m.ativo) void openOffboard(m, "deactivate");
                           else void toggleActive({ data: { memberId: m.id, ativo: true } }).then(reload).catch((e) => toast.error(e?.message));
@@ -614,7 +622,7 @@ function UsuariosPanel({
                       </button>
                     )}
                     {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
-                      <button aria-label="Excluir" onClick={() => void openOffboard(m, "remove")}
+                      <button aria-label={tr("Eliminar", "Excluir", "Delete")} onClick={() => void openOffboard(m, "remove")}
                         className="size-8 rounded-md grid place-items-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive">
                         <Trash2 className="size-4" />
                       </button>
@@ -754,7 +762,8 @@ function UsuariosPanel({
                         <div className="flex items-center justify-end gap-0.5">
                           {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
                             <button
-                              title={m.ativo ? "Desativar" : "Ativar"}
+                              title={m.ativo ? tr("Desactivar", "Desativar", "Deactivate") : tr("Activar", "Ativar", "Activate")}
+                              aria-label={m.ativo ? tr("Desactivar", "Desativar", "Deactivate") : tr("Activar", "Ativar", "Activate")}
                               onClick={() => {
                                 if (m.ativo) void openOffboard(m, "deactivate");
                                 else void toggleActive({ data: { memberId: m.id, ativo: true } }).then(reload).catch((e) => toast.error(e?.message));
@@ -766,7 +775,8 @@ function UsuariosPanel({
                           )}
                           {(userRole === "owner" || userRole === "admin") && (
                             <button
-                              title="Editar"
+                              title={tr("Editar", "Editar", "Edit")}
+                              aria-label={tr("Editar", "Editar", "Edit")}
                               onClick={() => openEdit(m)}
                               className="size-8 rounded-md grid place-items-center hover:bg-muted text-muted-foreground hover:text-foreground"
                             >
@@ -775,7 +785,8 @@ function UsuariosPanel({
                           )}
                           {!isOwnerRow && (userRole === "owner" || userRole === "admin") && (
                             <button
-                              title="Excluir"
+                              title={tr("Eliminar", "Excluir", "Delete")}
+                              aria-label={tr("Eliminar", "Excluir", "Delete")}
                               onClick={() => void openOffboard(m, "remove")}
                               className="size-8 rounded-md grid place-items-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
                             >

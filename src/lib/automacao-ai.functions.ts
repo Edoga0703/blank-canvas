@@ -5,12 +5,12 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const generateAutomacaoMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { prompt: string; contexto?: string; language?: string | null }) => {
-    const prompt = String(d?.prompt || "").trim();
+    const prompt = typeof d?.prompt === "string" ? d.prompt.trim() : "";
     if (!prompt) throw new Error("Describe en el prompt lo que la IA debe generar.");
     return {
       prompt: prompt.slice(0, 2000),
-      contexto: String(d?.contexto || "").slice(0, 500),
-      language: d?.language ? String(d.language).trim().slice(0, 12) : null,
+      contexto: typeof d?.contexto === "string" ? d.contexto.slice(0, 500) : "",
+      language: typeof d?.language === "string" && d.language.trim() ? d.language.trim().slice(0, 12) : null,
     };
   })
   .handler(async ({ context, data }) => {
@@ -33,6 +33,25 @@ export const generateAutomacaoMessage = createServerFn({ method: "POST" })
         }
       }
       if (!companyId) throw new Error("Empresa no encontrada.");
+
+      const { getUserEffectivePermissions } = await import("./permissions.server");
+      const resolvedPerms = await getUserEffectivePermissions(supabase, companyId, userId);
+      if (!resolvedPerms.permissions["crm.edit_stages"] && !resolvedPerms.permissions["automacoes.manage"]) {
+        return { texto: "", error: "Sin permiso para generar mensajes de automatización con IA." };
+      }
+
+      const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
+      await assertCompanyCanWrite(companyId);
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: compBilling } = await (supabaseAdmin as any)
+        .from("company")
+        .select("creditos_saldo")
+        .eq("id", companyId)
+        .maybeSingle();
+      if (!compBilling || Number(compBilling.creditos_saldo ?? 0) <= 0) {
+        return { texto: "", error: "Saldo de créditos de IA agotado. Recarga tus créditos para continuar." };
+      }
 
       const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
         import("./lovable-ai.server"),
@@ -78,7 +97,7 @@ export const generateAutomacaoMessage = createServerFn({ method: "POST" })
       console.error("[automacao-ai] error:", err?.message || err);
       return {
         texto: "",
-        error: String(err?.message || "No se pudo generar el mensaje con IA.").slice(0, 260),
+        error: "No se pudo generar el mensaje con IA.",
       };
     }
   });

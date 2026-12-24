@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { resolveCompanyIdCached } from "@/lib/company-cache";
 
 export type StageHistoryRow = {
   id: string;
@@ -19,13 +20,21 @@ export const getCardStageHistory = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { cardId: string }) => z.object({ cardId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<StageHistoryRow[]> => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(supabase, companyId, userId, "crm.view", "Sem permissão para visualizar histórico do CRM.");
+
     const { data: rows, error } = await supabase
       .from("crm_card_stage_history")
       .select("id, card_id, stage_from, stage_to, stage_from_nome, stage_to_nome, moved_by, tempo_na_etapa_seg, created_at")
+      .eq("company_id", companyId)
       .eq("card_id", data.cardId)
       .order("created_at", { ascending: true });
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.error("[getCardStageHistory] DB error:", error.message);
+      throw new Error("Não foi possível carregar o histórico de etapas.");
+    }
     const ids = Array.from(new Set((rows ?? []).map((r) => r.moved_by).filter(Boolean))) as string[];
     let map = new Map<string, string>();
     if (ids.length > 0) {
@@ -38,7 +47,11 @@ export const getCardStageHistory = createServerFn({ method: "GET" })
 export const listDistinctUtms = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase } = context;
+    const { supabase, userId } = context;
+    const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(supabase, companyId, userId, "crm.view", "Sem permissão para visualizar UTMs do CRM.");
+
     const { fetchAllPagedRows } = await import("./ai-admin.server");
     const data = await fetchAllPagedRows<{
       utm_source: string | null;
@@ -48,6 +61,7 @@ export const listDistinctUtms = createServerFn({ method: "GET" })
       supabase
         .from("crm_cards")
         .select("utm_source, utm_campaign, canal_entrada", withCount ? { count: "exact" } : undefined)
+        .eq("company_id", companyId)
         .order("id", { ascending: true })
         .range(from, to),
     );

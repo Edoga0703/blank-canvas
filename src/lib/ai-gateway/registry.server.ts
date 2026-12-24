@@ -176,6 +176,15 @@ export async function executeGatewayTool(
     if (tool.risk !== "read") {
       void auditGatewayTool(auth, tool.name, args, false, err?.message || String(err));
     }
+    // No filtrar el detalle crudo de DB al agente externo: los handlers
+    // envuelven errores de Supabase como "Error al <accion>: <detalle>".
+    // Se conserva la accion, el detalle queda en log/auditoria interna.
+    const rawMessage = String(err?.message || "");
+    const dbWrapper = rawMessage.match(/^(Error al [^:]{1,80}):\s/);
+    if (!(err instanceof GatewayHttpError) && dbWrapper) {
+      console.error(`[ai-gateway] tool ${tool.name} failed:`, rawMessage);
+      throw new Error(`${dbWrapper[1]}.`);
+    }
     throw err;
   }
 }

@@ -600,7 +600,8 @@ export const agentTools: ToolDefinition[] = [
         .single();
 
       if (jobErr || !jobRow?.id) {
-        throw new Error(jobErr?.message || "No se pudo encolar la simulación.");
+        if (jobErr) console.error("[ai-gateway] encolar simulacion:", jobErr.message);
+        throw new Error("No se pudo encolar la simulación.");
       }
 
       const jobId = String(jobRow.id);

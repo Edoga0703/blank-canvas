@@ -830,16 +830,20 @@ export const socialTools: ToolDefinition[] = [
       const socialAccountId = args.social_account_id ? String(args.social_account_id).trim() : null;
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
       const admin = supabaseAdmin as any;
 
-      let snapQ = admin
-        .from("meta_content_metric_snapshots")
-        .select("post_id, social_account_id, collected_date, collected_at, likes, comments, shares, saves, reach, impressions, views, total_interactions")
-        .eq("company_id", ctx.companyId)
-        .gte("collected_at", sinceIso)
-        .order("collected_at", { ascending: false })
-        .limit(1000);
-      if (socialAccountId) snapQ = snapQ.eq("social_account_id", socialAccountId);
+      const buildSnapQ = () => {
+        let q = admin
+          .from("meta_content_metric_snapshots")
+          .select("post_id, social_account_id, collected_date, collected_at, likes, comments, shares, saves, reach, impressions, views, total_interactions")
+          .eq("company_id", ctx.companyId)
+          .gte("collected_at", sinceIso)
+          .order("collected_at", { ascending: false })
+          .order("id", { ascending: false });
+        if (socialAccountId) q = q.eq("social_account_id", socialAccountId);
+        return q;
+      };
 
       let insightsQ = admin
         .from("content_performance_insights")
@@ -850,8 +854,8 @@ export const socialTools: ToolDefinition[] = [
         .limit(50);
       if (socialAccountId) insightsQ = insightsQ.eq("social_account_id", socialAccountId);
 
-      const [{ data: snapshots }, { data: insights }, { data: attribution }] = await Promise.all([
-        snapQ,
+      const [snapshots, { data: insights }, { data: attribution }] = await Promise.all([
+        fetchPagedRows<any>(buildSnapQ, { maxRows: 5000, pageSize: 1000 }),
         insightsQ,
         admin
           .from("content_attribution_events")

@@ -373,7 +373,7 @@ export const sugerirProximaMensagem = createServerFn({ method: "POST" })
       console.error("[chat-assist] sugerirProximaMensagem error:", err?.message || err);
       return {
         texto: "",
-        error: String(err?.message || "No se pudo generar la sugerencia con IA.").slice(0, 260),
+        error: "No se pudo generar la sugerencia con IA.",
       };
     }
   });
@@ -453,7 +453,7 @@ export const estruturarMensagem = createServerFn({ method: "POST" })
       console.error("[chat-assist] estruturarMensagem error:", err?.message || err);
       return {
         texto: "",
-        error: String(err?.message || "No se pudo mejorar el mensaje con IA.").slice(0, 260),
+        error: "No se pudo mejorar el mensaje con IA.",
       };
     }
   });

@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { useLanguage } from "@/lib/i18n/context";
 import {
   HardDrive,
   Cloud,
@@ -62,6 +63,7 @@ function formatBytes(bytes: number, decimals = 1): string {
 }
 
 export function StorageVaultsTab() {
+  const { tr } = useLanguage();
   const fetchSummary = useServerFn(getStoragePoolSummary);
   const fetchAccounts = useServerFn(listStorageAccounts);
   const saveR2 = useServerFn(saveR2StorageAccount);
@@ -125,6 +127,7 @@ export function StorageVaultsTab() {
     setLoading(true);
     try {
       const [sumRes, accRes] = await Promise.all([fetchSummary(), fetchAccounts()]);
+      if (!mountedRef.current) return;
       setSummary(sumRes);
       setAccounts(accRes);
       if (sumRes?.settings) {
@@ -135,9 +138,11 @@ export function StorageVaultsTab() {
         });
       }
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao carregar dados de armazenamento");
+      if (mountedRef.current) {
+        toast.error(e?.message || tr("Error al cargar los datos de almacenamiento", "Erro ao carregar dados de armazenamento", "Failed to load storage data"));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -155,16 +160,21 @@ export function StorageVaultsTab() {
     setSyncingQuota(true);
     try {
       const res = await syncDriveQuotaFn();
+      const quotaUsage = `${formatBytes(res.quota.usageBytes)}${
+        res.quota.limitBytes ? ` / ${formatBytes(res.quota.limitBytes)}` : ""
+      }`;
       toast.success(
-        `Cota do Drive atualizada: ${formatBytes(res.quota.usageBytes)}${
-          res.quota.limitBytes ? ` / ${formatBytes(res.quota.limitBytes)}` : ""
-        }`,
+        tr(
+          `Cuota de Drive actualizada: ${quotaUsage}`,
+          `Cota do Drive atualizada: ${quotaUsage}`,
+          `Drive quota updated: ${quotaUsage}`,
+        ),
       );
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao consultar cota do Google Drive");
+      toast.error(e?.message || tr("Error al consultar la cuota de Google Drive", "Erro ao consultar cota do Google Drive", "Error checking Google Drive quota"));
     } finally {
-      setSyncingQuota(false);
+      if (mountedRef.current) setSyncingQuota(false);
     }
   };
 
@@ -190,7 +200,7 @@ export function StorageVaultsTab() {
 
         if (res.archivedCount === 0 || res.remainingPending <= 0 || archiveAbortRef.current) {
           if (res.errors.length > 0 && totalArchived === 0) {
-            toast.error(`Falha ao arquivar: ${res.errors[0]}`);
+            toast.error(tr(`Error al archivar: ${res.errors[0]}`, `Falha ao arquivar: ${res.errors[0]}`, `Archive failed: ${res.errors[0]}`));
           }
           break;
         }
@@ -198,16 +208,16 @@ export function StorageVaultsTab() {
 
       if (!mountedRef.current) return;
       if (archiveAbortRef.current) {
-        toast.info(`Arquivamento pausado (${totalArchived} enviados até o momento).`);
+        toast.info(tr(`Archivado pausado (${totalArchived} enviados hasta ahora).`, `Arquivamento pausado (${totalArchived} enviados até o momento).`, `Archiving paused (${totalArchived} uploaded so far).`));
       } else if (totalArchived > 0) {
-        toast.success(`${totalArchived} arquivo(s) (${formatBytes(totalBytes)}) enviados ao Google Drive!`);
+        toast.success(tr(`¡${totalArchived} archivo(s) (${formatBytes(totalBytes)}) enviados a Google Drive!`, `${totalArchived} arquivo(s) (${formatBytes(totalBytes)}) enviados ao Google Drive!`, `${totalArchived} file(s) (${formatBytes(totalBytes)}) archived to Google Drive!`));
       } else {
-        toast.info(`Nenhum arquivo com mais de ${lastRetentionDays} dias pendente para backup.`);
+        toast.info(tr(`No hay archivos con más de ${lastRetentionDays} días pendientes de respaldo.`, `Nenhum arquivo com mais de ${lastRetentionDays} dias pendente para backup.`, `No files older than ${lastRetentionDays} days pending backup.`));
       }
       await loadData();
     } catch (e: any) {
       if (mountedRef.current) {
-        toast.error(e?.message || "Erro ao executar backup manual para Google Drive");
+        toast.error(e?.message || tr("Error al ejecutar el respaldo manual en Google Drive", "Erro ao executar backup manual para Google Drive", "Error running manual Google Drive backup"));
       }
     } finally {
       if (mountedRef.current) {
@@ -222,13 +232,17 @@ export function StorageVaultsTab() {
     try {
       const res = await syncR2Fn();
       toast.success(
-        `R2 medido: ${formatBytes(res.totalBytes)} em ${res.totalObjects} objeto(s) · Fatura est.: $${res.estimatedMonthlyUsd.toFixed(4)}/mês`,
+        tr(
+          `R2 medido: ${formatBytes(res.totalBytes)} en ${res.totalObjects} objeto(s) · Est.: $${res.estimatedMonthlyUsd.toFixed(4)}/mes`,
+          `R2 medido: ${formatBytes(res.totalBytes)} em ${res.totalObjects} objeto(s) · Fatura est.: $${res.estimatedMonthlyUsd.toFixed(4)}/mês`,
+          `R2 measured: ${formatBytes(res.totalBytes)} across ${res.totalObjects} object(s) · Est.: $${res.estimatedMonthlyUsd.toFixed(4)}/mo`,
+        ),
       );
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao medir bucket Cloudflare R2");
+      toast.error(e?.message || tr("Error al medir el bucket de Cloudflare R2", "Erro ao medir bucket Cloudflare R2", "Error measuring Cloudflare R2 bucket"));
     } finally {
-      setSyncingR2(false);
+      if (mountedRef.current) setSyncingR2(false);
     }
   };
 
@@ -248,16 +262,16 @@ export function StorageVaultsTab() {
       }
       if (!mountedRef.current) return;
       if (purgeAbortRef.current) {
-        toast.info(`Limpeza do R2 pausada (${totalPurged} arquivo(s) liberados).`);
+        toast.info(tr(`Limpieza de R2 pausada (${totalPurged} archivo(s) liberados).`, `Limpeza do R2 pausada (${totalPurged} arquivo(s) liberados).`, `R2 cleanup paused (${totalPurged} file(s) freed).`));
       } else if (totalPurged > 0) {
-        toast.success(`${totalPurged} arquivo(s) (${formatBytes(totalFreed)}) liberados do R2!`);
+        toast.success(tr(`¡${totalPurged} archivo(s) (${formatBytes(totalFreed)}) liberados de R2!`, `${totalPurged} arquivo(s) (${formatBytes(totalFreed)}) liberados do R2!`, `${totalPurged} file(s) (${formatBytes(totalFreed)}) freed from R2!`));
       } else {
-        toast.info("Nenhum arquivo pendente de limpeza no R2.");
+        toast.info(tr("No hay archivos pendientes de limpieza en R2.", "Nenhum arquivo pendente de limpeza no R2.", "No files pending cleanup in R2."));
       }
       await loadData();
     } catch (e: any) {
       if (mountedRef.current) {
-        toast.error(e?.message || "Erro ao liberar espaço no R2");
+        toast.error(e?.message || tr("Error al liberar espacio en R2", "Erro ao liberar espaço no R2", "Error freeing space in R2"));
       }
     } finally {
       if (mountedRef.current) {
@@ -268,7 +282,7 @@ export function StorageVaultsTab() {
 
   const handleSaveR2Account = async () => {
     if (!r2Form.label || !r2Form.accountId || !r2Form.accessKeyId || !r2Form.secretAccessKey || !r2Form.bucketName) {
-      toast.error("Preencha todos os campos obrigatórios da conta R2");
+      toast.error(tr("Completa todos los campos obligatorios de la cuenta R2", "Preencha todos os campos obrigatórios da conta R2", "Fill in all required R2 account fields"));
       return;
     }
     setSavingR2(true);
@@ -301,7 +315,7 @@ export function StorageVaultsTab() {
       });
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao salvar conta Cloudflare R2");
+      toast.error(e?.message || tr("Error al guardar la cuenta Cloudflare R2", "Falha ao salvar conta Cloudflare R2", "Failed to save Cloudflare R2 account"));
     } finally {
       setSavingR2(false);
     }
@@ -309,7 +323,7 @@ export function StorageVaultsTab() {
 
   const handleSaveDriveAccount = async () => {
     if (!driveForm.label || !driveForm.credentialsJson) {
-      toast.error("Preencha o nome da bóveda e cole o JSON da Service Account");
+      toast.error(tr("Completa el nombre de la bóveda y pega el JSON de la Service Account", "Preencha o nome da bóveda e cole o JSON da Service Account", "Enter the vault name and paste the Service Account JSON"));
       return;
     }
     setSavingDrive(true);
@@ -334,7 +348,7 @@ export function StorageVaultsTab() {
       });
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao conectar Google Drive");
+      toast.error(e?.message || tr("Error al conectar Google Drive", "Falha ao conectar Google Drive", "Failed to connect Google Drive"));
     } finally {
       setSavingDrive(false);
     }
@@ -349,20 +363,28 @@ export function StorageVaultsTab() {
       toast.success(res.message);
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao salvar configurações do pool");
+      toast.error(e?.message || tr("Error al guardar la configuración del pool", "Falha ao salvar configurações do pool", "Failed to save pool settings"));
     } finally {
       setSavingSettings(false);
     }
   };
 
   const handleDeleteAccount = async (id: string, label: string) => {
-    if (!confirm(`Tem certeza que deseja remover a conta "${label}" do pool?`)) return;
+    if (
+      !confirm(
+        tr(
+          `¿Seguro que deseas quitar la cuenta "${label}" del pool?`,
+          `Tem certeza que deseja remover a conta "${label}" do pool?`,
+          `Are you sure you want to remove account "${label}" from the pool?`,
+        ),
+      )
+    ) return;
     try {
       const res = await deleteAccount({ data: { id } });
       toast.success(res.message);
       await loadData();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao remover conta");
+      toast.error(e?.message || tr("Error al quitar la cuenta", "Falha ao remover conta", "Failed to remove account"));
     }
   };
 

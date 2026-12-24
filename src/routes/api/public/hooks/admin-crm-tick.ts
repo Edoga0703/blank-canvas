@@ -10,13 +10,17 @@ export const Route = createFileRoute("/api/public/hooks/admin-crm-tick")({
         if (_cronDeny) return _cronDeny;
         try {
           const { syncAdminContacts, runAdminAutomations } = await import("@/lib/admin-crm.server");
-          const sync = await syncAdminContacts().catch((e: Error) => ({ erro: e.message }));
+          const sync = await syncAdminContacts().catch((e: Error) => {
+            console.error("[admin-crm-tick] syncAdminContacts:", e?.message ?? e);
+            return { erro: "Erro interno ao sincronizar contatos do admin." };
+          });
           const run = await runAdminAutomations();
           return new Response(JSON.stringify({ ok: true, sync, run }), {
             headers: { "Content-Type": "application/json" },
           });
         } catch (e) {
-          return new Response(JSON.stringify({ ok: false, error: (e as Error)?.message }), {
+          console.error("[admin-crm-tick] Erro no ciclo cron:", (e as Error)?.message ?? e);
+          return new Response(JSON.stringify({ ok: false, error: "Erro interno no ciclo do CRM do admin." }), {
             status: 500,
             headers: { "Content-Type": "application/json" },
           });

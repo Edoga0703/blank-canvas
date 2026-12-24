@@ -236,8 +236,9 @@ export const Route = createFileRoute("/api/public/content/drafts")({
               }
             }
 
+            console.error("[api/public/content/drafts] Erro ao criar post mestre:", postErr?.message || postErr);
             return new Response(
-              JSON.stringify({ ok: false, error: `Erro ao criar post mestre: ${postErr?.message || "falha no banco"}` }),
+              JSON.stringify({ ok: false, error: "Erro ao criar post mestre." }),
               { status: 500, headers: { "Content-Type": "application/json" } }
             );
           }
@@ -261,8 +262,9 @@ export const Route = createFileRoute("/api/public/content/drafts")({
 
           if (targetsErr) {
             await (supabaseAdmin as any).from("content_posts").delete().eq("id", post.id).eq("company_id", companyId);
+            console.error("[api/public/content/drafts] Erro ao associar alvos:", targetsErr.message);
             return new Response(
-              JSON.stringify({ ok: false, error: `Erro ao associar alvos: ${targetsErr.message}` }),
+              JSON.stringify({ ok: false, error: "Erro ao associar alvos." }),
               { status: 500, headers: jsonHeaders }
             );
           }
@@ -285,7 +287,7 @@ export const Route = createFileRoute("/api/public/content/drafts")({
         } catch (err: any) {
           console.error("[api/public/content/drafts] Erro fatal:", err);
           return new Response(
-            JSON.stringify({ ok: false, error: err?.message || "Erro interno ao processar requisição de rascunho." }),
+            JSON.stringify({ ok: false, error: "Erro interno ao processar requisição de rascunho." }),
             { status: 500, headers: { "Content-Type": "application/json" } }
           );
         }

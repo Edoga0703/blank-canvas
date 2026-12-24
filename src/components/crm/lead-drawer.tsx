@@ -248,7 +248,10 @@ export function LeadDetailsPanel({
       setFunilOpen(false);
       onChanged();
     } catch (err: any) {
-      toast.error(err?.message || "Error al cambiar de embudo");
+      toast.error(
+        err?.message ||
+          tr("Error al cambiar de embudo", "Erro ao mudar de funil", "Failed to switch pipeline")
+      );
     }
   }
 
@@ -289,7 +292,10 @@ export function LeadDetailsPanel({
 
     if (error) {
       console.error("[save] Error updating card:", error);
-      return toast.error(error.message || "Não foi possível salvar o lead");
+      return toast.error(
+        error.message ||
+          tr("No se pudo guardar el lead", "Não foi possível salvar o lead", "Could not save lead")
+      );
     }
 
     // Mantém o nome do contato em sincronia com as Conversas
@@ -313,18 +319,24 @@ export function LeadDetailsPanel({
       }
     }
 
-    toast.success("Lead atualizado");
+    toast.success(tr("Lead actualizado", "Lead atualizado", "Lead updated"));
     onChanged();
   }
 
-  async function persist(patch: Record<string, any>, msg = "Alteração salva") {
+  async function persist(patch: Record<string, any>, msg?: string) {
     const { error } = await supabase.from("crm_cards").update(patch as any).eq("id", local.id);
-    if (error) { toast.error(error.message || "Não foi possível salvar"); return false; }
+    if (error) {
+      toast.error(
+        error.message ||
+          tr("No se pudo guardar", "Não foi possível salvar", "Could not save")
+      );
+      return false;
+    }
     if (patch.nome && local.numero) {
       await supabase.from("mensagens").update({ contato_nome: patch.nome } as any)
         .eq("company_id", companyId).eq("numero", local.numero);
     }
-    toast.success(msg);
+    toast.success(msg ?? tr("Cambio guardado", "Alteração salva", "Change saved"));
     onChanged();
     return true;
   }
@@ -870,7 +882,14 @@ export function LeadDetailsPanel({
                   size="sm"
                   className="w-full h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
                   onClick={async () => {
-                    if (!local.id) return toast.error("Lead sin identificador válido");
+                    if (!local.id)
+                      return toast.error(
+                        tr(
+                          "Lead sin identificador válido",
+                          "Lead sem identificador válido",
+                          "Lead has no valid identifier"
+                        )
+                      );
                     const ok = await confirmDialog({
                       title: tr("¿Eliminar conversación del CRM?", "Excluir conversa do CRM?", "Delete conversation from CRM?"),
                       description: tr(
@@ -894,14 +913,25 @@ export function LeadDetailsPanel({
                       .delete()
                       .eq("id", local.id);
 
-                    if (error || cardError) return toast.error("Error al eliminar datos: " + (error?.message || cardError?.message));
+                    if (error || cardError)
+                      return toast.error(
+                        tr("Error al eliminar datos: ", "Erro ao excluir dados: ", "Failed to delete data: ") +
+                          (error?.message || cardError?.message)
+                      );
 
-                    toast.success("Conversación eliminada del sistema");
+                    toast.success(
+                      tr(
+                        "Conversación eliminada del sistema",
+                        "Conversa excluída do sistema",
+                        "Conversation removed from the system"
+                      )
+                    );
                     onChanged();
                     if (onDeleted) onDeleted();
                   }}
                 >
-                  <Trash2 className="size-3.5 mr-1.5" /> Eliminar conversación del CRM
+                  <Trash2 className="size-3.5 mr-1.5" />{" "}
+                  {tr("Eliminar conversación del CRM", "Excluir conversa do CRM", "Delete conversation from CRM")}
                 </Button>
               </div>
             )}
@@ -1075,6 +1105,7 @@ function MediaBubble({ m }: { m: any }) {
 }
 
 function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId: string; cardId: string }) {
+  const { tr } = useLanguage();
   const [msgs, setMsgs] = useState<any[]>([]);
   const [limit, setLimit] = useState(60);
   const [total, setTotal] = useState(0);
@@ -1145,9 +1176,18 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
       const lista = await loadAnalises();
       setOpenAnaliseId(lista[0]?.id ?? null);
       setView("analises");
-      toast.success("Análise gerada e salva.");
+      toast.success(
+        tr("Análisis generado y guardado.", "Análise gerada e salva.", "Analysis generated and saved.")
+      );
     } catch (err: any) {
-      toast.error(err?.message || "Não foi possível analisar a conversa.");
+      toast.error(
+        err?.message ||
+          tr(
+            "No se pudo analizar la conversación.",
+            "Não foi possível analisar a conversa.",
+            "Could not analyze the conversation."
+          )
+      );
     } finally {
       setAnalisando(false);
     }
@@ -1162,10 +1202,10 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
       <div className="grid min-w-0 shrink-0 grid-cols-2 gap-x-3 gap-y-1 rounded-lg border border-[var(--border)] bg-[var(--panel-2)] p-2.5 text-[11px] text-muted-foreground sm:grid-cols-4">
-        <span className="truncate">Mensagens: <b className="text-foreground">{total}</b></span>
-        <span className="truncate">Cliente: <b className="text-foreground">{recebidas}</b></span>
-        <span className="truncate">Equipe: <b className="text-foreground">{enviadas}</b></span>
-        {ultima && <span className="truncate">Última: <b className="text-foreground">{formatDate(ultima, { day: "2-digit", month: "2-digit" })} {formatTime(ultima, { hour: "2-digit", minute: "2-digit" })}</b></span>}
+        <span className="truncate">{tr("Mensajes", "Mensagens", "Messages")}: <b className="text-foreground">{total}</b></span>
+        <span className="truncate">{tr("Cliente", "Cliente", "Client")}: <b className="text-foreground">{recebidas}</b></span>
+        <span className="truncate">{tr("Equipo", "Equipe", "Team")}: <b className="text-foreground">{enviadas}</b></span>
+        {ultima && <span className="truncate">{tr("Última", "Última", "Last")}: <b className="text-foreground">{formatDate(ultima, { day: "2-digit", month: "2-digit" })} {formatTime(ultima, { hour: "2-digit", minute: "2-digit" })}</b></span>}
       </div>
 
 
@@ -1174,24 +1214,26 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
           type="button"
           onClick={() => setView("mensagens")}
           className={`flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium transition ${view === "mensagens" ? "bg-[var(--panel)] text-foreground shadow-sm" : "text-muted-foreground"}`}
-        >Mensagens</button>
+        >{tr("Mensajes", "Mensagens", "Messages")}</button>
         <button
           type="button"
           onClick={() => setView("analises")}
           className={`flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium transition ${view === "analises" ? "bg-[var(--panel)] text-foreground shadow-sm" : "text-muted-foreground"}`}
-        >Análises{analises.length > 0 ? ` (${analises.length})` : ""}</button>
+        >{tr("Análisis", "Análises", "Analyses")}{analises.length > 0 ? ` (${analises.length})` : ""}</button>
       </div>
 
       {view === "mensagens" ? (
         <div className="flex min-h-0 flex-1 flex-col">
           {total > msgs.length && (
             <div className="shrink-0 text-center">
-              <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setLimit((l) => l + 100)}>Carregar mensagens anteriores</Button>
+              <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => setLimit((l) => l + 100)}>
+                {tr("Cargar mensajes anteriores", "Carregar mensagens anteriores", "Load earlier messages")}
+              </Button>
             </div>
           )}
           <div ref={scrollRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-1 scroll-smooth">
-            {loading && <div className="text-sm text-muted-foreground text-center py-6">Carregando…</div>}
-            {!loading && msgs.length === 0 && <div className="text-sm text-muted-foreground text-center py-6">Sem mensagens.</div>}
+            {loading && <div className="text-sm text-muted-foreground text-center py-6">{tr("Cargando…", "Carregando…", "Loading…")}</div>}
+            {!loading && msgs.length === 0 && <div className="text-sm text-muted-foreground text-center py-6">{tr("Sin mensajes.", "Sem mensagens.", "No messages.")}</div>}
             {msgs.map((m) => {
               const d = dayLabel(m.created_at);
               const showDay = d !== lastDay;
@@ -1226,7 +1268,13 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-1">
           {analises.length === 0 && (
             <div className="py-10 text-center text-sm text-muted-foreground">
-              Nenhuma análise ainda.<br />Use “Analisar conversa” abaixo.
+              {tr("Ningún análisis todavía.", "Nenhuma análise ainda.", "No analyses yet.")}
+              <br />
+              {tr(
+                "Usa 'Analizar conversación' abajo.",
+                "Use 'Analisar conversa' abaixo.",
+                "Use 'Analyze conversation' below."
+              )}
             </div>
           )}
           {analises.map((a) => {
@@ -1241,7 +1289,8 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
                 >
                   <Sparkles className="size-3.5 shrink-0 text-primary" />
                   <span className="flex-1 truncate text-[12px] font-medium text-foreground">
-                    Análise feita em {formatDate(dt)} às {formatTime(dt, { hour: "2-digit", minute: "2-digit" })}
+                    {tr("Análisis del", "Análise feita em", "Analysis on")} {formatDate(dt)}{" "}
+                    {tr("a las", "às", "at")} {formatTime(dt, { hour: "2-digit", minute: "2-digit" })}
                   </span>
                   {aberta ? <ChevronUp className="size-4 shrink-0 text-muted-foreground" /> : <ChevronDown className="size-4 shrink-0 text-muted-foreground" />}
                 </button>
@@ -1262,7 +1311,7 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
           onClick={() => { window.location.href = `/app/conversas?n=${encodeURIComponent(numero)}`; }}
         >
           <Send className="mr-1.5 size-3.5" />
-          Abrir conversa
+          {tr("Abrir conversación", "Abrir conversa", "Open conversation")}
         </Button>
         <Button
           size="sm"
@@ -1271,7 +1320,7 @@ function ConversaTab({ numero, companyId, cardId }: { numero: string; companyId:
           disabled={analisando || msgs.length === 0}
         >
           {analisando ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Sparkles className="mr-1.5 size-3.5" />}
-          Analisar conversa
+          {tr("Analizar conversación", "Analisar conversa", "Analyze conversation")}
         </Button>
       </div>
     </div>
@@ -1290,13 +1339,21 @@ function NotasTab({ cardId, companyId }: { cardId: string; companyId: string }) 
     try {
       setSummarizing(true);
       const leadNumero = (await supabase.from("crm_cards").select("numero").eq("id", cardId).maybeSingle()).data?.numero;
-      if (!leadNumero) throw new Error("Número do lead não encontrado");
+      if (!leadNumero)
+        throw new Error(
+          tr("Número del lead no encontrado", "Número do lead não encontrado", "Lead phone number not found")
+        );
 
       await generateSummaryFn({ data: { cardId, companyId, numero: leadNumero } });
-      toast.success("Resumo gerado com sucesso!");
+      toast.success(
+        tr("¡Resumen generado con éxito!", "Resumo gerado com sucesso!", "Summary generated successfully!")
+      );
       reload();
     } catch (err: any) {
-      toast.error(err.message || "Erro ao gerar resumo");
+      toast.error(
+        err.message ||
+          tr("Error al generar resumen", "Erro ao gerar resumo", "Failed to generate summary")
+      );
     } finally {
       setSummarizing(false);
     }
@@ -1520,6 +1577,7 @@ function useTagCatalog() {
 export function LeadTagsInline({
   cardId, tags, onChanged, compact = false,
 }: { cardId: string; tags: string[]; onChanged?: () => void; compact?: boolean }) {
+  const { tr } = useLanguage();
   const catalog = useTagCatalog();
   const [value, setValue] = useState<string[]>(tags ?? []);
   useEffect(() => { setValue(tags ?? []); }, [cardId, (tags ?? []).join("|")]);
@@ -1527,7 +1585,10 @@ export function LeadTagsInline({
   async function apply(next: string[]) {
     setValue(next);
     const { error } = await supabase.from("crm_cards").update({ tags: next }).eq("id", cardId);
-    if (error) return toast.error("Não foi possível salvar as tags");
+    if (error)
+      return toast.error(
+        tr("No se pudieron guardar las etiquetas", "Não foi possível salvar as tags", "Could not save tags")
+      );
     onChanged?.();
   }
 
@@ -1779,6 +1840,7 @@ function OrigemPicker({ companyId, value, onChange, hideLabel }: { companyId: st
 function CamposExtrasSection({
   cardId, respostas, outros, onChanged,
 }: { cardId: string; respostas: RespostaExtra[]; outros: Record<string, any>; onChanged: (lista: RespostaExtra[]) => void }) {
+  const { tr } = useLanguage();
   const [editando, setEditando] = useState<number | null>(null);
   const [rascunho, setRascunho] = useState("");
   const [novoLabel, setNovoLabel] = useState("");
@@ -1793,7 +1855,7 @@ function CamposExtrasSection({
       .update({ campos_extras: { ...(outros ?? {}), respostas: lista } } as any)
       .eq("id", cardId);
     setSalvando(false);
-    if (error) return toast.error("Não foi possível salvar");
+    if (error) return toast.error(tr("No se pudo guardar", "Não foi possível salvar", "Could not save"));
     onChanged(lista);
     toast.success(msg);
   }
@@ -1919,6 +1981,7 @@ function CamposExtrasSection({
 function CamposPersonalizadosSection({
   cardId, campos, outros, onChanged,
 }: { cardId: string; campos: RespostaExtra[]; outros: Record<string, any>; onChanged: (lista: RespostaExtra[]) => void }) {
+  const { tr } = useLanguage();
   const [adicionando, setAdicionando] = useState(false);
   const [novoLabel, setNovoLabel] = useState("");
   const [novoValor, setNovoValor] = useState("");
@@ -1933,7 +1996,7 @@ function CamposPersonalizadosSection({
       .update({ campos_extras: { ...(outros ?? {}), personalizados: lista } } as any)
       .eq("id", cardId);
     setSalvando(false);
-    if (error) return toast.error("Não foi possível salvar");
+    if (error) return toast.error(tr("No se pudo guardar", "Não foi possível salvar", "Could not save"));
     onChanged(lista);
     toast.success(msg);
   }

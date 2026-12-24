@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   listApiTokens,
@@ -49,6 +49,16 @@ const PRESET_ORDER: McpScopePresetKey[] = ["lead_capture", "readonly", "trainer"
 
 export function McpAiGatewayCard({ onTokenChange }: { onTokenChange?: () => void }) {
   const { tr, localeCode } = useLanguage();
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
   const { confirm: confirmAction, ConfirmModal } = useConfirmDialog();
   const listFn = useServerFn(listApiTokens);
   const createFn = useServerFn(createApiToken);
@@ -141,7 +151,11 @@ curl ${origin}/api/public/v1/tools/list_agents \\
       .then(() => {
         setCopiedKey(key);
         toast.success(tr("Copiado al portapapeles", "Copiado para a área de transferência", "Copied to clipboard"));
-        setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedKey((prev) => (prev === key ? null : prev));
+        }, 2000);
       })
       .catch(() => toast.error(tr("No se pudo copiar", "Não foi possível copiar", "Could not copy")));
   }

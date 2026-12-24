@@ -1414,7 +1414,7 @@ export const gerarMensagemIA = createServerFn({ method: "POST" })
       console.error("[agenda] gerarMensagemIA error:", err?.message || err);
       return {
         texto: "",
-        error: String(err?.message || "No se pudo generar el mensaje con IA.").slice(0, 260),
+        error: "No se pudo generar el mensaje con IA.",
       };
     }
   });

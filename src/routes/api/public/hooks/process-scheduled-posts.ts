@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/public/hooks/process-scheduled-posts"
           return new Response(
             JSON.stringify({
               ok: false,
-              error: error?.message || "Erro interno ao processar posts agendados.",
+              error: "Erro interno ao processar posts agendados.",
             }),
             {
               status: 500,

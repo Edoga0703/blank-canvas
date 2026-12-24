@@ -103,7 +103,7 @@ export const getDefaultQueue = createServerFn({ method: "POST" })
 export const updateMemberStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    memberId: z.string().trim().min(1),
+    memberId: z.string().trim().min(1).max(64),
     ativo: z.boolean()
   }))
   .handler(async ({ context, data }) => {
@@ -123,11 +123,11 @@ export const updateMemberStatus = createServerFn({ method: "POST" })
 export const updateQueueOrder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    queueId: z.string().trim().min(1),
+    queueId: z.string().trim().min(1).max(64),
     memberOrders: z.array(z.object({
-      memberId: z.string().trim().min(1),
-      ordem: z.number().int().min(0)
-    }))
+      memberId: z.string().trim().min(1).max(64),
+      ordem: z.number().int().min(0).max(10000)
+    })).max(500)
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -230,14 +230,14 @@ export async function getNextUserInQueue(supabaseAdmin: any, queueId: string): P
 export const listQueues = getDefaultQueue; 
 export const upsertQueue = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.any())
+  .inputValidator(z.looseObject({}))
   .handler(async () => ({ ok: true }));
 
 
 export const removeMemberFromQueue = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({
-    memberId: z.string().trim().min(1)
+    memberId: z.string().trim().min(1).max(64)
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;

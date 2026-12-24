@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { sendManualLeadConversionFn } from "@/lib/meta-capi.functions";
+import { useLanguage } from "@/lib/i18n/context";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -21,6 +22,7 @@ interface LeadAdReferralCardProps {
 }
 
 export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCardProps) {
+  const { tr } = useLanguage();
   const sendConversion = useServerFn(sendManualLeadConversionFn);
   const [sending, setSending] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<string>("QualifiedLead");
@@ -56,9 +58,30 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
   }
 
   function copy(text: string, label: string) {
-    navigator.clipboard.writeText(text).then(() => {
-      toast.success(`${label} copiado`);
-    });
+    if (!navigator?.clipboard?.writeText) {
+      toast.error(
+        tr(
+          "No se pudo copiar al portapapeles.",
+          "Não foi possível copiar para a área de transferência.",
+          "Could not copy to clipboard."
+        )
+      );
+      return;
+    }
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        toast.success(tr(`${label} copiado`, `${label} copiado`, `${label} copied`));
+      })
+      .catch(() => {
+        toast.error(
+          tr(
+            "No se pudo copiar al portapapeles.",
+            "Não foi possível copiar para a área de transferência.",
+            "Could not copy to clipboard."
+          )
+        );
+      });
   }
 
   async function handleSendManualConversion() {
@@ -73,13 +96,33 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
       });
 
       if (!res.ok) {
-        throw new Error(res.error || "Falha ao enviar evento para a Meta.");
+        throw new Error(
+          res.error ||
+            tr(
+              "No se pudo enviar el evento a Meta.",
+              "Falha ao enviar evento para a Meta.",
+              "Failed to send event to Meta."
+            )
+        );
       }
 
-      toast.success(`Conversão "${selectedEvent}" atribuída com sucesso no Meta Ads!`);
+      toast.success(
+        tr(
+          `¡Conversión '${selectedEvent}' atribuida con éxito en Meta Ads!`,
+          `Conversão '${selectedEvent}' atribuída com sucesso no Meta Ads!`,
+          `Conversion '${selectedEvent}' attributed successfully in Meta Ads!`
+        )
+      );
       if (onConversionSent) onConversionSent();
     } catch (e: any) {
-      toast.error(e?.message || "Erro no envio CAPI.");
+      toast.error(
+        e?.message ||
+          tr(
+            "Error al enviar evento CAPI.",
+            "Erro no envio CAPI.",
+            "Error sending CAPI event."
+          )
+      );
     } finally {
       setSending(false);
     }
@@ -100,7 +143,7 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
           </span>
           <div>
             <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-              Rastreamento de Anúncio Meta Ads
+              {tr("Rastreo de anuncio Meta Ads", "Rastreamento de Anúncio Meta Ads", "Meta Ads Ad Tracking")}
               {ctwaClid && (
                 <span className="rounded bg-blue-600/10 text-blue-700 dark:text-blue-300 px-1.5 py-0.2 text-[10px] font-medium">
                   Click to WhatsApp
@@ -108,7 +151,11 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
               )}
             </h4>
             <p className="text-[10px] text-muted-foreground">
-              Lead originado de campanha com atribuição Conversions API
+              {tr(
+                "Lead originado de campaña con atribución Conversions API",
+                "Lead originado de campanha com atribuição Conversions API",
+                "Lead from a campaign with Conversions API attribution"
+              )}
             </p>
           </div>
         </div>
@@ -116,6 +163,17 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
         <button
           type="button"
           onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          aria-label={
+            expanded
+              ? tr("Ocultar detalles de rastreo", "Ocultar detalhes de rastreamento", "Hide tracking details")
+              : tr("Mostrar detalles de rastreo", "Mostrar detalhes de rastreamento", "Show tracking details")
+          }
+          title={
+            expanded
+              ? tr("Ocultar detalles", "Ocultar detalhes", "Hide details")
+              : tr("Mostrar detalles", "Mostrar detalhes", "Show details")
+          }
           className="text-muted-foreground hover:text-foreground text-xs p-1"
         >
           {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
@@ -128,7 +186,7 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
           {mediaUrl && (
             <img
               src={mediaUrl}
-              alt="Anúncio"
+              alt={tr("Anuncio", "Anúncio", "Ad")}
               className="size-14 rounded object-cover border border-border shrink-0 bg-muted"
               onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
             />
@@ -145,7 +203,7 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
                   rel="noreferrer"
                   className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5"
                 >
-                  Ver anúncio <ExternalLink className="size-2.5" />
+                  {tr("Ver anuncio", "Ver anúncio", "View ad")} <ExternalLink className="size-2.5" />
                 </a>
               )}
             </div>
@@ -180,6 +238,8 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
               <button
                 type="button"
                 onClick={() => copy(ctwaClid, "CTWA Clid")}
+                aria-label={tr("Copiar CTWA Clid", "Copiar CTWA Clid", "Copy CTWA Clid")}
+                title={tr("Copiar CTWA Clid", "Copiar CTWA Clid", "Copy CTWA Clid")}
                 className="text-muted-foreground hover:text-foreground p-0.5"
               >
                 <Copy className="size-3" />
@@ -196,6 +256,8 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
               <button
                 type="button"
                 onClick={() => copy(fbclid, "FBCLID")}
+                aria-label={tr("Copiar FBCLID", "Copiar FBCLID", "Copy FBCLID")}
+                title={tr("Copiar FBCLID", "Copiar FBCLID", "Copy FBCLID")}
                 className="text-muted-foreground hover:text-foreground p-0.5"
               >
                 <Copy className="size-3" />
@@ -212,6 +274,8 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
               <button
                 type="button"
                 onClick={() => copy(gclid, "GCLID")}
+                aria-label={tr("Copiar GCLID", "Copiar GCLID", "Copy GCLID")}
+                title={tr("Copiar GCLID", "Copiar GCLID", "Copy GCLID")}
                 className="text-muted-foreground hover:text-foreground p-0.5"
               >
                 <Copy className="size-3" />
@@ -226,14 +290,27 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
         <select
           value={selectedEvent}
           onChange={(e) => setSelectedEvent(e.target.value)}
+          aria-label={tr("Evento de conversión Meta", "Evento de conversão Meta", "Meta conversion event")}
           className="h-8 rounded-md border border-input bg-background px-2 text-xs flex-1 max-w-[195px]"
         >
-          <option value="LeadSubmitted">LeadSubmitted (Nuevo Lead)</option>
-          <option value="QualifiedLead">QualifiedLead (Lead Calificado)</option>
-          <option value="AppointmentBooked">AppointmentBooked (Cita Agendada)</option>
-          <option value="InitiateCheckout">InitiateCheckout (En Negociación)</option>
-          <option value="OrderCreated">OrderCreated (Pedido Creado)</option>
-          <option value="Purchase">Purchase (Venta Cerrada)</option>
+          <option value="LeadSubmitted">
+            {tr("LeadSubmitted (Nuevo Lead)", "LeadSubmitted (Novo Lead)", "LeadSubmitted (New Lead)")}
+          </option>
+          <option value="QualifiedLead">
+            {tr("QualifiedLead (Lead Calificado)", "QualifiedLead (Lead Qualificado)", "QualifiedLead (Qualified Lead)")}
+          </option>
+          <option value="AppointmentBooked">
+            {tr("AppointmentBooked (Cita Agendada)", "AppointmentBooked (Agendamento)", "AppointmentBooked (Appointment Booked)")}
+          </option>
+          <option value="InitiateCheckout">
+            {tr("InitiateCheckout (En Negociación)", "InitiateCheckout (Em Negociação)", "InitiateCheckout (In Negotiation)")}
+          </option>
+          <option value="OrderCreated">
+            {tr("OrderCreated (Pedido Creado)", "OrderCreated (Pedido Criado)", "OrderCreated (Order Created)")}
+          </option>
+          <option value="Purchase">
+            {tr("Purchase (Venta Cerrada)", "Purchase (Venda Fechada)", "Purchase (Closed Sale)")}
+          </option>
         </select>
 
         <Button
@@ -244,7 +321,7 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
           className="h-8 text-xs gap-1.5 bg-background hover:bg-muted"
         >
           {sending ? <Loader2 className="size-3 animate-spin" /> : <Send className="size-3 text-blue-600" />}
-          Atribuir Conversão Meta
+          {tr("Atribuir Conversión Meta", "Atribuir Conversão Meta", "Attribute Meta Conversion")}
         </Button>
       </div>
     </div>

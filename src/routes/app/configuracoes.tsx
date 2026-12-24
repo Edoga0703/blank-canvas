@@ -78,7 +78,7 @@ function formatCpfCnpj(value: string): string {
 
 function ConfigPage() {
   const ctx = Route.useRouteContext();
-  const { language, setLanguage, t, formatDate, formatCurrency, currency, setCurrency, currencies } = useLanguage();
+  const { language, setLanguage, t, tr, formatDate, formatCurrency, currency, setCurrency, currencies } = useLanguage();
   const [selectedIdioma, setSelectedIdioma] = useState<string>(language);
   useEffect(() => { setSelectedIdioma(language); }, [language]);
   const companyId = ctx.company?.id;
@@ -191,7 +191,7 @@ function ConfigPage() {
     if (error) return toast.error(error.message);
     setEmpresa((p) => ({ ...p, nome: displayName }));
     window.dispatchEvent(new CustomEvent("company:updated", { detail: { nome: displayName } }));
-    toast.success("Empresa atualizada");
+    toast.success(tr("Empresa actualizada", "Empresa atualizada", "Company updated"));
   }
 
   async function saveIdentidade() {
@@ -203,7 +203,7 @@ function ConfigPage() {
     setSavingI(false);
     if (error) return toast.error(error.message);
     window.dispatchEvent(new CustomEvent("company:updated", { detail: { logo_url: identidade.logo_url || "" } }));
-    toast.success("Identidade atualizada");
+    toast.success(tr("Identidad actualizada", "Identidade atualizada", "Brand identity updated"));
   }
 
   async function savePerfil() {
@@ -232,21 +232,21 @@ function ConfigPage() {
         if (typeof window !== "undefined") window.location.reload();
       }, 600);
     } catch (err: any) {
-      toast.error(err.message || "Erro ao salvar perfil");
+      toast.error(err.message || tr("Error al guardar el perfil", "Erro ao salvar perfil", "Failed to save profile"));
     } finally {
       setSavingP(false);
     }
   }
 
   async function saveSenha() {
-    if (senha.nova.length < 8) return toast.error("Mínimo 8 caracteres");
-    if (senha.nova !== senha.confirma) return toast.error("Senhas não conferem");
+    if (senha.nova.length < 8) return toast.error(tr("Mínimo 8 caracteres", "Mínimo 8 caracteres", "Minimum 8 characters"));
+    if (senha.nova !== senha.confirma) return toast.error(tr("Las contraseñas no coinciden", "Senhas não conferem", "Passwords do not match"));
     setSavingS(true);
     const { error } = await supabase.auth.updateUser({ password: senha.nova });
     setSavingS(false);
     if (error) return toast.error(error.message);
     setSenha({ nova: "", confirma: "" });
-    toast.success("Senha alterada");
+    toast.success(tr("Contraseña actualizada", "Senha alterada", "Password updated"));
   }
 
   const resetData = useServerFn(resetCompanyData);
@@ -258,13 +258,18 @@ function ConfigPage() {
     try {
       const result: any = await resetData({ data: { companyId } });
       if (result?.success) {
-        toast.success(result.message || "Dados operacionais resetados com sucesso.");
+        toast.success(result.message || tr("Datos operativos reiniciados con éxito.", "Dados operacionais resetados com sucesso.", "Operational data reset successfully."));
         window.location.reload();
       } else {
         const failedTables = (result?.failed ?? []).map((f: any) => f.table).join(", ");
-        toast.error(`${result?.message || "Reset concluído com falhas."}${failedTables ? ` Tabelas com falha: ${failedTables}.` : ""}`);
-      }    } catch (error: any) {
-      toast.error(error.message || "Erro ao resetar dados.");
+        toast.error(
+          `${result?.message || tr("Reinicio completado con errores.", "Reset concluído com falhas.", "Reset completed with errors.")}${
+            failedTables ? ` ${tr("Tablas con error:", "Tabelas com falha:", "Failed tables:")} ${failedTables}.` : ""
+          }`,
+        );
+      }
+    } catch (error: any) {
+      toast.error(error.message || tr("Error al reiniciar los datos.", "Erro ao resetar dados.", "Error resetting data."));
     } finally {
       setReseting(false);
     }
@@ -272,11 +277,11 @@ function ConfigPage() {
 
   async function buscarCep() {
     const cep = (empresa.cep || "").replace(/\D/g, "");
-    if (cep.length !== 8) return toast.error("CEP inválido");
+    if (cep.length !== 8) return toast.error(tr("Código postal (CEP) inválido", "CEP inválido", "Invalid postal code (CEP)"));
     try {
       const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
       const d = await r.json();
-      if (d.erro) return toast.error("CEP não encontrado");
+      if (d.erro) return toast.error(tr("CEP no encontrado", "CEP não encontrado", "Postal code not found"));
       setEmpresa((p) => ({
         ...p,
         rua: d.logradouro || p.rua,
@@ -284,20 +289,20 @@ function ConfigPage() {
         cidade: d.localidade || p.cidade,
         estado: d.uf || p.estado,
       }));
-      toast.success("Endereço preenchido");
+      toast.success(tr("Dirección completada", "Endereço preenchido", "Address filled in"));
     } catch {
-      toast.error("Falha ao buscar CEP");
+      toast.error(tr("Error al consultar el CEP", "Falha ao buscar CEP", "Failed to look up postal code"));
     }
   }
 
   const [buscandoCnpj, setBuscandoCnpj] = useState(false);
   async function buscarCnpj() {
     const cnpj = (empresa.cnpj_cpf || "").replace(/\D/g, "");
-    if (cnpj.length !== 14) return toast.error("CNPJ inválido");
+    if (cnpj.length !== 14) return toast.error(tr("CNPJ inválido", "CNPJ inválido", "Invalid CNPJ"));
     setBuscandoCnpj(true);
     try {
       const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
-      if (!r.ok) throw new Error("CNPJ não encontrado");
+      if (!r.ok) throw new Error(tr("CNPJ no encontrado", "CNPJ não encontrado", "CNPJ not found"));
       const d = await r.json();
       setEmpresa((p) => ({
         ...p,
@@ -314,9 +319,9 @@ function ConfigPage() {
         cidade: d.municipio || p.cidade,
         estado: d.uf || p.estado,
       }));
-      toast.success("Dados do CNPJ preenchidos");
+      toast.success(tr("Datos del CNPJ completados", "Dados do CNPJ preenchidos", "CNPJ details filled in"));
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao buscar CNPJ");
+      toast.error(e?.message ?? tr("Error al consultar el CNPJ", "Falha ao buscar CNPJ", "Failed to look up CNPJ"));
     } finally {
       setBuscandoCnpj(false);
     }
@@ -1357,19 +1362,32 @@ function CancelSubscriptionButton({
   const isTrial = status === "trialing";
 
   async function handleCancel() {
+    const endLabel = periodEnd
+      ? formatDate(periodEnd)
+      : tr("el fin del período", "o fim do período", "the end of the period");
     const msg = isTrial
-      ? "Cancelar seu teste agora? Você perderá o acesso imediatamente."
-      : `Cancelar sua assinatura? Você mantém acesso até ${
-          periodEnd ? formatDate(periodEnd) : tr("el fin del período", "o fim do período", "the end of the period")
-        } e não haverá nova cobrança.`;
+      ? tr(
+          "¿Cancelar tu prueba ahora? Perderás el acceso de inmediato.",
+          "Cancelar seu teste agora? Você perderá o acesso imediatamente.",
+          "Cancel your trial now? You will lose access immediately.",
+        )
+      : tr(
+          `¿Cancelar tu suscripción? Mantendrás acceso hasta ${endLabel} y no habrá un nuevo cobro.`,
+          `Cancelar sua assinatura? Você mantém acesso até ${endLabel} e não haverá nova cobrança.`,
+          `Cancel your subscription? You will keep access until ${endLabel} with no further charges.`,
+        );
     if (!window.confirm(msg)) return;
     setBusy(true);
     try {
       const r: any = await cancelFn({ data: { companyId } });
-      toast.success(r?.mode === "period_end" ? "Cancelamento agendado para o fim do período." : "Assinatura cancelada.");
+      toast.success(
+        r?.mode === "period_end"
+          ? tr("Cancelación programada para el fin del período.", "Cancelamento agendado para o fim do período.", "Cancellation scheduled for the end of the period.")
+          : tr("Suscripción cancelada.", "Assinatura cancelada.", "Subscription cancelled."),
+      );
       onChanged();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao cancelar");
+      toast.error(e?.message || tr("Error al cancelar", "Falha ao cancelar", "Failed to cancel"));
     } finally {
       setBusy(false);
     }
@@ -1379,10 +1397,10 @@ function CancelSubscriptionButton({
     setBusy(true);
     try {
       await reactivateFn({ data: { companyId } });
-      toast.success("Assinatura reativada.");
+      toast.success(tr("Suscripción reactivada.", "Assinatura reativada.", "Subscription reactivated."));
       onChanged();
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao reativar");
+      toast.error(e?.message || tr("Error al reactivar", "Falha ao reativar", "Failed to reactivate"));
     } finally {
       setBusy(false);
     }
@@ -1396,7 +1414,7 @@ function CancelSubscriptionButton({
         </div>
         <Button variant="outline" size="sm" className="w-full" onClick={handleReactivate} disabled={busy}>
           {busy ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : null}
-          Reativar assinatura
+          {tr("Reactivar suscripción", "Reativar assinatura", "Reactivate subscription")}
         </Button>
       </div>
     );
@@ -1405,7 +1423,9 @@ function CancelSubscriptionButton({
   return (
     <Button variant="ghost" size="sm" onClick={handleCancel} disabled={busy} className="text-red-600 hover:text-red-700 hover:bg-red-50">
       {busy ? <Loader2 className="size-3.5 mr-1.5 animate-spin" /> : <X className="size-3.5 mr-1.5" />}
-      {isTrial ? "Cancelar teste" : "Cancelar assinatura"}
+      {isTrial
+        ? tr("Cancelar prueba", "Cancelar teste", "Cancel trial")
+        : tr("Cancelar suscripción", "Cancelar assinatura", "Cancel subscription")}
     </Button>
   );
 }
@@ -1418,6 +1438,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 function CsatConfigCard() {
+  const { tr } = useLanguage();
   const getFn = useServerFn(getCsatConfig);
   const saveFn = useServerFn(updateCsatConfig);
   const [pergunta, setPergunta] = useState("");
@@ -1437,9 +1458,11 @@ function CsatConfigCard() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    let alive = true;
     void (async () => {
       try {
         const c: any = await getFn();
+        if (!alive) return;
         setPergunta(c.pergunta); setAtivo(c.ativo); setMoverPosVenda(c.moverPosVenda);
         setAutoGanho(c.autoGanho === true);
         setFormato(c.formato === "chat" ? "chat" : "link");
@@ -1456,8 +1479,9 @@ function CsatConfigCard() {
           const first = (c.stages ?? []).filter((s: any) => s.pipeline_id === posv.id)[0];
           setDestinoStageId(first?.id ?? null);
         }
-      } catch {} finally { setLoading(false); }
+      } catch {} finally { if (alive) setLoading(false); }
     })();
+    return () => { alive = false; };
   }, []);
 
   const stagesDoPipeline = stages.filter((s) => s.pipeline_id === destinoPipelineId);
@@ -1466,8 +1490,8 @@ function CsatConfigCard() {
     setSaving(true);
     try {
       await saveFn({ data: { pergunta, ativo, moverPosVenda, autoGanho, destinoPipelineId, destinoStageId, formato, pedirComentario, textoComentario, textoAgradecimento, enviarAoFinalizar } });
-      toast.success("Configuração salva");
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao salvar"); }
+      toast.success(tr("Configuración guardada", "Configuração salva", "Settings saved"));
+    } catch (e: any) { toast.error(e?.message ?? tr("Error al guardar", "Erro ao salvar", "Failed to save")); }
     finally { setSaving(false); }
   }
 
@@ -1475,51 +1499,63 @@ function CsatConfigCard() {
   return (
     <Card className="p-4 sm:p-6 space-y-4 sm:space-y-5 max-w-2xl">
       <div>
-        <h3 className="font-semibold text-base">Pesquisa de satisfação (CSAT)</h3>
-        <p className="text-sm text-muted-foreground mt-1">Enviada quando o atendente clica no botão CSAT no chat. Você pode escolher para qual funil e etapa o lead vai após o envio.</p>
+        <h3 className="font-semibold text-base">{tr("Encuesta de satisfacción (CSAT)", "Pesquisa de satisfação (CSAT)", "Satisfaction survey (CSAT)")}</h3>
+        <p className="text-sm text-muted-foreground mt-1">
+          {tr(
+            "Se envía cuando el agente hace clic en el botón CSAT del chat. Puedes elegir a qué embudo y etapa pasa el lead tras el envío.",
+            "Enviada quando o atendente clica no botão CSAT no chat. Você pode escolher para qual funil e etapa o lead vai após o envio.",
+            "Sent when an agent clicks the CSAT button in chat. You can choose which funnel and stage the lead moves to afterward.",
+          )}
+        </p>
       </div>
       <div className="flex items-start sm:items-center justify-between gap-3 p-3 rounded-lg border">
         <div>
-          <div className="font-medium text-sm">Ativo</div>
-          <div className="text-xs text-muted-foreground">Habilitar envio de pesquisa aos clientes</div>
+          <div className="font-medium text-sm">{tr("Activo", "Ativo", "Active")}</div>
+          <div className="text-xs text-muted-foreground">{tr("Habilitar el envío de encuestas a los clientes", "Habilitar envio de pesquisa aos clientes", "Enable sending surveys to customers")}</div>
         </div>
         <Switch checked={ativo} onCheckedChange={setAtivo} />
       </div>
       <div className="p-3 rounded-lg border space-y-3">
         <div>
-          <div className="font-medium text-sm">Como o cliente responde</div>
-          <div className="text-xs text-muted-foreground">Escolha entre enviar um link de pesquisa ou receber a nota na própria conversa.</div>
+          <div className="font-medium text-sm">{tr("Cómo responde el cliente", "Como o cliente responde", "How the customer replies")}</div>
+          <div className="text-xs text-muted-foreground">
+            {tr(
+              "Elige entre enviar un enlace de encuesta o recibir la calificación directamente en la conversación.",
+              "Escolha entre enviar um link de pesquisa ou receber a nota na própria conversa.",
+              "Choose between sending a survey link or collecting the rating directly in the chat.",
+            )}
+          </div>
         </div>
         <Select value={formato} onValueChange={(v) => setFormato(v === "chat" ? "chat" : "link")}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="link">Link de pesquisa (página)</SelectItem>
-            <SelectItem value="chat">Responder no chat (nota de 1 a 5)</SelectItem>
+            <SelectItem value="link">{tr("Enlace de encuesta (página)", "Link de pesquisa (página)", "Survey link (web page)")}</SelectItem>
+            <SelectItem value="chat">{tr("Responder en el chat (nota de 1 a 5)", "Responder no chat (nota de 1 a 5)", "Reply in chat (1 to 5 rating)")}</SelectItem>
           </SelectContent>
         </Select>
         {formato === "chat" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="font-medium text-sm">Pedir comentário após a nota</div>
-                <div className="text-xs text-muted-foreground">A próxima mensagem do cliente vira o comentário.</div>
+                <div className="font-medium text-sm">{tr("Pedir comentario después de la nota", "Pedir comentário após a nota", "Ask for a comment after rating")}</div>
+                <div className="text-xs text-muted-foreground">{tr("El siguiente mensaje del cliente se guarda como comentario.", "A próxima mensagem do cliente vira o comentário.", "The customer's next message is saved as feedback.")}</div>
               </div>
               <Switch checked={pedirComentario} onCheckedChange={setPedirComentario} />
             </div>
             <div>
-              <Label className="text-xs">Mensagem de agradecimento</Label>
-              <Textarea rows={2} value={textoAgradecimento} onChange={(e) => setTextoAgradecimento(e.target.value)} placeholder="Obrigado pela sua avaliação! 🙏" />
+              <Label className="text-xs">{tr("Mensaje de agradecimiento", "Mensagem de agradecimento", "Thank-you message")}</Label>
+              <Textarea rows={2} value={textoAgradecimento} onChange={(e) => setTextoAgradecimento(e.target.value)} placeholder={tr("¡Gracias por tu calificación! 🙏", "Obrigado pela sua avaliação! 🙏", "Thank you for your rating! 🙏")} />
             </div>
             {pedirComentario && (
               <div>
-                <Label className="text-xs">Pedido de comentário</Label>
-                <Textarea rows={2} value={textoComentario} onChange={(e) => setTextoComentario(e.target.value)} placeholder="Quer deixar um comentário? Pode escrever aqui. 🙂" />
+                <Label className="text-xs">{tr("Solicitud de comentario", "Pedido de comentário", "Comment prompt")}</Label>
+                <Textarea rows={2} value={textoComentario} onChange={(e) => setTextoComentario(e.target.value)} placeholder={tr("¿Quieres dejar un comentario? Escríbelo aquí. 🙂", "Quer deixar um comentário? Pode escrever aqui. 🙂", "Want to leave a comment? Write it here. 🙂")} />
               </div>
             )}
             <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="font-medium text-sm">Enviar ao finalizar o atendimento</div>
-                <div className="text-xs text-muted-foreground">Além do envio manual pelo botão no chat.</div>
+                <div className="font-medium text-sm">{tr("Enviar al finalizar la atención", "Enviar ao finalizar o atendimento", "Send when closing the conversation")}</div>
+                <div className="text-xs text-muted-foreground">{tr("Además del envío manual desde el botón en el chat.", "Além do envio manual pelo botão no chat.", "In addition to manual sending via the chat button.")}</div>
               </div>
               <Switch checked={enviarAoFinalizar} onCheckedChange={setEnviarAoFinalizar} />
             </div>
@@ -1528,34 +1564,34 @@ function CsatConfigCard() {
       </div>
       <div className="flex items-start sm:items-center justify-between gap-3 p-3 rounded-lg border">
         <div>
-          <div className="font-medium text-sm">Enviar automaticamente ao Ganho</div>
-          <div className="text-xs text-muted-foreground">Ao mover um card para uma etapa de Ganho, dispara a pesquisa automaticamente</div>
+          <div className="font-medium text-sm">{tr("Enviar automáticamente al pasar a Ganado", "Enviar automaticamente ao Ganho", "Send automatically on Won")}</div>
+          <div className="text-xs text-muted-foreground">{tr("Al mover una tarjeta a una etapa de Ganado, envía la encuesta automáticamente", "Ao mover um card para uma etapa de Ganho, dispara a pesquisa automaticamente", "When moving a card to a Won stage, sends the survey automatically")}</div>
         </div>
         <Switch checked={autoGanho} onCheckedChange={setAutoGanho} />
       </div>
       <div className="p-3 rounded-lg border space-y-3">
         <div className="flex items-start sm:items-center justify-between gap-3">
           <div>
-            <div className="font-medium text-sm">Mover lead após enviar a pesquisa</div>
-            <div className="text-xs text-muted-foreground">Escolha o funil e a etapa de destino. Desligue para manter o card onde está.</div>
+            <div className="font-medium text-sm">{tr("Mover lead después de enviar la encuesta", "Mover lead após enviar a pesquisa", "Move lead after sending survey")}</div>
+            <div className="text-xs text-muted-foreground">{tr("Elige el embudo y la etapa de destino. Desactívalo para mantener la tarjeta donde está.", "Escolha o funil e a etapa de destino. Desligue para manter o card onde está.", "Choose the destination funnel and stage. Turn off to keep the card where it is.")}</div>
           </div>
           <Switch checked={moverPosVenda} onCheckedChange={setMoverPosVenda} />
         </div>
         {moverPosVenda && (
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">Funil de destino</Label>
+              <Label className="text-xs">{tr("Embudo de destino", "Funil de destino", "Destination funnel")}</Label>
               <Select value={destinoPipelineId ?? ""} onValueChange={(v) => { setDestinoPipelineId(v); const first = stages.find((s) => s.pipeline_id === v); setDestinoStageId(first?.id ?? null); }}>
-                <SelectTrigger><SelectValue placeholder="Selecionar funil" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={tr("Seleccionar embudo", "Selecionar funil", "Select funnel")} /></SelectTrigger>
                 <SelectContent>
                   {pipelines.map((p) => (<SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>))}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Etapa de destino</Label>
+              <Label className="text-xs">{tr("Etapa de destino", "Etapa de destino", "Destination stage")}</Label>
               <Select value={destinoStageId ?? ""} onValueChange={setDestinoStageId} disabled={!destinoPipelineId}>
-                <SelectTrigger><SelectValue placeholder="Selecionar etapa" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={tr("Seleccionar etapa", "Selecionar etapa", "Select stage")} /></SelectTrigger>
                 <SelectContent>
                   {stagesDoPipeline.map((s) => (<SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>))}
                 </SelectContent>
@@ -1565,24 +1601,33 @@ function CsatConfigCard() {
         )}
       </div>
       <div>
-        <Label>Mensagem da pesquisa</Label>
+        <Label>{tr("Mensaje de la encuesta", "Mensagem da pesquisa", "Survey message")}</Label>
         <Textarea rows={4} value={pergunta} onChange={(e) => setPergunta(e.target.value)}
-          placeholder="Como você avalia nosso atendimento de 1 a 5? 🙏" />
+          placeholder={tr("¿Cómo calificas nuestra atención del 1 al 5? 🙏", "Como você avalia nosso atendimento de 1 a 5? 🙏", "How would you rate our service from 1 to 5? 🙏")} />
         <p className="text-xs text-muted-foreground mt-1">
           {formato === "chat"
-            ? "A mensagem vai exatamente como você escreveu (linhas, emojis e estrelas preservados). Peça uma nota de 1 a 5."
-            : "O link com a pesquisa é anexado automaticamente ao final."}
+            ? tr(
+                "El mensaje se envía exactamente como lo escribiste (saltos de línea, emojis y estrellas conservados). Pide una nota del 1 al 5.",
+                "A mensagem vai exatamente como você escreveu (linhas, emojis e estrelas preservados). Peça uma nota de 1 a 5.",
+                "The message is sent exactly as written (line breaks, emojis, and stars preserved). Ask for a 1 to 5 rating.",
+              )
+            : tr(
+                "El enlace de la encuesta se adjunta automáticamente al final.",
+                "O link com a pesquisa é anexado automaticamente ao final.",
+                "The survey link is appended automatically at the end.",
+              )}
         </p>
       </div>
 
       <Button className="w-full sm:w-auto" onClick={() => void save()} disabled={saving}>
-        {saving ? <Loader2 className="size-4 animate-spin mr-2" /> : <Save className="size-4 mr-2" />} Salvar
+        {saving ? <Loader2 className="size-4 animate-spin mr-2" /> : <Save className="size-4 mr-2" />} {tr("Guardar", "Salvar", "Save")}
       </Button>
     </Card>
   );
 }
 
 function SugestoesCard({ companyId, userId }: { companyId: string | undefined; userId: string }) {
+  const { tr } = useLanguage();
   const submitFn = useServerFn(submitFeedback);
   const [category, setCategory] = useState("sugestao");
   const [title, setTitle] = useState("");
@@ -1611,7 +1656,7 @@ function SugestoesCard({ companyId, userId }: { companyId: string | undefined; u
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
     if (attachments.length + files.length > 10) {
-      toast.error("Máximo 10 anexos");
+      toast.error(tr("Máximo 10 adjuntos", "Máximo 10 anexos", "Maximum 10 attachments"));
       return;
     }
     setUploading(true);
@@ -1619,7 +1664,7 @@ function SugestoesCard({ companyId, userId }: { companyId: string | undefined; u
       const uploaded: typeof attachments = [];
       for (const file of Array.from(files)) {
         if (file.size > 5 * 1024 * 1024) {
-          toast.error(`${file.name}: excede 5 MB`);
+          toast.error(tr(`${file.name}: supera 5 MB`, `${file.name}: excede 5 MB`, `${file.name}: exceeds 5 MB`));
           continue;
         }
         const ext = file.name.split(".").pop() || "bin";
@@ -1644,7 +1689,7 @@ function SugestoesCard({ companyId, userId }: { companyId: string | undefined; u
   }
 
   async function send() {
-    if (message.trim().length < 3) return toast.error("Descreva um pouco mais");
+    if (message.trim().length < 3) return toast.error(tr("Describe un poco más tu sugerencia", "Descreva um pouco mais", "Please describe a bit more"));
     setSending(true);
     try {
       await submitFn({ data: {
@@ -1653,11 +1698,11 @@ function SugestoesCard({ companyId, userId }: { companyId: string | undefined; u
         company_id: companyId ?? null,
         attachments: attachments.map((a) => ({ url: a.url, name: a.name })),
       }});
-      toast.success("Sugestão enviada. Obrigado!");
+      toast.success(tr("¡Sugerencia enviada! Gracias.", "Sugestão enviada. Obrigado!", "Feedback sent. Thank you!"));
       setTitle(""); setMessage(""); setLink(""); setAttachments([]);
       void load();
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha ao enviar");
+      toast.error(e?.message ?? tr("Error al enviar", "Falha ao enviar", "Failed to send"));
     } finally {
       setSending(false);
     }

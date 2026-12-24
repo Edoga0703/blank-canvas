@@ -67,7 +67,8 @@ export const Route = createFileRoute("/api/public/hooks/whatsapp-watchdog")({
                       await dapiRestartSession(name);
                       results.push({ name, provider: "dapi", action: "restart" });
                     } catch (e: any) {
-                      results.push({ name, provider: "dapi", action: "restart_failed", error: e?.message });
+                      console.error("[whatsapp-watchdog] restart", name, e?.message ?? e);
+                      results.push({ name, provider: "dapi", action: "restart_failed", error: "Error interno reiniciando sesión de WhatsApp." });
                     }
                   }
 
@@ -113,7 +114,8 @@ export const Route = createFileRoute("/api/public/hooks/whatsapp-watchdog")({
                   } catch {
                     /* noop */
                   }
-                  results.push({ name, provider: "dapi", error: e?.message });
+                  console.error("[whatsapp-watchdog] chequeo", name, e?.message ?? e);
+                  results.push({ name, provider: "dapi", error: "Error interno chequeando sesión de WhatsApp." });
                 }
               }),
             );

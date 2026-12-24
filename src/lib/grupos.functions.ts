@@ -401,10 +401,10 @@ export const enviarMensagemGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
-      texto: z.string().min(1),
-      replyToMessageId: z.string().nullable().optional(),
-      instanceId: z.string().nullable().optional(),
+      jid: z.string().min(5).max(128),
+      texto: z.string().min(1).max(10000),
+      replyToMessageId: z.string().max(128).nullable().optional(),
+      instanceId: z.string().max(64).nullable().optional(),
     }),
   )
   .handler(async ({ context, data }) => {
@@ -515,7 +515,7 @@ export const enviarMensagemGrupo = createServerFn({ method: "POST" })
 /** Detalhes completos de um grupo: nome, foto, descrição, ajustes e lista de participantes via D-API. */
 export const detalhesGrupo = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ jid: z.string().min(5) }))
+  .inputValidator(z.object({ jid: z.string().min(5).max(128) }))
   .handler(async ({ context, data }): Promise<GrupoDetalhe | null> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -696,7 +696,7 @@ export const criarGrupoWhatsapp = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       nome: z.string().min(1).max(100),
-      participantes: z.array(z.string().min(6)).min(1),
+      participantes: z.array(z.string().min(6).max(64)).min(1).max(1024),
       descricao: z.string().max(512).optional(),
     }),
   )
@@ -751,9 +751,9 @@ export const gerenciarParticipanteGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
+      jid: z.string().min(5).max(128),
       action: z.enum(["add", "remove", "promote", "demote"]),
-      participantes: z.array(z.string().min(5)).min(1),
+      participantes: z.array(z.string().min(5).max(64)).min(1).max(1024),
     }),
   )
   .handler(async ({ context, data }) => {
@@ -788,7 +788,7 @@ export const gerenciarParticipanteGrupo = createServerFn({ method: "POST" })
 /** Obtém ou revoga o link de convite de um grupo. */
 export const linkConviteGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ jid: z.string().min(5), revogar: z.boolean().optional() }))
+  .inputValidator(z.object({ jid: z.string().min(5).max(128), revogar: z.boolean().optional() }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
@@ -822,7 +822,7 @@ export const atualizarConfigGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
+      jid: z.string().min(5).max(128),
       announce: z.boolean().optional(),
       locked: z.boolean().optional(),
       nome: z.string().min(1).max(100).optional(),
@@ -888,7 +888,7 @@ export const atualizarFotoGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
+      jid: z.string().min(5).max(128),
       picture: z.string().min(10).max(4_500_000),
     }),
   )
@@ -939,9 +939,9 @@ export const gerenciarSolicitacoesGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
+      jid: z.string().min(5).max(128),
       action: z.enum(["approve", "reject"]),
-      participantes: z.array(z.string().min(5)).min(1),
+      participantes: z.array(z.string().min(5).max(64)).min(1).max(1024),
     }),
   )
   .handler(async ({ context, data }) => {
@@ -1001,7 +1001,7 @@ export const saveGlobalGroupPreferences = createServerFn({ method: "POST" })
   .inputValidator(
     z.object({
       silenceGroupNotifications: z.boolean().optional(),
-      instanceId: z.string().optional(),
+      instanceId: z.string().max(64).optional(),
       instanceGroupsEnabled: z.boolean().optional(),
     }),
   )
@@ -1080,11 +1080,11 @@ export const saveGroupPreference = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
+      jid: z.string().min(5).max(128),
       muted: z.boolean().optional(),
       hidden: z.boolean().optional(),
       readOnly: z.boolean().optional(),
-      whatsappMutedUntil: z.string().nullable().optional(),
+      whatsappMutedUntil: z.string().max(64).nullable().optional(),
     }),
   )
   .handler(async ({ context, data }): Promise<CompanyGroupPreferences> => {
@@ -1135,7 +1135,7 @@ export const silenciarGrupoWhatsapp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      jid: z.string().min(5),
+      jid: z.string().min(5).max(128),
       mute: z.boolean(),
       durationSeconds: z.number().int().min(0).max(31_622_400).optional(),
     }),
@@ -1203,7 +1203,7 @@ export const silenciarGrupoWhatsapp = createServerFn({ method: "POST" })
 /** Sai do grupo no WhatsApp via D-API e remove o registro local do CRM. */
 export const sairDoGrupo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ jid: z.string().min(5) }))
+  .inputValidator(z.object({ jid: z.string().min(5).max(128) }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
