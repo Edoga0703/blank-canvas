@@ -2355,17 +2355,8 @@ function ConversasPage() {
   const memberChatCounts = inboxCounts.byOwner;
 
   const channelCounts = useMemo(() => {
-    const map = new Map<string, { numero: string; last: Msg; fallbackMsgs: Msg[] }>();
-    for (const m of msgs) {
-      const cur = map.get(m.numero);
-      const fallbackMsgs = cur ? cur.fallbackMsgs : [];
-      if (m.status_envio !== "falha") fallbackMsgs.push(m);
-      if (!cur || +new Date(m.created_at) > +new Date(cur.last.created_at)) {
-        map.set(m.numero, { numero: m.numero, last: m, fallbackMsgs });
-      }
-    }
     const counts = { todos: 0, whatsapp: 0, instagram: 0, messenger: 0, telegram: 0 };
-    for (const c of map.values()) {
+    for (const c of conversationIndex) {
       if (isGrupo(c.numero)) continue;
       const card = cards[c.numero];
       const canal = getChannel(card, c.last, c.fallbackMsgs);
@@ -2373,7 +2364,7 @@ function ConversasPage() {
       counts[canal]++;
     }
     return counts;
-  }, [msgs, cards]);
+  }, [conversationIndex, cards]);
 
   const channelOptions = INBOX_CHANNELS.map((channel) => ({
     channel,
@@ -2395,11 +2386,9 @@ function ConversasPage() {
   const stageCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     let noStage = 0;
-    const map = new Map<string, Msg>();
-    for (const m of msgs) if (!map.has(m.numero)) map.set(m.numero, m);
-    for (const numero of map.keys()) {
-      if (isGrupo(numero)) continue;
-      const card = cards[numero];
+    for (const c of conversationIndex) {
+      if (isGrupo(c.numero)) continue;
+      const card = cards[c.numero];
       if (pipelineFilter) {
         const cardPipelineId = card?.pipeline_id ?? (card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.pipeline_id : null);
         if (cardPipelineId !== pipelineFilter) continue;
@@ -2411,22 +2400,20 @@ function ConversasPage() {
       }
     }
     return { counts, noStage };
-  }, [msgs, cards, stages, pipelineFilter]);
+  }, [conversationIndex, cards, stages, pipelineFilter]);
 
   const pipelineCounts = useMemo(() => {
     const pcounts: Record<string, number> = {};
-    const map = new Map<string, Msg>();
-    for (const m of msgs) if (!map.has(m.numero)) map.set(m.numero, m);
-    for (const numero of map.keys()) {
-      if (isGrupo(numero)) continue;
-      const card = cards[numero];
+    for (const c of conversationIndex) {
+      if (isGrupo(c.numero)) continue;
+      const card = cards[c.numero];
       const pId = card?.pipeline_id ?? (card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.pipeline_id : null);
       if (pId) {
         pcounts[pId] = (pcounts[pId] ?? 0) + 1;
       }
     }
     return pcounts;
-  }, [msgs, cards, stages]);
+  }, [conversationIndex, cards, stages]);
 
   const currentStageObj = stageFilter && stageFilter !== "_none" ? stages.find((s) => s.id === stageFilter) : null;
   const currentPipelineObj = pipelineFilter ? pipelines.find((p) => p.id === pipelineFilter) : null;
@@ -3310,7 +3297,7 @@ function ConversasPage() {
                     }
                   } catch (e: any) {
                     if (activeRef.current !== targetNumero) return;
-                    toast.error(e?.message ?? tr("Error al analizar", "Erro ao analizar", "Error analyzing"));
+                    toast.error(e?.message ?? tr("Error al analizar", "Erro ao analisar", "Error analyzing"));
                     setSentOpen(false);
                   } finally {
                     setSentLoading(false);
