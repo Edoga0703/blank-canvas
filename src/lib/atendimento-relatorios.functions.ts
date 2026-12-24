@@ -41,7 +41,10 @@ async function operationalContext(supabase: any, userId: string) {
 
 export const sugerirRelatorioAtendimento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { numero: string; language?: string | null }) => d)
+  .inputValidator((d: { numero: string; language?: string | null }) => ({
+    numero: typeof d?.numero === "string" ? d.numero.trim().slice(0, 64) : "",
+    language: typeof d?.language === "string" ? d.language.trim().slice(0, 16) || null : null,
+  }))
   .handler(async ({ context, data }): Promise<AtendimentoSugestao> => {
     const numero = String(data.numero ?? "").trim();
     if (!numero) throw new Error("Conversación inválida.");
@@ -102,18 +105,18 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
     numero: string; contatoNome?: string | null; solicitacao: string; resolucao: string;
     situacao: AtendimentoSituacao; pendenteCom?: string | null; aiSugerido?: boolean;
   }) => {
-    const numero = typeof d?.numero === "string" ? d.numero.trim() : "";
+    const numero = typeof d?.numero === "string" ? d.numero.trim().slice(0, 64) : "";
     if (!numero) throw new Error("Número de conversa obrigatório.");
-    const solicitacao = typeof d?.solicitacao === "string" ? d.solicitacao.trim() : "";
-    const resolucao = typeof d?.resolucao === "string" ? d.resolucao.trim() : "";
+    const solicitacao = typeof d?.solicitacao === "string" ? d.solicitacao.trim().slice(0, 4000) : "";
+    const resolucao = typeof d?.resolucao === "string" ? d.resolucao.trim().slice(0, 4000) : "";
     const situacao: AtendimentoSituacao = d?.situacao === "resolvido" ? "resolvido" : "pendente";
     return {
       numero,
-      contatoNome: typeof d?.contatoNome === "string" ? d.contatoNome.trim() || null : null,
+      contatoNome: typeof d?.contatoNome === "string" ? d.contatoNome.trim().slice(0, 200) || null : null,
       solicitacao,
       resolucao,
       situacao,
-      pendenteCom: typeof d?.pendenteCom === "string" ? d.pendenteCom.trim() || null : null,
+      pendenteCom: typeof d?.pendenteCom === "string" ? d.pendenteCom.trim().slice(0, 64) || null : null,
       aiSugerido: d?.aiSugerido === true,
     };
   })
@@ -144,7 +147,12 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
 
 export const listarRelatoriosAtendimento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => d)
+  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => ({
+    de: typeof d?.de === "string" ? d.de.trim().slice(0, 16) : "",
+    ate: typeof d?.ate === "string" ? d.ate.trim().slice(0, 16) : "",
+    atendenteId: typeof d?.atendenteId === "string" ? d.atendenteId.trim().slice(0, 64) || null : null,
+    situacao: d?.situacao === "resolvido" || d?.situacao === "pendente" || d?.situacao === "em_atendimento" || d?.situacao === "aguardando" ? d.situacao : null,
+  }))
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
@@ -154,7 +162,8 @@ export const listarRelatoriosAtendimento = createServerFn({ method: "POST" })
       .eq("company_id", companyId)
       .gte("finalizado_em", `${de}T00:00:00.000Z`)
       .lte("finalizado_em", `${ate}T23:59:59.999Z`)
-      .order("finalizado_em", { ascending: false });
+      .order("finalizado_em", { ascending: false })
+      .limit(1000);
     if (data.atendenteId) q = q.eq("atendente_id", data.atendenteId);
     if (data.situacao) q = q.eq("situacao", data.situacao);
     const [{ data: rows, error }, { data: members }, { data: departments }] = await Promise.all([
@@ -195,7 +204,12 @@ export type PanoramaRow = {
 
 export const panoramaAtendimentos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => d)
+  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => ({
+    de: typeof d?.de === "string" ? d.de.trim().slice(0, 16) : "",
+    ate: typeof d?.ate === "string" ? d.ate.trim().slice(0, 16) : "",
+    atendenteId: typeof d?.atendenteId === "string" ? d.atendenteId.trim().slice(0, 64) || null : null,
+    situacao: d?.situacao === "resolvido" || d?.situacao === "pendente" || d?.situacao === "em_atendimento" || d?.situacao === "aguardando" ? d.situacao : null,
+  }))
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
@@ -279,7 +293,13 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
 
 export const analisarAtendimentosAtivos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { de?: string; ate?: string; offset?: number; limite?: number; somentePendentes?: boolean }) => d ?? {})
+  .inputValidator((d: { de?: string; ate?: string; offset?: number; limite?: number; somentePendentes?: boolean }) => ({
+    de: typeof d?.de === "string" ? d.de.trim().slice(0, 16) || undefined : undefined,
+    ate: typeof d?.ate === "string" ? d.ate.trim().slice(0, 16) || undefined : undefined,
+    offset: Number.isFinite(Number(d?.offset)) ? Math.min(Math.max(Math.floor(Number(d?.offset)), 0), 100000) : 0,
+    limite: Number.isFinite(Number(d?.limite ?? 10)) ? Math.min(Math.max(Math.floor(Number(d?.limite ?? 10)), 1), 20) : 10,
+    somentePendentes: d?.somentePendentes === false ? false : true,
+  }))
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");

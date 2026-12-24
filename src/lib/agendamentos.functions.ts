@@ -7,7 +7,11 @@ async function resolveCompanyId(supabase: any, userId: string): Promise<string> 
 }
 export const listAgendamentos = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { tipo?: "mensagem" | "compromisso" | "all"; from?: string | null; to?: string | null } | undefined) => d ?? {})
+  .inputValidator((d: { tipo?: "mensagem" | "compromisso" | "all"; from?: string | null; to?: string | null } | undefined) => ({
+    tipo: d?.tipo === "mensagem" || d?.tipo === "compromisso" ? d.tipo : "all" as const,
+    from: typeof d?.from === "string" ? d.from.trim().slice(0, 64) || null : null,
+    to: typeof d?.to === "string" ? d.to.trim().slice(0, 64) || null : null,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -78,7 +82,29 @@ export const saveAgendamento = createServerFn({ method: "POST" })
     servico_id?: string | null;
     lembrete_min_antes?: number | null;
     profissional_id?: string | null;
-  }) => d)
+  }) => {
+    const s64=(v:unknown)=>typeof v==="string"?v.trim().slice(0,64)||null:null;
+const sCap=(v:unknown,n:number)=>typeof v==="string"?v.trim().slice(0,n)||null:null;
+const httpsLink=(v:unknown)=>{const u=sCap(v,2048);return u&&/^https:\/\//i.test(u)?u:null;};
+const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.round(n))):null;};
+    return {
+      id: s64(d?.id),
+      tipo: d?.tipo === "compromisso" ? "compromisso" as const : "mensagem" as const,
+      card_id: s64(d?.card_id),
+      numero: typeof d?.numero === "string" ? d.numero.trim().slice(0, 32) : "",
+      nome_lead: sCap(d?.nome_lead, 200),
+      titulo: sCap(d?.titulo, 200),
+      mensagem: typeof d?.mensagem === "string" ? d.mensagem.slice(0, 10000) : "",
+      link_reuniao: httpsLink(d?.link_reuniao),
+      agendado_para: typeof d?.agendado_para === "string" ? d.agendado_para.trim().slice(0, 64) : "",
+      duracao_min: clampMin(d?.duracao_min, 5, 1440),
+      local: sCap(d?.local, 500),
+      modalidade: d?.modalidade === "presencial" || d?.modalidade === "online" ? d.modalidade : null,
+      servico_id: s64(d?.servico_id),
+      lembrete_min_antes: clampMin(d?.lembrete_min_antes, 0, 10080),
+      profissional_id: s64(d?.profissional_id),
+    };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -285,7 +311,7 @@ export const saveAgendamento = createServerFn({ method: "POST" })
 
 export const deleteAgendamento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .inputValidator((d: { id: string }) => ({ id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "" }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -342,7 +368,13 @@ export const gerarTextoAgendamento = createServerFn({ method: "POST" })
     link_reuniao?: string | null;
     quando?: string | null;
     language?: string | null;
-  }) => d)
+  }) => ({
+    contexto: typeof d?.contexto === "string" ? d.contexto.slice(0, 2000) : "",
+    nome_lead: typeof d?.nome_lead === "string" ? d.nome_lead.trim().slice(0, 200) || null : null,
+    link_reuniao: typeof d?.link_reuniao === "string" ? d.link_reuniao.trim().slice(0, 2048) || null : null,
+    quando: typeof d?.quando === "string" ? d.quando.trim().slice(0, 64) || null : null,
+    language: typeof d?.language === "string" ? d.language.trim().slice(0, 16) || null : null,
+  }))
   .handler(async ({ data, context }) => {
     try {
       const { supabase, userId } = context;
@@ -464,7 +496,26 @@ export const listProfissionais = createServerFn({ method: "GET" })
 /** Salva os horários de atendimento de um profissional (null = volta a herdar da empresa). */
 export const saveProfissionalHorarios = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { user_id: string; horarios: any | null }) => d)
+  .inputValidator((d: { user_id: string; horarios: any | null }) => {
+    const h = d?.horarios;
+    let horarios: any = null;
+    if (h && typeof h === "object" && !Array.isArray(h)) {
+      const hhmm = (v: unknown) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+      let timezone = typeof h.timezone === "string" ? h.timezone.trim().slice(0, 64) : "America/Sao_Paulo";
+      try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }); } catch { timezone = "America/Sao_Paulo"; }
+      const diasIn = h.dias && typeof h.dias === "object" && !Array.isArray(h.dias) ? h.dias : {};
+      const dias: Record<string, any> = {};
+      for (const k of ["0", "1", "2", "3", "4", "5", "6"]) {
+        const day = diasIn[k];
+        if (!day || typeof day !== "object" || Array.isArray(day)) { dias[k] = null; continue; }
+        const abre = hhmm(day.abre); const fecha = hhmm(day.fecha);
+        if (!abre || !fecha) { dias[k] = null; continue; }
+        dias[k] = { abre, fecha, pausa_ativa: day.pausa_ativa === true, pausa_abre: hhmm(day.pausa_abre) ?? "12:00", pausa_fecha: hhmm(day.pausa_fecha) ?? "13:00" };
+      }
+      horarios = { enabled: h.enabled === true, timezone, dias };
+    }
+    return { user_id: typeof d?.user_id === "string" ? d.user_id.trim().slice(0, 64) : "", horarios };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -503,7 +554,12 @@ export const saveProfissionalHorarios = createServerFn({ method: "POST" })
 /** Compromissos já ocupados num dia (empresa + profissional + Google Agenda). */
 export const getOcupacaoDia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { inicio: string; fim: string; profissional_id?: string | null; ignore_id?: string | null }) => d)
+  .inputValidator((d: { inicio: string; fim: string; profissional_id?: string | null; ignore_id?: string | null }) => ({
+    inicio: typeof d?.inicio === "string" ? d.inicio.trim().slice(0, 64) : "",
+    fim: typeof d?.fim === "string" ? d.fim.trim().slice(0, 64) : "",
+    profissional_id: typeof d?.profissional_id === "string" ? d.profissional_id.trim().slice(0, 64) || null : null,
+    ignore_id: typeof d?.ignore_id === "string" ? d.ignore_id.trim().slice(0, 64) || null : null,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
@@ -539,7 +595,10 @@ export const getOcupacaoDia = createServerFn({ method: "POST" })
 /** Marca presença do cliente num compromisso. */
 export const setPresenca = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; presenca: "compareceu" | "faltou" | null }) => d)
+  .inputValidator((d: { id: string; presenca: "compareceu" | "faltou" | null }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "",
+    presenca: d?.presenca === "compareceu" || d?.presenca === "faltou" ? d.presenca : null,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);

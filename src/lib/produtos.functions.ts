@@ -71,11 +71,11 @@ export const saveProduto = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
-    const nomeClean = (typeof data.nome === "string" ? data.nome : "").trim();
+    const nomeClean = (typeof data.nome === "string" ? data.nome : "").trim().slice(0, 200);
     if (!nomeClean) throw new Error("Nome do item é obrigatório.");
     const sanitizePhotoUrl = (raw: unknown): string | null => {
       if (typeof raw !== "string") return null;
-      const u = raw.trim();
+      const u = raw.trim().slice(0, 2048);
       if (!u) return null;
       if (u.startsWith("/") && !u.startsWith("//")) return u;
       try {
@@ -87,7 +87,7 @@ export const saveProduto = createServerFn({ method: "POST" })
     const tipo: CatalogoTipo = data.tipo === "servico" ? "servico" : "produto";
     const rawFotoUrl = sanitizePhotoUrl(data.foto_url);
     const fotosClean = Array.isArray(data.fotos)
-      ? data.fotos.map((u) => sanitizePhotoUrl(u)).filter((u): u is string => Boolean(u))
+      ? data.fotos.slice(0, 20).map((u) => sanitizePhotoUrl(u)).filter((u): u is string => Boolean(u))
       : (rawFotoUrl ? [rawFotoUrl] : []);
     const fotoPrincipal = fotosClean[0] || rawFotoUrl || null;
     const precoNum = Number(data.preco);
@@ -96,19 +96,19 @@ export const saveProduto = createServerFn({ method: "POST" })
     const payload: any = {
       company_id: companyId,
       nome: nomeClean,
-      preco: Number.isFinite(precoNum) ? Math.max(0, precoNum) : 0,
-      descricao: (typeof data.descricao === "string" ? data.descricao.trim() : "") || null,
+      preco: Number.isFinite(precoNum) ? Math.min(1_000_000_000, Math.max(0, precoNum)) : 0,
+      descricao: (typeof data.descricao === "string" ? data.descricao.trim().slice(0, 2000) : "") || null,
       foto_url: fotoPrincipal,
       fotos: fotosClean,
-      sku: (typeof data.sku === "string" ? data.sku.trim() : "") || null,
-      categoria: (typeof data.categoria === "string" ? data.categoria.trim() : "") || null,
-      ativo: data.ativo ?? true,
+      sku: (typeof data.sku === "string" ? data.sku.trim().slice(0, 120) : "") || null,
+      categoria: (typeof data.categoria === "string" ? data.categoria.trim().slice(0, 120) : "") || null,
+      ativo: data.ativo === false ? false : true,
       tipo,
       duracao_min: tipo === "servico" ? (Number.isFinite(duracaoNum) ? Math.min(1440, Math.max(5, Math.round(duracaoNum))) : 30) : null,
-      agendavel: tipo === "servico" ? (data.agendavel ?? true) : false,
+      agendavel: tipo === "servico" ? data.agendavel !== false : false,
     };
     if (data.cor !== undefined) {
-      payload.cor = data.cor || null;
+      payload.cor = typeof data.cor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(data.cor.trim()) ? data.cor.trim() : null;
     } else if (!data.id) {
       payload.cor = null;
     }
@@ -129,7 +129,7 @@ export const deleteProduto = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => d)
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const id = typeof data?.id === "string" ? data.id.trim() : "";
+    const id = typeof data?.id === "string" ? data.id.trim().slice(0, 64) : "";
     if (!id) throw new Error("ID do item inválido.");
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");

@@ -21,7 +21,13 @@ async function buildOrigin() {
 
 export const startGoogleOAuth = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d?: { intent?: "calendar" | "contacts" | "all"; redirectTo?: string }) => d)
+  .inputValidator((d?: { intent?: "calendar" | "contacts" | "all"; redirectTo?: string }) => ({
+    intent: d?.intent === "contacts" || d?.intent === "all" ? d.intent : ("calendar" as const),
+    redirectTo:
+      typeof d?.redirectTo === "string" && d.redirectTo.startsWith("/") && !d.redirectTo.startsWith("//")
+        ? d.redirectTo.slice(0, 512)
+        : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
     if (!clientId || (!process.env.GOOGLE_OAUTH_CLIENT_SECRET && !process.env.GOOGLE_CLIENT_SECRET)) {
@@ -97,7 +103,13 @@ export const disconnectGoogle = createServerFn({ method: "POST" })
 
 export const createGoogleCalendarEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { titulo: string; inicio: string; fim: string; cardId?: string | null; descricao?: string }) => d)
+  .inputValidator((d: { titulo: string; inicio: string; fim: string; cardId?: string | null; descricao?: string }) => ({
+    titulo: typeof d?.titulo === "string" ? d.titulo.trim().slice(0, 200) : "",
+    inicio: typeof d?.inicio === "string" ? d.inicio.trim().slice(0, 64) : "",
+    fim: typeof d?.fim === "string" ? d.fim.trim().slice(0, 64) : "",
+    cardId: typeof d?.cardId === "string" ? d.cardId.trim().slice(0, 64) || null : null,
+    descricao: typeof d?.descricao === "string" ? d.descricao.slice(0, 2000) : undefined,
+  }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const { data: cu } = await supabase
@@ -213,7 +225,9 @@ export const listGoogleCalendars = createServerFn({ method: "GET" })
 
 export const setGoogleCalendar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { calendarId: string }) => d)
+  .inputValidator((d: { calendarId: string }) => ({
+    calendarId: typeof d?.calendarId === "string" ? d.calendarId.trim().slice(0, 512) : "",
+  }))
   .handler(async ({ context, data }) => {
     const { resolveCompanyIdCached } = await import("./company-cache");
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
@@ -271,7 +285,10 @@ async function companyOf(supabase: any, userId: string) {
 /** Horários ocupados na agenda conectada (para sugerir horários livres). */
 export const listFreeBusy = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { from: string; to: string }) => d)
+  .inputValidator((d: { from: string; to: string }) => ({
+    from: typeof d?.from === "string" ? d.from.trim().slice(0, 64) : "",
+    to: typeof d?.to === "string" ? d.to.trim().slice(0, 64) : "",
+  }))
   .handler(async ({ context, data }) => {
     const companyId = await companyOf(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -325,7 +342,17 @@ export const gerarLinkMeet = createServerFn({ method: "POST" })
     agendado_para: string;
     duracao_min?: number | null;
     local?: string | null;
-  }) => d)
+  }) => ({
+    agendamentoId: typeof d?.agendamentoId === "string" ? d.agendamentoId.trim().slice(0, 64) || null : null,
+    titulo: typeof d?.titulo === "string" ? d.titulo.trim().slice(0, 200) || null : null,
+    mensagem: typeof d?.mensagem === "string" ? d.mensagem.slice(0, 2000) || null : null,
+    agendado_para: typeof d?.agendado_para === "string" ? d.agendado_para.trim().slice(0, 64) : "",
+    duracao_min:
+      Number.isFinite(Number(d?.duracao_min)) && d?.duracao_min != null
+        ? Math.min(Math.max(Math.round(Number(d.duracao_min)), 5), 1440)
+        : null,
+    local: typeof d?.local === "string" ? d.local.trim().slice(0, 500) || null : null,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { data: cu } = await supabase

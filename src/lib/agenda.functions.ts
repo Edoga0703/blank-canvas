@@ -165,7 +165,10 @@ async function detectarConflitos(
 
 export const getAgendaData = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { from?: string | null; to?: string | null } | undefined) => d ?? {})
+  .inputValidator((d: { from?: string | null; to?: string | null } | undefined) => ({
+    from: typeof d?.from === "string" ? d.from.trim().slice(0, 64) || null : null,
+    to: typeof d?.to === "string" ? d.to.trim().slice(0, 64) || null : null,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
@@ -354,7 +357,54 @@ function datasRecorrencia(inicio: Date, rec: NonNullable<CompromissoInput["recor
 
 export const saveCompromisso = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: CompromissoInput) => d)
+  .inputValidator((d: CompromissoInput): CompromissoInput => {
+    const s64=(v:unknown)=>typeof v==="string"?v.trim().slice(0,64)||null:null;
+const sCap=(v:unknown,n:number)=>typeof v==="string"?v.trim().slice(0,n)||null:null;
+const httpsLink=(v:unknown)=>{const u=sCap(v,2048);return u&&/^https:\/\//i.test(u)?u:null;};
+const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Number.isFinite(n)?Math.min(max,Math.max(min,Math.round(n))):null;};
+    const rec: any = d?.recorrencia;
+    return {
+      id: s64(d?.id),
+      titulo: sCap(d?.titulo, 200),
+      card_id: s64(d?.card_id),
+      numero: sCap(d?.numero, 32),
+      nome_lead: sCap(d?.nome_lead, 200),
+      empresa_nome: sCap(d?.empresa_nome, 200),
+      tipo_id: s64(d?.tipo_id),
+      servico_id: s64(d?.servico_id),
+      profissional_id: s64(d?.profissional_id),
+      participantes: Array.isArray(d?.participantes)
+        ? d.participantes.filter((u): u is string => typeof u === "string").map((u) => u.trim().slice(0, 64)).filter(Boolean).slice(0, 100)
+        : undefined,
+      agendado_para: typeof d?.agendado_para === "string" ? d.agendado_para.trim().slice(0, 64) : "",
+      duracao_min: clampMin(d?.duracao_min, 5, 1440),
+      modalidade: sCap(d?.modalidade, 32),
+      local: sCap(d?.local, 500),
+      link_reuniao: httpsLink(d?.link_reuniao),
+      google_event_id: sCap(d?.google_event_id, 256),
+      google_calendar_id: sCap(d?.google_calendar_id, 256),
+      mensagem: typeof d?.mensagem === "string" ? d.mensagem.slice(0, 10000) : null,
+      observacoes_internas: typeof d?.observacoes_internas === "string" ? d.observacoes_internas.slice(0, 5000) : null,
+      tags: Array.isArray(d?.tags)
+        ? d.tags.filter((t): t is string => typeof t === "string").map((t) => t.trim().slice(0, 64)).filter(Boolean).slice(0, 50)
+        : null,
+      status: sCap(d?.status, 32),
+      lembrete_min_antes: clampMin(d?.lembrete_min_antes, 0, 10080),
+      lembrete_mensagem: typeof d?.lembrete_mensagem === "string" ? d.lembrete_mensagem.slice(0, 10000) : null,
+      forcar: d?.forcar === true,
+      recorrencia: rec && (rec.frequencia === "diaria" || rec.frequencia === "semanal" || rec.frequencia === "mensal")
+        ? {
+            frequencia: rec.frequencia,
+            intervalo: clampMin(rec.intervalo, 1, 52) ?? 1,
+            dias_semana: Array.isArray(rec.dias_semana)
+              ? [...new Set((rec.dias_semana as unknown[]).filter((n): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 6))]
+              : undefined,
+            ocorrencias: clampMin(rec.ocorrencias, 1, 100),
+            ate_data: sCap(rec.ate_data, 32),
+          }
+        : null,
+    };
+  })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
@@ -589,7 +639,13 @@ export const moverCompromisso = createServerFn({ method: "POST" })
     duracao_min?: number | null;
     profissional_id?: string | null;
     forcar?: boolean;
-  }) => d)
+  }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "",
+    agendado_para: typeof d?.agendado_para === "string" ? d.agendado_para.trim().slice(0, 64) : "",
+    duracao_min: (() => { const n = Number(d?.duracao_min); return Number.isFinite(n) && d?.duracao_min != null ? Math.min(1440, Math.max(5, Math.round(n))) : null; })(),
+    profissional_id: typeof d?.profissional_id === "string" ? d.profissional_id.trim().slice(0, 64) || null : null,
+    forcar: d?.forcar === true,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
@@ -663,7 +719,10 @@ export const moverCompromisso = createServerFn({ method: "POST" })
 
 export const setStatusCompromisso = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; status: string }) => d)
+  .inputValidator((d: { id: string; status: string }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "",
+    status: typeof d?.status === "string" ? d.status.trim().slice(0, 32) : "",
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
@@ -717,7 +776,10 @@ export const setStatusCompromisso = createServerFn({ method: "POST" })
 
 export const excluirItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string; serie?: boolean }) => d)
+  .inputValidator((d: { id: string; serie?: boolean }) => ({
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 64) : "",
+    serie: d?.serie === true,
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);
@@ -769,7 +831,14 @@ export const acaoEmMassa = createServerFn({ method: "POST" })
     acao: "cancelar" | "excluir" | "responsavel" | "reagendar";
     profissional_id?: string | null;
     minutos?: number | null;
-  }) => d)
+  }) => ({
+    ids: Array.isArray(d?.ids)
+      ? d.ids.filter((u): u is string => typeof u === "string").map((u) => u.trim().slice(0, 64)).filter(Boolean).slice(0, 500)
+      : [],
+    acao: (["cancelar", "excluir", "responsavel", "reagendar"] as const).includes(d?.acao) ? d.acao : "cancelar" as const,
+    profissional_id: typeof d?.profissional_id === "string" ? d.profissional_id.trim().slice(0, 64) || null : null,
+    minutos: (() => { const n = Number(d?.minutos); return Number.isFinite(n) && d?.minutos != null ? Math.min(10080, Math.max(-10080, Math.round(n))) : null; })(),
+  }))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const c = await ctx(supabase, userId);

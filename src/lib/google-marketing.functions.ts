@@ -31,7 +31,7 @@ async function origem() {
 
 export const iniciarGoogleMarketing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { servico: string }) => d)
+  .inputValidator((d: { servico: string }) => ({ servico: typeof d?.servico === "string" ? d.servico.trim().slice(0, 32) : "" }))
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId } = await ctx(context, servico);
@@ -53,7 +53,7 @@ export const iniciarGoogleMarketing = createServerFn({ method: "POST" })
 
 export const statusGoogleMarketing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { servico: string }) => d)
+  .inputValidator((d: { servico: string }) => ({ servico: typeof d?.servico === "string" ? d.servico.trim().slice(0, 32) : "" }))
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
@@ -72,7 +72,7 @@ export const statusGoogleMarketing = createServerFn({ method: "POST" })
 
 export const desconectarGoogleMarketing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { servico: string }) => d)
+  .inputValidator((d: { servico: string }) => ({ servico: typeof d?.servico === "string" ? d.servico.trim().slice(0, 32) : "" }))
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
@@ -84,7 +84,7 @@ export const desconectarGoogleMarketing = createServerFn({ method: "POST" })
 
 export const listarContasGoogleMarketing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { servico: string }) => d)
+  .inputValidator((d: { servico: string }) => ({ servico: typeof d?.servico === "string" ? d.servico.trim().slice(0, 32) : "" }))
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
@@ -97,7 +97,11 @@ export const listarContasGoogleMarketing = createServerFn({ method: "POST" })
 
 export const definirContaGoogleMarketing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { servico: string; id: string; nome: string }) => d)
+  .inputValidator((d: { servico: string; id: string; nome: string }) => ({
+    servico: typeof d?.servico === "string" ? d.servico.trim().slice(0, 32) : "",
+    id: typeof d?.id === "string" ? d.id.trim().slice(0, 128) : "",
+    nome: typeof d?.nome === "string" ? d.nome.trim().slice(0, 200) : "",
+  }))
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
@@ -117,7 +121,10 @@ export const definirContaGoogleMarketing = createServerFn({ method: "POST" })
 
 export const relatorioGoogleMarketing = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { servico: string; dias?: number }) => d)
+  .inputValidator((d: { servico: string; dias?: number }) => ({
+    servico: typeof d?.servico === "string" ? d.servico.trim().slice(0, 32) : "",
+    dias: Number.isFinite(Number(d?.dias ?? 7)) ? Math.min(Math.max(Math.floor(Number(d?.dias ?? 7)), 1), 30) : 7,
+  }))
   .handler(async ({ context, data }) => {
     const servico = valido(data.servico);
     const { companyId, admin } = await ctx(context, servico);
