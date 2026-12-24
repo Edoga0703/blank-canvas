@@ -86,9 +86,17 @@ export const Route = createFileRoute("/app")({
       return applyAppGuards(appContextCache.ctx, location.pathname);
     }
 
-    const [{ data: u, error }, { data: roles }] = await Promise.all([
+    const [{ data: u, error }, { data: roles }, { data: cu }] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from("user_roles").select("role").eq("user_id", sessionUser.id),
+      (supabase as any)
+        .from("company_user")
+        .select("company_id, role, forcar_troca_senha, ativo, created_at, custom_role_id, permissions_override, company:company(*), custom_role:company_role(company_id, permissions, ativo)")
+        .eq("user_id", sessionUser.id)
+        .eq("ativo", true)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
     ]);
     if (error || !u.user) throw redirect({ to: "/entrar" });
 
@@ -122,15 +130,6 @@ export const Route = createFileRoute("/app")({
         }, location.pathname);
       }
     }
-
-    const { data: cu } = await (supabase as any)
-      .from("company_user")
-      .select("company_id, role, forcar_troca_senha, ativo, created_at, custom_role_id, permissions_override, company:company(*)")
-      .eq("user_id", u.user.id)
-      .eq("ativo", true)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
 
     if (!cu) {
       if (isSuperAdmin) {
@@ -239,17 +238,13 @@ export const Route = createFileRoute("/app")({
 
     const company = (cu.company as any) as CompanyRow;
 
-    let customPermissions: Record<string, Record<string, boolean>> | null = null;
-    if (cu.custom_role_id) {
-      const { data: customRole } = await supabase
-        .from("company_role")
-        .select("permissions")
-        .eq("id", cu.custom_role_id)
-        .eq("company_id", cu.company_id)
-        .eq("ativo", true)
-        .maybeSingle();
-      customPermissions = (customRole?.permissions as Record<string, Record<string, boolean>> | null) ?? null;
-    }
+    const joinedCustomRole = cu.custom_role as { company_id?: string; permissions?: Record<string, Record<string, boolean>> | null; ativo?: boolean } | null | undefined;
+    const customPermissions: Record<string, Record<string, boolean>> | null =
+      cu.custom_role_id &&
+      joinedCustomRole?.ativo === true &&
+      joinedCustomRole?.company_id === cu.company_id
+        ? (joinedCustomRole.permissions ?? null)
+        : null;
     const permsOverride = (cu.permissions_override as Record<string, boolean> | null) ?? null;
     return cacheAndGuard({
       user: { id: u.user.id, email: u.user.email },
@@ -290,16 +285,22 @@ function AppLayout() {
       });
     }
 
-    // Presence heartbeat
+    // Presence heartbeat (pausado en segundo plano)
     const sendHeartbeat = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       recordHeartbeatClient().catch(() => {});
     };
 
     sendHeartbeat();
     heartbeatInterval.current = setInterval(sendHeartbeat, 60 * 1000); // 1 min
+    const onVisibility = () => {
+      if (!document.hidden) sendHeartbeat();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       if (heartbeatInterval.current) clearInterval(heartbeatInterval.current);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [ctx.user.id]);
   if ((ctx.company?.status_cobranca === "suspenso" || blocked) && !ctx.impersonating) {

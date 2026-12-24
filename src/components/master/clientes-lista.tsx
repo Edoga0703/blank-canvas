@@ -212,8 +212,16 @@ export function ClientesLista({ onStats }: { onStats?: (s: { mrr: number; active
   useEffect(() => {
     setLoading(true);
     load();
-    const timer = window.setInterval(load, 15000);
-    return () => window.clearInterval(timer);
+    const tick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      load();
+    };
+    const timer = window.setInterval(tick, 15000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   const filtered = useMemo(() => {

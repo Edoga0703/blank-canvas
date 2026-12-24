@@ -162,6 +162,7 @@ function ConexoesPage() {
     if (anyPending) {
       if (!pollRef.current) {
         pollRef.current = setInterval(() => {
+          if (typeof document !== "undefined" && document.hidden) return;
           if (!refreshInFlightRef.current) void refresh(true);
         }, 5000);
       }

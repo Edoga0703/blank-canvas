@@ -212,8 +212,16 @@ function CampanhasPage() {
   }
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {
-    const id = setInterval(() => { void list().then((r) => setRows(r as any[])); }, 15_000);
-    return () => clearInterval(id);
+    const tick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void list().then((r) => setRows(r as any[]));
+    };
+    const id = setInterval(tick, 15_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   const kpis = useMemo(() => {

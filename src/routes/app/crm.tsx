@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { HelpTip } from "@/components/help-tip";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useDroppable, useDraggable, useSensor, useSensors,
@@ -43,16 +43,28 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { brand } from "@/config/brand";
-import { LeadDrawer, type LeadCard, type Stage, type Member } from "@/components/crm/lead-drawer";
+import { type LeadCard, type Stage, type Member } from "@/components/crm/lead-drawer";
 import { CANAL_LABEL, CANAL_COLOR, CANAIS_MANUAIS, type CanalEntrada } from "@/lib/tracking-utils";
-import { QuickScheduleDialog } from "@/components/agenda/quick-schedule-dialog";
-import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
 import { resolveStageAiMeta, packStageAiMeta, DEFAULT_CRM_MASTER_PROMPT } from "@/lib/crm-stage-meta";
 import { applyStageMovement, syncPendingLeadsAnalysis, getBackgroundReanalysisStatusFn, pauseBackgroundReanalysisFn } from "@/lib/crm-lead-analyzer.functions";
 import { fetchKanbanBoard, fetchKanbanStageMore, type StageStatRow, type KanbanDateField } from "@/lib/crm-kanban.functions";
-import { CrmCopilotSheet } from "@/components/crm/crm-copilot-sheet";
-import { CrmBulkAnalyzerDialog } from "@/components/crm/crm-bulk-analyzer-dialog";
+
+const LeadDrawer = lazy(() =>
+  import("@/components/crm/lead-drawer").then((m) => ({ default: m.LeadDrawer })),
+);
+const QuickScheduleDialog = lazy(() =>
+  import("@/components/agenda/quick-schedule-dialog").then((m) => ({ default: m.QuickScheduleDialog })),
+);
+const EncaminharDialog = lazy(() =>
+  import("@/components/chat/encaminhar-dialog").then((m) => ({ default: m.EncaminharDialog })),
+);
+const CrmCopilotSheet = lazy(() =>
+  import("@/components/crm/crm-copilot-sheet").then((m) => ({ default: m.CrmCopilotSheet })),
+);
+const CrmBulkAnalyzerDialog = lazy(() =>
+  import("@/components/crm/crm-bulk-analyzer-dialog").then((m) => ({ default: m.CrmBulkAnalyzerDialog })),
+);
 import { useLanguage, translateDefaultStageName, translateDefaultPipelineName } from "@/lib/i18n/context";
 import { hasPermission } from "@/lib/permissions";
 
@@ -1816,22 +1828,26 @@ function KanbanPage() {
         }}
       />
 
-      <CrmBulkAnalyzerDialog
-        open={bulkAnalyzerOpen}
-        onOpenChange={setBulkAnalyzerOpen}
-        initialStageId={bulkStage?.id}
-        pipelineId={activePipelineId}
-        pipelineName={activePipeline?.nome}
-        stages={stages.map((s) => ({
-          id: s.id,
-          nome: s.nome,
-          cor: s.cor,
-          count: stageCounts[s.id] ?? allStageCounts[s.id] ?? allCards.filter((c) => c.stage_id === s.id).length,
-        }))}
-        onCompleted={() => {
-          if (companyId) void loadAll(companyId);
-        }}
-      />
+      {bulkAnalyzerOpen && (
+        <Suspense fallback={null}>
+          <CrmBulkAnalyzerDialog
+            open={bulkAnalyzerOpen}
+            onOpenChange={setBulkAnalyzerOpen}
+            initialStageId={bulkStage?.id}
+            pipelineId={activePipelineId}
+            pipelineName={activePipeline?.nome}
+            stages={stages.map((s) => ({
+              id: s.id,
+              nome: s.nome,
+              cor: s.cor,
+              count: stageCounts[s.id] ?? allStageCounts[s.id] ?? allCards.filter((c) => c.stage_id === s.id).length,
+            }))}
+            onCompleted={() => {
+              if (companyId) void loadAll(companyId);
+            }}
+          />
+        </Suspense>
+      )}
 
       <RotaRetornoDialog
         stage={retornoStage}
@@ -1921,18 +1937,26 @@ function KanbanPage() {
       />
 
 
-      <LeadDrawer card={selected} stages={stages} members={members} companyId={companyId}
-        onClose={() => setSelected(null)} onChanged={() => loadAll(companyId)} />
+      {selected && (
+        <Suspense fallback={null}>
+          <LeadDrawer card={selected} stages={stages} members={members} companyId={companyId}
+            onClose={() => setSelected(null)} onChanged={() => loadAll(companyId)} />
+        </Suspense>
+      )}
 
-      <CrmCopilotSheet
-        open={crmCopilotOpen}
-        onOpenChange={setCrmCopilotOpen}
-        pipelineId={activePipelineId}
-        pipelineName={activePipeline?.nome}
-        initialPrompt={crmCopilotPrompt}
-        onStageUpdated={() => loadAll(companyId)}
-        onLeadMoved={() => loadAll(companyId)}
-      />
+      {crmCopilotOpen && (
+        <Suspense fallback={null}>
+          <CrmCopilotSheet
+            open={crmCopilotOpen}
+            onOpenChange={setCrmCopilotOpen}
+            pipelineId={activePipelineId}
+            pipelineName={activePipeline?.nome}
+            initialPrompt={crmCopilotPrompt}
+            onStageUpdated={() => loadAll(companyId)}
+            onLeadMoved={() => loadAll(companyId)}
+          />
+        </Suspense>
+      )}
 
       <Dialog open={!!pendingSale} onOpenChange={(o) => { if (!o && !saleSaving) { setPendingSale(null); setSaleValor(""); setSaleDescricao(""); setSaleOwnerId(""); } }}>
         <DialogContent className="sm:max-w-[460px]">
@@ -2710,19 +2734,23 @@ const CardBody = memo(function CardBody({
 
       <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
         {agendarOpen && (
-          <QuickScheduleDialog
-            open={agendarOpen}
-            onOpenChange={setAgendarOpen}
-            target={{ numero: card.numero, nome: card.nome, cardId: card.id }}
-          />
+          <Suspense fallback={null}>
+            <QuickScheduleDialog
+              open={agendarOpen}
+              onOpenChange={setAgendarOpen}
+              target={{ numero: card.numero, nome: card.nome, cardId: card.id }}
+            />
+          </Suspense>
         )}
 
         {encaminharOpen && (
-          <EncaminharDialog
-            open={encaminharOpen}
-            onOpenChange={setEncaminharOpen}
-            numero={card.numero}
-          />
+          <Suspense fallback={null}>
+            <EncaminharDialog
+              open={encaminharOpen}
+              onOpenChange={setEncaminharOpen}
+              numero={card.numero}
+            />
+          </Suspense>
         )}
       </div>
     </div>

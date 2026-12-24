@@ -14,7 +14,7 @@ import {
   ArrowUpDown, CalendarDays, Download, MoreVertical, Search, X, CalendarX2, FileText, FileSpreadsheet, Check,
 } from "lucide-react";
 
-import { exportarCompromissosPdf } from "./export-pdf";
+// export-pdf se carga bajo demanda en exportarPdf() para evitar jspdf en el bundle inicial
 import {
   STATUS_COMPROMISSO, StatusBadge, fmtData, fmtHora, iniciais,
   type Item, type Profissional, type Servico,
@@ -153,15 +153,20 @@ export function ListView({
     });
   }
 
-  function exportarPdf() {
-    exportarCompromissosPdf({
-      itens: ordenados,
-      servicos,
-      profissionais,
-      filtrosResumo: chips.map((c) => c.label),
-      locale: localeCode,
-      lang: language,
-    });
+  async function exportarPdf() {
+    try {
+      const { exportarCompromissosPdf } = await import("./export-pdf");
+      exportarCompromissosPdf({
+        itens: ordenados,
+        servicos,
+        profissionais,
+        filtrosResumo: chips.map((c) => c.label),
+        locale: localeCode,
+        lang: language,
+      });
+    } catch (err) {
+      console.error("[AgendaListView] Falha ao carregar módulo de exportação PDF:", err);
+    }
   }
 
   function exportar() {

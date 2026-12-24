@@ -586,25 +586,42 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     return key ? t(key, undefined, name) : name;
   }, [t]);
 
+  const contextValue = useMemo<LanguageContextType>(() => ({
+    language,
+    localeCode,
+    setLanguage,
+    t,
+    languages: SUPPORTED_LANGUAGES,
+    currency,
+    currencySymbol,
+    currencies: LATAM_CURRENCIES,
+    setCurrency,
+    formatDate,
+    formatTime,
+    formatNumber,
+    formatCurrency,
+    translateDefaultStageName,
+    translateDefaultPipelineName,
+    tr,
+  }), [
+    language,
+    localeCode,
+    setLanguage,
+    t,
+    currency,
+    currencySymbol,
+    setCurrency,
+    formatDate,
+    formatTime,
+    formatNumber,
+    formatCurrency,
+    translateDefaultStageName,
+    translateDefaultPipelineName,
+    tr,
+  ]);
+
   return (
-    <LanguageContext.Provider value={{
-      language,
-      localeCode,
-      setLanguage,
-      t,
-      languages: SUPPORTED_LANGUAGES,
-      currency,
-      currencySymbol,
-      currencies: LATAM_CURRENCIES,
-      setCurrency,
-      formatDate,
-      formatTime,
-      formatNumber,
-      formatCurrency,
-      translateDefaultStageName,
-      translateDefaultPipelineName,
-      tr,
-    }}>
+    <LanguageContext.Provider value={contextValue}>
       {children}
     </LanguageContext.Provider>
   );
