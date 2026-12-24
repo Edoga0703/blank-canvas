@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T09:55:57.553353+00:00",
+  "generated_at": "2026-12-24T13:53:23.388841+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1763,7 +1763,7 @@
     },
     {
       "path": "src/lib/hsm-templates.functions.ts",
-      "bytes": 20007
+      "bytes": 21022
     },
     {
       "path": "src/lib/company-cache.ts",
@@ -2043,7 +2043,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.functions.ts",
-      "bytes": 6737
+      "bytes": 6906
     },
     {
       "path": "src/lib/contact-card.functions.ts",
@@ -2139,7 +2139,7 @@
     },
     {
       "path": "src/lib/content/assets.server.ts",
-      "bytes": 6362
+      "bytes": 6935
     },
     {
       "path": "src/lib/i18n/translations.ts",
@@ -2235,7 +2235,7 @@
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
-      "bytes": 3926
+      "bytes": 4184
     },
     {
       "path": "src/lib/automations/webhook-endpoints.server.ts",
@@ -2383,7 +2383,7 @@
     },
     {
       "path": "src/lib/automations/__tests__/http-security.test.ts",
-      "bytes": 2412
+      "bytes": 3047
     },
     {
       "path": "src/lib/automations/__tests__/node-catalog.test.ts",
@@ -2687,7 +2687,7 @@
     },
     {
       "path": "src/routes/api/public/meta-whatsapp-webhook.ts",
-      "bytes": 9016
+      "bytes": 9069
     },
     {
       "path": "src/routes/api/public/catalog-media.ts",
@@ -2723,7 +2723,7 @@
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
-      "bytes": 9231
+      "bytes": 9923
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
@@ -2771,7 +2771,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/$token.ts",
-      "bytes": 7829
+      "bytes": 9813
     },
     {
       "path": "src/routes/api/public/hooks/cleanup-telemetry.ts",
@@ -10917,6 +10917,14 @@
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
       "target": "@/lib/permissions.server"
     },
     {
@@ -12498,6 +12506,10 @@
     {
       "source": "src/lib/meta-whatsapp.functions.ts",
       "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/meta-whatsapp.functions.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/meta-whatsapp.functions.ts",
@@ -17925,6 +17937,10 @@
     },
     {
       "source": "src/routes/api/public/form-submit.ts",
+      "target": "@/lib/billing/access.server"
+    },
+    {
+      "source": "src/routes/api/public/form-submit.ts",
       "target": "@/lib/lead-intake.server"
     },
     {
@@ -18254,6 +18270,10 @@
     {
       "source": "src/routes/api/public/hooks/$token.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/hooks/$token.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/routes/api/public/hooks/$token.ts",
