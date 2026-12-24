@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { supabase } from "@/integrations/supabase/client";
 import { playNewLeadSound, playNewMessageSound } from "@/lib/alert-sounds";
 import { isGroupPrefNote, setCachedGroupPreferences, shouldMuteGroupNotification } from "@/lib/group-prefs";
 import { getGroupPreferences } from "@/lib/grupos.functions";
+import { subscribeCompanyTable } from "@/lib/company-realtime-hub";
 
 const MUTE_KEY = "app_sounds_muted";
 const EVT = "app-sounds-muted-changed";
@@ -36,6 +36,7 @@ export function useSoundsMuted() {
 /**
  * Toca sons distintos para: lead novo (crm_cards insert) e
  * mensagem nova de entrada em qualquer conversa (mensagens insert).
+ * Usa o hub Realtime unificado por empresa (0 canais duplicados).
  */
 export function useRealtimeSounds(companyId?: string | null) {
   const lastPlay = useRef(0);
@@ -69,38 +70,41 @@ export function useRealtimeSounds(companyId?: string | null) {
       else playNewMessageSound();
     }
 
-    const ch = supabase
-      .channel(`sounds:${cid}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "crm_cards", filter: `company_id=eq.${cid}` },
-        () => play("lead"),
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "mensagens", filter: `company_id=eq.${cid}` },
-        (payload) => {
-          const row = payload.new as { direcao?: string; numero?: string | null };
-          if (row?.direcao !== "entrada") return;
-          if (shouldMuteGroupNotification(cid, row?.numero)) return;
-          play("message");
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_internal_notes", filter: `company_id=eq.${cid}` },
-        (payload) => {
-          const numero = (payload.new as any)?.numero ?? (payload.old as any)?.numero;
-          if (isGroupPrefNote(numero)) {
-            refreshGroupPrefs();
-          }
-        },
-      )
-      .subscribe();
+    const unsubCards = subscribeCompanyTable(
+      cid,
+      "crm_cards",
+      () => play("lead"),
+      ["INSERT"],
+    );
+
+    const unsubMsgs = subscribeCompanyTable(
+      cid,
+      "mensagens",
+      (ev) => {
+        const row = ev.new as { direcao?: string; numero?: string | null } | null;
+        if (row?.direcao !== "entrada") return;
+        if (shouldMuteGroupNotification(cid, row?.numero)) return;
+        play("message");
+      },
+      ["INSERT"],
+    );
+
+    const unsubNotes = subscribeCompanyTable(
+      cid,
+      "chat_internal_notes",
+      (ev) => {
+        const numero = (ev.new as any)?.numero ?? (ev.old as any)?.numero;
+        if (isGroupPrefNote(numero)) {
+          refreshGroupPrefs();
+        }
+      },
+    );
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(ch);
+      unsubCards();
+      unsubMsgs();
+      unsubNotes();
     };
   }, [companyId, fetchGroupPrefs]);
 }

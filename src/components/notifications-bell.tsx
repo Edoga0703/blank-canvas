@@ -11,6 +11,9 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supabase } from "@/integrations/supabase/client";
+import { subscribeCompanyTable } from "@/lib/company-realtime-hub";
+import { withJitter } from "@/lib/conversas-helpers";
+import { registerTenantCacheReset } from "@/lib/tenant-cache-reset";
 
 type Tipo =
   | "lead_novo" | "conexao_caiu" | "campanha_finalizada"
@@ -243,10 +246,22 @@ const sharedNotifHub = new Map<
     loaded: boolean;
     inflight: Promise<void> | null;
     listeners: Set<(items: Notif[]) => void>;
-    timerId: number;
-    channel: ReturnType<typeof supabase.channel> | null;
+    timerId: number | null;
+    unsubHub: (() => void) | null;
+    alive: boolean;
   }
 >();
+
+registerTenantCacheReset(() => {
+  cachedUserId = undefined;
+  userIdPromise = null;
+  for (const entry of sharedNotifHub.values()) {
+    entry.alive = false;
+    if (entry.timerId !== null) window.clearTimeout(entry.timerId);
+    entry.unsubHub?.();
+  }
+  sharedNotifHub.clear();
+});
 
 function getCachedNotifs(companyId?: string | null): Notif[] {
   if (!companyId) return [];
@@ -294,28 +309,46 @@ function subscribeSharedNotif(companyId: string, onItems: (items: Notif[]) => vo
   let entry = sharedNotifHub.get(companyId);
   if (!entry) {
     const listeners = new Set<(items: Notif[]) => void>();
-    const timerId = window.setInterval(() => {
-      if (!document.hidden) void fetchSharedNotifs(companyId);
-    }, 60_000);
+    const created: {
+      items: Notif[];
+      loaded: boolean;
+      inflight: Promise<void> | null;
+      listeners: Set<(items: Notif[]) => void>;
+      timerId: number | null;
+      unsubHub: (() => void) | null;
+      alive: boolean;
+    } = {
+      items: [],
+      loaded: false,
+      inflight: null,
+      listeners,
+      timerId: null,
+      unsubHub: null,
+      alive: true,
+    };
 
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    try {
-      channel = supabase
-        .channel(`notif-shared-${companyId}`)
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "notificacao", filter: `company_id=eq.${companyId}` },
-          (payload: any) => {
-            const targetUid = payload?.new?.user_id;
-            if (targetUid && cachedUserId && targetUid !== cachedUserId) return;
-            void fetchSharedNotifs(companyId);
-          },
-        )
-        .subscribe();
-    } catch (error) {
-      console.warn("Realtime notifications unavailable; polling remains active.", error);
-    }
-    entry = { items: [], loaded: false, inflight: null, listeners, timerId, channel };
+    const scheduleTick = () => {
+      if (!created.alive) return;
+      created.timerId = window.setTimeout(() => {
+        if (!created.alive) return;
+        if (!document.hidden) void fetchSharedNotifs(companyId);
+        scheduleTick();
+      }, withJitter(60_000));
+    };
+    scheduleTick();
+
+    created.unsubHub = subscribeCompanyTable(
+      companyId,
+      "notificacao",
+      (ev) => {
+        const targetUid = ev.new?.user_id;
+        if (targetUid && cachedUserId && targetUid !== cachedUserId) return;
+        void fetchSharedNotifs(companyId);
+      },
+      ["INSERT"],
+    );
+
+    entry = created;
     sharedNotifHub.set(companyId, entry);
   }
   entry.listeners.add(onItems);
@@ -330,8 +363,9 @@ function subscribeSharedNotif(companyId: string, onItems: (items: Notif[]) => vo
     if (!cur) return;
     cur.listeners.delete(onItems);
     if (cur.listeners.size === 0) {
-      window.clearInterval(cur.timerId);
-      if (cur.channel) void supabase.removeChannel(cur.channel);
+      cur.alive = false;
+      if (cur.timerId !== null) window.clearTimeout(cur.timerId);
+      cur.unsubHub?.();
       sharedNotifHub.delete(companyId);
     }
   };

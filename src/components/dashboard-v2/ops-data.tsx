@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useServerFn } from "@tanstack/react-start";
 import { getOpsMetrics, type OpsMetrics } from "@/lib/dashboard-ops.functions";
 import { getTeamOps, type TeamOps } from "@/lib/dashboard-team.functions";
-import { supabase } from "@/integrations/supabase/client";
+import { subscribeCompanyTable } from "@/lib/company-realtime-hub";
+import { registerTenantCacheReset } from "@/lib/tenant-cache-reset";
 import type { Range } from "./widget-data";
 
 const EMPTY: OpsMetrics = {
@@ -26,6 +27,7 @@ export function OpsWorkspaceProvider({ workspaceId, children }: { workspaceId: s
 const CACHE = new Map<string, { at: number; data: OpsMetrics }>();
 const inflight = new Map<string, Promise<any>>();
 const FRESH_MS = 60_000;
+const OPS_DEBOUNCE_MS = 6_000;
 
 export function useOpsMetrics(range: Range): { data: OpsMetrics; loading: boolean } {
   const workspaceId = useContext(OpsWorkspaceContext);
@@ -38,11 +40,11 @@ export function useOpsMetrics(range: Range): { data: OpsMetrics; loading: boolea
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let dirtyWhileHidden = false;
     const hit = CACHE.get(key);
     if (hit) {
       setData(hit.data);
       setLoading(false);
-      if (Date.now() - hit.at < FRESH_MS) return;
     } else {
       setLoading(true);
     }
@@ -60,20 +62,46 @@ export function useOpsMetrics(range: Range): { data: OpsMetrics; loading: boolea
         if (!cancelled) setLoading(false);
       }
     };
-    void load();
+    if (!hit || Date.now() - hit.at >= FRESH_MS) {
+      void load();
+    }
 
     const scheduleRefresh = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        dirtyWhileHidden = true;
+        return;
+      }
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void load(true), 1500);
+      timer = setTimeout(() => {
+        if (typeof document !== "undefined" && document.hidden) {
+          dirtyWhileHidden = true;
+          return;
+        }
+        void load(true);
+      }, OPS_DEBOUNCE_MS);
     };
+
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && !document.hidden && dirtyWhileHidden) {
+        dirtyWhileHidden = false;
+        void load(true);
+      }
+    };
+
     const unsub = subscribeWorkspaceRealtime(workspaceId, scheduleRefresh);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
       unsub();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
     };
-  }, [key]);
+  }, [key, range, workspaceId]);
 
   return { data, loading };
 }
@@ -83,6 +111,13 @@ export function useOpsMetrics(range: Range): { data: OpsMetrics; loading: boolea
 const TEAM_EMPTY: TeamOps = { ranking: [], monitor: [], tickets: [], semDono: 0, csat: [], ultimoComentarioNegativo: null, atualizadoEm: "" };
 const TEAM_CACHE = new Map<string, { at: number; data: TeamOps }>();
 const teamInflight = new Map<string, Promise<any>>();
+
+registerTenantCacheReset(() => {
+  CACHE.clear();
+  inflight.clear();
+  TEAM_CACHE.clear();
+  teamInflight.clear();
+});
 
 export function useTeamOps(range: Range): { data: TeamOps; loading: boolean } {
   const workspaceId = useContext(OpsWorkspaceContext);
@@ -95,6 +130,7 @@ export function useTeamOps(range: Range): { data: TeamOps; loading: boolean } {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let dirtyWhileHidden = false;
 
     async function load(force = false) {
       const hit = TEAM_CACHE.get(key);
@@ -119,59 +155,54 @@ export function useTeamOps(range: Range): { data: TeamOps; loading: boolean } {
 
     void load();
 
-    // Tempo real: recarrega agrupado quando chega mensagem ou card muda (canal único por workspaceId).
+    // Tempo real via Hub unificado: pausa em aba oculta e agrupa a cada 6s (ignora UPDATE de recibos).
     const agendar = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        dirtyWhileHidden = true;
+        return;
+      }
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void load(true), 4000);
+      timer = setTimeout(() => {
+        if (typeof document !== "undefined" && document.hidden) {
+          dirtyWhileHidden = true;
+          return;
+        }
+        void load(true);
+      }, OPS_DEBOUNCE_MS);
     };
+
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && !document.hidden && dirtyWhileHidden) {
+        dirtyWhileHidden = false;
+        void load(true);
+      }
+    };
+
     const unsub = subscribeWorkspaceRealtime(workspaceId, agendar);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
 
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
       unsub();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
     };
-  }, [key]);
+  }, [key, range, workspaceId]);
 
   return { data, loading };
 }
 
-const workspaceRealtimeHub = new Map<
-  string,
-  { listeners: Set<() => void>; channel: ReturnType<typeof supabase.channel> | null }
->();
-
 function subscribeWorkspaceRealtime(workspaceId: string | null | undefined, onEvent: () => void): () => void {
   if (!workspaceId) return () => {};
-  let entry = workspaceRealtimeHub.get(workspaceId);
-  if (!entry) {
-    const listeners = new Set<() => void>();
-    const notify = () => {
-      for (const fn of listeners) fn();
-    };
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    try {
-      const filter = `company_id=eq.${workspaceId}`;
-      channel = supabase
-        .channel(`ops-shared-${workspaceId}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "crm_cards", filter }, notify)
-        .on("postgres_changes", { event: "*", schema: "public", table: "mensagens", filter }, notify);
-      channel.subscribe();
-    } catch {
-      channel = null;
-    }
-    entry = { listeners, channel };
-    workspaceRealtimeHub.set(workspaceId, entry);
-  }
-  entry.listeners.add(onEvent);
-
+  const unsubCards = subscribeCompanyTable(workspaceId, "crm_cards", onEvent);
+  // Ignora UPDATE de mensagens (recibos de entrega/leitura) para não bombardear o dashboard
+  const unsubMsgs = subscribeCompanyTable(workspaceId, "mensagens", onEvent, ["INSERT"]);
   return () => {
-    const cur = workspaceRealtimeHub.get(workspaceId);
-    if (!cur) return;
-    cur.listeners.delete(onEvent);
-    if (cur.listeners.size === 0) {
-      if (cur.channel) void supabase.removeChannel(cur.channel);
-      workspaceRealtimeHub.delete(workspaceId);
-    }
+    unsubCards();
+    unsubMsgs();
   };
 }
