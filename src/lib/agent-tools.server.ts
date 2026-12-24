@@ -303,6 +303,18 @@ export async function executeVerifiedTool(
     };
   }
 
+  try {
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    await assertSafeWebhookUrlWithDns(targetUrl);
+  } catch {
+    return {
+      ok: false,
+      status: 403,
+      latencyMs: 0,
+      error: "URL final bloqueada por política anti-SSRF (DNS privado).",
+    };
+  }
+
   const headers: Record<string, string> = {
     Accept: "application/json, text/plain, */*",
     "User-Agent": "Capiconversa-Agent-Tools/1.0",

@@ -503,7 +503,7 @@ async function directGeminiChat(
   jsonMode = false,
 ): Promise<ChatCompletionResult> {
   let cleanModel = sanitizeGatewayGeminiModel(model);
-  const getUrl = (m: string) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`;
+  const getUrl = (m: string) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
 
   const systemMsg = messages.find((m) => m.role === "system");
   const contents = messages
@@ -542,7 +542,7 @@ async function directGeminiChat(
         getUrl(cleanModel),
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify(payload),
         },
         300_000,
@@ -555,7 +555,7 @@ async function directGeminiChat(
           getUrl(cleanModel),
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: JSON.stringify(payload),
           },
           300_000,

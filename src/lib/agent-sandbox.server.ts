@@ -25,18 +25,22 @@ export function isSafeUrl(rawUrl: string, opts?: { allowHttp?: boolean }): boole
     const allowedProtocols = opts?.allowHttp ? ["https:", "http:"] : ["https:"];
     if (!allowedProtocols.includes(parsed.protocol)) return false;
     if (parsed.username || parsed.password) return false;
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
     if (
+      !host ||
       host === "localhost" ||
+      host.endsWith(".localhost") ||
       host.startsWith("127.") ||
       host.startsWith("0.") ||
+      host.startsWith("169.254.") ||
+      host === "::" ||
       host === "::1" ||
-      host === "[::1]" ||
-      /^\[?::ffff:/i.test(host) ||
-      /^\[?fe80:/i.test(host) ||
-      /^\[?fc00:/i.test(host) ||
-      /^\[?fd[0-9a-f]{2}:/i.test(host) ||
-      host === "169.254.169.254" ||
+      /^(?:0+:){7}0+$/.test(host) ||
+      /^::ffff:/i.test(host) ||
+      /^(?:0+:){5}ffff:/i.test(host) ||
+      /^64:ff9b:/i.test(host) ||
+      /^fe[89ab][0-9a-f]:/i.test(host) ||
+      /^f[cd][0-9a-f]{2}:/i.test(host) ||
       host === "metadata.google.internal" ||
       host.endsWith(".internal") ||
       host.endsWith(".local") ||
@@ -85,6 +89,20 @@ export async function testExternalWebhook(params: WebhookTestParams): Promise<We
     };
   }
 
+  try {
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    await assertSafeWebhookUrlWithDns(rawUrl);
+  } catch {
+    return {
+      ok: false,
+      status: 403,
+      statusText: "Forbidden",
+      latencyMs: Date.now() - start,
+      responseSample: null,
+      error: "La URL proporcionada resuelve a una dirección privada o no permitida.",
+    };
+  }
+
   const method = (params.method || "POST").toUpperCase();
   const headers: Record<string, string> = {
     Accept: "application/json, text/plain, */*",
@@ -128,13 +146,19 @@ export async function testExternalWebhook(params: WebhookTestParams): Promise<We
       };
     }
     const contentType = res.headers.get("content-type") || "";
+    const MAX_SANDBOX_BYTES = 256 * 1024;
+    const rawBuf = new Uint8Array(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
+    const rawText = new TextDecoder("utf-8", { fatal: false }).decode(rawBuf.subarray(0, MAX_SANDBOX_BYTES));
 
     let responseSample: any = null;
     if (contentType.includes("application/json")) {
-      responseSample = await res.json().catch(() => null);
+      try {
+        responseSample = JSON.parse(rawText);
+      } catch {
+        responseSample = rawText.slice(0, 1000);
+      }
     } else {
-      const text = await res.text().catch(() => "");
-      responseSample = text.slice(0, 1000);
+      responseSample = rawText.slice(0, 1000);
     }
 
     return {

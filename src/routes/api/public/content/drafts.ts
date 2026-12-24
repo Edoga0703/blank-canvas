@@ -51,7 +51,32 @@ export const Route = createFileRoute("/api/public/content/drafts")({
         const idempotencyKey = request.headers.get("Idempotency-Key") || request.headers.get("idempotency-key") || null;
 
         try {
-          const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+          const MAX_DRAFT_BODY_BYTES = 256 * 1024; // 256 KB
+          const clHeader = Number(request.headers.get("content-length") || "0");
+          if (Number.isFinite(clHeader) && clHeader > MAX_DRAFT_BODY_BYTES) {
+            return new Response(JSON.stringify({ ok: false, error: "Payload excede o limite de 256 KB." }), {
+              status: 413,
+              headers: jsonHeaders,
+            });
+          }
+          const rawText = await request.text();
+          if (Buffer.byteLength(rawText, "utf8") > MAX_DRAFT_BODY_BYTES) {
+            return new Response(JSON.stringify({ ok: false, error: "Payload excede o limite de 256 KB." }), {
+              status: 413,
+              headers: jsonHeaders,
+            });
+          }
+          let body: Record<string, any> = {};
+          if (rawText.trim()) {
+            try {
+              body = JSON.parse(rawText);
+            } catch {
+              return new Response(JSON.stringify({ ok: false, error: "JSON inválido." }), {
+                status: 400,
+                headers: jsonHeaders,
+              });
+            }
+          }
 
           // 1. Verificação de idempotência por empresa
           if (idempotencyKey) {

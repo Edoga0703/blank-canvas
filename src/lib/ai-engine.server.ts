@@ -1052,7 +1052,7 @@ export async function processAiResponse(
     if (customerLookupConfig?.enabled && customerLookupConfig?.url) {
       try {
         const { queryCustomerLookup } = await import("./customer-lookup.server");
-        dynamicCustomerPrompt = await queryCustomerLookup(customerLookupConfig, number);
+        dynamicCustomerPrompt = await queryCustomerLookup(customerLookupConfig, number, companyId);
         if (dynamicCustomerPrompt) {
           traceToolsUsed.push("customer_lookup");
           console.log(`[ai-engine] Customer lookup injected for contact ${number}`);

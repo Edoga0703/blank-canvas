@@ -49,11 +49,11 @@ async function extractPdfWithAi(bytes: Uint8Array, name: string): Promise<string
     try {
       const b64 = toBase64(bytes);
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiKey}`,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         {
           signal: AbortSignal.timeout(30_000),
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
           body: JSON.stringify({
             contents: [
               {

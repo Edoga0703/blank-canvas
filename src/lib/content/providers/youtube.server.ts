@@ -198,13 +198,35 @@ export class YouTubePublisherAdapter implements SocialPublisherAdapter {
         throw new PermanentProviderError("YouTube não forneceu URL de sessão de upload.", "NO_UPLOAD_URL");
       }
 
-      // 3. Obtém stream/buffer da mídia duradoura
-      const mediaResponse = await fetch(mediaUrl, { signal: AbortSignal.timeout(60_000) });
+      // 3. Obtém stream/buffer da mídia duradoura (com guarda anti-SSRF, redirect manual e teto de 100 MB)
+      const MAX_YOUTUBE_MEDIA_BYTES = 100 * 1024 * 1024;
+      const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+      const safeMediaUrl = await assertSafeWebhookUrlWithDns(mediaUrl).catch(() => null);
+      if (!safeMediaUrl) {
+        throw new PermanentProviderError("URL de mídia bloqueada por política anti-SSRF.", "UNSAFE_MEDIA_URL");
+      }
+      const mediaResponse = await fetch(safeMediaUrl.toString(), {
+        redirect: "manual",
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (mediaResponse.status >= 300 && mediaResponse.status < 400) {
+        await mediaResponse.body?.cancel().catch(() => null);
+        throw new PermanentProviderError("Redirecionamento bloqueado ao baixar mídia.", "MEDIA_REDIRECT_BLOCKED");
+      }
       if (!mediaResponse.ok) {
+        await mediaResponse.body?.cancel().catch(() => null);
         throw new RetryableProviderError(`Falha temporária ao baixar mídia para envio: ${mediaResponse.statusText}`, "MEDIA_FETCH_FAILED");
+      }
+      const clHeader = Number(mediaResponse.headers.get("content-length") || "0");
+      if (Number.isFinite(clHeader) && clHeader > MAX_YOUTUBE_MEDIA_BYTES) {
+        await mediaResponse.body?.cancel().catch(() => null);
+        throw new PermanentProviderError("Arquivo de mídia excede o limite de 100 MB.", "MEDIA_TOO_LARGE");
       }
 
       const mediaBuffer = await mediaResponse.arrayBuffer();
+      if (mediaBuffer.byteLength === 0 || mediaBuffer.byteLength > MAX_YOUTUBE_MEDIA_BYTES) {
+        throw new PermanentProviderError("Arquivo de mídia inválido ou acima do limite de 100 MB.", "MEDIA_TOO_LARGE");
+      }
 
       // 4. Envia bytes para o endpoint resumable do YouTube
       const uploadRes = await fetch(uploadUrl, {

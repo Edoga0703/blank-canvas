@@ -36,6 +36,7 @@ function formatDate(val: any): string {
 export async function queryCustomerLookup(
   config: CustomerLookupConfig,
   phone: string,
+  companyId?: string,
 ): Promise<string> {
   if (!config?.enabled || !config?.url) return "";
   const { isSafeUrl } = await import("./agent-sandbox.server");
@@ -43,14 +44,30 @@ export async function queryCustomerLookup(
     console.warn(`[customer-lookup] URL bloqueada por seguridad SSRF: ${config.url}`);
     return "";
   }
+  try {
+    const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
+    await assertSafeWebhookUrlWithDns(config.url);
+  } catch {
+    console.warn(`[customer-lookup] URL bloqueada por DNS anti-SSRF: ${config.url}`);
+    return "";
+  }
   const cleanPhone = (phone || "").trim();
   if (!cleanPhone) return "";
 
-  const cacheKey = `${config.url}::${cleanPhone}`;
+  const { createHash } = await import("node:crypto");
+  const headerFingerprint = createHash("sha256")
+    .update(JSON.stringify(config.headers || {}))
+    .digest("hex")
+    .slice(0, 16);
+  const tenantScope = (companyId || "").trim() || "no_tenant";
+  const cacheKey = `${tenantScope}::${config.url}::${headerFingerprint}::${cleanPhone}`;
   const now = Date.now();
   const cached = lookupCache.get(cacheKey);
   if (cached && now - cached.fetchedAt < CACHE_TTL_MS) {
     return cached.contextSnippet;
+  }
+  if (lookupCache.size >= 500) {
+    lookupCache.clear();
   }
 
   const method = (config.method || "POST").toUpperCase();

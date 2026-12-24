@@ -68,7 +68,8 @@ export const uploadR2Direct = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     const { assertCompanyCanWrite } = await import("@/lib/billing/access.server");
     await assertCompanyCanWrite(companyId);
-    if (data.prefix === "catalog") {
+    const safePrefix = (data.prefix || "").replace(/[^a-zA-Z0-9_-]/g, "") || null;
+    if (safePrefix === "catalog") {
       const { assertPermission } = await import("@/lib/permissions.server");
       await assertPermission(context.supabase, companyId, context.userId, "catalogo.manage");
     }
@@ -85,12 +86,12 @@ export const uploadR2Direct = createServerFn({ method: "POST" })
       mimeType: data.mimeType,
       fileName: data.fileName,
       storageAccountId: data.storageAccountId,
-      prefix: data.prefix,
+      prefix: safePrefix,
     });
     const downloadUrl =
       stored.storageUrl || (await resolveR2DownloadUrlAsync(stored.storageKey, undefined, stored.storageAccountId));
     const catalogUrl =
-      data.prefix === "catalog"
+      safePrefix === "catalog"
         ? buildCatalogMediaUrl(stored.storageKey, stored.storageAccountId, stored.storageUrl)
         : downloadUrl;
     return {

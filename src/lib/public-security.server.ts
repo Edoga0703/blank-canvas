@@ -72,9 +72,28 @@ export function isSafeUrl(raw: string): boolean {
     return false;
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false;
-  if (host === "::" || host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("::ffff:")) {
+  if (u.username || u.password) return false;
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "metadata.google.internal"
+  ) {
+    return false;
+  }
+  if (
+    host === "::" ||
+    host === "::1" ||
+    /^(?:0+:){7}0+$/.test(host) ||
+    /^fe[89ab][0-9a-f]:/i.test(host) ||
+    /^f[cd][0-9a-f]{2}:/i.test(host) ||
+    host.startsWith("::ffff:") ||
+    /^(?:0+:){5}ffff:/i.test(host) ||
+    host.startsWith("64:ff9b:")
+  ) {
     return false;
   }
   // IPv4 decimal / octal / hex puro

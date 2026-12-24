@@ -37,7 +37,21 @@ export const Route = createFileRoute("/api/public/lead-capture")({
       OPTIONS: async () => cors(new Response(null, { status: 204 })),
       POST: async ({ request }) => {
         try {
-          const json = await request.json();
+          const MAX_CAPTURE_BODY_BYTES = 64 * 1024; // 64 KB
+          const clHeader = Number(request.headers.get("content-length") || "0");
+          if (Number.isFinite(clHeader) && clHeader > MAX_CAPTURE_BODY_BYTES) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
+          const rawText = await request.text();
+          if (Buffer.byteLength(rawText, "utf8") > MAX_CAPTURE_BODY_BYTES) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
+          let json: unknown;
+          try {
+            json = JSON.parse(rawText || "{}");
+          } catch {
+            return cors(new Response("Invalid JSON payload", { status: 400 }));
+          }
           const body = bodySchema.parse(json);
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 

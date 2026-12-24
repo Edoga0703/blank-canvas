@@ -85,20 +85,20 @@ function cors(res: Response) {
 
 const trackSchema = z.object({
   company_id: z.string().uuid(),
-  phone: z.string().optional().nullable(),
-  text: z.string().optional().nullable(),
-  slug: z.string().optional().nullable(),
-  fbclid: z.string().optional().nullable(),
-  gclid: z.string().optional().nullable(),
-  fbc: z.string().optional().nullable(),
-  fbp: z.string().optional().nullable(),
-  utm_source: z.string().optional().nullable(),
-  utm_medium: z.string().optional().nullable(),
-  utm_campaign: z.string().optional().nullable(),
-  utm_term: z.string().optional().nullable(),
-  utm_content: z.string().optional().nullable(),
-  referrer: z.string().optional().nullable(),
-  first_page: z.string().optional().nullable(),
+  phone: z.string().max(32).optional().nullable(),
+  text: z.string().max(1000).optional().nullable(),
+  slug: z.string().max(120).optional().nullable(),
+  fbclid: z.string().max(200).optional().nullable(),
+  gclid: z.string().max(200).optional().nullable(),
+  fbc: z.string().max(200).optional().nullable(),
+  fbp: z.string().max(200).optional().nullable(),
+  utm_source: z.string().max(200).optional().nullable(),
+  utm_medium: z.string().max(200).optional().nullable(),
+  utm_campaign: z.string().max(200).optional().nullable(),
+  utm_term: z.string().max(200).optional().nullable(),
+  utm_content: z.string().max(200).optional().nullable(),
+  referrer: z.string().max(500).optional().nullable(),
+  first_page: z.string().max(500).optional().nullable(),
 });
 
 export const Route = createFileRoute("/api/public/track-click")({
@@ -190,9 +190,6 @@ export const Route = createFileRoute("/api/public/track-click")({
       // 2. Registro POST: usado desde JS / SDK en frontend
       POST: async ({ request }) => {
         try {
-          const json = await request.json().catch(() => ({}));
-          const data = trackSchema.parse(json);
-
           const ip =
             request.headers.get("cf-connecting-ip") ||
             request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -200,6 +197,25 @@ export const Route = createFileRoute("/api/public/track-click")({
           if (rateLimited(ip || "0.0.0.0")) {
             return cors(new Response("Too Many Requests", { status: 429 }));
           }
+
+          const MAX_TRACK_BODY_BYTES = 32 * 1024; // 32 KB
+          const clHeader = Number(request.headers.get("content-length") || "0");
+          if (Number.isFinite(clHeader) && clHeader > MAX_TRACK_BODY_BYTES) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
+          const rawText = await request.text();
+          if (Buffer.byteLength(rawText, "utf8") > MAX_TRACK_BODY_BYTES) {
+            return cors(new Response("Payload too large", { status: 413 }));
+          }
+          let json: unknown = {};
+          if (rawText.trim()) {
+            try {
+              json = JSON.parse(rawText);
+            } catch {
+              return cors(Response.json({ ok: false, error: "JSON inválido" }, { status: 400 }));
+            }
+          }
+          const data = trackSchema.parse(json);
           const userAgent = request.headers.get("user-agent") || null;
 
           const { data: companyRow } = await (supabaseAdmin as any)
