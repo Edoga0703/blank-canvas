@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T07:00:03.141163+00:00",
+  "generated_at": "2026-12-24T07:31:09.012226+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2171,7 +2171,7 @@
     },
     {
       "path": "src/lib/automations/events.server.ts",
-      "bytes": 40079
+      "bytes": 40833
     },
     {
       "path": "src/lib/automations/arbitration.server.ts",
@@ -2187,7 +2187,7 @@
     },
     {
       "path": "src/lib/automations/queue.server.ts",
-      "bytes": 28775
+      "bytes": 30593
     },
     {
       "path": "src/lib/automations/secrets.server.ts",
@@ -2195,7 +2195,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 110503
+      "bytes": 111833
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2203,7 +2203,7 @@
     },
     {
       "path": "src/lib/automations/ai-generator.server.ts",
-      "bytes": 10846
+      "bytes": 10965
     },
     {
       "path": "src/lib/automations/types.ts",
@@ -2219,7 +2219,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 95349
+      "bytes": 95887
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2535,7 +2535,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 303515
+      "bytes": 303956
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -2855,7 +2855,7 @@
     },
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
-      "bytes": 7073
+      "bytes": 7328
     },
     {
       "path": "src/components/agenda/appointment-form.tsx",
@@ -3691,7 +3691,7 @@
     },
     {
       "path": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
-      "bytes": 9035
+      "bytes": 9337
     },
     {
       "path": "src/components/automations/analytics/WorkflowAnalyticsBar.tsx",
@@ -12892,6 +12892,10 @@
       "target": "./conversation-control.server"
     },
     {
+      "source": "src/lib/automations/queue.server.ts",
+      "target": "@/lib/billing/access.server"
+    },
+    {
       "source": "src/lib/automations/secrets.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
@@ -12926,6 +12930,10 @@
     {
       "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "./http-security.server"
     },
     {
       "source": "src/lib/automations/registry.server.ts",
@@ -13038,6 +13046,10 @@
     {
       "source": "src/lib/automations/ai-generator.server.ts",
       "target": "./node-catalog"
+    },
+    {
+      "source": "src/lib/automations/ai-generator.server.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/automations/ai-generator.server.ts",
@@ -15518,6 +15530,10 @@
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
       "target": "@/components/automations/secrets/AutomationSecretsDialog"
+    },
+    {
+      "source": "src/routes/app/automacoes.$workflowId.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/routes/app/automacoes.$workflowId.tsx",
@@ -18558,6 +18574,10 @@
     {
       "source": "src/routes/api/public/automations/webhook/$token.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/automations/webhook/$token.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/routes/api/public/automations/webhook/$token.ts",
@@ -24794,6 +24814,10 @@
     {
       "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/components/automations/secrets/AutomationSecretsDialog.tsx",
