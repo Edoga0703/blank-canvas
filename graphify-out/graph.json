@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T00:14:19.490598+00:00",
+  "generated_at": "2026-12-25T01:38:48.514664+00:00",
   "files": [
     {
       "path": "package.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "vite.config.ts",
-      "bytes": 3360
+      "bytes": 3994
     },
     {
       "path": "webhooks.html",
@@ -831,7 +831,7 @@
     },
     {
       "path": "src/components/plan-usage-badge.tsx",
-      "bytes": 1628
+      "bytes": 1750
     },
     {
       "path": "src/components/capi-wordmark.tsx",
@@ -839,7 +839,7 @@
     },
     {
       "path": "src/components/app-shell.tsx",
-      "bytes": 42802
+      "bytes": 45317
     },
     {
       "path": "src/components/onboarding-tour.tsx",
@@ -851,7 +851,7 @@
     },
     {
       "path": "src/components/help-tip.tsx",
-      "bytes": 1374
+      "bytes": 1439
     },
     {
       "path": "src/components/master-subtabs.tsx",
@@ -1687,7 +1687,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 64720
+      "bytes": 64884
     },
     {
       "path": "src/lib/department-menu.server.ts",
@@ -2159,7 +2159,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 275874
+      "bytes": 279215
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2547,7 +2547,7 @@
     },
     {
       "path": "src/routes/app/conteudo.tsx",
-      "bytes": 7563
+      "bytes": 7627
     },
     {
       "path": "src/routes/app/dashboard.tsx",
@@ -2555,7 +2555,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 142727
+      "bytes": 143422
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2563,7 +2563,7 @@
     },
     {
       "path": "src/routes/app/respostas-rapidas.tsx",
-      "bytes": 36077
+      "bytes": 36202
     },
     {
       "path": "src/routes/app/checkout.tsx",
@@ -2571,7 +2571,7 @@
     },
     {
       "path": "src/routes/app/plugins.tsx",
-      "bytes": 16512
+      "bytes": 20099
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
@@ -2587,7 +2587,7 @@
     },
     {
       "path": "src/routes/app/catalogo.tsx",
-      "bytes": 11344
+      "bytes": 12768
     },
     {
       "path": "src/routes/app/meu-plano.tsx",
@@ -2599,11 +2599,11 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 42621
+      "bytes": 43010
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 26704
+      "bytes": 27046
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
@@ -2611,7 +2611,7 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 57658
+      "bytes": 57894
     },
     {
       "path": "src/routes/app/crm.tsx",
@@ -2619,15 +2619,15 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 96044
+      "bytes": 99385
     },
     {
       "path": "src/routes/app/comercial.tsx",
-      "bytes": 58380
+      "bytes": 58981
     },
     {
       "path": "src/routes/app/templates.tsx",
-      "bytes": 19379
+      "bytes": 20845
     },
     {
       "path": "src/routes/app/agente.tsx",
@@ -2639,7 +2639,7 @@
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
-      "bytes": 24843
+      "bytes": 25196
     },
     {
       "path": "src/routes/master/crm-admin.tsx",
@@ -2931,7 +2931,7 @@
     },
     {
       "path": "src/components/agenda/appointment-form.tsx",
-      "bytes": 32289
+      "bytes": 33279
     },
     {
       "path": "src/components/agenda/detail-panel.tsx",
@@ -3007,7 +3007,7 @@
     },
     {
       "path": "src/components/content/omnichannel-publisher.tsx",
-      "bytes": 71305
+      "bytes": 72277
     },
     {
       "path": "src/components/content/meta-social-intelligence.tsx",
@@ -3015,7 +3015,7 @@
     },
     {
       "path": "src/components/content/meta-content-center.tsx",
-      "bytes": 34823
+      "bytes": 35795
     },
     {
       "path": "src/components/content/omnichannel-comments-inbox.tsx",
@@ -3103,7 +3103,7 @@
     },
     {
       "path": "src/components/dashboard-v2/DashboardGrid.tsx",
-      "bytes": 21609
+      "bytes": 22468
     },
     {
       "path": "src/components/dashboard-v2/team-widgets.tsx",
@@ -3127,7 +3127,7 @@
     },
     {
       "path": "src/components/dashboard-v2/PeriodFilterButton.tsx",
-      "bytes": 5917
+      "bytes": 5966
     },
     {
       "path": "src/components/dashboard-v2/widgets-registry.tsx",
@@ -3191,7 +3191,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 60578
+      "bytes": 62023
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3199,7 +3199,7 @@
     },
     {
       "path": "src/components/config/meta-capi-card.tsx",
-      "bytes": 24395
+      "bytes": 24483
     },
     {
       "path": "src/components/config/departamentos-tab.tsx",
@@ -3275,7 +3275,7 @@
     },
     {
       "path": "src/components/billing/meu-plano-panel.tsx",
-      "bytes": 19096
+      "bytes": 22727
     },
     {
       "path": "src/components/chat/grupo-details-panel.tsx",
@@ -3595,7 +3595,7 @@
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
-      "bytes": 86907
+      "bytes": 87639
     },
     {
       "path": "src/components/conversas/create-group-dialog.tsx",
@@ -3611,23 +3611,23 @@
     },
     {
       "path": "src/components/conversas/inbox-folders-nav.tsx",
-      "bytes": 9674
+      "bytes": 9776
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 49465
+      "bytes": 50477
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
-      "bytes": 15343
+      "bytes": 15729
     },
     {
       "path": "src/components/conversas/chat-thread-header.tsx",
-      "bytes": 17824
+      "bytes": 19376
     },
     {
       "path": "src/components/conversas/chat-bubbles.tsx",
-      "bytes": 35398
+      "bytes": 35893
     },
     {
       "path": "src/components/conversas/conversas-dialogs.tsx",
@@ -4230,6 +4230,14 @@
     {
       "source": "package-lock.json",
       "target": "node:util"
+    },
+    {
+      "source": "vite.config.ts",
+      "target": "node:child_process"
+    },
+    {
+      "source": "vite.config.ts",
+      "target": "node:fs"
     },
     {
       "source": "vite.config.ts",
@@ -5036,6 +5044,10 @@
       "target": "lucide-react"
     },
     {
+      "source": "src/components/plan-usage-badge.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
       "source": "src/components/capi-wordmark.tsx",
       "target": "@/assets/capi-conversa-logo-horizontal-black.png.asset.json"
     },
@@ -5194,6 +5206,10 @@
     {
       "source": "src/components/help-tip.tsx",
       "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/help-tip.tsx",
+      "target": "@/lib/i18n/context"
     },
     {
       "source": "src/components/master-subtabs.tsx",
@@ -15778,6 +15794,10 @@
     {
       "source": "src/routes/app/plugins.tsx",
       "target": "@/lib/route-guards"
+    },
+    {
+      "source": "src/routes/app/plugins.tsx",
+      "target": "@/components/ui/confirm-dialog"
     },
     {
       "source": "src/routes/app/agendamentos.tsx",
