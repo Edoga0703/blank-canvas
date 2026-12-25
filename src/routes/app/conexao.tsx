@@ -91,6 +91,17 @@ function ConexoesPage() {
   const syncGruposFn = useServerFn(sincronizarGrupos);
   const saveGlobalGroupPrefsFn = useServerFn(saveGlobalGroupPreferences);
 
+  const providerLabel = (provider?: string | null) => {
+    const key = provider || "dapi";
+    if (key === "dapi") return tr("WhatsApp No Oficial (QR / Celular)", "WhatsApp Não Oficial (QR / Celular)", "Unofficial WhatsApp (QR / Phone)");
+    if (key === "dapi_official" || key === "official") return tr("WhatsApp API Oficial (vía D-API)", "WhatsApp API Oficial (via D-API)", "Official WhatsApp API (via D-API)");
+    if (key === "oficial_meta") return tr("WhatsApp Oficial (Meta Coexistencia)", "WhatsApp Oficial (Meta Coexistência)", "Official WhatsApp (Meta Coexistence)");
+    if (key === "meta_instagram") return "Instagram Direct";
+    if (key === "meta_messenger") return "Facebook Messenger";
+    if (key === "telegram") return "Telegram";
+    return "D-API";
+  };
+
   const [gruposAtivos, setGruposAtivos] = useState(Boolean((company as any)?.grupos_ativos));
   const [groupPrefs, setGroupPrefs] = useState<CompanyGroupPreferences>(EMPTY_GROUP_PREFERENCES);
   const [togglingGrupos, setTogglingGrupos] = useState(false);
@@ -529,14 +540,14 @@ function ConexoesPage() {
               {plan.loading
                 ? tr("Cargando conexiones...", "Carregando conexões...", "Loading connections...")
                 : totalConectadas > 0
-                  ? `${totalConectadas} ${t("connection.connected_accounts", undefined, "conta(s) conectada(s)")}`
-                  : t("connection.no_connected_accounts", undefined, "Nenhuma conta conectada ainda.")}
+                  ? `${totalConectadas} ${tr("cuenta(s) conectada(s)", "conta(s) conectada(s)", "connected account(s)")}`
+                  : t("connection.no_connected_accounts", undefined, tr("Ninguna cuenta conectada todavía.", "Nenhuma conta conectada ainda.", "No accounts connected yet."))}
             </p>
           </div>
           <div className="flex items-center gap-2">
             {!plan.loading && (
               <div className="hidden sm:block">
-                <PlanUsageBadge label="conexões WhatsApp" used={waUsed} limit={waLimit} />
+                <PlanUsageBadge label={tr("conexiones WhatsApp", "conexões WhatsApp", "WhatsApp connections")} used={waUsed} limit={waLimit} />
               </div>
             )}
             <Button
@@ -598,8 +609,12 @@ function ConexoesPage() {
                     </div>
                     <div className="text-xs text-muted-foreground truncate">
                       {accounts.length === 0
-                        ? ch.desc || (FREE_KEYS.includes(ch.key) ? "Nenhuma conta · grátis" : "Nenhuma conta")
-                        : `${accounts.length} conta${accounts.length > 1 ? "s" : ""}`}
+                        ? ch.desc || (FREE_KEYS.includes(ch.key)
+                            ? tr("Ninguna cuenta · gratis", "Nenhuma conta · grátis", "No accounts · free")
+                            : tr("Ninguna cuenta", "Nenhuma conta", "No accounts"))
+                        : `${accounts.length} ${accounts.length > 1
+                            ? tr("cuentas", "contas", "accounts")
+                            : tr("cuenta", "conta", "account")}`}
                     </div>
                   </div>
                   {accounts.length === 0 ? (
@@ -628,7 +643,7 @@ function ConexoesPage() {
                         <div key={inst.instance_name} className="bg-muted/20">
                           <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
                             <button className="flex items-center gap-2 min-w-0 flex-1 text-left" onClick={() => setExpanded(isOpen ? null : inst.instance_name)}>
-                              <span className="text-sm font-medium truncate">{inst.display_name || inst.numero || "Nova conexão"}</span>
+                              <span className="text-sm font-medium truncate">{inst.display_name || inst.numero || tr("Nueva conexión", "Nova conexão", "New connection")}</span>
                               <StatusBadge status={inst.status} paused={inst.paused} />
                               {isOfficial ? (
                                 <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-blue-500/10 text-blue-700 border-blue-500/30">
@@ -687,10 +702,10 @@ function ConexoesPage() {
                           {isOpen && (
                             <div className="px-4 pb-4 text-sm border-t pt-3 space-y-3">
                               <div className="grid grid-cols-2 gap-3">
-                                <DetailRow label="Nome" value={inst.display_name || "—"} />
-                                <DetailRow label="Número" value={inst.numero || "—"} />
-                                <DetailRow label="Provedor" value={PROVIDER_LABEL[inst.provider || "dapi"] || "D-API"} />
-                                <DetailRow label="Última atualização" value={inst.updated_at ? new Date(inst.updated_at).toLocaleString() : "—"} />
+                                <DetailRow label={tr("Nombre", "Nome", "Name")} value={inst.display_name || "—"} />
+                                <DetailRow label={tr("Número", "Número", "Number")} value={inst.numero || "—"} />
+                                <DetailRow label={tr("Proveedor", "Provedor", "Provider")} value={providerLabel(inst.provider)} />
+                                <DetailRow label={tr("Última actualización", "Última atualização", "Last updated")} value={inst.updated_at ? new Date(inst.updated_at).toLocaleString() : "—"} />
                               </div>
                               {inst.provider === "dapi" && inst.id && (
                                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">

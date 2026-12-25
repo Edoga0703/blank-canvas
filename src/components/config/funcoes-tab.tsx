@@ -276,16 +276,16 @@ export function FuncoesTab() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-lg font-semibold">Funções personalizadas</h2>
-          <p className="text-sm text-muted-foreground">Crie perfis com permissões granulares por ação.</p>
+          <h2 className="text-lg font-semibold">{tr("Funciones personalizadas", "Funções personalizadas", "Custom roles")}</h2>
+          <p className="text-sm text-muted-foreground">{tr("Crea perfiles con permisos granulares por módulo y acción.", "Crie perfis com permissões granulares por ação.", "Create profiles with granular permissions per action.")}</p>
         </div>
-        <Button onClick={openCreate}><Plus className="size-4 mr-1.5" /> Nova função</Button>
+        <Button onClick={openCreate}><Plus className="size-4 mr-1.5" /> {tr("Nueva función", "Nova função", "New role")}</Button>
       </div>
 
       {loading ? (
         <div className="p-10 grid place-items-center"><Loader2 className="animate-spin text-muted-foreground" /></div>
       ) : rows.length === 0 ? (
-        <Card className="p-10 text-center text-sm text-muted-foreground">Nenhuma função personalizada. Use os papéis padrão (Admin/Atendente) ou crie um perfil.</Card>
+        <Card className="p-10 text-center text-sm text-muted-foreground">{tr("No hay funciones personalizadas. Usa los roles estándar (Admin/Agente) o crea un perfil.", "Nenhuma função personalizada. Use os papéis padrão (Admin/Atendente) ou crie um perfil.", "No custom roles yet. Use default roles (Admin/Agent) or create a profile.")}</Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {rows.map((r) => {
@@ -309,10 +309,10 @@ export function FuncoesTab() {
                   </div>
                   <Badge variant="outline" className="capitalize">{r.base_role}</Badge>
                 </div>
-                <div className="text-xs text-muted-foreground">{n} de {totalCount} permissões</div>
+                <div className="text-xs text-muted-foreground">{tr(`${n} de ${totalCount} permisos`, `${n} de ${totalCount} permissões`, `${n} of ${totalCount} permissions`)}</div>
                 <div className="flex gap-1.5 mt-auto pt-1">
                   <Button size="sm" variant="outline" className="flex-1" onClick={() => openEdit(r)}>
-                    <Pencil className="size-3.5 mr-1" /> Editar
+                    <Pencil className="size-3.5 mr-1" /> {tr("Editar", "Editar", "Edit")}
                   </Button>
                   <Button size="sm" variant="ghost" className="text-destructive" onClick={() => doRemove(r)}>
                     <Trash2 className="size-3.5" />
@@ -332,8 +332,8 @@ export function FuncoesTab() {
                 <KeyRound className="size-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <DialogTitle>{editing ? "Editar Função" : "Nova Função"}</DialogTitle>
-                <DialogDescription>Configure nome, cor e permissões granulares</DialogDescription>
+                <DialogTitle>{editing ? tr("Editar función", "Editar Função", "Edit Role") : tr("Nueva función", "Nova Função", "New Role")}</DialogTitle>
+                <DialogDescription>{tr("Define nombre, color y permisos por módulo", "Configure nome, cor e permissões granulares", "Configure name, color, and permissions by module")}</DialogDescription>
               </div>
             </div>
           </DialogHeader>
@@ -341,11 +341,11 @@ export function FuncoesTab() {
           <form onSubmit={submit} className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 items-start">
               <div>
-                <Label>Nome</Label>
-                <Input required value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Gerente de Vendas" className="mt-1.5" />
+                <Label>{tr("Nombre", "Nome", "Name")}</Label>
+                <Input required value={nome} onChange={(e) => setNome(e.target.value)} placeholder={tr("Ej.: Gerente de Ventas", "Ex.: Gerente de Vendas", "e.g., Sales Manager")} className="mt-1.5" />
               </div>
               <div>
-                <Label>Cor</Label>
+                <Label>{tr("Color", "Cor", "Color")}</Label>
                 <div className="mt-1.5 flex gap-1.5">
                   {COLORS.map((c) => (
                     <button

@@ -64,6 +64,35 @@ export function NotificationsBell({
       case "agendamento_proximo": return tr("Agendamiento", "Agendamento", "Appointment");
     }
   };
+  const localizeNotifText = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    const trimmed = raw.trim();
+    const low = trimmed.toLowerCase();
+    if (low === "novo lead") return tr("Nuevo lead", "Novo lead", "New lead");
+    if (low.startsWith("novo lead:")) {
+      return `${tr("Nuevo lead", "Novo lead", "New lead")}:${trimmed.slice(trimmed.indexOf(":") + 1)}`;
+    }
+    if (low.startsWith("novo lead ")) {
+      return `${tr("Nuevo lead", "Novo lead", "New lead")} ${trimmed.slice(10)}`;
+    }
+    if (low === "entrada no funil") return tr("Entrada al embudo", "Entrada no funil", "Entered pipeline");
+    if (low.startsWith("entrada no funil")) {
+      return `${tr("Entrada al embudo", "Entrada no funil", "Entered pipeline")}${trimmed.slice(16)}`;
+    }
+    if (low === "conexão desconectada" || low === "conexao desconectada") {
+      return tr("Conexión desconectada", "Conexão desconectada", "Connection disconnected");
+    }
+    if (low === "campanha finalizada") {
+      return tr("Campaña finalizada", "Campanha finalizada", "Campaign completed");
+    }
+    if (low === "agendamento próximo" || low === "agendamento proximo") {
+      return tr("Cita próxima", "Agendamento próximo", "Upcoming appointment");
+    }
+    if (low === "chamado respondido") {
+      return tr("Ticket respondido", "Chamado respondido", "Ticket replied");
+    }
+    return raw;
+  };
   const [items, setItems] = useState<Notif[]>(() => getCachedNotifs(companyId));
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -160,11 +189,11 @@ export function NotificationsBell({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-1.5">
-                  <span className="text-[12.5px] font-semibold truncate">{n.titulo}</span>
+                  <span className="text-[12.5px] font-semibold truncate">{localizeNotifText(n.titulo)}</span>
                   <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{timeAgo(n.created_at)}</span>
                 </span>
                 <span className="block text-[11px] text-muted-foreground truncate">
-                  {n.descricao || metaLabel(n.tipo)}
+                  {localizeNotifText(n.descricao) || metaLabel(n.tipo)}
                 </span>
               </span>
               {!n.lida_em && <span className="size-1.5 rounded-full bg-[color:var(--brand)] shrink-0" />}

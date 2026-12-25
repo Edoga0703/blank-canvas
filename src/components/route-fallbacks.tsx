@@ -4,6 +4,16 @@ import { Loader2, MessageSquareText } from "lucide-react";
 import { reportLovableError } from "@/lib/lovable-error-reporting";
 import { brand } from "@/config/brand";
 
+function getLoadingBrandText(): string {
+  const loc =
+    typeof window !== "undefined"
+      ? (window.localStorage.getItem("capiversa_locale") || document.documentElement.lang || "es").toLowerCase()
+      : "es";
+  if (loc.startsWith("en")) return `Loading ${brand.name}…`;
+  if (loc.startsWith("pt")) return `Carregando ${brand.name}…`;
+  return `Cargando ${brand.name}…`;
+}
+
 export function RoutePendingComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -13,7 +23,7 @@ export function RoutePendingComponent() {
         </div>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          <span>Carregando {brand.name}…</span>
+          <span>{getLoadingBrandText()}</span>
         </div>
       </div>
     </div>

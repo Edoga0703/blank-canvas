@@ -146,7 +146,7 @@ function Page() {
             {t("quick_replies.subtitle", undefined, "Use /atalho ou Ctrl + / no chat. Favoritas aparecem como botão logo acima do campo de digitação.")}
           </p>
         </div>
-        <Button onClick={() => setEditing({ tipo: "texto", categoria: "Geral" })} className="gap-2">
+        <Button onClick={() => setEditing({ tipo: "texto", categoria: tr("General", "Geral", "General") })} className="gap-2">
           <Plus className="size-4" /> {t("quick_replies.add", undefined, "Adicionar")}
         </Button>
       </div>
@@ -311,7 +311,11 @@ function EditDialog({
   const { t, tr } = useLanguage();
   const [atalho, setAtalho] = useState(initial.atalho || "");
   const [titulo, setTitulo] = useState(initial.titulo || "");
-  const [categoria, setCategoria] = useState(initial.categoria || "Geral");
+  const [categoria, setCategoria] = useState(
+    !initial.categoria || initial.categoria === "Geral"
+      ? tr("General", "Geral", "General")
+      : initial.categoria,
+  );
   const [tipo, setTipo] = useState<QuickReplyTipo>((initial.tipo as QuickReplyTipo) || "texto");
   const [texto, setTexto] = useState(initial.texto || "");
   const [mediaUrl, setMediaUrl] = useState(initial.media_url || "");

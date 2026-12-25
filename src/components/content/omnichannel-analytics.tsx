@@ -559,10 +559,10 @@ export function OmnichannelAnalytics({ accounts }: Props) {
             disabled={isSyncing}
             onClick={handleSyncNow}
             className="h-8 text-xs gap-1.5 border-[color:var(--hairline)] hover:bg-muted font-medium text-emerald-600 dark:text-emerald-400"
-            title="Sincronizar métricas e publicações mais recentes da Meta"
+            title={tr("Sincronizar métricas y publicaciones más recientes de Meta", "Sincronizar métricas e publicações mais recentes da Meta", "Sync latest Meta metrics and posts")}
           >
             <RefreshCw className={`size-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-            <span>{isSyncing ? "Sincronizando..." : "Sincronizar Meta"}</span>
+            <span>{isSyncing ? tr("Sincronizando...", "Sincronizando...", "Syncing...") : tr("Sincronizar Meta", "Sincronizar Meta", "Sync Meta")}</span>
           </Button>
 
           {/* Botão Copiar Resumo Executivo */}
@@ -572,10 +572,10 @@ export function OmnichannelAnalytics({ accounts }: Props) {
             size="sm"
             onClick={handleCopySummary}
             className="h-8 text-xs gap-1.5 border-[color:var(--hairline)] hover:bg-muted font-medium"
-            title="Copiar relatório formatado para reuniões ou clientes"
+            title={tr("Copiar informe formateado para reuniones o clientes", "Copiar relatório formatado para reuniões ou clientes", "Copy formatted report for meetings or clients")}
           >
             <Copy className="size-3.5 text-primary" />
-            <span>Copiar Relatório</span>
+            <span>{tr("Copiar informe", "Copiar Relatório", "Copy Report")}</span>
           </Button>
 
           {/* Seletor de Período Ampliado */}
@@ -587,7 +587,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 timeRange === "today" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Hoje
+              {tr("Hoy", "Hoje", "Today")}
             </button>
             <button
               type="button"
@@ -596,7 +596,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 timeRange === "7d" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              7 dias
+              {tr("7 días", "7 dias", "7 days")}
             </button>
             <button
               type="button"
@@ -605,7 +605,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 timeRange === "30d" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              30 dias
+              {tr("30 días", "30 dias", "30 days")}
             </button>
             <button
               type="button"
@@ -614,7 +614,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 timeRange === "90d" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              90 dias
+              {tr("90 días", "90 dias", "90 days")}
             </button>
             <button
               type="button"
@@ -623,7 +623,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 timeRange === "year" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Este Ano
+              {tr("Este año", "Este Ano", "This Year")}
             </button>
           </div>
         </div>
@@ -690,17 +690,21 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           <div className="p-4 rounded-2xl bg-[var(--panel)] border border-amber-500/30 shadow-sm space-y-1 ring-1 ring-amber-500/15">
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-medium text-amber-600 flex items-center gap-1">
-                <Flame className="size-3.5 fill-amber-500 text-amber-500" /> Leads de Venda
+                <Flame className="size-3.5 fill-amber-500 text-amber-500" /> {tr("Leads de venta", "Leads de Venda", "Sales Leads")}
               </span>
               <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-[10px] font-bold">
-                {realAttribution?.summary.hasEvidence ? "Rastreados" : "Projetados"}
+                {realAttribution?.summary.hasEvidence
+                  ? tr("Rastreados", "Rastreados", "Tracked")
+                  : tr("Proyectados", "Projetados", "Projected")}
               </Badge>
             </div>
             <div className="text-2xl font-extrabold text-foreground tracking-tight">
               {totalLeads} leads
             </div>
             <p className="text-[11px] text-muted-foreground">
-              {realAttribution?.summary.hasEvidence ? "Com evento de atribuição CRM" : "Interações com intenção comercial estimada"}
+              {realAttribution?.summary.hasEvidence
+                ? tr("Con evento de atribución CRM", "Com evento de atribuição CRM", "With CRM attribution event")
+                : tr("Interacciones con intención comercial estimada", "Interações com intenção comercial estimada", "Interactions with estimated purchase intent")}
             </p>
           </div>
 
@@ -708,10 +712,10 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           <div className="p-4 rounded-2xl bg-[var(--panel)] border border-emerald-500/30 shadow-sm space-y-1 ring-1 ring-emerald-500/15">
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="text-xs font-medium text-emerald-600 flex items-center gap-1">
-                <DollarSign className="size-3.5 text-emerald-600" /> Vendas Confirmadas
+                <DollarSign className="size-3.5 text-emerald-600" /> {tr("Ventas confirmadas", "Vendas Confirmadas", "Confirmed Sales")}
               </span>
               <span className="text-[10px] text-emerald-600 font-bold bg-emerald-500/10 px-1.5 py-0.2 rounded">
-                {realAttribution?.summary.hasEvidence && totalAttributedValue > 0 ? "Atribuídas" : "CRM"}
+                {realAttribution?.summary.hasEvidence && totalAttributedValue > 0 ? tr("Atribuidas", "Atribuídas", "Attributed") : "CRM"}
               </span>
             </div>
             <div className="text-xl font-extrabold text-foreground tracking-tight">
@@ -721,8 +725,8 @@ export function OmnichannelAnalytics({ accounts }: Props) {
             </div>
             <p className="text-[11px] text-muted-foreground">
               {realAttribution?.summary.hasEvidence && totalAttributedValue > 0
-                ? `${totalWonDeals} negócio(s) ganho(s) vinculado(s)`
-                : "Requer atribuição CRM com cartões/UTM"}
+                ? `${totalWonDeals} ${tr("negocio(s) ganado(s) vinculado(s)", "negócio(s) ganho(s) vinculado(s)", "linked won deal(s)")}`
+                : tr("Requiere atribución CRM con tarjetas/UTM", "Requer atribuição CRM com cartões/UTM", "Requires CRM attribution with cards/UTM")}
             </p>
           </div>
         </div>
@@ -734,12 +738,24 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Zap className="size-3.5 text-amber-500" />
-              <span>{isRealData ? "Publicações Sincronizadas & Desempenho Real (Meta)" : "Diferencial Entre Plataformas"}</span>
+              <span>
+                {isRealData
+                  ? tr("Publicaciones sincronizadas y rendimiento real (Meta)", "Publicações Sincronizadas & Desempenho Real (Meta)", "Synced Posts & Real Performance (Meta)")
+                  : tr("Comparativa entre plataformas", "Diferencial Entre Plataformas", "Cross-Platform Comparison")}
+              </span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               {isRealData
-                ? "Publicações extraídas diretamente das contas conectadas na Meta com métricas apuradas de curtidas, comentários e links."
-                : "Como nossos vídeos foram publicados simultaneamente pelo CRM, podemos avaliar a performance de cada algoritmo em condições idênticas."}
+                ? tr(
+                    "Publicaciones extraídas directamente de las cuentas conectadas en Meta con métricas reales de me gusta, comentarios y enlaces.",
+                    "Publicações extraídas diretamente das contas conectadas na Meta com métricas apuradas de curtidas, comentários e links.",
+                    "Posts pulled directly from connected Meta accounts with real likes, comments, and link metrics.",
+                  )
+                : tr(
+                    "Al publicar contenido simultáneamente desde el CRM, puedes comparar el rendimiento de cada plataforma en igualdad de condiciones.",
+                    "Como nossos vídeos foram publicados simultaneamente pelo CRM, podemos avaliar a performance de cada algoritmo em condições idênticas.",
+                    "By publishing simultaneously through the CRM, you can compare each platform's performance under identical conditions.",
+                  )}
             </p>
           </div>
 
@@ -752,7 +768,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 originFilter === "all" ? "bg-primary text-primary-foreground font-bold shadow-xs" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Todos
+              {tr("Todos", "Todos", "All")}
             </button>
             <button
               type="button"
@@ -762,7 +778,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
               }`}
             >
               <Zap className="size-3" />
-              <span>Via CRM ({omnichannelPosts.filter((p) => p.isCrmPublished).length})</span>
+              <span>{tr("Vía CRM", "Via CRM", "Via CRM")} ({omnichannelPosts.filter((p) => p.isCrmPublished).length})</span>
             </button>
             <button
               type="button"
@@ -771,7 +787,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 originFilter === "external" ? "bg-primary text-primary-foreground font-bold shadow-xs" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Externos
+              {tr("Externos", "Externos", "External")}
             </button>
           </div>
         </div>
@@ -819,11 +835,11 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                         {post.isCrmPublished ? (
                           <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px] font-bold flex items-center gap-1">
                             <CheckCircle2 className="size-3" />
-                            <span>Rastreamento CRM Ativo</span>
+                            <span>{tr("Seguimiento CRM activo", "Rastreamento CRM Ativo", "CRM Tracking Active")}</span>
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                            Post Sincronizado
+                            {tr("Post sincronizado", "Post Sincronizado", "Synced Post")}
                           </Badge>
                         )}
                         {(post as any).permalink && (
@@ -848,7 +864,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                       <span className="text-sm font-extrabold text-primary">{post.cpsScore}/100</span>
                     </div>
                     <Badge variant="secondary" className="text-xs font-bold py-1 px-2.5">
-                      🏆 Canal Líder: {post.topPlatform}
+                      🏆 {tr("Canal líder", "Canal Líder", "Top Channel")}: {post.topPlatform}
                     </Badge>
                   </div>
                 </div>
@@ -856,8 +872,12 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 {/* Gráfico Visual de Barras: Participação de Views de Cada Rede */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
-                    <span>{isRealData ? "Distribuição por Rede:" : "Divisão de Visualizações por Rede Social:"}</span>
-                    <span className="font-bold text-foreground">{post.totalViews} views apuradas</span>
+                    <span>
+                      {isRealData
+                        ? tr("Distribución por red:", "Distribuição por Rede:", "Breakdown by network:")
+                        : tr("Distribución de vistas por red social:", "Divisão de Visualizações por Rede Social:", "Views breakdown by social network:")}
+                    </span>
+                    <span className="font-bold text-foreground">{post.totalViews} {tr("vistas registradas", "views apuradas", "recorded views")}</span>
                   </div>
 
                   <div className="w-full h-3.5 rounded-full flex overflow-hidden gap-0.5 bg-muted/40 shadow-inner">
@@ -911,7 +931,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
 
                       <div className="flex items-center justify-between pt-1 border-t border-[color:var(--hairline)] text-[10.5px]">
                         <span className="text-amber-600 font-semibold">{b.leads} leads</span>
-                        <span className="text-muted-foreground">Retenção: {b.retention}</span>
+                        <span className="text-muted-foreground">{tr("Retención", "Retenção", "Retention")}: {b.retention}</span>
                       </div>
                     </div>
                   ))}
@@ -933,7 +953,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
       {/* 3. Matriz de Atribuição Estratégica por Canal (Qual rede traz maior retorno?) */}
       <div className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Atribuição Estratégica: O Papel de Cada Canal no Funil de Vendas
+          {tr("Atribución estratégica: el rol de cada canal en el embudo de ventas", "Atribuição Estratégica: O Papel de Cada Canal no Funil de Vendas", "Strategic Attribution: Each Channel's Role in the Sales Funnel")}
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -955,24 +975,24 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 </div>
 
                 <div className="p-2 rounded-lg bg-muted/40 border border-[color:var(--hairline)] space-y-0.5">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground">Função no Funil</span>
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground">{tr("Rol en el embudo", "Função no Funil", "Funnel Role")}</span>
                   <p className="text-xs font-bold text-foreground">{pm.role}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                   <div>
-                    <span className="text-[10px] text-muted-foreground block">Audiência</span>
+                    <span className="text-[10px] text-muted-foreground block">{tr("Audiencia", "Audiência", "Audience")}</span>
                     <span className="font-extrabold text-foreground">{pm.followers.toLocaleString()}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-muted-foreground block">Taxa de Conversão</span>
+                    <span className="text-[10px] text-muted-foreground block">{tr("Tasa de conversión", "Taxa de Conversão", "Conversion Rate")}</span>
                     <span className="font-extrabold text-emerald-600">{pm.conversionRate}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between text-[10.5px] pt-1 border-t border-[color:var(--hairline)]">
                   <span className="text-emerald-600 font-semibold">{pm.growth}</span>
-                  <span className="text-muted-foreground font-medium">{pm.sharePercent}% do total</span>
+                  <span className="text-muted-foreground font-medium">{pm.sharePercent}% {tr("del total", "do total", "of total")}</span>
                 </div>
               </div>
             );
@@ -986,10 +1006,10 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-primary" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Insights Estratégicos & Recomendações da IA Capiconversa
+              {tr("Insights estratégicos y recomendaciones de la IA Capiconversa", "Insights Estratégicos & Recomendações da IA Capiconversa", "Strategic Insights & Capiconversa AI Recommendations")}
             </h3>
           </div>
-          <span className="text-[11px] text-muted-foreground">Baseado no histórico comparativo de postagens</span>
+          <span className="text-[11px] text-muted-foreground">{tr("Basado en el historial comparativo de publicaciones", "Baseado no histórico comparativo de postagens", "Based on comparative post history")}</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1023,7 +1043,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
       {/* 5. Benchmarking por Formato de Conteúdo */}
       <div className="space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Benchmark de Formatos: O Que Mais Gera Retorno
+          {tr("Benchmark de formatos: qué genera mayor retorno", "Benchmark de Formatos: O Que Mais Gera Retorno", "Format Benchmark: What Drives the Most Return")}
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {formatBenchmarks.map((fb, idx) => {
@@ -1047,11 +1067,11 @@ export function OmnichannelAnalytics({ accounts }: Props) {
 
                 <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                   <div>
-                    <span className="text-[10.5px] text-muted-foreground">Participação</span>
+                    <span className="text-[10.5px] text-muted-foreground">{tr("Participación", "Participação", "Share")}</span>
                     <p className="font-semibold text-foreground">{fb.share}</p>
                   </div>
                   <div>
-                    <span className="text-[10.5px] text-muted-foreground">Taxa de Compra</span>
+                    <span className="text-[10.5px] text-muted-foreground">{tr("Tasa de compra", "Taxa de Compra", "Purchase Rate")}</span>
                     <p className="font-semibold text-emerald-600">{fb.leadsRatio}</p>
                   </div>
                 </div>
@@ -1071,11 +1091,11 @@ export function OmnichannelAnalytics({ accounts }: Props) {
           <div className="flex items-center gap-2">
             <Clock className="size-4 text-primary" />
             <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-              Mapa de Calor: Melhores Horários Recomendados para Publicar
+              {tr("Mapa de calor: mejores horarios recomendados para publicar", "Mapa de Calor: Melhores Horários Recomendados para Publicar", "Heatmap: Best Recommended Times to Publish")}
             </h3>
           </div>
           <span className="text-[11px] text-muted-foreground">
-            Calculado com base nas primeiras 3 horas de alcance e interações dos seus posts
+            {tr("Calculado con base en las primeras 3 horas de alcance e interacciones de tus publicaciones", "Calculado com base nas primeiras 3 horas de alcance e interações dos seus posts", "Calculated from the first 3 hours of reach and engagement on your posts")}
           </span>
         </div>
 

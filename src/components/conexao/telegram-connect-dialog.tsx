@@ -487,14 +487,18 @@ export function TelegramConnectDialog({
                     <span>Canais de Difusão, Álbuns e Conteúdo Multicanal</span>
                   </div>
                   <p className="text-sky-800/90 leading-relaxed text-[11px]">
-                    Conecte sua conta do Telegram via QR Code para publicar carrosséis, álbuns de fotos, vídeos e textos diretamente em seus canais pelo módulo de Conteúdo, além de sincronizar comentários em tempo real.
+                    {tr(
+                      "Conecta tu cuenta de Telegram mediante código QR para publicar carruseles, álbumes de fotos, videos y textos directamente en tus canales desde el módulo de Contenido, además de sincronizar comentarios en tiempo real.",
+                      "Conecte sua conta do Telegram via QR Code para publicar carrosséis, álbuns de fotos, vídeos e textos diretamente em seus canais pelo módulo de Conteúdo, além de sincronizar comentários em tempo real.",
+                      "Connect your Telegram account via QR Code to publish carousels, photo albums, videos and text directly to your channels from the Content hub, and sync comments in real time.",
+                    )}
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-foreground">
-                      Contas Conectadas ({accounts.length})
+                      {tr("Cuentas conectadas", "Contas Conectadas", "Connected Accounts")} ({accounts.length})
                     </span>
                     <Button
                       variant="ghost"
@@ -504,20 +508,24 @@ export function TelegramConnectDialog({
                       className="h-7 text-xs text-muted-foreground"
                     >
                       <RefreshCw className={`size-3 mr-1 ${loadingAccounts ? "animate-spin" : ""}`} />
-                      Atualizar
+                      {tr("Actualizar", "Atualizar", "Refresh")}
                     </Button>
                   </div>
 
                   {loadingAccounts ? (
                     <div className="flex items-center justify-center py-6 text-muted-foreground text-xs gap-2">
                       <Loader2 className="size-4 animate-spin text-primary" />
-                      <span>Carregando conexões MTProto...</span>
+                      <span>{tr("Cargando conexiones MTProto...", "Carregando conexões MTProto...", "Loading MTProto connections...")}</span>
                     </div>
                   ) : accounts.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-muted p-5 text-center space-y-2 bg-muted/20">
                       <QrCode className="size-8 mx-auto text-muted-foreground/60" />
                       <p className="text-xs text-muted-foreground">
-                        Nenhuma conta MTProto conectada para gestão de canais.
+                        {tr(
+                          "Ninguna cuenta MTProto conectada para gestión de canales.",
+                          "Nenhuma conta MTProto conectada para gestão de canais.",
+                          "No MTProto accounts connected for channel management.",
+                        )}
                       </p>
                     </div>
                   ) : (

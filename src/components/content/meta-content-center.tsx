@@ -457,10 +457,13 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       <Card>
         <CardContent className="py-14 text-center">
           <ImageIcon className="mx-auto size-10 text-muted-foreground" />
-          <p className="mt-4 font-semibold">Nenhum canal Meta conectado</p>
+          <p className="mt-4 font-semibold">{tr("Ningún canal de Meta conectado", "Nenhum canal Meta conectado", "No Meta channel connected")}</p>
           <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
-            Conecte uma Página do Facebook ou uma conta profissional do Instagram em Conexão para
-            visualizar publicações, comentários, menções e reações.
+            {tr(
+              "Conecta una Página de Facebook o una cuenta profesional de Instagram en Conexión para ver publicaciones, comentarios, menciones y reacciones.",
+              "Conecte uma Página do Facebook ou uma conta profissional do Instagram em Conexão para visualizar publicações, comentários, menções e reações.",
+              "Connect a Facebook Page or Instagram professional account in Connections to view posts, comments, mentions, and reactions.",
+            )}
           </p>
         </CardContent>
       </Card>

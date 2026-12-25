@@ -799,10 +799,10 @@ export function ConversationListSidebar({
               onClick={onSyncMeta}
               disabled={syncingMeta}
               className="inline-flex items-center gap-1 ml-auto px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-md border border-[color:var(--hairline)] transition-colors disabled:opacity-50"
-              title="Sincronizar conversas recentes do Messenger e Instagram"
+              title={tr("Sincronizar conversaciones recientes de Messenger e Instagram", "Sincronizar conversas recentes do Messenger e Instagram", "Sync recent Messenger and Instagram conversations")}
             >
               <RefreshCw className={`size-2.5 ${syncingMeta ? "animate-spin text-primary" : ""}`} />
-              <span>{syncingMeta ? "Sincronizando…" : "Sincronizar Meta"}</span>
+              <span>{syncingMeta ? tr("Sincronizando…", "Sincronizando…", "Syncing…") : tr("Sincronizar Meta", "Sincronizar Meta", "Sync Meta")}</span>
             </button>
           )}
         </div>

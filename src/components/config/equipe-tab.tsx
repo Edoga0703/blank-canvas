@@ -451,7 +451,7 @@ function UsuariosPanel({
           icon={<Circle className="size-3 fill-emerald-500 text-emerald-500" />} tone="bg-emerald-500/10 text-emerald-600" />
         <KpiCard label="Admins" value={kpis.admins}
           icon={<ShieldCheck className="size-4" />} tone="bg-violet-500/10 text-violet-600" />
-        <KpiCard label="Atendentes" value={kpis.atendentes}
+        <KpiCard label={tr("Agentes", "Atendentes", "Agents")} value={kpis.atendentes}
           icon={<User className="size-4" />} tone="bg-primary/10 text-primary" />
       </div>
 
@@ -471,25 +471,25 @@ function UsuariosPanel({
 
           <PopoverContent className="w-64 p-3 space-y-3">
             <div>
-              <Label className="text-xs">Função</Label>
+              <Label className="text-xs">{tr("Rol / Función", "Função", "Role")}</Label>
               <Select value={filterRole} onValueChange={setFilterRole}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todas</SelectItem>
+                  <SelectItem value="todos">{tr("Todas", "Todas", "All")}</SelectItem>
                   <SelectItem value="admin">Admins</SelectItem>
-                  <SelectItem value="atendente">Atendentes</SelectItem>
+                  <SelectItem value="atendente">{tr("Agentes", "Atendentes", "Agents")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label className="text-xs">Status</Label>
+              <Label className="text-xs">{tr("Estado", "Status", "Status")}</Label>
               <Select value={filterStatus} onValueChange={setFilterStatus}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="todos">Todos</SelectItem>
-                  <SelectItem value="online">Online</SelectItem>
-                  <SelectItem value="ativos">Ativos</SelectItem>
-                  <SelectItem value="inativos">Inativos</SelectItem>
+                  <SelectItem value="todos">{tr("Todos", "Todos", "All")}</SelectItem>
+                  <SelectItem value="online">{tr("En línea", "Online", "Online")}</SelectItem>
+                  <SelectItem value="ativos">{tr("Activos", "Ativos", "Active")}</SelectItem>
+                  <SelectItem value="inativos">{tr("Inactivos", "Inativos", "Inactive")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -564,17 +564,17 @@ function UsuariosPanel({
                     <span className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-background ${online ? "bg-emerald-500" : "bg-slate-300"}`} aria-hidden />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-[14px] truncate">{m.nome || m.email?.split("@")[0] || "Sem nome"}</div>
+                    <div className="font-medium text-[14px] truncate">{m.nome || m.email?.split("@")[0] || tr("Sin nombre", "Sem nome", "No name")}</div>
                     <div className="text-[12px] text-muted-foreground truncate">{m.email}</div>
                     <div className="flex flex-wrap items-center gap-1 mt-1.5">
                       <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
                         {(() => {
                           const pId = detectPresetFromPermissions(m.role, m.permissions_override);
-                          if (isOwnerRow) return <><ShieldCheck className="size-3 text-primary" /> Proprietário</>;
+                          if (isOwnerRow) return <><ShieldCheck className="size-3 text-primary" /> {tr("Propietario", "Proprietário", "Owner")}</>;
                           if (m.role === "admin") return <><ShieldCheck className="size-3 text-primary" /> Admin</>;
                           if (pId === "supervisor") return <><Shield className="size-3 text-amber-600" /> Supervisor</>;
                           if (pId === "marketing") return <><Target className="size-3 text-violet-600" /> Marketing</>;
-                          return <><User className="size-3" /> Atendente</>;
+                          return <><User className="size-3" /> {tr("Agente", "Atendente", "Agent")}</>;
                         })()}
                       </span>
                       {m.instances.length > 0 && (
@@ -585,7 +585,7 @@ function UsuariosPanel({
                       <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
                         online ? "bg-emerald-500/10 text-emerald-600" : m.ativo ? "bg-slate-500/10 text-slate-600" : "bg-red-500/10 text-red-600"
                       }`}>
-                        {online ? "Online" : m.ativo ? "Offline" : "Inativo"}
+                        {online ? tr("En línea", "Online", "Online") : m.ativo ? tr("Desconectado", "Offline", "Offline") : tr("Inactivo", "Inativo", "Inactive")}
                       </span>
                       {customRole && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-primary bg-primary/10 rounded-full px-1.5 py-0.5">
@@ -602,7 +602,7 @@ function UsuariosPanel({
                         <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">+{m.departments.length - 2}</span>
                       )}
                     </div>
-                    <div className="text-[11px] text-muted-foreground mt-1">Último acesso: {timeAgo(m.last_login_at)}</div>
+                    <div className="text-[11px] text-muted-foreground mt-1">{tr("Último acceso", "Último acesso", "Last login")}: {timeAgo(m.last_login_at)}</div>
                   </div>
                   <div className="flex flex-col items-center gap-0.5 shrink-0">
                     {(userRole === "owner" || userRole === "admin") && (
@@ -637,13 +637,13 @@ function UsuariosPanel({
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b bg-muted/30">
-                  <th className="text-left px-5 py-3">Usuário</th>
-                  <th className="text-left px-5 py-3">Departamentos</th>
-                  <th className="text-left px-5 py-3">Conexão</th>
-                  <th className="text-left px-5 py-3">Função</th>
-                  <th className="text-left px-5 py-3">Status</th>
-                  <th className="text-left px-5 py-3">Último acesso</th>
-                  <th className="text-right px-5 py-3">Ações</th>
+                  <th className="text-left px-5 py-3">{tr("Usuario", "Usuário", "User")}</th>
+                  <th className="text-left px-5 py-3">{tr("Departamentos", "Departamentos", "Departments")}</th>
+                  <th className="text-left px-5 py-3">{tr("Conexión", "Conexão", "Connection")}</th>
+                  <th className="text-left px-5 py-3">{tr("Rol / Función", "Função", "Role")}</th>
+                  <th className="text-left px-5 py-3">{tr("Estado", "Status", "Status")}</th>
+                  <th className="text-left px-5 py-3">{tr("Último acceso", "Último acesso", "Last login")}</th>
+                  <th className="text-right px-5 py-3">{tr("Acciones", "Ações", "Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">

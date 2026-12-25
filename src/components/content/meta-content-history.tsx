@@ -251,15 +251,39 @@ export function MetaContentHistory() {
 
   const filteredAccounts = accounts.filter((a) => network === "all" || a.network === network);
 
+  const formatLabelMap: Record<string, string> = {
+    photo: tr("Foto", "Foto", "Photo"),
+    video: tr("Video", "Vídeo", "Video"),
+    reel: "Reel",
+    story: "Story",
+    carousel: tr("Carrusel", "Carrossel", "Carousel"),
+    text: tr("Texto", "Texto", "Text"),
+    link: tr("Enlace", "Link", "Link"),
+    other: tr("Otro", "Outro", "Other"),
+  };
+  const metricLabelMap: Record<string, string> = {
+    likes: tr("Me gusta", "Curtidas", "Likes"),
+    comments: tr("Comentarios", "Comentários", "Comments"),
+    shares: tr("Compartidos", "Compart.", "Shares"),
+    saves: tr("Guardados", "Salvos", "Saves"),
+    reach: tr("Alcance", "Alcance", "Reach"),
+    impressions: tr("Impresiones", "Impressões", "Impressions"),
+    views: tr("Visualizaciones", "Visualizações", "Views"),
+    total_interactions: tr("Interacciones", "Interações", "Interactions"),
+    replies: tr("Respuestas", "Respostas", "Replies"),
+    avg_watch_time_ms: tr("Tiempo promedio (s)", "Tempo médio (s)", "Avg. watch time (s)"),
+    total_watch_time_ms: tr("Tiempo total (min)", "Tempo total (min)", "Total watch time (min)"),
+  };
+
   return (
     <div className="space-y-5">
       <Card>
         <CardContent className="flex flex-wrap items-end gap-3 pt-6">
-          <div className="space-y-1"><span className="text-xs text-muted-foreground">Rede</span>
+          <div className="space-y-1"><span className="text-xs text-muted-foreground">{tr("Red", "Rede", "Network")}</span>
             <Select value={network} onValueChange={(v) => { setNetwork(v); setAccountId("all"); }}>
               <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="all">{tr("Todas", "Todas", "All")}</SelectItem>
                 <SelectItem value="telegram">Telegram</SelectItem>
                 <SelectItem value="instagram">Instagram</SelectItem>
                 <SelectItem value="facebook">Facebook</SelectItem>
@@ -268,25 +292,25 @@ export function MetaContentHistory() {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><span className="text-xs text-muted-foreground">Conta</span>
+          <div className="space-y-1"><span className="text-xs text-muted-foreground">{tr("Cuenta", "Conta", "Account")}</span>
             <Select value={accountId} onValueChange={setAccountId}>
               <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="all">Todas as contas</SelectItem>{filteredAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{accountLabel(a)}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectItem value="all">{tr("Todas las cuentas", "Todas as contas", "All accounts")}</SelectItem>{filteredAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{accountLabel(a)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><span className="text-xs text-muted-foreground">Formato</span>
+          <div className="space-y-1"><span className="text-xs text-muted-foreground">{tr("Formato", "Formato", "Format")}</span>
             <Select value={format} onValueChange={setFormat}>
               <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="all">Todos</SelectItem>{Object.entries(FORMAT_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectItem value="all">{tr("Todos", "Todos", "All")}</SelectItem>{Object.entries(formatLabelMap).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          <div className="space-y-1"><span className="text-xs text-muted-foreground">De</span><Input type="date" value={since} onChange={(e) => setSince(e.target.value)} className="w-40" /></div>
-          <div className="space-y-1"><span className="text-xs text-muted-foreground">Até</span><Input type="date" value={until} onChange={(e) => setUntil(e.target.value)} className="w-40" /></div>
+          <div className="space-y-1"><span className="text-xs text-muted-foreground">{tr("Desde", "De", "From")}</span><Input type="date" value={since} onChange={(e) => setSince(e.target.value)} className="w-40" /></div>
+          <div className="space-y-1"><span className="text-xs text-muted-foreground">{tr("Hasta", "Até", "To")}</span><Input type="date" value={until} onChange={(e) => setUntil(e.target.value)} className="w-40" /></div>
           <div className="ml-auto flex gap-2">
             <Button variant="outline" size="icon" aria-label={tr("Galería", "Galeria", "Gallery")} onClick={() => setView("grid")} className={view === "grid" ? "bg-accent" : ""}><Grid3x3 className="h-4 w-4" /></Button>
             <Button variant="outline" size="icon" aria-label={tr("Tabla", "Tabela", "Table")} onClick={() => setView("table")} className={view === "table" ? "bg-accent" : ""}><LayoutList className="h-4 w-4" /></Button>
-            <Button variant="outline" onClick={() => runSync(true)} disabled={syncing}>Completa</Button>
-            <Button onClick={() => runSync(false)} disabled={syncing}>{syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}Sincronizar histórico</Button>
+            <Button variant="outline" onClick={() => runSync(true)} disabled={syncing}>{tr("Completa", "Completa", "Full")}</Button>
+            <Button onClick={() => runSync(false)} disabled={syncing}>{syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{tr("Sincronizar historial", "Sincronizar histórico", "Sync history")}</Button>
           </div>
         </CardContent>
       </Card>
@@ -295,17 +319,17 @@ export function MetaContentHistory() {
 
       {summary && (
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Resumo da sincronização</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-base">{tr("Resumen de sincronización", "Resumo da sincronização", "Sync summary")}</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
             {summary.map((s: any) => {
               const acc = accounts.find((a) => a.id === s.accountId);
               return (
                 <div key={s.accountId} className="rounded-md border p-3">
                   <div className="mb-1 flex items-center gap-2 font-medium">{acc ? accountLabel(acc) : s.network}<Badge variant={s.status === "ok" ? "secondary" : "destructive"}>{s.status}</Badge></div>
-                  <div className="text-muted-foreground">{s.counts.posts} publicações importadas · {s.counts.comments} comentários · {s.counts.stories} stories · {s.counts.archived} mídias arquivadas</div>
-                  <div className="text-muted-foreground">Métricas: {s.counts.snapshots_full ?? 0} snapshot(s) com dados do Graph ({s.counts.graph_metrics ?? 0} valores) · {s.counts.snapshots_fallback ?? 0} básico(s) com curtidas/comentários da publicação ({s.counts.basic_metrics ?? 0} valores){s.counts.db_errors ? ` · ${s.counts.db_errors} erro(s) de gravação` : ""}</div>
+                  <div className="text-muted-foreground">{s.counts.posts} {tr("publicaciones importadas", "publicações importadas", "imported posts")} · {s.counts.comments} {tr("comentarios", "comentários", "comments")} · {s.counts.stories} stories · {s.counts.archived} {tr("archivos respaldados", "mídias arquivadas", "archived media")}</div>
+                  <div className="text-muted-foreground">{tr("Métricas", "Métricas", "Metrics")}: {s.counts.snapshots_full ?? 0} {tr("snapshot(s) con datos del Graph", "snapshot(s) com dados do Graph", "snapshot(s) with Graph data")} ({s.counts.graph_metrics ?? 0} {tr("valores", "valores", "values")}) · {s.counts.snapshots_fallback ?? 0} {tr("básico(s) con me gusta/comentarios", "básico(s) com curtidas/comentários da publicação", "basic with post likes/comments")} ({s.counts.basic_metrics ?? 0} {tr("valores", "valores", "values")}){s.counts.db_errors ? ` · ${s.counts.db_errors} ${tr("error(es) de guardado", "erro(s) de gravação", "write error(s)")}` : ""}</div>
                   {s.stages.some((st: any) => st.stage === "posts" && !st.ok && st.kind === "permission_missing" && s.network === "facebook") && (
-                    <div className="mt-1 text-destructive">Permissão ausente no Facebook: a Meta exige pages_read_user_content ou Page Public Content Access para ler as publicações da Página.</div>
+                    <div className="mt-1 text-destructive">{tr("Permiso faltante en Facebook: Meta exige pages_read_user_content o Page Public Content Access para leer las publicaciones de la Página.", "Permissão ausente no Facebook: a Meta exige pages_read_user_content ou Page Public Content Access para ler as publicações da Página.", "Missing Facebook permission: Meta requires pages_read_user_content or Page Public Content Access to read Page posts.")}</div>
                   )}
                   {(s.breakers ?? []).length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">{s.breakers.map((b: any, i: number) => <Badge key={i} variant="outline">Circuit breaker: {b.stage} [{b.kind}]</Badge>)}</div>
@@ -331,14 +355,14 @@ export function MetaContentHistory() {
           return (
             <Card key={String(c.k)}><CardContent className="pt-5">
               <div className="text-xs text-muted-foreground flex items-center justify-between">
-                <span>{c.k === ("posts" as any) ? "Publicações" : METRIC_LABEL[c.k as string]}</span>
-                {c.k !== ("posts" as any) && <span className="text-[10px] text-muted-foreground" title="Métricas vitalícias acumuladas até hoje de posts publicados no período (ciclo de vida)">Ciclo de vida</span>}
+                <span>{c.k === ("posts" as any) ? tr("Publicaciones", "Publicações", "Posts") : (metricLabelMap[c.k as string] ?? METRIC_LABEL[c.k as string])}</span>
+                {c.k !== ("posts" as any) && <span className="text-[10px] text-muted-foreground" title={tr("Métricas acumuladas hasta hoy de publicaciones del período (ciclo de vida)", "Métricas vitalícias acumuladas até hoje de posts publicados no período (ciclo de vida)", "Lifetime cumulative metrics to date for posts published in the period")}>{tr("Ciclo de vida", "Ciclo de vida", "Lifetime")}</span>}
               </div>
               <div className="text-2xl font-bold">{fmt(c.cur)}</div>
               <div className="text-xs text-muted-foreground">
                 {comparison.fallbackAll
-                  ? "Histórico total"
-                  : `anterior: ${fmt(c.prev)}${delta !== null ? ` (${delta >= 0 ? "+" : ""}${delta}%)` : ""}`}
+                  ? tr("Historial total", "Histórico total", "All-time history")
+                  : `${tr("anterior", "anterior", "previous")}: ${fmt(c.prev)}${delta !== null ? ` (${delta >= 0 ? "+" : ""}${delta}%)` : ""}`}
               </div>
             </CardContent></Card>
           );
@@ -347,23 +371,23 @@ export function MetaContentHistory() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Crescimento do perfil</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-base">{tr("Crecimiento del perfil", "Crescimento do perfil", "Profile growth")}</CardTitle></CardHeader>
           <CardContent className="h-56">
-            {growthSeries.length < 2 ? <p className="text-sm text-muted-foreground">Ainda há poucos registros diários. O gráfico aparece após duas sincronizações em dias diferentes.</p> : (
+            {growthSeries.length < 2 ? <p className="text-sm text-muted-foreground">{tr("Aún hay pocos registros diarios. El gráfico aparece después de dos sincronizaciones en días distintos.", "Ainda há poucos registros diários. O gráfico aparece após duas sincronizações em dias diferentes.", "Not enough daily snapshots yet. The chart appears after two syncs on different days.")}</p> : (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={growthSeries}><CartesianGrid strokeDasharray="3 3" className="stroke-border" /><XAxis dataKey="date" fontSize={11} /><YAxis fontSize={11} /><Tooltip /><Line type="monotone" dataKey="followers" name="Seguidores" stroke="hsl(var(--primary))" dot={false} /></LineChart>
+                <LineChart data={growthSeries}><CartesianGrid strokeDasharray="3 3" className="stroke-border" /><XAxis dataKey="date" fontSize={11} /><YAxis fontSize={11} /><Tooltip /><Line type="monotone" dataKey="followers" name={tr("Seguidores", "Seguidores", "Followers")} stroke="hsl(var(--primary))" dot={false} /></LineChart>
               </ResponsiveContainer>
             )}
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Ranking por interações</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-base">{tr("Ranking por interacciones", "Ranking por interações", "Top posts by engagement")}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {ranking.length === 0 ? <p className="text-sm text-muted-foreground">Sem publicações com métricas.</p> : ranking.map((p, i) => (
+            {ranking.length === 0 ? <p className="text-sm text-muted-foreground">{tr("Sin publicaciones con métricas.", "Sem publicações com métricas.", "No posts with metrics.")}</p> : ranking.map((p, i) => (
               <button key={p.id} type="button" onClick={() => setOpen(p)} className="flex w-full items-center gap-3 rounded-md p-1 text-left hover:bg-accent">
                 <span className="w-4 text-sm font-bold text-muted-foreground">{i + 1}</span>
                 <div className="h-10 w-10 overflow-hidden rounded"><PostMedia post={p} /></div>
-                <span className="line-clamp-1 flex-1 text-sm">{p.caption || FORMAT_LABEL[p.format]}</span>
+                <span className="line-clamp-1 flex-1 text-sm">{p.caption || formatLabelMap[p.format] || FORMAT_LABEL[p.format]}</span>
                 <span className="text-sm font-semibold">{fmt(engagement(p.metrics_latest ?? {}))}</span>
               </button>
             ))}
@@ -374,16 +398,16 @@ export function MetaContentHistory() {
       <MetaSocialIntelligence posts={posts} />
 
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando histórico…</div>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{tr("Cargando historial…", "Carregando histórico…", "Loading history…")}</div>
       ) : posts.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Nenhuma publicação armazenada com esses filtros. Clique em “Sincronizar histórico” para importar da Meta.</CardContent></Card>
+        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">{tr("Ninguna publicación almacenada con esos filtros. Haz clic en “Sincronizar historial” para importar desde Meta.", "Nenhuma publicação armazenada com esses filtros. Clique em “Sincronizar histórico” para importar da Meta.", "No stored posts match these filters. Click “Sync history” to import from Meta.")}</CardContent></Card>
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {posts.map((p) => (
             <button key={p.id} type="button" onClick={() => setOpen(p)} className="group overflow-hidden rounded-lg border bg-card text-left">
               <div className="relative aspect-square overflow-hidden">
                 <PostMedia post={p} />
-                <Badge className="absolute left-2 top-2 gap-1" variant="secondary"><FormatIcon format={p.format} />{FORMAT_LABEL[p.format]}</Badge>
+                <Badge className="absolute left-2 top-2 gap-1" variant="secondary"><FormatIcon format={p.format} />{formatLabelMap[p.format] || FORMAT_LABEL[p.format]}</Badge>
               </div>
               <div className="space-y-1 p-2 text-xs">
                 <div className="line-clamp-1 text-muted-foreground">{p.published_at ? new Date(p.published_at).toLocaleDateString(getLocaleCode(getSavedLanguage())) : "—"} · {p.network === "instagram" ? "IG" : p.network === "telegram" ? "TG" : p.network === "tiktok" ? "TT" : p.network === "youtube" ? "YT" : "FB"}</div>
@@ -395,12 +419,12 @@ export function MetaContentHistory() {
       ) : (
         <Card><CardContent className="pt-4">
           <Table>
-            <TableHeader><TableRow><TableHead>Publicação</TableHead><TableHead>Formato</TableHead><TableHead>Data</TableHead>{(["likes", "comments", "shares", "saves", "reach", "views", "total_interactions"] as const).map((k) => <TableHead key={k} className="text-right">{METRIC_LABEL[k]}</TableHead>)}</TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>{tr("Publicación", "Publicação", "Post")}</TableHead><TableHead>{tr("Formato", "Formato", "Format")}</TableHead><TableHead>{tr("Fecha", "Data", "Date")}</TableHead>{(["likes", "comments", "shares", "saves", "reach", "views", "total_interactions"] as const).map((k) => <TableHead key={k} className="text-right">{metricLabelMap[k] ?? METRIC_LABEL[k]}</TableHead>)}</TableRow></TableHeader>
             <TableBody>
               {posts.map((p) => (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpen(p)}>
                   <TableCell className="max-w-[260px]"><div className="flex items-center gap-2"><div className="h-9 w-9 shrink-0 overflow-hidden rounded"><PostMedia post={p} /></div><span className="line-clamp-1">{p.caption || "—"}</span></div></TableCell>
-                  <TableCell>{FORMAT_LABEL[p.format]}</TableCell>
+                  <TableCell>{formatLabelMap[p.format] || FORMAT_LABEL[p.format]}</TableCell>
                   <TableCell>{p.published_at ? new Date(p.published_at).toLocaleDateString(getLocaleCode(getSavedLanguage())) : "—"}</TableCell>
                   {(["likes", "comments", "shares", "saves", "reach", "views", "total_interactions"] as const).map((k) => <TableCell key={k} className="text-right">{fmt(p.metrics_latest?.[k])}</TableCell>)}
                 </TableRow>
@@ -414,7 +438,7 @@ export function MetaContentHistory() {
         <div className="flex justify-center pt-3">
           <Button variant="outline" onClick={loadMorePosts} disabled={loadingMore} className="gap-2">
             {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
-            Carregar mais publicações ({posts.length} de {totalCount})
+            {tr("Cargar más publicaciones", "Carregar mais publicações", "Load more posts")} ({posts.length} {tr("de", "de", "of")} {totalCount})
           </Button>
         </div>
       )}
