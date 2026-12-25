@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T09:05:29.056689+00:00",
+  "generated_at": "2026-12-25T10:17:05.482860+00:00",
   "files": [
     {
       "path": "package.json",
@@ -807,7 +807,7 @@
     },
     {
       "path": "src/components/route-fallbacks.tsx",
-      "bytes": 4189
+      "bytes": 4572
     },
     {
       "path": "src/components/auth-shell.tsx",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/components/notifications-bell.tsx",
-      "bytes": 13536
+      "bytes": 14982
     },
     {
       "path": "src/hooks/use-capacidades.ts",
@@ -2587,7 +2587,7 @@
     },
     {
       "path": "src/routes/app/respostas-rapidas.tsx",
-      "bytes": 36203
+      "bytes": 36329
     },
     {
       "path": "src/routes/app/checkout.tsx",
@@ -2659,7 +2659,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 51137
+      "bytes": 52457
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -3043,7 +3043,7 @@
     },
     {
       "path": "src/components/content/meta-content-center.tsx",
-      "bytes": 35795
+      "bytes": 36193
     },
     {
       "path": "src/components/content/omnichannel-comments-inbox.tsx",
@@ -3051,11 +3051,11 @@
     },
     {
       "path": "src/components/content/meta-content-history.tsx",
-      "bytes": 52907
+      "bytes": 56382
     },
     {
       "path": "src/components/content/omnichannel-analytics.tsx",
-      "bytes": 53216
+      "bytes": 56730
     },
     {
       "path": "src/components/support/support-config-dialog.tsx",
@@ -3199,7 +3199,7 @@
     },
     {
       "path": "src/components/config/funcoes-tab.tsx",
-      "bytes": 21450
+      "bytes": 22238
     },
     {
       "path": "src/components/config/form-builder-dialog.tsx",
@@ -3219,7 +3219,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 62222
+      "bytes": 62930
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3291,7 +3291,7 @@
     },
     {
       "path": "src/components/conexao/telegram-connect-dialog.tsx",
-      "bytes": 36057
+      "bytes": 36948
     },
     {
       "path": "src/components/conexao/meta-oauth-handler.tsx",
@@ -3643,7 +3643,7 @@
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 50256
+      "bytes": 50455
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
