@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T07:57:57.656755+00:00",
+  "generated_at": "2026-12-25T08:35:31.981032+00:00",
   "files": [
     {
       "path": "package.json",
@@ -867,7 +867,7 @@
     },
     {
       "path": "src/components/notifications-bell.tsx",
-      "bytes": 13534
+      "bytes": 13536
     },
     {
       "path": "src/hooks/use-capacidades.ts",
@@ -2563,7 +2563,7 @@
     },
     {
       "path": "src/routes/app/usuarios.tsx",
-      "bytes": 763
+      "bytes": 762
     },
     {
       "path": "src/routes/app/integracoes.tsx",
@@ -2579,7 +2579,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 147486
+      "bytes": 147547
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2587,7 +2587,7 @@
     },
     {
       "path": "src/routes/app/respostas-rapidas.tsx",
-      "bytes": 36202
+      "bytes": 36203
     },
     {
       "path": "src/routes/app/checkout.tsx",
@@ -2599,7 +2599,7 @@
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
-      "bytes": 29394
+      "bytes": 29395
     },
     {
       "path": "src/routes/app/automacoes.tsx",
@@ -2623,11 +2623,11 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 44294
+      "bytes": 44560
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 27862
+      "bytes": 27842
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
@@ -2643,7 +2643,7 @@
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 100097
+      "bytes": 100096
     },
     {
       "path": "src/routes/app/comercial.tsx",
@@ -2659,7 +2659,7 @@
     },
     {
       "path": "src/routes/app/conexao.tsx",
-      "bytes": 51136
+      "bytes": 51137
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
@@ -2819,7 +2819,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 37311
+      "bytes": 37702
     },
     {
       "path": "src/routes/api/public/meta-data-deletion.ts",
@@ -2959,7 +2959,7 @@
     },
     {
       "path": "src/components/agenda/appointment-form.tsx",
-      "bytes": 33921
+      "bytes": 34549
     },
     {
       "path": "src/components/agenda/detail-panel.tsx",
@@ -3159,7 +3159,7 @@
     },
     {
       "path": "src/components/dashboard-v2/widgets-registry.tsx",
-      "bytes": 38959
+      "bytes": 38975
     },
     {
       "path": "src/components/dashboard-v2/ops-widgets.tsx",
@@ -3199,7 +3199,7 @@
     },
     {
       "path": "src/components/config/funcoes-tab.tsx",
-      "bytes": 18884
+      "bytes": 21450
     },
     {
       "path": "src/components/config/form-builder-dialog.tsx",
@@ -3319,7 +3319,7 @@
     },
     {
       "path": "src/components/chat/media-lightbox.tsx",
-      "bytes": 9263
+      "bytes": 10283
     },
     {
       "path": "src/components/chat/chat-location.tsx",
@@ -3351,7 +3351,7 @@
     },
     {
       "path": "src/components/chat/whatsapp-audio.tsx",
-      "bytes": 5676
+      "bytes": 6749
     },
     {
       "path": "src/components/chat/send-location-dialog.tsx",
@@ -3623,7 +3623,7 @@
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
-      "bytes": 90788
+      "bytes": 91082
     },
     {
       "path": "src/components/conversas/create-group-dialog.tsx",
