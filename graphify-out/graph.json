@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T03:08:42.205067+00:00",
+  "generated_at": "2026-12-25T05:51:57.457048+00:00",
   "files": [
     {
       "path": "package.json",
@@ -220,6 +220,10 @@
     {
       "path": "docs/sql/20261111080000_telegram_foundation_and_dual_transport.sql",
       "bytes": 13701
+    },
+    {
+      "path": "docs/sql/20261225024500_inbox_folder_and_channel_counts_rpc.sql",
+      "bytes": 3529
     },
     {
       "path": "docs/sql/20261221220000_automation_test_sandbox_v23a.sql",
@@ -1323,7 +1327,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 22384
+      "bytes": 22057
     },
     {
       "path": "src/lib/billing.functions.ts",
@@ -1951,7 +1955,7 @@
     },
     {
       "path": "src/lib/atendimento-relatorios.functions.ts",
-      "bytes": 19511
+      "bytes": 19964
     },
     {
       "path": "src/lib/tenant-cache-reset.ts",
@@ -2559,7 +2563,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 146060
+      "bytes": 147010
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2579,7 +2583,7 @@
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
-      "bytes": 29034
+      "bytes": 29394
     },
     {
       "path": "src/routes/app/automacoes.tsx",
@@ -2603,11 +2607,11 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 43010
+      "bytes": 43765
     },
     {
       "path": "src/routes/app/relatorios.tsx",
-      "bytes": 27046
+      "bytes": 27117
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
@@ -2619,7 +2623,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 194274
+      "bytes": 195055
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
@@ -3011,7 +3015,7 @@
     },
     {
       "path": "src/components/content/omnichannel-publisher.tsx",
-      "bytes": 72277
+      "bytes": 73585
     },
     {
       "path": "src/components/content/meta-social-intelligence.tsx",
@@ -3924,6 +3928,10 @@
     {
       "path": "supabase/migrations/20261009060000_full_modules.sql",
       "bytes": 23602
+    },
+    {
+      "path": "supabase/migrations/20261225024500_inbox_folder_and_channel_counts_rpc.sql",
+      "bytes": 3529
     },
     {
       "path": "supabase/migrations/20261009040000_complementary_modules.sql",
