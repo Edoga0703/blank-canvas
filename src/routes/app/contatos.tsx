@@ -34,7 +34,7 @@ import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/contatos")({
   beforeLoad: ({ context }) => requirePermission(context, "crm.view"),
-  head: () => ({ meta: [{ title: `${brand.name} — Contatos` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Contactos` }] }),
   component: ContatosPage,
 });
 
@@ -159,8 +159,12 @@ function ContatosPage() {
 
       if (statusFilter === "internos") {
         q = q.eq("tipo_contato", "interno");
-      } else if (statusFilter === "ativos" || statusFilter === "bloqueados") {
-        // Ativos e bloqueados continuam focados nos leads; "Todos" inclui a base inteira.
+      } else if (statusFilter === "ativos") {
+        // Activos (30d): coincide con el KPI "Activos (30d)" y excluye contactos internos
+        const cutoff30d = new Date(Date.now() - 30 * 86400_000).toISOString();
+        q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`).gte("ultima_em", cutoff30d);
+      } else if (statusFilter === "bloqueados") {
+        // Bloqueados enfocados en leads; "Todos" incluye la base entera.
         q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`);
       }
 

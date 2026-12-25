@@ -133,7 +133,7 @@ export function NotificationsBell({
             <Bell className="size-[16px]" />
             {unread > 0 && (
               <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 grid place-items-center rounded-full bg-destructive text-white text-[10px] font-bold leading-none">
-                {unread > 9 ? "9+" : unread}
+                {unread > 99 ? "99+" : unread}
               </span>
             )}
           </button>

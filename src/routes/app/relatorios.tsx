@@ -25,10 +25,10 @@ import { requirePermission } from "@/lib/route-guards";
 export const Route = createFileRoute("/app/relatorios")({
   beforeLoad: ({ context }) => requirePermission(context, "relatorios.view"),
   head: () => ({ meta: [
-    { title: `${brand.name} — Relatórios de atendimento` },
-    { name: "description", content: "Acompanhamento em tempo real e relatório diário dos atendimentos." },
-    { property: "og:title", content: `${brand.name} — Relatórios de atendimento` },
-    { property: "og:description", content: "Acompanhamento em tempo real e relatório diário dos atendimentos." },
+    { title: `${brand.name} — Reportes de atención` },
+    { name: "description", content: "Seguimiento en tiempo real y reporte diario de las atenciones." },
+    { property: "og:title", content: `${brand.name} — Reportes de atención` },
+    { property: "og:description", content: "Seguimiento en tiempo real y reporte diario de las atenciones." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),

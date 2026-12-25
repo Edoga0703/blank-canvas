@@ -1835,13 +1835,19 @@ export function EmojiPickerButton({ onPick, disabled }: { onPick: (e: string) =>
     function onDoc(e: MouseEvent) {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     }
-    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    }
     window.addEventListener("mousedown", onDoc);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey); };
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey, true); };
   }, [open]);
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative" data-composer-popover={open ? "open" : undefined}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -1899,16 +1905,22 @@ export function ComposerPlusMenu({
     function onDoc(e: MouseEvent) {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     }
-    function onKey(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    }
     window.addEventListener("mousedown", onDoc);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey); };
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey, true); };
   }, [open]);
 
   useEffect(() => { if (!open) setView("menu"); }, [open]);
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative" data-composer-popover={open ? "open" : undefined}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

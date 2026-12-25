@@ -35,7 +35,7 @@ export const Route = createFileRoute("/app/conteudo")({
     channel: typeof search.channel === "string" && search.channel ? search.channel : undefined,
     post: typeof search.post === "string" && search.post ? search.post : undefined,
   }),
-  head: () => ({ meta: [{ title: `${brand.name} — Conteúdo Multicanal` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Contenido Multicanal` }] }),
   component: ConteudoPage,
 });
 

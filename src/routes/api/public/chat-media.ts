@@ -104,10 +104,15 @@ function buildUpstreamMediaResponse(
   const isActiveMime = ACTIVE_MIME_RE.test(contentType);
   const safeContentType = isActiveMime ? "application/octet-stream" : contentType;
 
+  const isPdfMime = safeContentType.toLowerCase().startsWith("application/pdf");
   const headers = new Headers();
   headers.set("Content-Type", safeContentType);
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  // Chrome bloquea el visor integrado de PDF dentro de <iframe> si la respuesta lleva CSP `sandbox`.
+  headers.set(
+    "Content-Security-Policy",
+    isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
+  );
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=3600");
@@ -202,10 +207,14 @@ function respondBase64Data(
   const safeMime = isActiveMime ? "application/octet-stream" : mime;
   const buf = Buffer.from(rawBase64, "base64");
 
+  const isPdfMime = safeMime.toLowerCase().startsWith("application/pdf");
   const headers = new Headers();
   headers.set("Content-Type", safeMime);
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  headers.set(
+    "Content-Security-Policy",
+    isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
+  );
   headers.set("Content-Length", String(buf.length));
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=3600");

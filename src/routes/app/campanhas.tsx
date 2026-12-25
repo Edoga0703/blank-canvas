@@ -33,7 +33,7 @@ import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/campanhas")({
   beforeLoad: ({ context }) => requirePermission(context, "campanhas.manage"),
-  head: () => ({ meta: [{ title: `${brand.name} — Campanhas` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Campañas` }] }),
   component: CampanhasPage,
 });
 

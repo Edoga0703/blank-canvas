@@ -7,7 +7,7 @@ export const Route = createFileRoute("/app/usuarios")({
   beforeLoad: ({ context }) => requirePermission(context, "configuracoes.team"),
   head: () => ({
     meta: [
-      { title: `${brand.name} — Usuários` },
+      { title: `${brand.name} — Usuarios` },
       { name: "description", content: "Gerencie usuários, funções e permissões da sua equipe." },
     ],
   }),

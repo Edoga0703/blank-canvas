@@ -45,7 +45,7 @@ export const Route = createFileRoute("/app/conexao")({
   validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
     tab: typeof search?.tab === "string" ? search.tab : undefined,
   }),
-  head: () => ({ meta: [{ title: `${brand.name} — Conexões` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Conexiones` }] }),
   component: ConexoesPage,
 });
 

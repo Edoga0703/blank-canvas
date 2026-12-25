@@ -143,7 +143,7 @@ export const Route = createFileRoute("/app/conversas")({
   },
   head: () => ({
     meta: [
-      { title: `${brand.name} — Conversas` },
+      { title: `${brand.name} — Conversaciones` },
       { name: "description", content: "Central de conversas e grupos do WhatsApp no Capiconversa." },
       { property: "og:title", content: `${brand.name} — Conversas` },
       { property: "og:description", content: "Central de conversas e grupos do WhatsApp no Capiconversa." },
@@ -1224,8 +1224,8 @@ function ConversasPage() {
       if (e.key === "Escape" && active && !e.defaultPrevented) {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
-        // No cerrar el hilo si hay un diálogo/lightbox/popover abierto o si hay borrador/adjunto pendiente
-        if (document.querySelector('[role="dialog"], [data-radix-popper-content-wrapper]')) return;
+        // No cerrar el hilo si hay un diálogo/lightbox/popover o menú del compositor abierto, o si hay borrador/adjunto pendiente
+        if (document.querySelector('[role="dialog"], [data-radix-popper-content-wrapper], [data-composer-popover="open"]')) return;
         if (composerHasDraftRef.current) return;
         setActive(null);
         (document.activeElement as HTMLElement | null)?.blur();

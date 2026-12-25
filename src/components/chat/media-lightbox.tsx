@@ -56,6 +56,7 @@ export function MediaLightbox() {
   const [media, setMedia] = useState<LightboxMedia | null>(null);
   const [zoom, setZoom] = useState(1);
   const [open, setOpen] = useState(false);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -64,15 +65,43 @@ export function MediaLightbox() {
       setOpen(true);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape" && open) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
     window.addEventListener(EVENT, onOpen as EventListener);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener(EVENT, onOpen as EventListener);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
-  }, []);
+  }, [open]);
+
+  // Chrome bloquea data:application/pdf dentro de <iframe>; convertimos a Blob URL temporal
+  useEffect(() => {
+    if (!open || !media?.url || !media.url.startsWith("data:application/pdf")) {
+      setPdfBlobUrl(null);
+      return;
+    }
+    let objUrl: string | null = null;
+    try {
+      const comma = media.url.indexOf(",");
+      if (comma !== -1) {
+        const bin = atob(media.url.slice(comma + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        objUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        setPdfBlobUrl(objUrl);
+      }
+    } catch {
+      setPdfBlobUrl(null);
+    }
+    return () => {
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [open, media?.url]);
 
   const lowerName = String(media?.nome || "").toLowerCase();
   const lowerUrl = String(media?.url || "").toLowerCase();
@@ -170,19 +199,19 @@ export function MediaLightbox() {
             isPdf ? (
               <div className="m-auto flex w-full flex-col gap-3">
                 <iframe
-                  src={media.url}
+                  src={pdfBlobUrl || media.url}
                   title={fileName}
                   className="h-[65vh] w-full rounded-xl border bg-white"
                 />
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <Button asChild size="sm" variant="outline">
-                    <a href={media.url} target="_blank" rel="noreferrer">
+                    <a href={pdfBlobUrl || media.url} target="_blank" rel="noreferrer">
                       <ExternalLink className="mr-1.5 size-4" />
                       {tr("Abrir en nueva pestaña", "Abrir em nova aba", "Open in new tab")}
                     </a>
                   </Button>
                   <Button asChild size="sm">
-                    <a href={downloadHref} download={fileName} target="_blank" rel="noreferrer">
+                    <a href={pdfBlobUrl || downloadHref} download={fileName} target="_blank" rel="noreferrer">
                       <Download className="mr-1.5 size-4" />
                       {tr("Descargar PDF", "Baixar PDF", "Download PDF")}
                     </a>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Pause } from "lucide-react";
+import { Loader2, Play, Pause } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
 
 function fmt(s: number) {
@@ -41,6 +41,7 @@ export function WhatsappAudio({
   const onErrorRef = useRef(onErrorProp);
   onErrorRef.current = onErrorProp;
   const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [dur, setDur] = useState(0);
   const [cur, setCur] = useState(0);
   const [speed, setSpeed] = useState<number>(1);
@@ -59,13 +60,21 @@ export function WhatsappAudio({
     const a = audioRef.current;
     if (!a) return;
     setPlaying(false);
+    setBuffering(false);
     setCur(0);
+    setDur(0);
     const onTime = () => setCur(a.currentTime);
-    const onLoaded = () => setDur(a.duration || 0);
-    const onEnd = () => { setPlaying(false); setCur(0); };
+    const onLoaded = () => {
+      if (Number.isFinite(a.duration) && a.duration > 0) setDur(a.duration);
+    };
+    const onPlaying = () => { setBuffering(false); setPlaying(true); };
+    const onWaiting = () => setBuffering(true);
+    const onCanPlay = () => setBuffering(false);
+    const onEnd = () => { setPlaying(false); setBuffering(false); setCur(0); };
     const onError = () => {
       console.warn("[WhatsappAudio] Error event on audio src:", src);
       setPlaying(false);
+      setBuffering(false);
       if (errorNotifiedForSrc.current !== src) {
         errorNotifiedForSrc.current = src;
         onErrorRef.current?.();
@@ -74,12 +83,18 @@ export function WhatsappAudio({
     a.addEventListener("timeupdate", onTime);
     a.addEventListener("loadedmetadata", onLoaded);
     a.addEventListener("durationchange", onLoaded);
+    a.addEventListener("playing", onPlaying);
+    a.addEventListener("waiting", onWaiting);
+    a.addEventListener("canplay", onCanPlay);
     a.addEventListener("ended", onEnd);
     a.addEventListener("error", onError);
     return () => {
       a.removeEventListener("timeupdate", onTime);
       a.removeEventListener("loadedmetadata", onLoaded);
       a.removeEventListener("durationchange", onLoaded);
+      a.removeEventListener("playing", onPlaying);
+      a.removeEventListener("waiting", onWaiting);
+      a.removeEventListener("canplay", onCanPlay);
       a.removeEventListener("ended", onEnd);
       a.removeEventListener("error", onError);
     };
@@ -91,16 +106,24 @@ export function WhatsappAudio({
     if (playing) {
       a.pause();
       setPlaying(false);
+      setBuffering(false);
     } else {
+      setBuffering(true);
       const playPromise = a.play();
       if (playPromise !== undefined) {
         playPromise
           .then(() => {
+            setBuffering(false);
             setPlaying(true);
           })
           .catch((err) => {
             console.warn("[WhatsappAudio] Play rejected:", err);
+            setBuffering(false);
             setPlaying(false);
+            if (err?.name !== "AbortError" && err?.name !== "NotAllowedError" && errorNotifiedForSrc.current !== src) {
+              errorNotifiedForSrc.current = src;
+              onErrorRef.current?.();
+            }
           });
       }
     }
@@ -128,7 +151,7 @@ export function WhatsappAudio({
         className={`shrink-0 size-9 rounded-full grid place-items-center transition ${btnColor}`}
         aria-label={playing ? tr("Pausar", "Pausar", "Pause") : tr("Reproducir", "Reproduzir", "Play")}
       >
-        {playing ? <Pause className="size-4" /> : <Play className="size-4 translate-x-[1px]" />}
+        {buffering ? <Loader2 className="size-4 animate-spin" /> : playing ? <Pause className="size-4" /> : <Play className="size-4 translate-x-[1px]" />}
       </button>
       <div className="flex-1 min-w-0">
         <div
@@ -161,7 +184,7 @@ export function WhatsappAudio({
       >
         {speed.toString().replace(".", ",")}x
       </button>
-      <audio ref={audioRef} src={src} preload="none" playsInline className="hidden" />
+      <audio ref={audioRef} src={src} preload="metadata" playsInline className="hidden" />
     </div>
   );
 }

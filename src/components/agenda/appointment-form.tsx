@@ -709,24 +709,35 @@ export function AppointmentForm({
               return dt.getTime() < Date.now() - 60_000;
             })();
             return (
-              <Button
-                className="flex-1"
-                onClick={() => {
-                  if (!validDate) {
-                    toast.error(tx("Fecha inválida (usa un año entre 2020 y 2099).", "Data inválida (use um ano entre 2020 e 2099).", "Invalid date (use a year between 2020 and 2099)."));
-                    return;
-                  }
-                  if (isPastNew) {
-                    toast.error(tx("No se puede crear una cita en una fecha u hora pasada.", "Não é possível agendar um compromisso no passado.", "Cannot schedule an appointment in the past."));
-                    return;
-                  }
-                  onSalvar(false);
-                }}
-                disabled={salvando || !validDate || isPastNew}
-              >
-                {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-                {tx("Guardar", "Salvar", "Save")}
-              </Button>
+              <div className="flex flex-1 flex-col gap-1.5">
+                {isPastNew && (
+                  <p role="alert" className="text-xs font-medium text-destructive">
+                    {tx(
+                      "No se puede agendar una cita en una fecha u hora pasada. Elige un horario futuro.",
+                      "Não é possível agendar um compromisso no passado. Escolha um horário futuro.",
+                      "Cannot schedule an appointment in the past. Choose a future time.",
+                    )}
+                  </p>
+                )}
+                <Button
+                  className="w-full"
+                  onClick={() => {
+                    if (!validDate) {
+                      toast.error(tx("Fecha inválida (usa un año entre 2020 y 2099).", "Data inválida (use um ano entre 2020 e 2099).", "Invalid date (use a year between 2020 and 2099)."));
+                      return;
+                    }
+                    if (isPastNew) {
+                      toast.error(tx("No se puede crear una cita en una fecha u hora pasada.", "Não é possível agendar um compromisso no passado.", "Cannot schedule an appointment in the past."));
+                      return;
+                    }
+                    onSalvar(false);
+                  }}
+                  disabled={salvando || !validDate || isPastNew}
+                >
+                  {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+                  {tx("Guardar", "Salvar", "Save")}
+                </Button>
+              </div>
             );
           })()}
         </div>

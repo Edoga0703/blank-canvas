@@ -57,7 +57,7 @@ export const Route = createFileRoute("/app/configuracoes")({
   validateSearch: (search: Record<string, unknown>): { tab?: string } => ({
     tab: typeof search?.tab === "string" ? search.tab : undefined,
   }),
-  head: () => ({ meta: [{ title: `${brand.name} — Configurações` }] }),
+  head: () => ({ meta: [{ title: `${brand.name} — Configuración` }] }),
   component: ConfigPage,
 });
 

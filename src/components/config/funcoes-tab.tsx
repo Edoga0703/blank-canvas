@@ -208,12 +208,47 @@ export function FuncoesTab() {
   const selCount = useMemo(() => countSelected(perms), [perms]);
   const totalCount = totalActions();
 
+  const moduleLabel = (m: ModuleDef) => {
+    switch (m.key) {
+      case "conversas": return tr("Conversaciones", "Conversas", "Conversations");
+      case "contatos": return tr("Contactos", "Contatos", "Contacts");
+      case "campanhas": return tr("Campañas", "Campanhas", "Campaigns");
+      case "templates": return tr("Plantillas HSM", "Templates HSM", "HSM Templates");
+      case "agendamentos": return tr("Agendamientos", "Agendamentos", "Appointments");
+      case "respostas_rapidas": return tr("Respuestas rápidas", "Respostas rápidas", "Quick replies");
+      case "conexao": return tr("Conexiones", "Conexões", "Connections");
+      case "configuracoes": return tr("Configuración", "Configurações", "Settings");
+      default: return m.label;
+    }
+  };
+  const actionLabel = (a: Action) => {
+    switch (a.key) {
+      case "view": return tr("Ver", "Visualizar", "View");
+      case "create": return tr("Crear", "Criar", "Create");
+      case "edit": return tr("Editar", "Editar", "Edit");
+      case "delete": return tr("Eliminar", "Excluir", "Delete");
+      case "toggle": return tr("Activar/Desactivar", "Ativar/Desativar", "Enable/Disable");
+      case "reply": return tr("Responder", "Responder", "Reply");
+      case "transfer": return tr("Transferir", "Transferir", "Transfer");
+      case "close": return tr("Cerrar", "Encerrar", "Close");
+      case "assign": return tr("Asumir", "Assumir", "Assign");
+      case "notes": return tr("Notas internas", "Notas internas", "Internal notes");
+      case "export": return tr("Exportar", "Exportar", "Export");
+      case "send": return tr("Enviar", "Disparar", "Send");
+      case "goals": return tr("Metas", "Metas", "Goals");
+      case "manage_users": return tr("Gestionar usuarios", "Gerenciar usuários", "Manage users");
+      case "manage_roles": return tr("Gestionar funciones", "Gerenciar funções", "Manage roles");
+      case "billing": return tr("Facturación", "Financeiro", "Billing");
+      default: return a.label;
+    }
+  };
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
       await save({ data: { id: editing?.id, nome, descricao, cor, base_role: baseRole, permissions: perms, ativo: true } });
-      toast.success(editing ? "Função atualizada" : "Função criada");
+      toast.success(editing ? tr("Función actualizada", "Função atualizada", "Role updated") : tr("Función creada", "Função criada", "Role created"));
       setOpen(false);
       await reload();
     } catch (e: any) { toast.error(e?.message); }
@@ -327,16 +362,16 @@ export function FuncoesTab() {
             </div>
 
             <div>
-              <Label>Descrição</Label>
-              <Textarea rows={2} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Descrição opcional da função" className="mt-1.5" />
+              <Label>{tr("Descripción", "Descrição", "Description")}</Label>
+              <Textarea rows={2} value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={tr("Descripción opcional de la función", "Descrição opcional da função", "Optional role description")} className="mt-1.5" />
             </div>
 
             <div>
-              <Label>Papel base</Label>
+              <Label>{tr("Rol base", "Papel base", "Base role")}</Label>
               <Select value={baseRole} onValueChange={(v) => setBaseRole(v as any)}>
                 <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="atendente">Atendente</SelectItem>
+                  <SelectItem value="atendente">{tr("Agente", "Atendente", "Agent")}</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
@@ -345,14 +380,14 @@ export function FuncoesTab() {
             <div>
               <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
                 <div>
-                  <Label>Permissões</Label>
-                  <div className="text-xs text-muted-foreground">{selCount} permissões selecionadas</div>
+                  <Label>{tr("Permisos", "Permissões", "Permissions")}</Label>
+                  <div className="text-xs text-muted-foreground">{tr(`${selCount} permisos seleccionados`, `${selCount} permissões selecionadas`, `${selCount} permissions selected`)}</div>
                 </div>
                 <div className="flex items-center gap-1 flex-wrap">
-                  <Button type="button" size="sm" variant="outline" onClick={() => applyPreset("atendente")}>Atendente</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => applyPreset("atendente")}>{tr("Agente", "Atendente", "Agent")}</Button>
                   <Button type="button" size="sm" variant="outline" onClick={() => applyPreset("supervisor")}>Supervisor</Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={selectAll}>Todas</Button>
-                  <Button type="button" size="sm" variant="ghost" onClick={clearAll}>Limpar</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={selectAll}>{tr("Todos", "Todas", "All")}</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={clearAll}>{tr("Limpiar", "Limpar", "Clear")}</Button>
                 </div>
               </div>
 
@@ -372,7 +407,7 @@ export function FuncoesTab() {
                           onCheckedChange={(v) => toggleModuleAll(m, !!v)}
                         />
                         <Icon className="size-4 text-muted-foreground" />
-                        <div className="font-medium text-sm flex-1">{m.label}</div>
+                        <div className="font-medium text-sm flex-1">{moduleLabel(m)}</div>
                         <Badge variant={enabled ? "default" : "outline"} className="text-[11px] h-5">
                           {enabled}/{m.actions.length}
                         </Badge>
@@ -394,8 +429,7 @@ export function FuncoesTab() {
                                 className="mt-0.5"
                               />
                               <div className="min-w-0">
-                                <div className="text-sm font-medium leading-tight">{a.label}</div>
-                                <div className="text-xs text-muted-foreground">{a.desc}</div>
+                                <div className="text-sm font-medium leading-tight">{actionLabel(a)}</div>
                               </div>
                             </label>
                           ))}
@@ -409,12 +443,12 @@ export function FuncoesTab() {
           </form>
 
           <DialogFooter className="px-6 py-4 border-t bg-muted/20 flex-row sm:justify-between items-center">
-            <div className="text-xs text-muted-foreground">{selCount} permissões selecionadas</div>
+            <div className="text-xs text-muted-foreground">{tr(`${selCount} permisos seleccionados`, `${selCount} permissões selecionadas`, `${selCount} permissions selected`)}</div>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
               <Button type="submit" disabled={busy} onClick={submit as any} style={{ background: cor }}>
                 {busy && <Loader2 className="size-4 mr-1.5 animate-spin" />}
-                {editing ? "Salvar" : "Salvar Função"}
+                {editing ? tr("Guardar", "Salvar", "Save") : tr("Guardar función", "Salvar Função", "Save role")}
               </Button>
             </div>
           </DialogFooter>

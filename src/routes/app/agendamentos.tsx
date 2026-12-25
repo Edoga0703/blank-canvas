@@ -60,7 +60,7 @@ export const Route = createFileRoute("/app/agendamentos")({
 
   head: () => ({
     meta: [
-      { title: `${brand.name} — Central de Agendamentos` },
+      { title: `${brand.name} — Central de Agendamientos` },
       { name: "description", content: "Organize compromissos, disponibilidade da equipe e mensagens programadas em um só lugar." },
       { property: "og:title", content: `${brand.name} — Central de Agendamentos` },
       { property: "og:description", content: "Agenda por dia, semana, mês e lista, com mensagens programadas no WhatsApp." },
