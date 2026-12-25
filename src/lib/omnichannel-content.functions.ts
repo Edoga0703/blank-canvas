@@ -771,7 +771,7 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
     const admin = supabaseAdmin as any;
 
     const COMMENT_SELECT =
-      "id,company_id,post_id,social_account_id,network,external_comment_id,external_post_id,parent_external_id,author_id,author_name,author_username,text,like_count,reply_count,is_hidden,is_own,status,raw,commented_at,created_at,updated_at,meta_content_posts(caption,permalink,media_url,thumbnail_url,archived_thumbnail_key,format,published_at)";
+      "id,company_id,post_id,social_account_id,network,external_comment_id,external_post_id,parent_external_id,author_id,author_name,author_username,text,like_count,reply_count,is_hidden,is_own,status,raw,commented_at,created_at,updated_at,meta_content_posts(caption,permalink,media_url,thumbnail_url,archived_media_key,archived_thumbnail_key,format,published_at,metrics_latest)";
 
     let q = admin
       .from("meta_content_comments")
@@ -853,7 +853,7 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
         .eq("status", "reported"),
       admin
         .from("meta_content_posts")
-        .select("id,network,format,caption,permalink,media_url,thumbnail_url,archived_thumbnail_key,published_at")
+        .select("id,network,format,caption,permalink,media_url,thumbnail_url,archived_media_key,archived_thumbnail_key,published_at,metrics_latest")
         .eq("company_id", companyId)
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(40),
@@ -970,12 +970,32 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       }
     }
 
+    const isVideoFormat = (fmt?: string | null, url?: string | null) => {
+      const f = String(fmt || "").toLowerCase();
+      return f === "video" || f === "reel" || /\.(mp4|mov|webm)(\?|$)/i.test(String(url || ""));
+    };
+
+    const resolvePostMedia = (postObj: any): string | null => {
+      if (!postObj) return null;
+      if (r2Enabled && postObj.archived_media_key) {
+        return createR2DownloadUrl(postObj.archived_media_key, 7200);
+      }
+      return postObj.media_url ?? null;
+    };
+
     const resolveThumb = (postObj: any): string | null => {
       if (!postObj) return null;
       if (r2Enabled && postObj.archived_thumbnail_key) {
         return createR2DownloadUrl(postObj.archived_thumbnail_key, 7200);
       }
-      return postObj.thumbnail_url ?? postObj.media_url ?? null;
+      if (r2Enabled && postObj.archived_media_key && !isVideoFormat(postObj.format, postObj.archived_media_key)) {
+        return createR2DownloadUrl(postObj.archived_media_key, 7200);
+      }
+      if (postObj.thumbnail_url) return postObj.thumbnail_url;
+      if (postObj.media_url && !isVideoFormat(postObj.format, postObj.media_url)) {
+        return postObj.media_url;
+      }
+      return null;
     };
 
     const mapRow = (r: any) => {
@@ -1019,10 +1039,14 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
         replied_at: r.status === "replied" ? (r.updated_at || null) : null,
         postCaption: r.meta_content_posts?.caption ?? null,
         permalink: r.meta_content_posts?.permalink ?? null,
-        postMediaUrl: r.meta_content_posts?.media_url ?? null,
+        postMediaUrl: resolvePostMedia(r.meta_content_posts),
         postThumbnailUrl: resolveThumb(r.meta_content_posts),
         postFormat: r.meta_content_posts?.format ?? null,
         postPublishedAt: r.meta_content_posts?.published_at ?? null,
+        postMetrics:
+          r.meta_content_posts?.metrics_latest && typeof r.meta_content_posts.metrics_latest === "object"
+            ? r.meta_content_posts.metrics_latest
+            : null,
         automationStatus: autoInfo?.status ?? null,
         automationReason: autoInfo?.reason ?? null,
         automationWorkflowId: autoInfo?.workflowId ?? null,
@@ -1042,7 +1066,9 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
       caption: (p.caption as string) || "",
       permalink: (p.permalink as string) || null,
       thumbnailUrl: resolveThumb(p),
+      mediaUrl: resolvePostMedia(p),
       publishedAt: (p.published_at as string) || null,
+      metrics: p.metrics_latest && typeof p.metrics_latest === "object" ? p.metrics_latest : null,
     }));
 
     const pendingCount = pendingRes?.count ?? 0;
@@ -1071,6 +1097,8 @@ export const listOmnichannelComments = createServerFn({ method: "POST" })
 export type CommentQuickTemplate = {
   id: string;
   label: string;
+  shortcut?: string;
+  favorito?: boolean;
   mode: "fixed" | "random";
   variants: string[];
 };
@@ -1079,6 +1107,8 @@ const DEFAULT_COMMENT_TEMPLATES: CommentQuickTemplate[] = [
   {
     id: "default-dm",
     label: "Pasar a DM / WhatsApp",
+    shortcut: "dm",
+    favorito: true,
     mode: "random",
     variants: [
       "¡Hola! Escríbenos directo por DM y te ayudamos en minutos.",
@@ -1089,6 +1119,8 @@ const DEFAULT_COMMENT_TEMPLATES: CommentQuickTemplate[] = [
   {
     id: "default-prices",
     label: "Planes y precios",
+    shortcut: "precios",
+    favorito: true,
     mode: "random",
     variants: [
       "¡Hola! Con gusto te enviamos nuestros planes disponibles por mensaje privado.",
@@ -1098,6 +1130,8 @@ const DEFAULT_COMMENT_TEMPLATES: CommentQuickTemplate[] = [
   {
     id: "default-support",
     label: "Soporte prioritario",
+    shortcut: "soporte",
+    favorito: true,
     mode: "fixed",
     variants: [
       "Lamentamos el inconveniente. Escríbenos por mensaje privado con tu cuenta o correo para revisarlo con prioridad.",
@@ -1112,7 +1146,7 @@ export const listCommentTemplates = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await (supabaseAdmin as any)
       .from("quick_reply")
-      .select("id, titulo, texto, ordem")
+      .select("id, titulo, texto, ordem, atalho, favorito")
       .eq("company_id", companyId)
       .eq("categoria", "__comment_templates__")
       .order("ordem", { ascending: true });
@@ -1123,6 +1157,9 @@ export const listCommentTemplates = createServerFn({ method: "POST" })
 
     const parsed: CommentQuickTemplate[] = [];
     for (const row of data) {
+      const cleanAtalho = String(row.atalho || "")
+        .replace(/^cmt_\d+_[a-z0-9]+$/i, "")
+        .trim();
       try {
         const obj = JSON.parse(String(row.texto || "{}"));
         const variants = Array.isArray(obj?.variants)
@@ -1134,6 +1171,8 @@ export const listCommentTemplates = createServerFn({ method: "POST" })
         parsed.push({
           id: String(row.id),
           label: String(row.titulo || "Plantilla").trim(),
+          shortcut: String(obj?.shortcut || cleanAtalho || "").trim() || undefined,
+          favorito: typeof obj?.favorito === "boolean" ? obj.favorito : Boolean(row.favorito),
           mode: obj?.mode === "fixed" ? "fixed" : "random",
           variants,
         });
@@ -1142,11 +1181,16 @@ export const listCommentTemplates = createServerFn({ method: "POST" })
           parsed.push({
             id: String(row.id),
             label: String(row.titulo || "Plantilla").trim(),
+            shortcut: cleanAtalho || undefined,
+            favorito: Boolean(row.favorito),
             mode: "fixed",
             variants: [String(row.texto).trim()],
           });
         }
       }
+    }
+    if (parsed.length && !parsed.some((p) => p.favorito)) {
+      for (let i = 0; i < Math.min(3, parsed.length); i++) parsed[i]!.favorito = true;
     }
     return { templates: parsed.length ? parsed : DEFAULT_COMMENT_TEMPLATES };
   });
@@ -1159,13 +1203,18 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
           .map((t, i) => ({
             id: String(t?.id || `tpl_${i}`).trim().slice(0, 64),
             label: String(t?.label || "").trim().slice(0, 60),
+            shortcut: String(t?.shortcut || "")
+              .toLowerCase()
+              .replace(/[^a-z0-9_-]/g, "")
+              .slice(0, 24),
+            favorito: Boolean(t?.favorito),
             mode: t?.mode === "fixed" ? ("fixed" as const) : ("random" as const),
             variants: Array.isArray(t?.variants)
               ? t.variants.map((v) => String(v || "").trim().slice(0, 2000)).filter(Boolean).slice(0, 15)
               : [],
           }))
           .filter((t) => t.label && t.variants.length > 0)
-          .slice(0, 12)
+          .slice(0, 20)
       : [],
   }))
   .handler(async ({ context, data }) => {
@@ -1186,16 +1235,22 @@ export const saveCommentTemplates = createServerFn({ method: "POST" })
       .eq("categoria", "__comment_templates__");
 
     if (data.templates.length > 0) {
+      const ts = Date.now().toString(36).slice(-4);
       const rowsToInsert = data.templates.map((t, idx) => ({
         company_id: companyId,
         user_id: context.userId,
-        atalho: `cmt_${idx + 1}_${Date.now().toString(36).slice(-4)}`,
+        atalho: `cmt_${idx + 1}_${ts}`,
         titulo: t.label,
         categoria: "__comment_templates__",
         tipo: "texto",
-        texto: JSON.stringify({ mode: t.mode, variants: t.variants }),
+        texto: JSON.stringify({
+          mode: t.mode,
+          variants: t.variants,
+          shortcut: t.shortcut || undefined,
+          favorito: Boolean(t.favorito),
+        }),
         ordem: idx,
-        favorito: false,
+        favorito: Boolean(t.favorito),
       }));
       const { error } = await admin.from("quick_reply").insert(rowsToInsert);
       if (error) {
