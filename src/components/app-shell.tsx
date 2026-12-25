@@ -209,6 +209,8 @@ export function AppShell({
 
   async function signOut() {
     resetTenantClientCaches();
+    const { clearMediaSession } = await import("@/lib/media-session");
+    await clearMediaSession();
     await supabase.auth.signOut();
     toast.success(t("auth.session_ended", undefined, "Sessão encerrada"));
     navigate({ to: "/entrar", replace: true });

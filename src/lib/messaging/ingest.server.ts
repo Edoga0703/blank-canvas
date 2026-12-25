@@ -149,11 +149,14 @@ async function persistMessage(
   }
 
   const firstAtt = event.attachments[0];
-  const safeMidiaUrl =
-    firstAtt?.storageUrl ||
-    (firstAtt?.providerUrl && !firstAtt.providerUrl.startsWith("data:")
-      ? firstAtt.providerUrl
-      : null);
+  // Si el adjunto ya se archivó en R2 (storageKey presente), no guardar la URL efímera del proveedor
+  // en mensagens.midia_url para que se genere /api/public/chat-media respaldado por R2.
+  const safeMidiaUrl = firstAtt?.storageKey
+    ? (firstAtt.storageUrl || null)
+    : (firstAtt?.storageUrl ||
+      (firstAtt?.providerUrl && !firstAtt.providerUrl.startsWith("data:")
+        ? firstAtt.providerUrl
+        : null));
 
   // Limpiar data URI gigante del raw_payload antes de guardarlo en PostgreSQL
   const sanitizedRaw =
@@ -855,13 +858,16 @@ export async function ingestMessagingEvent(request: IngestRequest) {
   try {
     let normalized = await getMessagingProvider(request.provider).normalizeEvent(request.raw);
     if (request.provider === "dapi" || request.provider === "dapi_official") {
-      const [{ archiveProviderAttachment }, { dapiDownloadMedia }] = await Promise.all([
+      const [{ archiveProviderAttachment }, { dapiDownloadMedia }, { fetchSafeWithRedirects, readResponseBytesCapped }] = await Promise.all([
         import("@/lib/messaging/media-archive.server"),
         import("@/lib/dapi.server"),
+        import("@/lib/storage/media-fetch.server"),
       ]);
       normalized = await Promise.all(
         normalized.map(async (event) => {
-          if (event.type !== "message" || !event.attachments.length) return event;
+          // Durante history sync masivo no bloquear el webhook descargando archivos antiguos;
+          // chat-media.ts los sirve y archiva en R2 bajo demanda en la primera apertura.
+          if (event.type !== "message" || !event.attachments.length || event.isHistorySync) return event;
           const attachments = await Promise.all(
             event.attachments.map(async (attachment) => {
               if (attachment.storageKey) return attachment;
@@ -888,63 +894,29 @@ export async function ingestMessagingEvent(request: IngestRequest) {
                       };
                     }
                     if (url.startsWith("http")) {
-                      const { isSafeUrl } = await import("@/lib/public-security.server");
-                      if (!isSafeUrl(url)) {
-                        throw new Error("URL de adjunto D-API bloqueada por política SSRF");
-                      }
-                      const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
-                      await assertSafeWebhookUrlWithDns(url);
-                      const res = await fetch(url, {
-                        redirect: "manual",
-                        signal: AbortSignal.timeout(15_000),
+                      const fetched = await fetchSafeWithRedirects(url, {
+                        maxHops: 2,
+                        timeoutMs: 10_000,
                       });
-                      if (res.ok) {
-                        const declaredLen = Number(res.headers.get("content-length") || 0);
-                        if (Number.isFinite(declaredLen) && declaredLen > MAX_INGEST_MEDIA_BYTES) {
-                          throw new Error("Adjunto D-API excede el límite de 25 MB");
+                      if (fetched.response?.ok) {
+                        const bytes = await readResponseBytesCapped(fetched.response, MAX_INGEST_MEDIA_BYTES);
+                        if (bytes && bytes.byteLength > 0) {
+                          return {
+                            bytes,
+                            mimeType: fetched.response.headers.get("content-type") || item.mimeType,
+                            fileName: item.fileName,
+                          };
                         }
-                        const reader = res.body?.getReader();
-                        let bytes: Uint8Array;
-                        if (reader) {
-                          const chunks: Uint8Array[] = [];
-                          let total = 0;
-                          try {
-                            while (true) {
-                              const { done, value } = await reader.read();
-                              if (done) break;
-                              if (value) {
-                                total += value.byteLength;
-                                if (total > MAX_INGEST_MEDIA_BYTES) {
-                                  await reader.cancel().catch(() => null);
-                                  throw new Error("Adjunto D-API excede el límite de 25 MB");
-                                }
-                                chunks.push(value);
-                              }
-                            }
-                          } finally {
-                            reader.releaseLock();
-                          }
-                          bytes = new Uint8Array(total);
-                          let offset = 0;
-                          for (const c of chunks) {
-                            bytes.set(c, offset);
-                            offset += c.byteLength;
-                          }
-                        } else {
-                          bytes = new Uint8Array(await res.arrayBuffer());
-                          if (bytes.byteLength > MAX_INGEST_MEDIA_BYTES) {
-                            throw new Error("Adjunto D-API excede el límite de 25 MB");
-                          }
-                        }
-                        return {
-                          bytes,
-                          mimeType: res.headers.get("content-type") || item.mimeType,
-                          fileName: item.fileName,
-                        };
                       }
                     }
                     if (item.externalId) {
-                      const dl = await dapiDownloadMedia(connection.instance_name, item.externalId);
+                      const dapiSessionId = connection.external_connection_id || connection.instance_name;
+                      const dl = await dapiDownloadMedia(
+                        dapiSessionId,
+                        item.externalId,
+                        { mimetype: item.mimeType || undefined },
+                        connection.instance_token,
+                      );
                       if (dl?.base64) {
                         const rawB64 = dl.base64.includes(",") ? dl.base64.split(",")[1] : dl.base64;
                         return {

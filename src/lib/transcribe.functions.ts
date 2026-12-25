@@ -147,7 +147,7 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
 
     const { data: msg } = await supabase
       .from("mensagens")
-      .select("id,midia_url,midia_tipo,midia_mime")
+      .select("id,midia_url,midia_tipo,midia_mime,midia_nome,provider,instance_id,whatsapp_message_id")
       .eq("id", data.messageId)
       .eq("company_id", companyId)
       .maybeSingle();
@@ -161,7 +161,7 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
     // 1. Tentar carregar de message_attachments (Google Drive se cold_drive; senão Cloudflare R2)
     const { data: att } = await (supabaseAdmin as any)
       .from("message_attachments")
-      .select("storage_key, storage_account_id, storage_tier, cold_storage_file_id, provider_url, mime_type")
+      .select("id, storage_key, storage_account_id, storage_tier, cold_storage_file_id, provider_url, mime_type")
       .eq("mensagem_id", data.messageId)
       .eq("company_id", companyId)
       .maybeSingle();
@@ -195,90 +195,114 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
       }
     }
 
-    // 2. Tentar decodificar data URI ou baixar de URL direta
-    if (!buf && msg.midia_url) {
-      const MAX_AUDIO_URL_BYTES = 15 * 1024 * 1024;
+    // 2. Tentar decodificar data URI ou baixar de URL direta (att.provider_url ou msg.midia_url) seguindo 302 seguro
+    const MAX_AUDIO_URL_BYTES = 15 * 1024 * 1024;
+    const candidateAudioUrls: string[] = [];
+    if (att?.provider_url && typeof att.provider_url === "string" && att.provider_url.startsWith("http")) {
+      candidateAudioUrls.push(att.provider_url);
+    }
+    if (msg.midia_url && typeof msg.midia_url === "string") {
       if (msg.midia_url.startsWith("data:")) {
-        const commaIdx = msg.midia_url.indexOf(",");
-        if (commaIdx !== -1) {
-          const b64 = msg.midia_url.slice(commaIdx + 1);
-          if (b64.length <= Math.ceil((24 * 1024 * 1024 * 4) / 3) + 16) {
-            buf = Uint8Array.from(Buffer.from(b64, "base64"));
+        if (!buf) {
+          const commaIdx = msg.midia_url.indexOf(",");
+          if (commaIdx !== -1) {
+            const b64 = msg.midia_url.slice(commaIdx + 1);
+            if (b64.length <= Math.ceil((24 * 1024 * 1024 * 4) / 3) + 16) {
+              buf = Uint8Array.from(Buffer.from(b64, "base64"));
+            }
           }
         }
-      } else if (msg.midia_url.startsWith("http://") || msg.midia_url.startsWith("https://")) {
+      } else if (
+        (msg.midia_url.startsWith("http://") || msg.midia_url.startsWith("https://")) &&
+        !candidateAudioUrls.includes(msg.midia_url)
+      ) {
+        candidateAudioUrls.push(msg.midia_url);
+      }
+    }
+
+    if (!buf && candidateAudioUrls.length > 0) {
+      const { fetchSafeWithRedirects, readResponseBytesCapped } = await import("@/lib/storage/media-fetch.server");
+      for (const candidateUrl of candidateAudioUrls) {
         try {
-          const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
-          const { assertSafeWebhookUrlWithDns } = await import("@/lib/automations/http-security.server");
-          let currentUrl = msg.midia_url;
-          let fRes: Response | null = null;
-          for (let hop = 0; hop <= 2; hop++) {
-            if (!isSafeUrl(currentUrl)) {
-              console.warn("[transcribe] URL bloqueada por política SSRF:", currentUrl);
-              fRes = null;
-              break;
-            }
-            await assertSafeWebhookUrlWithDns(currentUrl);
-            const resp = await fetch(currentUrl, {
-              redirect: "manual",
-              signal: AbortSignal.timeout(20_000),
-            });
-            if (resp.status >= 300 && resp.status < 400) {
-              const loc = resp.headers.get("location");
-              if (!loc || hop === 2) {
-                fRes = null;
-                break;
-              }
-              currentUrl = new URL(loc, currentUrl).toString();
-              continue;
-            }
-            fRes = resp;
-            break;
-          }
-          if (fRes?.ok) {
-            const declaredLen = Number(fRes.headers.get("content-length") || 0);
-            if (!Number.isFinite(declaredLen) || declaredLen <= MAX_AUDIO_URL_BYTES) {
-              const reader = fRes.body?.getReader();
-              if (reader) {
-                const chunks: Uint8Array[] = [];
-                let total = 0;
-                let exceeded = false;
+          const fetched = await fetchSafeWithRedirects(candidateUrl, {
+            maxHops: 2,
+            timeoutMs: 20_000,
+          });
+          if (fetched.response?.ok) {
+            const downloaded = await readResponseBytesCapped(fetched.response, MAX_AUDIO_URL_BYTES);
+            if (downloaded && downloaded.byteLength > 0) {
+              buf = downloaded;
+              const ct = fetched.response.headers.get("content-type");
+              if (ct) mime = ct.split(";")[0];
+              // Auto-curación en R2 para que próximas aperturas y transcripciones salgan directo de R2
+              if (!att?.storage_key) {
                 try {
-                  while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    if (value) {
-                      total += value.byteLength;
-                      if (total > MAX_AUDIO_URL_BYTES) {
-                        exceeded = true;
-                        await reader.cancel().catch(() => null);
-                        break;
-                      }
-                      chunks.push(value);
-                    }
+                  const { storeMediaObject } = await import("@/lib/storage/r2.server");
+                  const stored = await storeMediaObject({
+                    companyId,
+                    bytes: buf,
+                    mimeType: mime,
+                    fileName: msg.midia_nome || "audio.ogg",
+                  });
+                  if (att?.id) {
+                    await (supabaseAdmin as any)
+                      .from("message_attachments")
+                      .update({
+                        storage_tier: "hot_r2",
+                        storage_account_id: stored.storageAccountId ?? null,
+                        storage_key: stored.storageKey,
+                        storage_url: stored.storageUrl,
+                        mime_type: stored.mimeType,
+                        file_name: stored.fileName,
+                        size_bytes: stored.sizeBytes,
+                        sha256: stored.sha256,
+                      })
+                      .eq("id", att.id)
+                      .eq("company_id", companyId);
                   }
-                } finally {
-                  reader.releaseLock();
-                }
-                if (!exceeded && total > 0) {
-                  buf = new Uint8Array(total);
-                  let offset = 0;
-                  for (const c of chunks) {
-                    buf.set(c, offset);
-                    offset += c.byteLength;
-                  }
-                }
-              } else {
-                const ab = await fRes.arrayBuffer();
-                if (ab.byteLength <= MAX_AUDIO_URL_BYTES) {
-                  buf = new Uint8Array(ab);
+                } catch {
+                  // best-effort
                 }
               }
+              break;
             }
           }
         } catch (e) {
           console.warn("[transcribe] Erro ao baixar URL de mídia:", e);
         }
+      }
+    }
+
+    // 2b. Se ainda não obtido e for áudio D-API, baixar direto pelo wamid
+    if (!buf && (!msg.provider || msg.provider === "dapi" || msg.provider === "dapi_official") && msg.whatsapp_message_id) {
+      try {
+        let inst: { instance_name: string; external_connection_id?: string | null; instance_token?: string | null } | null = null;
+        if (msg.instance_id) {
+          const { data: exactInst } = await (supabaseAdmin as any)
+            .from("whatsapp_instances")
+            .select("instance_name,external_connection_id,instance_token")
+            .eq("id", msg.instance_id)
+            .eq("company_id", companyId)
+            .in("provider", ["dapi", "dapi_official"])
+            .maybeSingle();
+          if (exactInst?.instance_name) inst = exactInst;
+        }
+        if (inst?.instance_name) {
+          const { dapiDownloadMedia } = await import("./dapi.server");
+          const dl = await dapiDownloadMedia(
+            inst.external_connection_id || inst.instance_name,
+            String(msg.whatsapp_message_id),
+            { mimetype: mime },
+            inst.instance_token,
+          );
+          if (dl?.base64) {
+            const rawB64 = dl.base64.includes(",") ? dl.base64.split(",")[1] : dl.base64;
+            buf = Uint8Array.from(Buffer.from(rawB64, "base64"));
+            if (dl.mimetype) mime = dl.mimetype.split(";")[0];
+          }
+        }
+      } catch (e) {
+        console.warn("[transcribe] Erro ao baixar áudio via D-API:", e);
       }
     }
 

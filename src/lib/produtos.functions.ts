@@ -142,7 +142,7 @@ export const deleteProduto = createServerFn({ method: "POST" })
 // Buckets reales con prefijo ${companyId}/ demostrado en código:
 // chat-media (crm.tsx, respostas-rapidas.tsx), campaign-media (campaigns.functions.ts),
 // public-media (meta-publish.functions.ts). 'catalog'/'produtos' no existen como buckets.
-const ALLOWED_CATALOG_LEGACY_BUCKETS = new Set(["chat-media", "campaign-media", "public-media"]);
+const ALLOWED_CATALOG_LEGACY_BUCKETS = new Set(["chat-media", "campaign-media", "public-media", "produtos"]);
 
 function getConfiguredSupabaseOrigins(): Set<string> {
   // Mismo orden de resolución que src/integrations/supabase/client.server.ts:32-47

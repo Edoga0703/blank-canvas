@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 function fmt(s: number) {
   if (!isFinite(s) || s < 0) s = 0;
@@ -25,8 +26,20 @@ function makeBars(url: string, n = 42): number[] {
 
 const SPEEDS = [1, 1.5, 2] as const;
 
-export function WhatsappAudio({ src, outbound }: { src: string; outbound: boolean }) {
+export function WhatsappAudio({
+  src,
+  outbound,
+  onError: onErrorProp,
+}: {
+  src: string;
+  outbound: boolean;
+  onError?: () => void;
+}) {
+  const { tr } = useLanguage();
   const audioRef = useRef<HTMLAudioElement>(null);
+  const errorNotifiedForSrc = useRef<string | null>(null);
+  const onErrorRef = useRef(onErrorProp);
+  onErrorRef.current = onErrorProp;
   const [playing, setPlaying] = useState(false);
   const [dur, setDur] = useState(0);
   const [cur, setCur] = useState(0);
@@ -53,6 +66,10 @@ export function WhatsappAudio({ src, outbound }: { src: string; outbound: boolea
     const onError = () => {
       console.warn("[WhatsappAudio] Error event on audio src:", src);
       setPlaying(false);
+      if (errorNotifiedForSrc.current !== src) {
+        errorNotifiedForSrc.current = src;
+        onErrorRef.current?.();
+      }
     };
     a.addEventListener("timeupdate", onTime);
     a.addEventListener("loadedmetadata", onLoaded);
@@ -109,7 +126,7 @@ export function WhatsappAudio({ src, outbound }: { src: string; outbound: boolea
         type="button"
         onClick={toggle}
         className={`shrink-0 size-9 rounded-full grid place-items-center transition ${btnColor}`}
-        aria-label={playing ? "Pausar" : "Reproduzir"}
+        aria-label={playing ? tr("Pausar", "Pausar", "Pause") : tr("Reproducir", "Reproduzir", "Play")}
       >
         {playing ? <Pause className="size-4" /> : <Play className="size-4 translate-x-[1px]" />}
       </button>
@@ -139,7 +156,7 @@ export function WhatsappAudio({ src, outbound }: { src: string; outbound: boolea
       <button
         type="button"
         onClick={cycleSpeed}
-        title="Velocidade de reprodução"
+        title={tr("Velocidad de reproducción", "Velocidade de reprodução", "Playback speed")}
         className={`shrink-0 h-6 min-w-[34px] px-1.5 rounded-full text-[11px] font-semibold tabular-nums transition ${btnColor}`}
       >
         {speed.toString().replace(".", ",")}x

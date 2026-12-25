@@ -158,14 +158,21 @@ export const encaminharMensagem = createServerFn({ method: "POST" })
     if (midiaTipo && (!midiaUrl || midiaUrl.startsWith("/api/public/chat-media"))) {
       const { data: att } = await (supabaseAdmin as any)
         .from("message_attachments")
-        .select("storage_key, storage_url, provider_url")
+        .select("storage_key, storage_account_id, storage_tier, cold_storage_file_id, storage_url, provider_url")
         .eq("mensagem_id", messageId)
         .eq("company_id", perfil.companyId)
         .limit(1)
         .maybeSingle();
-      if (att?.storage_key) {
-        const { createR2DownloadUrl } = await import("@/lib/storage/r2.server");
-        midiaUrl = createR2DownloadUrl(att.storage_key, 3600);
+      if (att?.storage_tier === "cold_drive" && att?.cold_storage_file_id) {
+        const [{ generateMediaToken }, { resolvePublicAppOrigin }] = await Promise.all([
+          import("@/routes/api/public/chat-media"),
+          import("@/lib/public-security.server"),
+        ]);
+        const { sig, exp } = generateMediaToken(messageId, perfil.companyId, 3600 * 1000);
+        midiaUrl = `${resolvePublicAppOrigin(undefined, { allowLocalhost: false })}/api/public/chat-media?id=${messageId}&cid=${perfil.companyId}&sig=${sig}&exp=${exp}`;
+      } else if (att?.storage_key) {
+        const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
+        midiaUrl = await resolveR2DownloadUrlAsync(att.storage_key, 3600, att.storage_account_id ?? null);
       } else if (att?.storage_url || att?.provider_url) {
         midiaUrl = att.storage_url || att.provider_url;
       }

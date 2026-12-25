@@ -9,6 +9,7 @@ import { getAccessInfo } from "@/lib/tenant";
 import { resolveEffectivePermissions } from "@/lib/permissions";
 import { registerTenantCacheReset, resetTenantClientCaches } from "@/lib/tenant-cache-reset";
 import { withJitter } from "@/lib/conversas-helpers";
+import { clearMediaSession, syncMediaSession } from "@/lib/media-session";
 
 type Ctx = {
   user: { id: string; email?: string | null };
@@ -323,6 +324,28 @@ function AppLayout() {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [ctx.user.id]);
+
+  // Sincroniza cookie HttpOnly (Path=/api/public/) para multimedia privada de la empresa activa
+  useEffect(() => {
+    const activeCompanyId = ctx.company?.id ?? null;
+    if (!activeCompanyId) return;
+    void syncMediaSession(activeCompanyId);
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN") {
+        void syncMediaSession(activeCompanyId, true);
+      } else if (event === "SIGNED_OUT") {
+        void clearMediaSession();
+      }
+    });
+    const onVis = () => {
+      if (!document.hidden) void syncMediaSession(activeCompanyId);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      authSub?.subscription?.unsubscribe();
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [ctx.user.id, ctx.company?.id]);
   if ((ctx.company?.status_cobranca === "suspenso" || blocked) && !ctx.impersonating) {
     return (
       <div className="min-h-screen grid place-items-center p-6 bg-background">
@@ -334,7 +357,7 @@ function AppLayout() {
               ? `Sua conta foi bloqueada pela administração${(ctx.company as any)?.admin_bloqueado_motivo ? `: ${(ctx.company as any).admin_bloqueado_motivo}` : ""}. Entre em contato com o suporte.`
               : `Sua conta foi suspensa por inadimplência. Regularize o pagamento para voltar a usar o ${ctx.company?.nome}.`}
           </p>
-          <Button onClick={async () => { resetTenantClientCaches(); await supabase.auth.signOut(); window.location.href = "/entrar"; }} variant="outline">
+          <Button onClick={async () => { resetTenantClientCaches(); await clearMediaSession(); await supabase.auth.signOut(); window.location.href = "/entrar"; }} variant="outline">
             Sair
           </Button>
         </div>
@@ -347,7 +370,7 @@ function AppLayout() {
         <div className="bg-destructive text-destructive-foreground text-sm px-4 py-2 flex items-center justify-between">
           <span>🛡️ Você está visualizando como <b>{ctx.company?.nome}</b> (impersonação).</span>
           <Button size="sm" variant="outline" className="h-7 bg-transparent border-white/30 text-white hover:bg-white/10"
-            onClick={() => { resetTenantClientCaches(); sessionStorage.removeItem("master_impersonate_company"); window.location.href = "/master/clientes"; }}>
+            onClick={async () => { resetTenantClientCaches(); await clearMediaSession(); sessionStorage.removeItem("master_impersonate_company"); window.location.href = "/master/clientes"; }}>
             Sair da impersonação
           </Button>
         </div>

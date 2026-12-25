@@ -482,20 +482,21 @@ export async function waSendAudio(
   options?: { allowHumanAgentTag?: boolean; replyToExternalMessageId?: string | null },
 ) {
   numero = assertSendableNumber(numero, inst.provider);
+  const deliveryUrl = await resolveDeliveryMediaUrl(audioBase64OrUrl);
   if (isMetaProvider(inst.provider)) {
     if (!inst.instance_token) throw new Error(`Token da Meta ausente para conexão ${inst.instance_name}`);
     await assertMetaWindowForInstance(inst, numero);
     const { metaSendMedia } = await import("./meta.server");
     return metaSendMedia(inst.instance_token, numero, {
       mediatype: "audio",
-      media: audioBase64OrUrl,
+      media: deliveryUrl,
     }, { allowHumanAgentTag: options?.allowHumanAgentTag });
   }
   if (inst.provider === "telegram") {
     if (!inst.instance_token) throw new Error(`Token do Telegram ausente para conexão ${inst.instance_name}`);
     const businessConnectionId = await getTelegramBusinessConnection(inst);
     const { tgSendAudio } = await import("./telegram.server");
-    return tgSendAudio(inst.instance_token, numero, audioBase64OrUrl, {
+    return tgSendAudio(inst.instance_token, numero, deliveryUrl, {
       businessConnectionId,
     });
   }
@@ -504,7 +505,6 @@ export async function waSendAudio(
       throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
     }
     await assertMetaWindowForInstance(inst, numero);
-    const deliveryUrl = await resolveDeliveryMediaUrl(audioBase64OrUrl);
     const { metaWaSendMedia } = await import("./meta-whatsapp.server");
     return metaWaSendMedia({
       phoneNumberId: inst.phone_number_id,
@@ -519,7 +519,7 @@ export async function waSendAudio(
     await assertMetaWindowForInstance(inst, numero);
   }
   const { dapiSendAudio } = await import("./dapi.server");
-  return dapiSendAudio(inst.instance_name, numero, audioBase64OrUrl, true, inst.instance_token);
+  return dapiSendAudio(inst.instance_name, numero, deliveryUrl, true, inst.instance_token);
 }
 
 export async function waSendLocation(

@@ -91,6 +91,7 @@ import { Route as MasterSistemaRouteImport } from './routes/master/sistema'
 import { Route as MasterSugestoesRouteImport } from './routes/master/sugestoes'
 import { Route as MasterSuporteRouteImport } from './routes/master/suporte'
 import { Route as WaCallbackRouteImport } from './routes/wa.callback'
+import { Route as ApiAuthMediaSessionRouteImport } from './routes/api/auth/media-session'
 import { Route as ApiPublicAiHealthRouteImport } from './routes/api/public/ai-health'
 import { Route as ApiPublicCatalogMediaRouteImport } from './routes/api/public/catalog-media'
 import { Route as ApiPublicChatMediaRouteImport } from './routes/api/public/chat-media'
@@ -563,6 +564,11 @@ const WaCallbackRoute = WaCallbackRouteImport.update({
   path: '/wa/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthMediaSessionRoute = ApiAuthMediaSessionRouteImport.update({
+  id: '/api/auth/media-session',
+  path: '/api/auth/media-session',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicAiHealthRoute = ApiPublicAiHealthRouteImport.update({
   id: '/api/public/ai-health',
   path: '/api/public/ai-health',
@@ -938,6 +944,7 @@ export interface FileRoutesByFullPath {
   '/master/suporte': typeof MasterSuporteRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master/': typeof MasterIndexRoute
+  '/api/auth/media-session': typeof ApiAuthMediaSessionRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
@@ -1072,6 +1079,7 @@ export interface FileRoutesByTo {
   '/master/suporte': typeof MasterSuporteRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master': typeof MasterIndexRoute
+  '/api/auth/media-session': typeof ApiAuthMediaSessionRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
@@ -1209,6 +1217,7 @@ export interface FileRoutesById {
   '/master/suporte': typeof MasterSuporteRoute
   '/wa/callback': typeof WaCallbackRoute
   '/master/': typeof MasterIndexRoute
+  '/api/auth/media-session': typeof ApiAuthMediaSessionRoute
   '/api/public/ai-health': typeof ApiPublicAiHealthRoute
   '/api/public/catalog-media': typeof ApiPublicCatalogMediaRoute
   '/api/public/chat-media': typeof ApiPublicChatMediaRoute
@@ -1347,6 +1356,7 @@ export interface FileRouteTypes {
     | '/master/suporte'
     | '/wa/callback'
     | '/master/'
+    | '/api/auth/media-session'
     | '/api/public/ai-health'
     | '/api/public/catalog-media'
     | '/api/public/chat-media'
@@ -1481,6 +1491,7 @@ export interface FileRouteTypes {
     | '/master/suporte'
     | '/wa/callback'
     | '/master'
+    | '/api/auth/media-session'
     | '/api/public/ai-health'
     | '/api/public/catalog-media'
     | '/api/public/chat-media'
@@ -1617,6 +1628,7 @@ export interface FileRouteTypes {
     | '/master/suporte'
     | '/wa/callback'
     | '/master/'
+    | '/api/auth/media-session'
     | '/api/public/ai-health'
     | '/api/public/catalog-media'
     | '/api/public/chat-media'
@@ -1708,6 +1720,7 @@ export interface RootRouteChildren {
   CsatTokenRoute: typeof CsatTokenRoute
   FSlugRoute: typeof FSlugRoute
   WaCallbackRoute: typeof WaCallbackRoute
+  ApiAuthMediaSessionRoute: typeof ApiAuthMediaSessionRoute
   ApiPublicAiHealthRoute: typeof ApiPublicAiHealthRoute
   ApiPublicCatalogMediaRoute: typeof ApiPublicCatalogMediaRoute
   ApiPublicChatMediaRoute: typeof ApiPublicChatMediaRoute
@@ -2335,6 +2348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WaCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/media-session': {
+      id: '/api/auth/media-session'
+      path: '/api/auth/media-session'
+      fullPath: '/api/auth/media-session'
+      preLoaderRoute: typeof ApiAuthMediaSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ai-health': {
       id: '/api/public/ai-health'
       path: '/api/public/ai-health'
@@ -2878,6 +2898,7 @@ const rootRouteChildren: RootRouteChildren = {
   CsatTokenRoute: CsatTokenRoute,
   FSlugRoute: FSlugRoute,
   WaCallbackRoute: WaCallbackRoute,
+  ApiAuthMediaSessionRoute: ApiAuthMediaSessionRoute,
   ApiPublicAiHealthRoute: ApiPublicAiHealthRoute,
   ApiPublicCatalogMediaRoute: ApiPublicCatalogMediaRoute,
   ApiPublicChatMediaRoute: ApiPublicChatMediaRoute,

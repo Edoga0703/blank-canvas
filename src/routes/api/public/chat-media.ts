@@ -88,7 +88,8 @@ function buildUpstreamMediaResponse(
   sourceHint: string,
   fallbackMime?: string | null,
   downloadName?: string | null,
-  bodyOverride?: ArrayBuffer | null,
+  bodyOverride?: Uint8Array | ArrayBuffer | null,
+  headOnly = false,
 ): Response {
   let contentType = upstream.headers.get("content-type") || fallbackMime || "application/octet-stream";
   if (contentType === "application/octet-stream" && fallbackMime && fallbackMime !== "application/octet-stream") {
@@ -110,6 +111,7 @@ function buildUpstreamMediaResponse(
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=3600");
+  headers.set("Vary", "Cookie");
 
   const contentLength = upstream.headers.get("content-length");
   if (contentLength) headers.set("Content-Length", contentLength);
@@ -125,62 +127,70 @@ function buildUpstreamMediaResponse(
     headers.set("Content-Disposition", "inline");
   }
 
+  if (headOnly) {
+    try {
+      void upstream.body?.cancel();
+    } catch {
+      // ignore
+    }
+    return new Response(null, { status: upstream.status, headers });
+  }
+
   if (bodyOverride) {
     headers.set("Content-Length", String(bodyOverride.byteLength));
-    return new Response(bodyOverride, { status: upstream.status, headers });
+    return new Response(bodyOverride as BodyInit, { status: upstream.status, headers });
   }
 
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 
-async function proxyStream(
+const EPHEMERAL_PROVIDER_HOST_RE = /(?:media\.d-api\.cloud|backblazeb2\.com|lookaside\.fbsbx\.com|cdninstagram\.com|fbcdn\.net)/i;
+const MAX_AUTO_ARCHIVE_BYTES = 20 * 1024 * 1024;
+
+async function tryProxyStream(
   targetUrl: string,
   req: Request,
   fallbackMime?: string | null,
-  downloadName?: string | null
-): Promise<Response> {
-  const { isSafeUrl } = await import("@/lib/agent-sandbox.server");
-  if (!isSafeUrl(targetUrl)) {
-    return new Response("Blocked unsafe media URL", { status: 403 });
-  }
+  downloadName?: string | null,
+  method: "GET" | "HEAD" = "GET",
+): Promise<Response | null> {
+  const { fetchSafeWithRedirects } = await import("@/lib/storage/media-fetch.server");
 
   const fetchHeaders: Record<string, string> = {};
-  const range = req.headers.get("range");
+  const range = method === "GET" ? req.headers.get("range") : null;
   if (range) {
     fetchHeaders["Range"] = range;
   }
 
-  let upstream = await fetch(targetUrl, {
+  let fetched = await fetchSafeWithRedirects(targetUrl, {
+    method,
     headers: fetchHeaders,
-    redirect: "manual",
-    signal: AbortSignal.timeout(25_000),
-  }).catch(() => null);
-  if (upstream && upstream.status >= 300 && upstream.status < 400) {
-    return new Response("Redirect blocked", { status: 403 });
-  }
-  if (!upstream || (!upstream.ok && upstream.status !== 206)) {
-    if (range) {
-      upstream = await fetch(targetUrl, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(25_000),
-      }).catch(() => null);
-      if (upstream && upstream.status >= 300 && upstream.status < 400) {
-        return new Response("Redirect blocked", { status: 403 });
-      }
-    }
+    maxHops: 2,
+    timeoutMs: 25_000,
+  });
+  let upstream = fetched.response;
+
+  if ((!upstream || (!upstream.ok && upstream.status !== 206)) && range) {
+    fetched = await fetchSafeWithRedirects(targetUrl, {
+      method,
+      maxHops: 2,
+      timeoutMs: 25_000,
+    });
+    upstream = fetched.response;
   }
 
   if (!upstream || (!upstream.ok && upstream.status !== 206)) {
-    return new Response("Media upstream error", { status: upstream?.status || 502 });
+    return null;
   }
 
-  return buildUpstreamMediaResponse(upstream, targetUrl, fallbackMime, downloadName, null);
+  return buildUpstreamMediaResponse(upstream, fetched.finalUrl || targetUrl, fallbackMime, downloadName, null, method === "HEAD");
 }
 
 function respondBase64Data(
   dataUri: string,
   fallbackMime?: string | null,
-  downloadName?: string | null
+  downloadName?: string | null,
+  headOnly = false,
 ): Response {
   const commaIdx = dataUri.indexOf(",");
   if (commaIdx === -1) return new Response("Invalid data URI", { status: 400 });
@@ -199,6 +209,7 @@ function respondBase64Data(
   headers.set("Content-Length", String(buf.length));
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", "private, max-age=3600");
+  headers.set("Vary", "Cookie");
 
   if (downloadName) {
     headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
@@ -208,26 +219,13 @@ function respondBase64Data(
     headers.set("Content-Disposition", "inline");
   }
 
-  return new Response(buf, {
+  return new Response(headOnly ? null : buf, {
     status: 200,
     headers,
   });
 }
 
-export const Route = createFileRoute("/api/public/chat-media")({
-  server: {
-    handlers: {
-      OPTIONS: async () => {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-            "Access-Control-Allow-Headers": "Authorization, Content-Type, Range",
-          },
-        });
-      },
-      GET: async ({ request }) => {
+async function handleChatMedia(request: Request, method: "GET" | "HEAD"): Promise<Response> {
         const url = new URL(request.url);
         const messageId = url.searchParams.get("id") || "";
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(messageId);
@@ -243,12 +241,20 @@ export const Route = createFileRoute("/api/public/chat-media")({
         const cid = url.searchParams.get("cid") || "";
         const authHeader = request.headers.get("authorization") || "";
 
-        // Blindaje Multi-Tenant (E-02): Requiere token HMAC v2 (con cid) o Bearer token
+        // Blindaje Multi-Tenant: acepta (1) HMAC v2 vigente, (2) cookie HttpOnly de sesión multimedia, o (3) Bearer JWT
         const tokenCheck = verifyMediaToken(messageId, cid, sig, exp);
         const isHmacValid = tokenCheck.valid;
         let authorizedCompanyId: string | null = tokenCheck.valid && !tokenCheck.legacyV1 ? cid : null;
 
         if (!isHmacValid) {
+          const { verifyMediaSessionFromRequest } = await import("@/lib/storage/media-session.server");
+          const cookieSession = verifyMediaSessionFromRequest(request);
+          if (cookieSession?.companyId) {
+            authorizedCompanyId = cookieSession.companyId;
+          }
+        }
+
+        if (!authorizedCompanyId && !isHmacValid) {
           if (!authHeader.startsWith("Bearer ")) {
             return new Response("Unauthorized", { status: 401 });
           }
@@ -299,7 +305,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
         // 1) Chequear message_attachments (Google Drive si cold_drive; si no, Cloudflare R2)
         let attQuery = (supabaseAdmin as any)
           .from("message_attachments")
-          .select("kind,storage_key,storage_url,provider_url,mime_type,file_name,company_id,storage_tier,cold_storage_file_id,storage_account_id")
+          .select("id,kind,storage_key,storage_url,provider_url,mime_type,file_name,company_id,storage_tier,cold_storage_file_id,storage_account_id")
           .eq("mensagem_id", messageId);
         if (authorizedCompanyId) {
           attQuery = attQuery.eq("company_id", authorizedCompanyId);
@@ -337,7 +343,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
           const { fetchGoogleDriveFileResponse } = await import("@/lib/storage/google-drive-vault.server");
           let driveRes = await fetchGoogleDriveFileResponse(
             attachment.cold_storage_file_id,
-            request.headers.get("range"),
+            method === "GET" ? request.headers.get("range") : null,
           );
           if (driveRes.status === 416 && request.headers.get("range")) {
             driveRes = await fetchGoogleDriveFileResponse(attachment.cold_storage_file_id, null);
@@ -351,15 +357,36 @@ export const Route = createFileRoute("/api/public/chat-media")({
             fallbackMime,
             isDownload ? downloadFileName : null,
             null,
+            method === "HEAD",
           );
         }
 
-        // Caso R2 con storage_key: resolución asíncrona para soportar múltiples cuentas sin depender de caché local
+        // Caso R2 con storage_key: redirigir 302 directo al Edge de R2 para tipos seguros (0 bytes en servidor),
+        // manteniendo proxy para descargas forzadas, MIMEs activos o HEAD.
         if (attachment?.storage_key) {
           const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
           const storageAccountId = (attachment as any)?.storage_account_id || null;
           const downloadUrl = await resolveR2DownloadUrlAsync(attachment.storage_key, 3600, storageAccountId);
-          return proxyStream(downloadUrl, request, fallbackMime, isDownload ? downloadFileName : null);
+          const isSafeDirectRedirect =
+            method === "GET" &&
+            !isDownload &&
+            !ACTIVE_MIME_RE.test(fallbackMime);
+
+          if (isSafeDirectRedirect) {
+            return new Response(null, {
+              status: 302,
+              headers: {
+                Location: downloadUrl,
+                "Cache-Control": "private, max-age=3000",
+                Vary: "Cookie",
+                "X-Content-Type-Options": "nosniff",
+              },
+            });
+          }
+
+          const proxied = await tryProxyStream(downloadUrl, request, fallbackMime, isDownload ? downloadFileName : null, method);
+          if (proxied) return proxied;
+          return new Response("Media upstream error", { status: 502 });
         }
 
         const serveDirectOrCatalog = async (candidate: string): Promise<Response | null> => {
@@ -368,13 +395,111 @@ export const Route = createFileRoute("/api/public/chat-media")({
             const parsed = parseCatalogMediaUrl(candidate);
             if (!parsed) return null;
             const r2Url = await resolveR2DownloadUrlAsync(parsed.storageKey, 3600, parsed.storageAccountId);
-            return proxyStream(r2Url, request, fallbackMime, isDownload ? downloadFileName : null);
+            if (method === "GET" && !isDownload && !ACTIVE_MIME_RE.test(fallbackMime)) {
+              return new Response(null, {
+                status: 302,
+                headers: {
+                  Location: r2Url,
+                  "Cache-Control": "private, max-age=3000",
+                  Vary: "Cookie",
+                  "X-Content-Type-Options": "nosniff",
+                },
+              });
+            }
+            return tryProxyStream(r2Url, request, fallbackMime, isDownload ? downloadFileName : null, method);
           }
           if (candidate.startsWith("data:")) {
-            return respondBase64Data(candidate, fallbackMime, isDownload ? downloadFileName : null);
+            return respondBase64Data(candidate, fallbackMime, isDownload ? downloadFileName : null, method === "HEAD");
           }
           if (candidate.startsWith("http")) {
-            return proxyStream(candidate, request, fallbackMime, isDownload ? downloadFileName : null);
+            // Auto-curación hacia R2: si es una URL efímera de proveedor sin storage_key,
+            // la descargamos siguiendo 302 seguros, la servimos y la preservamos en R2 para siempre.
+            const shouldAutoArchive =
+              method === "GET" &&
+              !request.headers.get("range") &&
+              !attachment?.storage_key &&
+              Boolean(msg?.company_id) &&
+              EPHEMERAL_PROVIDER_HOST_RE.test(candidate);
+
+            if (shouldAutoArchive && msg?.company_id) {
+              const { fetchSafeWithRedirects, readResponseBytesCapped } = await import("@/lib/storage/media-fetch.server");
+              const fetched = await fetchSafeWithRedirects(candidate, { maxHops: 2, timeoutMs: 25_000 });
+              const upstream = fetched.response;
+              if (!upstream || (!upstream.ok && upstream.status !== 206)) {
+                return null; // caer a Paso 3 (dapiDownloadMedia / metaWaDownloadMedia)
+              }
+              const declaredLen = Number(upstream.headers.get("content-length") || 0);
+              if (!Number.isFinite(declaredLen) || declaredLen <= MAX_AUTO_ARCHIVE_BYTES) {
+                const bytes = await readResponseBytesCapped(upstream, MAX_AUTO_ARCHIVE_BYTES);
+                if (bytes && bytes.byteLength > 0) {
+                  const resolvedMime = upstream.headers.get("content-type") || fallbackMime;
+                  try {
+                    const { storeMediaObject } = await import("@/lib/storage/r2.server");
+                    const stored = await storeMediaObject({
+                      companyId: msg.company_id,
+                      bytes,
+                      mimeType: resolvedMime,
+                      fileName: downloadFileName,
+                    });
+                    if (attachment?.id) {
+                      await (supabaseAdmin as any)
+                        .from("message_attachments")
+                        .update({
+                          storage_tier: "hot_r2",
+                          storage_account_id: stored.storageAccountId ?? null,
+                          storage_key: stored.storageKey,
+                          storage_url: stored.storageUrl,
+                          mime_type: stored.mimeType,
+                          file_name: stored.fileName,
+                          size_bytes: stored.sizeBytes,
+                          sha256: stored.sha256,
+                        })
+                        .eq("id", attachment.id)
+                        .eq("company_id", msg.company_id);
+                    } else {
+                      await (supabaseAdmin as any).from("message_attachments").upsert(
+                        {
+                          company_id: msg.company_id,
+                          mensagem_id: msg.id,
+                          attachment_key: stored.sha256,
+                          kind: msg.midia_tipo || (resolvedMime.startsWith("image/") ? "image" : "document"),
+                          storage_tier: "hot_r2",
+                          storage_account_id: stored.storageAccountId ?? null,
+                          storage_key: stored.storageKey,
+                          storage_url: stored.storageUrl,
+                          mime_type: stored.mimeType,
+                          file_name: stored.fileName,
+                          size_bytes: stored.sizeBytes,
+                          sha256: stored.sha256,
+                        },
+                        { onConflict: "mensagem_id,attachment_key" },
+                      );
+                    }
+                  } catch (archErr) {
+                    console.warn("[chat-media] Auto-archive to R2 warning:", archErr);
+                  }
+                  return buildUpstreamMediaResponse(
+                    upstream,
+                    fetched.finalUrl || candidate,
+                    fallbackMime,
+                    isDownload ? downloadFileName : null,
+                    bytes,
+                    false,
+                  );
+                }
+                return null;
+              }
+              return buildUpstreamMediaResponse(
+                upstream,
+                fetched.finalUrl || candidate,
+                fallbackMime,
+                isDownload ? downloadFileName : null,
+                null,
+                false,
+              );
+            }
+
+            return tryProxyStream(candidate, request, fallbackMime, isDownload ? downloadFileName : null, method);
           }
           return null;
         };
@@ -394,7 +519,8 @@ export const Route = createFileRoute("/api/public/chat-media")({
         // Caso mensagens.raw_payload
         const rawUrl = (msg?.raw_payload as any)?.data?.media_url || (msg?.raw_payload as any)?.data?.media_data?.early_media_url;
         if (rawUrl && typeof rawUrl === "string" && rawUrl.startsWith("http")) {
-          return proxyStream(rawUrl, request, fallbackMime, isDownload ? downloadFileName : null);
+          const res = await serveDirectOrCatalog(rawUrl);
+          if (res) return res;
         }
 
         // Caso mensagens.midia_url
@@ -425,20 +551,20 @@ export const Route = createFileRoute("/api/public/chat-media")({
         const isDapiMsg = !msg?.provider || msg.provider === "dapi" || msg.provider === "dapi_official";
         if (isDapiMsg && msg?.whatsapp_message_id && msg?.company_id) {
           try {
-            let inst: { instance_name: string } | null = null;
+            let inst: { instance_name: string; external_connection_id?: string | null; instance_token?: string | null } | null = null;
             if ((msg as any).instance_id) {
-              const { data: exactInst } = await supabaseAdmin
+              const { data: exactInst } = await (supabaseAdmin as any)
                 .from("whatsapp_instances")
-                .select("instance_name")
+                .select("instance_name,external_connection_id,instance_token")
                 .eq("id", (msg as any).instance_id)
                 .in("provider", ["dapi", "dapi_official"])
                 .maybeSingle();
               if (exactInst?.instance_name) inst = exactInst;
             }
             if (!inst) {
-              const { data: fallbackInst } = await supabaseAdmin
+              const { data: fallbackInst } = await (supabaseAdmin as any)
                 .from("whatsapp_instances")
-                .select("instance_name")
+                .select("instance_name,external_connection_id,instance_token")
                 .eq("company_id", msg.company_id)
                 .in("provider", ["dapi", "dapi_official"])
                 .order("updated_at", { ascending: false })
@@ -449,7 +575,12 @@ export const Route = createFileRoute("/api/public/chat-media")({
 
             if (inst?.instance_name) {
               const { dapiDownloadMedia } = await import("@/lib/dapi.server");
-              const dl = await dapiDownloadMedia(inst.instance_name, String(msg.whatsapp_message_id));
+              const dl = await dapiDownloadMedia(
+                inst.external_connection_id || inst.instance_name,
+                String(msg.whatsapp_message_id),
+                { mimetype: msg.midia_mime || undefined },
+                inst.instance_token,
+              );
               if (dl?.base64) {
                 const rawB64 = dl.base64.includes(",") ? dl.base64.split(",")[1] : dl.base64;
                 const buf = Buffer.from(rawB64, "base64");
@@ -494,6 +625,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
                 headers.set("Content-Length", String(buf.length));
                 headers.set("Accept-Ranges", "bytes");
                 headers.set("Cache-Control", "private, max-age=3600");
+                headers.set("Vary", "Cookie");
 
                 if (isDownload) {
                   headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadFileName)}"`);
@@ -503,7 +635,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
                   headers.set("Content-Disposition", "inline");
                 }
 
-                return new Response(buf, {
+                return new Response(method === "HEAD" ? null : buf, {
                   status: 200,
                   headers,
                 });
@@ -600,6 +732,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
                 headers.set("Content-Length", String(buf.length));
                 headers.set("Accept-Ranges", "bytes");
                 headers.set("Cache-Control", "private, max-age=3600");
+                headers.set("Vary", "Cookie");
                 headers.set(
                   "Content-Disposition",
                   isDownload
@@ -608,7 +741,7 @@ export const Route = createFileRoute("/api/public/chat-media")({
                       ? "attachment"
                       : "inline",
                 );
-                return new Response(buf, { status: 200, headers });
+                return new Response(method === "HEAD" ? null : buf, { status: 200, headers });
               }
             }
           } catch (e) {
@@ -666,7 +799,8 @@ export const Route = createFileRoute("/api/public/chat-media")({
 
                   const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
                   const dlUrl = await resolveR2DownloadUrlAsync(stored.storageKey, 3600, stored.storageAccountId);
-                  return proxyStream(dlUrl, request, stored.mimeType, isDownload ? downloadFileName : null);
+                  const proxied = await tryProxyStream(dlUrl, request, stored.mimeType, isDownload ? downloadFileName : null, method);
+                  if (proxied) return proxied;
                 }
               }
             }
@@ -676,7 +810,23 @@ export const Route = createFileRoute("/api/public/chat-media")({
         }
 
         return new Response("Media not found", { status: 404 });
+}
+
+export const Route = createFileRoute("/api/public/chat-media")({
+  server: {
+    handlers: {
+      OPTIONS: async () => {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, Range",
+          },
+        });
       },
+      HEAD: async ({ request }) => handleChatMedia(request, "HEAD"),
+      GET: async ({ request }) => handleChatMedia(request, "GET"),
     },
   },
 });

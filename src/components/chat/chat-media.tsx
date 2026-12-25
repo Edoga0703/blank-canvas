@@ -16,19 +16,31 @@ type Props = {
   onOpen?: (media: { url: string; tipo: string; nome?: string | null }) => void;
 };
 
+const EPHEMERAL_MEDIA_HOST_RE = /(?:backblazeb2\.com|d-api-media|media\.d-api\.cloud|lookaside\.fbsbx\.com|cdninstagram\.com|fbcdn\.net)/i;
+
+function needsChatMediaProxy(url: string | null | undefined): boolean {
+  if (!url) return true;
+  return EPHEMERAL_MEDIA_HOST_RE.test(url);
+}
+
 /**
  * Renderiza imagem/vídeo/áudio/sticker/documento do chat.
- * Se a URL direta não for informada ou expirar, recupera de forma segura
- * via server function autenticada (resolveChatMediaUrl).
+ * Usa /api/public/chat-media con cookie HttpOnly de sesión (sin 401 en chats antiguos)
+ * y mantiene recuperación segura vía server function si hay error puntual.
  */
 export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Props) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const resolveFn = useServerFn(resolveChatMediaUrl);
-  const [src, setSrc] = useState<string | null>(url);
+  const initialSrc = url && !needsChatMediaProxy(url)
+    ? url
+    : messageId
+      ? `/api/public/chat-media?id=${encodeURIComponent(messageId)}`
+      : null;
+  const [src, setSrc] = useState<string | null>(initialSrc);
   const [resolvedTipo, setResolvedTipo] = useState(tipo);
-  const [loading, setLoading] = useState(!url);
+  const [loading, setLoading] = useState(!initialSrc);
   const [failed, setFailed] = useState(false);
-  const [serverChecked, setServerChecked] = useState(Boolean(url));
+  const [serverChecked, setServerChecked] = useState(Boolean(initialSrc));
 
   const attempts = useRef(0);
   const recoverGen = useRef(0);
@@ -68,9 +80,15 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   useEffect(() => {
     attempts.current = 0;
     setServerChecked(false);
-    // Se a URL direta for do Backblaze B2 ou D-API sem CORS, recupera a rota proxied com suporte a Range
-    if (url && !url.includes("backblazeb2.com") && !url.includes("d-api-media")) {
+    // URLs efímeras/sin CORS (D-API, Backblaze B2, Meta lookaside/CDN) pasan directo por nuestro
+    // proxy /api/public/chat-media (autenticado por cookie HttpOnly y respaldado/auto-curado en R2).
+    if (url && !needsChatMediaProxy(url)) {
       setSrc(url);
+      setLoading(false);
+      setFailed(false);
+      setServerChecked(true);
+    } else if (messageId) {
+      setSrc(`/api/public/chat-media?id=${encodeURIComponent(messageId)}`);
       setLoading(false);
       setFailed(false);
       setServerChecked(true);
@@ -128,7 +146,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   if (resolvedTipo === "audio") {
     return (
       <div className="mb-1.5 -mx-1">
-        <WhatsappAudio src={src} outbound={!!outbound} />
+        <WhatsappAudio src={src} outbound={!!outbound} onError={() => void recover()} />
         <TranscribeButton messageId={messageId} />
       </div>
     );
@@ -143,7 +161,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
       >
         <img
           src={src}
-          alt={nome ?? "Imagem"}
+          alt={nome ?? tr("Imagen", "Imagem", "Image")}
           loading="lazy"
           className="rounded-lg max-h-64 w-auto"
           onError={() => void recover()}
@@ -164,7 +182,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
         />
         <button
           type="button"
-          title="Abrir em tela cheia"
+          title={tr("Abrir en pantalla completa", "Abrir em tela cheia", "Open fullscreen")}
           onClick={() => onOpen?.({ url: src!, tipo: "video", nome })}
           className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-black/50 text-white hover:bg-black/70"
         >
@@ -175,7 +193,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   }
 
   // Documentos (PDF, DOCX, etc.): Força download sem bloqueios de navegação ou CORS
-  const fileName = nome || "arquivo";
+  const fileName = nome || tr("archivo", "arquivo", "file");
 
   function handleDocumentClick(e: React.MouseEvent) {
     if (src && src.startsWith("data:")) {
@@ -209,7 +227,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
   const downloadHref = src.startsWith("data:")
     ? "#"
     : src.includes("/api/public/chat-media")
-    ? `${src}&download=1&filename=${encodeURIComponent(fileName)}`
+    ? `${src}${src.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(fileName)}`
     : src.includes("/storage/v1/object/sign/")
     ? `${src}${src.includes("?") ? "&" : "?"}download=${encodeURIComponent(fileName)}`
     : src;
@@ -222,7 +240,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
       target={src.startsWith("http") ? "_blank" : undefined}
       rel="noreferrer"
       className="flex items-center gap-2 mb-1.5 px-2.5 py-2 rounded-md bg-black/10 hover:bg-black/20 cursor-pointer transition-colors"
-      title={`Baixar ${fileName}`}
+      title={tr(`Descargar ${fileName}`, `Baixar ${fileName}`, `Download ${fileName}`)}
     >
       <FileText className="size-4 shrink-0 text-red-500" />
       <span className="truncate text-[12px] font-medium">{fileName}</span>
@@ -233,6 +251,7 @@ export function ChatMedia({ messageId, tipo, url, nome, outbound, onOpen }: Prop
 
 /** Botão "Transcrever" exibido sob os áudios quando o plugin ia-voz está instalado. */
 function TranscribeButton({ messageId }: { messageId: string }) {
+  const { tr } = useLanguage();
   const ativo = useCapacidadeAtiva("ia-voz");
   const transcribeFn = useServerFn(transcribeChatAudio);
   const [loading, setLoading] = useState(false);
@@ -258,9 +277,9 @@ function TranscribeButton({ messageId }: { messageId: string }) {
           try {
             const res: any = await transcribeFn({ data: { messageId } });
             if (res?.text) setText(res.text);
-            else setErro("Não consegui transcrever.");
+            else setErro(tr("No se pudo transcribir.", "Não consegui transcrever.", "Could not transcribe."));
           } catch (e: any) {
-            setErro(e?.message?.slice(0, 120) || "Falha ao transcrever.");
+            setErro(e?.message?.slice(0, 120) || tr("Error al transcribir.", "Falha ao transcrever.", "Failed to transcribe."));
           } finally {
             setLoading(false);
           }
@@ -268,7 +287,7 @@ function TranscribeButton({ messageId }: { messageId: string }) {
         className="flex items-center gap-1.5 rounded-md bg-black/10 px-2 py-1 text-[11px] font-medium hover:bg-black/20 disabled:opacity-60"
       >
         {loading ? <Loader2 className="size-3 animate-spin" /> : <AudioLines className="size-3" />}
-        {loading ? "Transcrevendo…" : "Transcrever"}
+        {loading ? tr("Transcribiendo…", "Transcrevendo…", "Transcribing…") : tr("Transcribir", "Transcrever", "Transcribe")}
       </button>
       {erro && <p className="mt-1 text-[11px] text-red-500">{erro}</p>}
     </div>
@@ -277,7 +296,7 @@ function TranscribeButton({ messageId }: { messageId: string }) {
 
 /**
  * Miniatura compacta (40x40) para el bloque de mensaje citado en burbujas y compositor.
- * Recupera automáticamente URLs firmadas desde R2/Storage si hace falta.
+ * Usa /api/public/chat-media con cookie HttpOnly cuando la URL es efímera o ausente.
  */
 export function QuotedMediaThumb({
   messageId,
@@ -289,31 +308,41 @@ export function QuotedMediaThumb({
   url?: string | null;
 }) {
   const resolveFn = useServerFn(resolveChatMediaUrl);
-  const needsRecover = !url || url.includes("backblazeb2.com") || url.includes("d-api-media");
-  const [src, setSrc] = useState<string | null>(needsRecover ? null : url ?? null);
+  const initialThumb = url && !needsChatMediaProxy(url)
+    ? url
+    : messageId
+      ? `/api/public/chat-media?id=${encodeURIComponent(messageId)}`
+      : null;
+  const [src, setSrc] = useState<string | null>(initialThumb);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
     setFailed(false);
-    const mustRecover = !url || url.includes("backblazeb2.com") || url.includes("d-api-media");
-    if (!mustRecover && url) {
+    if (url && !needsChatMediaProxy(url)) {
       setSrc(url);
       return () => { alive = false; };
     }
-    setSrc(null);
-    if (!messageId || (tipo !== "image" && tipo !== "sticker" && tipo !== "video")) {
+    if (messageId) {
+      setSrc(`/api/public/chat-media?id=${encodeURIComponent(messageId)}`);
       return () => { alive = false; };
     }
-    void resolveFn({ data: { messageId } })
-      .then((res: any) => {
-        if (alive && res?.url) setSrc(res.url);
-      })
-      .catch(() => {
-        if (alive) setFailed(true);
-      });
+    setSrc(null);
     return () => { alive = false; };
   }, [messageId, tipo, url]);
+
+  const handleThumbError = () => {
+    if (messageId && !failed) {
+      void resolveFn({ data: { messageId } })
+        .then((res: any) => {
+          if (res?.url && res.url !== src) setSrc(res.url);
+          else setFailed(true);
+        })
+        .catch(() => setFailed(true));
+    } else {
+      setFailed(true);
+    }
+  };
 
   if (tipo === "image" || tipo === "sticker") {
     if (src && !failed) {
@@ -321,7 +350,7 @@ export function QuotedMediaThumb({
         <img
           src={src}
           alt={tipo === "sticker" ? "Sticker" : "Imagen citada"}
-          onError={() => setFailed(true)}
+          onError={handleThumbError}
           className="size-10 rounded-md object-cover shrink-0 bg-black/10"
         />
       );

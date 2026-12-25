@@ -229,7 +229,21 @@ export const Bubble = memo(function Bubble({
                   <Smile className="mr-2 size-4" />
                   {t("chat.react", undefined, "Reagir")}
                 </DropdownMenuItem>
-                {media?.url && <DropdownMenuItem onClick={() => { const a = document.createElement("a"); a.href = media.url; a.download = media.nome || "arquivo"; a.target = "_blank"; a.click(); }}><Download className="mr-2 size-4" />{t("chat.download", undefined, "Baixar")}</DropdownMenuItem>}
+                {media?.url && <DropdownMenuItem onClick={() => {
+                  const fname = media.nome || "archivo";
+                  const isEphemeral = /(?:backblazeb2\.com|d-api-media|media\.d-api\.cloud|lookaside\.fbsbx\.com|cdninstagram\.com|fbcdn\.net)/i.test(media.url);
+                  const href = isEphemeral
+                    ? `/api/public/chat-media?id=${encodeURIComponent(m.id)}&download=1&filename=${encodeURIComponent(fname)}`
+                    : media.url.includes("/api/public/chat-media")
+                      ? `${media.url}${media.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(fname)}`
+                      : media.url;
+                  const a = document.createElement("a");
+                  a.href = href;
+                  a.download = fname;
+                  a.target = "_blank";
+                  a.rel = "noreferrer";
+                  a.click();
+                }}><Download className="mr-2 size-4" />{t("chat.download", undefined, "Baixar")}</DropdownMenuItem>}
                 {canEdit && <DropdownMenuItem onClick={() => { setEditText(m.texto); setEditing(true); }}><Pencil className="mr-2 size-4" />{t("common.edit", undefined, "Editar")}</DropdownMenuItem>}
                 {canDelete && (
                   <>
