@@ -1816,8 +1816,8 @@ function AutomacaoCanvasInner() {
 
       if (typeKey === "messaging.send_text") {
         nodeType = "actionNode";
-        nodeName = "Enviar Mensagem";
-        initialConfig = { text: "Olá! Como podemos te ajudar?", connectionPolicy: "same_as_trigger" };
+        nodeName = tr("Enviar Mensaje", "Enviar Mensagem", "Send Message");
+        initialConfig = { text: tr("¡Hola! ¿Cómo podemos ayudarte?", "Olá! Como podemos te ajudar?", "Hi! How can we help you?"), connectionPolicy: "same_as_trigger" };
       } else if (typeKey === "messaging.handoff_to_ai") {
         nodeType = "actionNode";
         nodeName = "Transmitir para IA";
@@ -1856,8 +1856,8 @@ function AutomacaoCanvasInner() {
         initialConfig = { unit: "minutes", amount: 15 };
       } else if (typeKey === "telegram.send_business_reply") {
         nodeType = "actionNode";
-        nodeName = "Telegram: Responder em Business";
-        initialConfig = { text: "Olá! Obrigado pelo contato via Telegram." };
+        nodeName = tr("Telegram: Responder en Business", "Telegram: Responder em Business", "Telegram: Business Reply");
+        initialConfig = { text: tr("¡Hola! Gracias por contactarnos por Telegram.", "Olá! Obrigado pelo contato via Telegram.", "Hi! Thanks for contacting us on Telegram.") };
       } else if (typeKey === "telegram.publish_to_channel") {
         nodeType = "actionNode";
         nodeName = "Telegram: Publicar no Canal";

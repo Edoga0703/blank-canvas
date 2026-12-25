@@ -170,6 +170,7 @@ function ConversasPage() {
       case "sem_responsavel": return t("chat.filter_unassigned", undefined, "Sin Responsable");
       case "ia_ativa": return t("chat.filter_ai", undefined, "Atención IA");
       case "resolvidas": return t("chat.filter_closed", undefined, "Cerradas");
+      case "arquivadas": return tr("Archivadas", "Arquivadas", "Archived");
     }
   };
   const getQuickLabel = (key: Filter) => {
@@ -415,6 +416,13 @@ function ConversasPage() {
   const [inboxHasMore, setInboxHasMore] = useState(false);
   const [loadingMoreInbox, setLoadingMoreInbox] = useState(false);
   const [serverWaitingCount, setServerWaitingCount] = useState<number | null>(null);
+  const [serverFolderCounts, setServerFolderCounts] = useState<{
+    todas: number;
+    nao_lidas: number;
+    minhas: number;
+    sem_responsavel: number;
+    arquivadas: number;
+  } | null>(null);
   const loadingMoreInboxRef = useRef(false);
   const inboxMoreSentinelRef = useRef<HTMLLIElement>(null);
 
@@ -1238,7 +1246,7 @@ function ConversasPage() {
     "id,numero,contato_nome,direcao,autor,texto,created_at,user_id,remetente_nome,midia_url,midia_tipo,midia_mime,midia_nome,reacao,editado_em,deletado_em,whatsapp_message_id,reply_to_id,status_envio,provider,instance_id";
 
   const CARD_COLS =
-    "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,ultima_direcao,ultima_mensagem,created_at";
+    "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,ultima_direcao,ultima_mensagem,created_at,archived_at";
 
   // Paginação por cursor (keyset): OFFSET profundo fazia o banco reler tudo a
   // cada página e era a principal causa da lentidão ao abrir Conversas.
@@ -1367,7 +1375,44 @@ function ConversasPage() {
 
   async function runAction(numero: string, action: any) {
     try {
-      await chatActionFn({ data: { numero, action } });
+      const res: any = await chatActionFn({ data: { numero, action } });
+      if (action === "arquivar") {
+        const ts = res?.archived_at || new Date().toISOString();
+        setCards((prev) => ({
+          ...prev,
+          [numero]: { ...(prev[numero] ?? { numero }), archived_at: ts } as any,
+        }));
+        setServerFolderCounts((prev) =>
+          prev
+            ? {
+                ...prev,
+                todas: Math.max(0, prev.todas - 1),
+                arquivadas: prev.arquivadas + 1,
+              }
+            : prev,
+        );
+        if (active === numero) setActive(null);
+        toast.success(tr("Conversación archivada", "Conversa arquivada", "Conversation archived"));
+        return;
+      }
+      if (action === "desarquivar") {
+        setCards((prev) => ({
+          ...prev,
+          [numero]: { ...(prev[numero] ?? { numero }), archived_at: null } as any,
+        }));
+        setServerFolderCounts((prev) =>
+          prev
+            ? {
+                ...prev,
+                todas: prev.todas + 1,
+                arquivadas: Math.max(0, prev.arquivadas - 1),
+              }
+            : prev,
+        );
+        if (active === numero && filter === "arquivadas") setActive(null);
+        toast.success(tr("Conversación desarchivada", "Conversa desarquivada", "Conversation unarchived"));
+        return;
+      }
       toast.success(tr("Acción completada con éxito", "Ação concluída com sucesso", "Action completed successfully"));
       if (action === "excluir" || action === "excluir_local") {
         setMsgs(prev => prev.filter(m => m.numero !== numero));
@@ -1657,6 +1702,13 @@ function ConversasPage() {
       }
 
 
+      const isArchived = Boolean((card as any)?.archived_at);
+      if (filter === "arquivadas") {
+        if (!isArchived) return false;
+      } else if (isArchived) {
+        return false;
+      }
+
       const iaAtiva = !(pauses[c.numero] ?? false);
       const tipo = card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.tipo : null;
       const resolvida = tipo === "ganho" || tipo === "perda";
@@ -1667,6 +1719,7 @@ function ConversasPage() {
         case "sem_responsavel": return !card?.owner_id;
         case "ia_ativa": return iaAtiva && !resolvida;
         case "resolvidas": return resolvida;
+        case "arquivadas": return isArchived;
         default: return true;
       }
     });
@@ -1732,6 +1785,9 @@ function ConversasPage() {
         setInboxHasMore(Boolean(res?.hasMore && res?.nextCursor));
         if (typeof res?.totalWaiting === "number") {
           setServerWaitingCount(res.totalWaiting);
+        }
+        if (res?.serverCounts && typeof res.serverCounts === "object") {
+          setServerFolderCounts(res.serverCounts);
         }
       })
       .catch(() => {});
@@ -2315,7 +2371,17 @@ function ConversasPage() {
       return nome.toLowerCase().includes(q) || c.numero.includes(q);
     });
     const groupJids = new Set([...grupos.map((g) => g.jid), ...all.filter((x) => isGrupo(x.numero)).map((x) => x.numero)]);
-    const c: Record<Filter, number> = { todas: all.filter((x) => !isGrupo(x.numero)).length, nao_lidas: 0, minhas: 0, equipe: 0, grupos: groupJids.size, sem_responsavel: 0, ia_ativa: 0, resolvidas: 0 };
+    const c: Record<Filter, number> = {
+      todas: 0,
+      nao_lidas: 0,
+      minhas: 0,
+      equipe: 0,
+      grupos: groupJids.size,
+      sem_responsavel: 0,
+      ia_ativa: 0,
+      resolvidas: 0,
+      arquivadas: 0,
+    };
     const byOwner: Record<string, number> = {};
     for (const it of all) {
       const card = cards[it.numero];
@@ -2324,6 +2390,11 @@ function ConversasPage() {
       const resolvida = tipo === "ganho" || tipo === "perda";
       // Grupos têm aba própria: não entram no contador de "Não lidas".
       if (isGrupo(it.numero)) continue;
+      if ((card as any)?.archived_at) {
+        c.arquivadas++;
+        continue;
+      }
+      c.todas++;
       if ((unread[it.numero] ?? 0) > 0 || (card as any)?.ultima_direcao === "entrada") c.nao_lidas++;
       if (card?.owner_id === userId || ((card as any)?.transfer_status === "pendente" && (card as any)?.transfer_para_user_id === userId)) c.minhas++;
       if (card?.owner_id && card.owner_id !== userId) c.equipe++;
@@ -2332,8 +2403,17 @@ function ConversasPage() {
       if (iaAtiva && !resolvida) c.ia_ativa++;
       if (resolvida) c.resolvidas++;
     }
-    if (!search && !sectorFilter && serverWaitingCount != null) {
-      c.nao_lidas = Math.max(c.nao_lidas, serverWaitingCount);
+    if (!search && !sectorFilter) {
+      if (serverFolderCounts) {
+        c.nao_lidas = Math.max(c.nao_lidas, serverFolderCounts.nao_lidas);
+        c.todas = Math.max(c.todas, serverFolderCounts.todas, c.nao_lidas);
+        c.minhas = Math.max(c.minhas, serverFolderCounts.minhas);
+        c.sem_responsavel = Math.max(c.sem_responsavel, serverFolderCounts.sem_responsavel);
+        c.arquivadas = Math.max(c.arquivadas, serverFolderCounts.arquivadas);
+      } else if (serverWaitingCount != null) {
+        c.nao_lidas = Math.max(c.nao_lidas, serverWaitingCount);
+        c.todas = Math.max(c.todas, c.nao_lidas);
+      }
     }
     return { tabs: c, byOwner };
   }, [
@@ -2347,6 +2427,7 @@ function ConversasPage() {
     stages,
     userId,
     serverWaitingCount,
+    serverFolderCounts,
     grupos,
     operationalMode,
     restrictChatsToMine,

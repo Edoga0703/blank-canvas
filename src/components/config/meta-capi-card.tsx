@@ -217,7 +217,7 @@ export function MetaCapiCard() {
                 onChange={(e) => setConfig((prev) => ({ ...prev, modo_conexao: e.target.value }))}
               >
                 <option value="hibrido">
-                  {tr("Híbrido Inteligente (Recomendado: WABA Official + Pixel Web)", "Híbrido Inteligente (Recomendado: WABA Official + Pixel Web)", "Smart Hybrid (Recommended: WABA Official + Web Pixel)")}
+                  {tr("Híbrido Inteligente (Recomendado: WABA Oficial + Pixel Web)", "Híbrido Inteligente (Recomendado: WABA Oficial + Pixel Web)", "Smart Hybrid (Recommended: WABA Official + Web Pixel)")}
                 </option>
                 <option value="waba_official">
                   {tr("WhatsApp Business Messaging (Solo D-API Oficial / WABA)", "WhatsApp Business Messaging (Apenas D-API Oficial / WABA)", "WhatsApp Business Messaging (D-API Official / WABA only)")}
@@ -378,7 +378,7 @@ export function MetaCapiCard() {
 
             <Button
               onClick={handleSave}
-              disabled={saving || !config.dataset_id.trim() || (!config.access_token.trim() && !config.has_access_token)}
+              disabled={saving || !/^\d{5,25}$/.test(config.dataset_id.trim()) || (!config.access_token.trim() && !config.has_access_token)}
               className="gap-1.5 text-xs"
             >
               {saving ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}

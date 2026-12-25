@@ -1254,11 +1254,11 @@ function InvoicesCard() {
   return (
     <Card className="p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold flex items-center gap-2"><CreditCard className="size-4" /> Histórico de faturas</h3>
+        <h3 className="font-semibold flex items-center gap-2"><CreditCard className="size-4" /> {tr("Historial de facturas", "Histórico de faturas", "Billing history")}</h3>
         <div className="flex items-center gap-2">
           {filtradas.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              {filtradas.length} registro(s) · total pago {fmtBRL(totalPago, activeCurrency)}
+              {filtradas.length} {tr("registro(s) · total pagado", "registro(s) · total pago", "record(s) · total paid")} {fmtBRL(totalPago, activeCurrency)}
             </span>
           )}
           <Button size="sm" variant="outline" onClick={exportarCSV} disabled={!filtradas.length}>
@@ -1269,7 +1269,12 @@ function InvoicesCard() {
 
       {rows && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {([["todos", "Sempre"], ["30", "30 dias"], ["90", "90 dias"], ["365", "12 meses"]] as const).map(([v, l]) => (
+          {([
+            ["todos", tr("Siempre", "Sempre", "All time")],
+            ["30", tr("30 días", "30 dias", "30 days")],
+            ["90", tr("90 días", "90 dias", "90 days")],
+            ["365", tr("12 meses", "12 meses", "12 months")],
+          ] as const).map(([v, l]) => (
             <Button
               key={v}
               size="sm"
@@ -1288,8 +1293,8 @@ function InvoicesCard() {
       ) : filtradas.length === 0 ? (
         <div className="py-8 text-center text-sm text-muted-foreground">
           {rows.length === 0
-            ? "Nenhuma fatura registrada ainda. Assim que houver cobrança, o histórico aparece aqui."
-            : "Nenhuma fatura para esse filtro."}
+            ? tr("Ninguna factura registrada todavía. En cuanto haya un cobro, el historial aparecerá aquí.", "Nenhuma fatura registrada ainda. Assim que houver cobrança, o histórico aparece aqui.", "No invoices recorded yet. Once billed, your history will appear here.")
+            : tr("Ninguna factura para este filtro.", "Nenhuma fatura para esse filtro.", "No invoices for this filter.")}
         </div>
       ) : (
         <>
@@ -1329,12 +1334,12 @@ function InvoicesCard() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground border-b">
-                  <th className="py-2 px-1">Data</th>
-                  <th className="py-2 px-1">Descrição</th>
-                  <th className="py-2 px-1">Forma</th>
-                  <th className="py-2 px-1 text-right">Valor</th>
-                  <th className="py-2 px-1">Status</th>
-                  <th className="py-2 px-1 text-right">Recibo</th>
+                  <th className="py-2 px-1">{tr("Fecha", "Data", "Date")}</th>
+                  <th className="py-2 px-1">{tr("Descripción", "Descrição", "Description")}</th>
+                  <th className="py-2 px-1">{tr("Método", "Forma", "Method")}</th>
+                  <th className="py-2 px-1 text-right">{tr("Valor", "Valor", "Amount")}</th>
+                  <th className="py-2 px-1">{tr("Estado", "Status", "Status")}</th>
+                  <th className="py-2 px-1 text-right">{tr("Recibo", "Recibo", "Receipt")}</th>
                 </tr>
               </thead>
               <tbody>

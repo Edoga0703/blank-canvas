@@ -331,7 +331,7 @@ export const getProductsPerformance = createServerFn({ method: "GET" })
           tipo: (p as any).tipo ?? "produto",
           vendas: qtd,
           receita,
-          ticketMedio: qtd > 0 ? Math.round(receita / qtd) : Math.round(Number(p.preco || 0) * 100),
+          ticketMedio: qtd > 0 ? Math.round(receita / qtd) : 0,
         };
       })
       .sort((a, b) => b.receita - a.receita);

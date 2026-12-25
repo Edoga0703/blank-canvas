@@ -406,16 +406,15 @@ export function ConversationListSidebar({
                         {t("chat.mark_unread", undefined, "Marcar como no leída")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        disabled
-                        className="opacity-55 cursor-not-allowed justify-between"
-                        title={tr("Archivar conversaciones estará disponible próximamente.", "Arquivar conversas estará disponível em breve.", "Archiving conversations is coming soon.")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRunAction(c.numero, (card as any)?.archived_at ? "desarquivar" : "arquivar");
+                        }}
                       >
-                        <span className="flex items-center">
-                          <Package className="size-3.5 mr-2" /> {t("chat.archive", undefined, tr("Archivar", "Arquivar", "Archive"))}
-                        </span>
-                        <span className="text-[9.5px] uppercase font-semibold text-muted-foreground ml-2">
-                          {tr("Pronto", "Em breve", "Soon")}
-                        </span>
+                        <Package className="size-3.5 mr-2" />{" "}
+                        {(card as any)?.archived_at
+                          ? tr("Desarchivar", "Desarquivar", "Unarchive")
+                          : t("chat.archive", undefined, tr("Archivar", "Arquivar", "Archive"))}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={(e) => {

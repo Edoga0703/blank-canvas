@@ -71,17 +71,17 @@ export const DEFAULT_THEME: FormTheme = {
   imagemFundo: null,
   imagemLateral: null,
   logoUrl: null,
-  titulo: "Fale com a nossa equipe",
-  subtitulo: "Preencha seus dados e retornamos em instantes.",
-  bullets: ["Atendimento rápido", "Sem compromisso"],
-  textoBotao: "Quero falar agora",
+  titulo: "Habla con nuestro equipo",
+  subtitulo: "Completa tus datos y te responderemos enseguida.",
+  bullets: ["Atención rápida", "Sin compromiso"],
+  textoBotao: "Quiero hablar ahora",
   arredondamento: "medio",
-  rodape: "Seus dados estão seguros e não serão compartilhados.",
+  rodape: "Tus datos están protegidos y no serán compartidos.",
 };
 
 export const DEFAULT_FIELDS: FormField[] = [
-  { id: "nome", tipo: "texto", label: "Seu nome", placeholder: "Nome completo", obrigatorio: true, mapeia: "nome" },
-  { id: "numero", tipo: "telefone", label: "WhatsApp", placeholder: "(11) 99999-9999", obrigatorio: true, mapeia: "numero" },
+  { id: "nome", tipo: "texto", label: "Tu nombre", placeholder: "Nombre completo", obrigatorio: true, mapeia: "nome" },
+  { id: "numero", tipo: "telefone", label: "WhatsApp", placeholder: "+58 412 1234567", obrigatorio: true, mapeia: "numero" },
 ];
 
 export function slugifyForm(s: string): string {

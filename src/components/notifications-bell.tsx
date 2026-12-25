@@ -54,7 +54,16 @@ export function NotificationsBell({
   variant?: "icon" | "menu";
   onNavigate?: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
+  const metaLabel = (tipo: Tipo) => {
+    switch (tipo) {
+      case "lead_novo": return tr("Nuevo lead", "Lead novo", "New lead");
+      case "conexao_caiu": return tr("Conexión", "Conexão", "Connection");
+      case "campanha_finalizada": return tr("Campaña", "Campanha", "Campaign");
+      case "chamado_respondido": return tr("Soporte", "Suporte", "Support");
+      case "agendamento_proximo": return tr("Agendamiento", "Agendamento", "Appointment");
+    }
+  };
   const [items, setItems] = useState<Notif[]>(() => getCachedNotifs(companyId));
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -133,7 +142,7 @@ export function NotificationsBell({
   const list =
     items.length === 0 ? (
       <div className="px-3 py-6 text-center text-[13px] text-muted-foreground">
-        Nenhuma notificação por aqui
+        {tr("Sin notificaciones por aquí", "Nenhuma notificação por aqui", "No notifications yet")}
       </div>
     ) : (
       <div className={isMobile ? "overflow-y-auto overscroll-contain" : "max-h-[min(60vh,320px)] overflow-y-auto overscroll-contain"}>
@@ -155,7 +164,7 @@ export function NotificationsBell({
                   <span className="ml-auto text-[10px] text-muted-foreground shrink-0">{timeAgo(n.created_at)}</span>
                 </span>
                 <span className="block text-[11px] text-muted-foreground truncate">
-                  {n.descricao || meta.label}
+                  {n.descricao || metaLabel(n.tipo)}
                 </span>
               </span>
               {!n.lida_em && <span className="size-1.5 rounded-full bg-[color:var(--brand)] shrink-0" />}
@@ -173,7 +182,7 @@ export function NotificationsBell({
           onClick={(e) => { e.preventDefault(); void markAll(); }}
           className="text-[11px] font-medium text-[color:var(--brand)] hover:underline inline-flex items-center gap-1 shrink-0"
         >
-          <CheckCheck className="size-3" /> Marcar todas
+          <CheckCheck className="size-3" /> {tr("Marcar todas", "Marcar todas", "Mark all")}
         </button>
       )}
     </div>

@@ -701,6 +701,13 @@ export function AppointmentForm({
           {(() => {
             const yr = Number((form.dia || "").slice(0, 4));
             const validDate = /^\d{4}-\d{2}-\d{2}$/.test(form.dia || "") && yr >= 2020 && yr <= 2099;
+            const isPastNew = (() => {
+              if (form.id || !validDate) return false;
+              const [hh, mm] = (form.hora || "00:00").split(":").map(Number);
+              const dt = parseDateOnly(form.dia);
+              dt.setHours(hh || 0, mm || 0, 0, 0);
+              return dt.getTime() < Date.now() - 60_000;
+            })();
             return (
               <Button
                 className="flex-1"
@@ -709,9 +716,13 @@ export function AppointmentForm({
                     toast.error(tx("Fecha inválida (usa un año entre 2020 y 2099).", "Data inválida (use um ano entre 2020 e 2099).", "Invalid date (use a year between 2020 and 2099)."));
                     return;
                   }
+                  if (isPastNew) {
+                    toast.error(tx("No se puede crear una cita en una fecha u hora pasada.", "Não é possível agendar um compromisso no passado.", "Cannot schedule an appointment in the past."));
+                    return;
+                  }
                   onSalvar(false);
                 }}
-                disabled={salvando || !validDate}
+                disabled={salvando || !validDate || isPastNew}
               >
                 {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
                 {tx("Guardar", "Salvar", "Save")}

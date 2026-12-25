@@ -258,7 +258,7 @@ export function getInstanceVisualMeta(
 
 
 
-export type Filter = "todas" | "nao_lidas" | "minhas" | "equipe" | "grupos" | "sem_responsavel" | "ia_ativa" | "resolvidas";
+export type Filter = "todas" | "nao_lidas" | "minhas" | "equipe" | "grupos" | "sem_responsavel" | "ia_ativa" | "resolvidas" | "arquivadas";
 
 export const FILTER_LABELS: Record<Filter, string> = {
   todas: "Todas as Mensagens",
@@ -269,6 +269,7 @@ export const FILTER_LABELS: Record<Filter, string> = {
   sem_responsavel: "Sem Responsável",
   ia_ativa: "Atendimento IA",
   resolvidas: "Encerradas",
+  arquivadas: "Arquivadas",
 };
 
 // Filtros rápidos exibidos como chips acima da lista (uso diário)

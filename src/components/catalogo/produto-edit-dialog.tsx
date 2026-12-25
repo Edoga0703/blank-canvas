@@ -262,8 +262,8 @@ export function ProdutoEditDialog({
                   {uploading ? <Loader2 className="size-6 animate-spin text-primary" /> : <ImageIcon className="size-6" />}
                 </div>
                 <div className="text-center">
-                  <span className="text-xs font-medium text-foreground">Clique para enviar uma ou mais fotos</span>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">PNG, JPG ou WEBP (múltiplas permitidas)</p>
+                  <span className="text-xs font-medium text-foreground">{tr("Haz clic para subir una o más fotos", "Clique para enviar uma ou mais fotos", "Click to upload one or more photos")}</span>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{tr("PNG, JPG o WEBP (múltiples permitidas)", "PNG, JPG ou WEBP (múltiplas permitidas)", "PNG, JPG or WEBP (multiple allowed)")}</p>
                 </div>
               </div>
             ) : (
@@ -371,7 +371,7 @@ export function ProdutoEditDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel", undefined, "Cancelar")}</Button>
-          <Button onClick={submit} disabled={saving || uploading}>
+          <Button onClick={submit} disabled={saving || uploading || !nome.trim()}>
             {saving && <Loader2 className="size-4 animate-spin mr-2" />}
             {t("common.save", undefined, "Salvar")}
           </Button>

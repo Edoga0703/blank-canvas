@@ -493,7 +493,7 @@ function ComercialPage() {
                   <span className="text-[11px] uppercase tracking-wider font-bold text-muted-foreground">
                     {filteredVendas.length} {tr("venta(s)", "venda(s)", "sale(s)")} · <span className="text-[color:var(--brand)]">{fmtBRL(totalFiltrado)}</span>
                   </span>
-                  <Button variant="outline" size="sm" className="h-9 rounded-xl text-xs font-bold gap-2" onClick={handleExportVendas}>
+                  <Button variant="outline" size="sm" className="h-9 rounded-xl text-xs font-bold gap-2" onClick={handleExportVendas} disabled={filteredVendas.length === 0}>
                     <Download className="size-4" /> {t("sales.export", undefined, "Exportar")}
                   </Button>
                 </div>
@@ -581,7 +581,12 @@ function ComercialPage() {
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{tr("Meta general de la empresa", "Meta geral da empresa", "Overall company goal")}</p>
                     <p className="text-3xl font-bold tracking-tighter mt-1">{fmtBRL(stats.metaGeral)}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {tr("Logrado", "Realizado", "Achieved")} <b className="text-[color:var(--brand)]">{fmtBRL(stats.receitaMes)}</b> · {faltaMeta > 0 ? <>{tr("Faltan", "Faltam", "Remaining")} <b>{fmtBRL(faltaMeta)}</b></> : tr("Meta cumplida 🎉", "Meta batida 🎉", "Goal achieved 🎉")}
+                      {tr("Logrado", "Realizado", "Achieved")} <b className="text-[color:var(--brand)]">{fmtBRL(stats.receitaMes)}</b> ·{" "}
+                      {stats.metaGeral <= 0
+                        ? tr("Sin meta definida", "Sem meta definida", "No goal set")
+                        : faltaMeta > 0
+                          ? <>{tr("Faltan", "Faltam", "Remaining")} <b>{fmtBRL(faltaMeta)}</b></>
+                          : tr("Meta cumplida 🎉", "Meta batida 🎉", "Goal achieved 🎉")}
                     </p>
                   </div>
                   <Button variant="outline" className="gap-2" onClick={() => setMetaDialog({ open: true, target: { userId: null, valorCents: stats.metaGeral } })}>

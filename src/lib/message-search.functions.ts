@@ -304,7 +304,7 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
   });
 
 const INBOX_CARD_COLS =
-  "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,ultima_direcao,ultima_mensagem,created_at";
+  "id,company_id,numero,nome,foto_url,owner_id,pipeline_id,stage_id,canal_chat,department_id,transfer_para_user_id,transfer_de_user_id,transfer_status,tags,valor,email,campos_extras,ctwa_clid,fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_content,utm_term,origem,referrer,first_page,status,ultima_em,ultima_direcao,ultima_mensagem,created_at,archived_at";
 
 /**
  * Paginación de conversaciones en servidor para scroll infinito en /app/conversas
@@ -369,6 +369,12 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       .eq("company_id", companyId)
       .not("ultima_em", "is", null);
 
+    if (data.filter === "arquivadas") {
+      q = q.not("archived_at", "is", null);
+    } else {
+      q = q.is("archived_at", null);
+    }
+
     if (!canViewAllChats) {
       if (isOperational) {
         q = q.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
@@ -421,7 +427,19 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
 
     if (error) {
       console.error("[fetchInboxCardsPage] Erro:", error.message);
-      return { cards: [] as any[], hasMore: false, nextCursor: null as { beforeUltimaEm: string; beforeId: string } | null, totalWaiting: null as number | null };
+      return {
+        cards: [] as any[],
+        hasMore: false,
+        nextCursor: null as { beforeUltimaEm: string; beforeId: string } | null,
+        totalWaiting: null as number | null,
+        serverCounts: null as {
+          todas: number;
+          nao_lidas: number;
+          minhas: number;
+          sem_responsavel: number;
+          arquivadas: number;
+        } | null,
+      };
     }
 
     const list = (rows || []) as any[];
@@ -434,25 +452,69 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
         : null;
 
     let totalWaiting: number | null = null;
+    let serverCounts: {
+      todas: number;
+      nao_lidas: number;
+      minhas: number;
+      sem_responsavel: number;
+      arquivadas: number;
+    } | null = null;
     if (!useCursor && data.offset === 0) {
-      let countQ: any = supabaseAdmin
-        .from("crm_cards")
-        .select("id", { count: "exact", head: true })
-        .eq("company_id", companyId)
-        .not("ultima_em", "is", null)
-        .eq("ultima_direcao", "entrada");
-      if (!canViewAllChats) {
-        if (isOperational) {
-          countQ = countQ.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
-        } else {
-          countQ = countQ.or(`owner_id.is.null,owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+      const applyScope = (baseQ: any) => {
+        if (!canViewAllChats) {
+          if (isOperational) {
+            return baseQ.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
+          }
+          return baseQ.or(`owner_id.is.null,owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
         }
-      }
-      const { count } = await countQ;
-      if (typeof count === "number") totalWaiting = count;
+        return baseQ;
+      };
+      const baseActive = () =>
+        applyScope(
+          supabaseAdmin
+            .from("crm_cards")
+            .select("id", { count: "exact", head: true })
+            .eq("company_id", companyId)
+            .not("ultima_em", "is", null)
+            .is("archived_at", null)
+            .not("numero", "like", "%@g.us%"),
+        );
+      const baseArchived = () =>
+        applyScope(
+          supabaseAdmin
+            .from("crm_cards")
+            .select("id", { count: "exact", head: true })
+            .eq("company_id", companyId)
+            .not("ultima_em", "is", null)
+            .not("archived_at", "is", null)
+            .not("numero", "like", "%@g.us%"),
+        );
+
+      const [rAll, rWait, rMine, rUnassigned, rArchived] = await Promise.all([
+        baseActive(),
+        baseActive().eq("ultima_direcao", "entrada"),
+        baseActive().or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`),
+        baseActive().is("owner_id", null),
+        baseArchived(),
+      ]);
+
+      const cAll = typeof rAll.count === "number" ? rAll.count : 0;
+      const cWait = typeof rWait.count === "number" ? rWait.count : 0;
+      const cMine = typeof rMine.count === "number" ? rMine.count : 0;
+      const cUnassigned = typeof rUnassigned.count === "number" ? rUnassigned.count : 0;
+      const cArchived = typeof rArchived.count === "number" ? rArchived.count : 0;
+
+      totalWaiting = cWait;
+      serverCounts = {
+        todas: Math.max(cAll, cWait),
+        nao_lidas: cWait,
+        minhas: cMine,
+        sem_responsavel: cUnassigned,
+        arquivadas: cArchived,
+      };
     }
 
-    return { cards: pageCards, hasMore, nextCursor, totalWaiting };
+    return { cards: pageCards, hasMore, nextCursor, totalWaiting, serverCounts };
   });
 
 export const fetchMessagesForContact = createServerFn({ method: "POST" })

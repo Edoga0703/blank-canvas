@@ -937,14 +937,14 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
   const [keywordsInput, setKeywordsInput] = useState("");
   const [ignoreNestedReplies, setIgnoreNestedReplies] = useState(true);
   const [oncePerUserPerPost, setOncePerUserPerPost] = useState(true);
-  const [dmText, setDmText] = useState("Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://");
+  const [dmText, setDmText] = useState(tr("¡Hola {{lead_name}}! Aquí tienes el material que solicitaste: https://", "Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://", "Hi {{lead_name}}! Here is the material you requested: https://"));
   const [selectedPipelineId, setSelectedPipelineId] = useState("");
   const [selectedStageId, setSelectedStageId] = useState("");
   const [leadTag, setLeadTag] = useState("lead-comentario");
   const [variants, setVariants] = useState<string[]>([
-    "Te enviei uma mensagem no direct! Dá uma olhada 🚀",
-    "Acabei de te responder por privado! 📩",
-    "Prontinho! Dá uma olhada no seu direct ✨",
+    tr("¡Te envié un mensaje por privado! Revisa tu bandeja 🚀", "Te enviei uma mensagem no direct! Dá uma olhada 🚀", "I just sent you a DM! Check your inbox 🚀"),
+    tr("¡Acabo de responderte por mensaje privado! 📩", "Acabei de te responder por privado! 📩", "Just replied to you via DM! 📩"),
+    tr("¡Listo! Revisa tus mensajes privados ✨", "Prontinho! Dá uma olhada no seu direct ✨", "All set! Check your direct messages ✨"),
   ]);
   const [newVariantInput, setNewVariantInput] = useState("");
   const [minJitter, setMinJitter] = useState(5);
@@ -953,19 +953,19 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
   // MODO 2: Palavra-chave no WhatsApp / Direct
   const [kwChannels, setKwChannels] = useState<string[]>(["whatsapp"]);
   const [kwInstanceId, setKwInstanceId] = useState("");
-  const [kwKeywords, setKwKeywords] = useState("preco, valor, catalogo, proposta");
-  const [kwReplyText, setKwReplyText] = useState("Olá! Seguem os detalhes solicitados:");
+  const [kwKeywords, setKwKeywords] = useState(tr("precio, valor, catálogo, info", "preco, valor, catalogo, proposta", "price, pricing, catalog, info"));
+  const [kwReplyText, setKwReplyText] = useState(tr("¡Hola! Aquí tienes los detalles solicitados:", "Olá! Seguem os detalhes solicitados:", "Hi! Here are the details you requested:"));
   const [kwMediaType, setKwMediaType] = useState<"image" | "document" | "video" | "audio">("image");
   const [kwMediaUrl, setKwMediaUrl] = useState("");
-  const [kwTag, setKwTag] = useState("interessado");
+  const [kwTag, setKwTag] = useState(tr("interesado", "interessado", "interested"));
   const [kwPipelineId, setKwPipelineId] = useState("");
   const [kwStageId, setKwStageId] = useState("");
 
   // MODO 3: Menu Interativo de Boas-Vindas
   const [wmChannels, setWmChannels] = useState<string[]>(["whatsapp"]);
   const [wmInstanceId, setWmInstanceId] = useState("");
-  const [wmBodyText, setWmBodyText] = useState("Olá! Seja bem-vindo ao nosso atendimento. Como podemos te ajudar hoje?");
-  const [wmFooterText, setWmFooterText] = useState("Selecione uma opção digitando o número:");
+  const [wmBodyText, setWmBodyText] = useState(tr("¡Hola! Bienvenido a nuestra atención. ¿Cómo podemos ayudarte hoy?", "Olá! Seja bem-vindo ao nosso atendimento. Como podemos te ajudar hoje?", "Hi! Welcome to our support. How can we help you today?"));
+  const [wmFooterText, setWmFooterText] = useState(tr("Selecciona una opción escribiendo el número:", "Selecione uma opção digitando o número:", "Select an option by typing its number:"));
   const [wmOptions, setWmOptions] = useState<Array<{
     id: string;
     label: string;
@@ -973,8 +973,8 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
     replyText?: string;
   }>>([
     { id: "opt_1", label: tr("Consultar Precios y Planes", "Consultar Preços & Planos", "Check Prices & Plans"), actionType: "text", replyText: tr("Nuestros planes comienzan desde $97/mes con soporte incluido.", "Nossos planos começam a partir de $97/mês com suporte incluso.", "Our plans start at $97/mo with support included.") },
-    { id: "opt_2", label: "Falar com Atendente", actionType: "human", replyText: "" },
-    { id: "opt_3", label: "Tirar Dúvidas com IA", actionType: "ai", replyText: "" },
+    { id: "opt_2", label: tr("Hablar con un Asesor", "Falar com Atendente", "Talk to an Agent"), actionType: "human", replyText: "" },
+    { id: "opt_3", label: tr("Resolver Dudas con IA", "Tirar Dúvidas com IA", "Ask AI Assistant"), actionType: "ai", replyText: "" },
   ]);
 
   // Pre-carregar e detectar modo ao editar
@@ -1098,9 +1098,9 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
       setKeywordsInput("");
       setIgnoreNestedReplies(true);
       setOncePerUserPerPost(true);
-      setDmText("Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://");
-      setKwKeywords("preco, valor, catalogo, proposta");
-      setKwReplyText("Olá! Seguem os detalhes solicitados:");
+      setDmText(tr("¡Hola {{lead_name}}! Aquí tienes el material que solicitaste: https://", "Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://", "Hi {{lead_name}}! Here is the material you requested: https://"));
+      setKwKeywords(tr("precio, valor, catálogo, info", "preco, valor, catalogo, proposta", "price, pricing, catalog, info"));
+      setKwReplyText(tr("¡Hola! Aquí tienes los detalles solicitados:", "Olá! Seguem os detalhes solicitados:", "Hi! Here are the details you requested:"));
       setKwMediaUrl("");
       setStep(1);
     }

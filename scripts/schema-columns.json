@@ -1150,6 +1150,7 @@
   ],
   "crm_cards": [
     "active_task",
+    "archived_at",
     "campos_extras",
     "canal_chat",
     "canal_custom",

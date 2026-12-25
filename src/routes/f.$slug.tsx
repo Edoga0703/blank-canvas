@@ -138,7 +138,16 @@ const RADIUS: Record<string, string> = { suave: "0.5rem", medio: "1rem", pill: "
 
 function PublicForm({ form }: { form: any }) {
   const { tr } = useLanguage();
-  const theme: FormTheme = { ...DEFAULT_THEME, ...(form.theme ?? {}) };
+  const rawTheme: FormTheme = { ...DEFAULT_THEME, ...(form.theme ?? {}) };
+  const theme: FormTheme = {
+    ...rawTheme,
+    titulo:
+      !rawTheme.titulo ||
+      rawTheme.titulo === "Fale com a nossa equipe" ||
+      rawTheme.titulo === DEFAULT_THEME.titulo
+        ? form.nome || rawTheme.titulo
+        : rawTheme.titulo,
+  };
   const campos: FormField[] = Array.isArray(form.campos) ? form.campos : [];
   const [values, setValues] = useState<Record<string, string>>({});
   const [hp, setHp] = useState("");

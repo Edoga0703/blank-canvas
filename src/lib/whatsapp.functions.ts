@@ -2100,10 +2100,18 @@ export const handleChatAction = createServerFn({ method: "POST" })
     await assertCompanyCanWrite(companyId);
 
     if (data.action === "arquivar" || data.action === "desarquivar") {
-      // Interino 0 SQL: no hay columna de archivado; antes devolvía ok:true
-      // sin tocar la BD (falso éxito). Rechazar con error claro hasta que
-      // exista el archivado real (migración).
-      throw new Error("Archivar conversaciones aún no está disponible.");
+      await assertPermission(supabase, companyId, userId, "conversas.view", "Sem permissão para arquivar ou desarquivar conversas.");
+      const archivedAt = data.action === "arquivar" ? new Date().toISOString() : null;
+      const { error: archError } = await supabase
+        .from("crm_cards")
+        .update({ archived_at: archivedAt } as any)
+        .eq("company_id", companyId)
+        .eq("numero", data.numero);
+      if (archError) {
+        console.error("[handleChatAction] Error updating archived_at:", archError.message);
+        throw new Error("No se pudo actualizar el estado de archivo de la conversación.");
+      }
+      return { ok: true, archived_at: archivedAt };
     }
     if (data.action === "excluir" || data.action === "excluir_local") {
       await assertPermission(supabase, companyId, userId, "conversas.delete", "Você não tem permissão para excluir conversas.");

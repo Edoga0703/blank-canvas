@@ -2720,7 +2720,7 @@ const CardBody = memo(function CardBody({
       {card.ultima_mensagem && (
         <p className="text-muted-foreground text-[12px] mt-2 line-clamp-1 leading-snug border-l-2 border-[var(--border)] pl-2">
           {(card as any).ultima_direcao === "saida" && (
-            <span className="font-medium text-foreground/70">Você: </span>
+            <span className="font-medium text-foreground/70">{tr("Tú: ", "Você: ", "You: ")}</span>
           )}
           {card.ultima_mensagem}
         </p>
@@ -2947,31 +2947,31 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
       <DialogContent className="sm:max-w-[480px]">
-        <DialogHeader><DialogTitle>Novo lead</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{tr("Nuevo lead", "Novo lead", "New lead")}</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1">
           <div className="space-y-1.5">
-            <Label className="text-[12px]">Nome *</Label>
-            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do lead" />
+            <Label className="text-[12px]">{tr("Nombre *", "Nome *", "Name *")}</Label>
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder={tr("Nombre del lead", "Nome do lead", "Lead name")} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[12px]">Telefone</Label>
-              <Input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Opcional" />
+              <Label className="text-[12px]">{tr("Teléfono", "Telefone", "Phone")}</Label>
+              <Input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder={tr("Opcional", "Opcional", "Optional")} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[12px]">E-mail</Label>
-              <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Opcional" />
+              <Label className="text-[12px]">{tr("Correo", "E-mail", "Email")}</Label>
+              <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr("Opcional", "Opcional", "Optional")} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[12px]">Valor da oportunidade</Label>
+              <Label className="text-[12px]">{tr("Valor de la oportunidad", "Valor da oportunidade", "Deal value")}</Label>
               <Input value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" inputMode="decimal" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[12px]">Coluna</Label>
+              <Label className="text-[12px]">{tr("Columna", "Coluna", "Column")}</Label>
               <Select value={stageId} onValueChange={setStageId}>
-                <SelectTrigger><SelectValue placeholder="Escolher" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={tr("Elegir", "Escolher", "Choose")} /></SelectTrigger>
                 <SelectContent>
                   {stages.map((s) => <SelectItem key={s.id} value={s.id}>{translateDefaultStageName(s.nome)}</SelectItem>)}
                 </SelectContent>
@@ -2980,7 +2980,7 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[12px]">Canal de origem</Label>
+              <Label className="text-[12px]">{tr("Canal de origen", "Canal de origem", "Source channel")}</Label>
               <Select value={canal} onValueChange={setCanal}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -2991,11 +2991,11 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[12px]">Responsável</Label>
+              <Label className="text-[12px]">{tr("Responsable", "Responsável", "Owner")}</Label>
               <Select value={ownerId || "_none"} onValueChange={(v) => setOwnerId(v === "_none" ? "" : v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="_none">Sem responsável</SelectItem>
+                  <SelectItem value="_none">{tr("Sin responsable", "Sem responsável", "Unassigned")}</SelectItem>
                   {members.map((m) => (
                     <SelectItem key={m.user_id} value={m.user_id}>{m.nome || m.email || m.user_id.slice(0, 8)}</SelectItem>
                   ))}
@@ -3005,14 +3005,14 @@ function ManualLeadDialog({ open, onClose, companyId, userId, pipelineId, stages
           </div>
           {canal === "outro" && (
             <div className="space-y-1.5">
-              <Label className="text-[12px]">Nome do canal *</Label>
-              <Input value={canalCustom} onChange={(e) => setCanalCustom(e.target.value)} placeholder="Ex.: Feira de negócios" />
+              <Label className="text-[12px]">{tr("Nombre del canal *", "Nome do canal *", "Channel name *")}</Label>
+              <Input value={canalCustom} onChange={(e) => setCanalCustom(e.target.value)} placeholder={tr("Ej.: Feria de negocios", "Ex.: Feira de negócios", "e.g., Trade show")} />
             </div>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
-          <Button onClick={salvar} disabled={saving}>{saving ? "Salvando..." : "Adicionar lead"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
+          <Button onClick={salvar} disabled={saving || !nome.trim()}>{saving ? tr("Guardando...", "Salvando...", "Saving...") : tr("Agregar lead", "Adicionar lead", "Add lead")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

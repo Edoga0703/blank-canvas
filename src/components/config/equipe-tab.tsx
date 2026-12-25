@@ -105,7 +105,7 @@ function toneFor(seed: string) {
  * `showHeader` renders the "Usuários" page title and "+ Novo Usuário" action.
  */
 export function EquipeTab({ isOwner, role, showHeader = false }: { isOwner: boolean; role?: string; showHeader?: boolean }) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const [tab, setTab] = useState("usuarios");
   const [createSignal, setCreateSignal] = useState(0);
 
@@ -127,13 +127,13 @@ export function EquipeTab({ isOwner, role, showHeader = false }: { isOwner: bool
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="w-full sm:w-auto flex flex-wrap sm:flex-nowrap">
-          <TabsTrigger value="usuarios" className="text-xs sm:text-sm"><UsersIcon className="size-4 sm:mr-1.5" /> <span className="hidden sm:inline">Usuários</span><span className="sm:hidden ml-1">Users</span></TabsTrigger>
-          <TabsTrigger value="distribuicao" className="text-xs sm:text-sm"><ListOrdered className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Distribuição</span></TabsTrigger>
+          <TabsTrigger value="usuarios" className="text-xs sm:text-sm"><UsersIcon className="size-4 sm:mr-1.5" /> <span className="hidden sm:inline">{tr("Usuarios", "Usuários", "Users")}</span><span className="sm:hidden ml-1">{tr("Usuarios", "Usuários", "Users")}</span></TabsTrigger>
+          <TabsTrigger value="distribuicao" className="text-xs sm:text-sm"><ListOrdered className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">{tr("Distribución", "Distribuição", "Distribution")}</span></TabsTrigger>
           {(role === "owner" || role === "admin") && (
             <>
-              <TabsTrigger value="desempenho" className="text-xs sm:text-sm"><BarChart3 className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Desempenho</span></TabsTrigger>
-              <TabsTrigger value="funcoes" className="text-xs sm:text-sm"><ShieldAlert className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Funções</span></TabsTrigger>
-              <TabsTrigger value="logs" className="text-xs sm:text-sm"><ScrollText className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">Logs</span></TabsTrigger>
+              <TabsTrigger value="desempenho" className="text-xs sm:text-sm"><BarChart3 className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">{tr("Desempeño", "Desempenho", "Performance")}</span></TabsTrigger>
+              <TabsTrigger value="funcoes" className="text-xs sm:text-sm"><ShieldAlert className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">{tr("Roles", "Funções", "Roles")}</span></TabsTrigger>
+              <TabsTrigger value="logs" className="text-xs sm:text-sm"><ScrollText className="size-4 sm:mr-1.5" /> <span className="ml-1 sm:ml-0">{tr("Registros", "Logs", "Logs")}</span></TabsTrigger>
             </>
           )}
         </TabsList>

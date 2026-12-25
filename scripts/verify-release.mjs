@@ -92,6 +92,7 @@ const migrationPairs = [
   "20261224190000_db008_drop_duplicate_indexes.sql",
   "20261224200000_perf_rls_initplan_and_indexes.sql",
   "20261224210000_perf_rls_initplan_remaining_and_storage.sql",
+  "20261224235500_r5_perf_and_archive.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];

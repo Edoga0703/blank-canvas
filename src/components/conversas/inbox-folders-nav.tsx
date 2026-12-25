@@ -1,4 +1,5 @@
 import {
+  Archive,
   Bell,
   Bot,
   CheckCircle2,
@@ -124,9 +125,11 @@ export function InboxFoldersNav({
                         ? Bot
                         : key === "resolvidas"
                           ? CheckCircle2
-                          : key === "sem_responsavel"
-                            ? UserPlus
-                            : Inbox;
+                          : key === "arquivadas"
+                            ? Archive
+                            : key === "sem_responsavel"
+                              ? UserPlus
+                              : Inbox;
             const count = tabCounts[key] ?? 0;
             return (
               <div key={key} className={foldersCollapsed ? "w-full flex justify-center" : "w-full"}>
@@ -225,7 +228,7 @@ export function InboxFoldersNav({
 
       {!foldersCollapsed ? (
         <div className="w-full border-t border-border px-2 py-3 text-[11px] text-muted-foreground">
-          {conversationsCount}{" "}{t("chat.conversations_count", undefined, tr("conversaciones", "conversas", "conversations"))}
+          {(tabCounts[filter] ?? conversationsCount)}{" "}{t("chat.conversations_count", undefined, tr("conversaciones", "conversas", "conversations"))}
         </div>
       ) : (
         <div
