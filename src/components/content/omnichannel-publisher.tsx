@@ -173,11 +173,41 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
   const [previewLiked, setPreviewLiked] = useState(false);
   const [previewLikeCount, setPreviewLikeCount] = useState(14200);
 
-  // Texto mestre: empieza vacío para no publicar copy promocional de prueba por accidente
-  const [baseCaption, setBaseCaption] = useState("");
+  // Texto mestre: persiste borrador en localStorage para no perderlo al recargar/salir
+  const SOCIAL_DRAFT_KEY = "capiversa:social_draft:v1";
+  const [baseCaption, setBaseCaption] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(SOCIAL_DRAFT_KEY) || "null");
+      return typeof saved?.baseCaption === "string" ? saved.baseCaption : "";
+    } catch {
+      return "";
+    }
+  });
 
   // Requisitos específicos por rede
-  const [youtubeTitle, setYoutubeTitle] = useState("");
+  const [youtubeTitle, setYoutubeTitle] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(SOCIAL_DRAFT_KEY) || "null");
+      return typeof saved?.youtubeTitle === "string" ? saved.youtubeTitle : "";
+    } catch {
+      return "";
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (!baseCaption.trim() && !youtubeTitle.trim()) {
+        window.localStorage.removeItem(SOCIAL_DRAFT_KEY);
+      } else {
+        window.localStorage.setItem(SOCIAL_DRAFT_KEY, JSON.stringify({ baseCaption, youtubeTitle }));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [baseCaption, youtubeTitle]);
   const [youtubeMadeForKids, setYoutubeMadeForKids] = useState(false);
   const [tiktokPrivacy, setTiktokPrivacy] = useState<"PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "SELF_ONLY">("PUBLIC_TO_EVERYONE");
   const [tiktokIsCommercial, setTiktokIsCommercial] = useState(true);
@@ -623,6 +653,9 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
 
       if (res?.ok) {
         if (isScheduled) {
+          try { window.localStorage.removeItem(SOCIAL_DRAFT_KEY); } catch {}
+          setBaseCaption("");
+          setYoutubeTitle("");
           toast.success(
             tr(
               "¡Publicación programada con éxito para los canales seleccionados!",
@@ -638,6 +671,9 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           const inProgressCount = results.filter((r) => ["processing", "retry_wait", "pending", "leased"].includes(r.status)).length;
 
           if (publishedCount > 0 && failedCount === 0 && awaitingCreatorCount === 0 && inProgressCount === 0) {
+            try { window.localStorage.removeItem(SOCIAL_DRAFT_KEY); } catch {}
+            setBaseCaption("");
+            setYoutubeTitle("");
             toast.success(
               tr(
                 `¡Publicado con éxito en ${publishedCount} ${publishedCount === 1 ? "canal" : "canales"}!`,

@@ -310,8 +310,17 @@ function AgendamentosPage() {
               }
             : prev
         );
+      } else if (r?.row) {
+        setDados((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                itens: [r.row, ...(prev.itens ?? []).filter((x: any) => x.id !== r.row.id)],
+              }
+            : prev
+        );
       }
-      toast.success(form.id ? "Cita actualizada." : "Cita creada.");
+      toast.success(form.id ? tr("Cita actualizada.", "Compromisso atualizado.", "Appointment updated.") : tr("Cita creada.", "Compromisso criado.", "Appointment created."));
       await carregar();
     } catch (e: any) {
       toast.error(e?.message || "Erro ao salvar o compromisso.");

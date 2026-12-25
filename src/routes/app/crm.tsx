@@ -1083,19 +1083,27 @@ function KanbanPage() {
   const activeCard = activeId ? cards.find((c) => c.id === activeId) : null;
 
   // Contagens por etapa e total (para toolbar e legenda)
+  // Cuando hay búsqueda activa, mostramos el conteo real de las tarjetas filtradas (no el total histórico).
+  const hasSearchActive = search.trim().length > 0;
   const stageCounts = useMemo(() => {
     const m: Record<string, number> = {};
-    stages.forEach((s) => { m[s.id] = stageStats[s.id]?.count ?? (byStage[s.id] ?? []).length; });
+    stages.forEach((s) => {
+      m[s.id] = hasSearchActive
+        ? (byStage[s.id] ?? []).length
+        : (stageStats[s.id]?.count ?? (byStage[s.id] ?? []).length);
+    });
     return m;
-  }, [stages, stageStats, byStage]);
+  }, [stages, stageStats, byStage, hasSearchActive]);
 
   const stageTotals = useMemo(() => {
     const m: Record<string, number> = {};
     stages.forEach((s) => {
-      m[s.id] = stageStats[s.id]?.total_valor ?? (byStage[s.id] ?? []).reduce((acc, c) => acc + (Number((c as any).valor) || 0), 0);
+      m[s.id] = hasSearchActive
+        ? (byStage[s.id] ?? []).reduce((acc, c) => acc + (Number((c as any).valor) || 0), 0)
+        : (stageStats[s.id]?.total_valor ?? (byStage[s.id] ?? []).reduce((acc, c) => acc + (Number((c as any).valor) || 0), 0));
     });
     return m;
-  }, [stages, stageStats, byStage]);
+  }, [stages, stageStats, byStage, hasSearchActive]);
 
   const totalContatos = useMemo(
     () => stages.reduce((acc, s) => acc + (stageCounts[s.id] ?? 0), 0),
@@ -1242,7 +1250,14 @@ function KanbanPage() {
                 <span className="flex flex-col min-w-0 flex-1">
                   <span className="text-[13px] font-bold leading-tight truncate">{translateDefaultPipelineName(activePipeline?.nome ?? "Funil")}</span>
                   <span className="text-[10.5px] text-muted-foreground leading-tight">
-                    {stages.length} coluna{stages.length === 1 ? "" : "s"} · {totalContatos} contato{totalContatos === 1 ? "" : "s"}
+                    {stages.length}{" "}
+                    {stages.length === 1
+                      ? tr("columna", "coluna", "column")
+                      : tr("columnas", "colunas", "columns")}{" "}
+                    · {totalContatos}{" "}
+                    {totalContatos === 1
+                      ? tr("contacto", "contato", "contact")
+                      : tr("contactos", "contatos", "contacts")}
                   </span>
                 </span>
                 <ChevronDown className="size-4 text-muted-foreground shrink-0" />
@@ -1378,7 +1393,10 @@ function KanbanPage() {
         </Button>
 
         <span className="text-[12px] text-muted-foreground font-medium hidden md:inline">
-          {totalContatos} contato{totalContatos === 1 ? "" : "s"}
+          {totalContatos}{" "}
+          {totalContatos === 1
+            ? tr("contacto", "contato", "contact")
+            : tr("contactos", "contatos", "contacts")}
         </span>
 
         <div className="hidden sm:block sm:flex-1" />

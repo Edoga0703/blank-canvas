@@ -436,8 +436,16 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
           todas: number;
           nao_lidas: number;
           minhas: number;
+          equipe: number;
           sem_responsavel: number;
           arquivadas: number;
+        } | null,
+        serverChannelCounts: null as {
+          todos: number;
+          whatsapp: number;
+          instagram: number;
+          messenger: number;
+          telegram: number;
         } | null,
       };
     }
@@ -456,65 +464,54 @@ export const fetchInboxCardsPage = createServerFn({ method: "POST" })
       todas: number;
       nao_lidas: number;
       minhas: number;
+      equipe: number;
       sem_responsavel: number;
       arquivadas: number;
     } | null = null;
+    let serverChannelCounts: {
+      todos: number;
+      whatsapp: number;
+      instagram: number;
+      messenger: number;
+      telegram: number;
+    } | null = null;
     if (!useCursor && data.offset === 0) {
-      const applyScope = (baseQ: any) => {
-        if (!canViewAllChats) {
-          if (isOperational) {
-            return baseQ.or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
-          }
-          return baseQ.or(`owner_id.is.null,owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`);
-        }
-        return baseQ;
-      };
-      const baseActive = () =>
-        applyScope(
-          supabaseAdmin
-            .from("crm_cards")
-            .select("id", { count: "exact", head: true })
-            .eq("company_id", companyId)
-            .not("ultima_em", "is", null)
-            .is("archived_at", null)
-            .not("numero", "like", "%@g.us%"),
-        );
-      const baseArchived = () =>
-        applyScope(
-          supabaseAdmin
-            .from("crm_cards")
-            .select("id", { count: "exact", head: true })
-            .eq("company_id", companyId)
-            .not("ultima_em", "is", null)
-            .not("archived_at", "is", null)
-            .not("numero", "like", "%@g.us%"),
-        );
-
-      const [rAll, rWait, rMine, rUnassigned, rArchived] = await Promise.all([
-        baseActive(),
-        baseActive().eq("ultima_direcao", "entrada"),
-        baseActive().or(`owner_id.eq.${userId},and(transfer_status.eq.pendente,transfer_para_user_id.eq.${userId})`),
-        baseActive().is("owner_id", null),
-        baseArchived(),
-      ]);
-
-      const cAll = typeof rAll.count === "number" ? rAll.count : 0;
-      const cWait = typeof rWait.count === "number" ? rWait.count : 0;
-      const cMine = typeof rMine.count === "number" ? rMine.count : 0;
-      const cUnassigned = typeof rUnassigned.count === "number" ? rUnassigned.count : 0;
-      const cArchived = typeof rArchived.count === "number" ? rArchived.count : 0;
-
-      totalWaiting = cWait;
-      serverCounts = {
-        todas: Math.max(cAll, cWait),
-        nao_lidas: cWait,
-        minhas: cMine,
-        sem_responsavel: cUnassigned,
-        arquivadas: cArchived,
-      };
+      const { data: rpcCounts, error: rpcErr } = await (supabaseAdmin as any).rpc(
+        "inbox_folder_and_channel_counts",
+        {
+          _company_id: companyId,
+          _user_id: userId,
+          _can_view_all: canViewAllChats,
+          _is_operational: isOperational,
+        },
+      );
+      if (!rpcErr && rpcCounts && typeof rpcCounts === "object") {
+        const f = rpcCounts.folders ?? {};
+        const ch = rpcCounts.channels ?? {};
+        const cAll = Number(f.todas ?? 0);
+        const cWait = Number(f.nao_lidas ?? 0);
+        totalWaiting = cWait;
+        serverCounts = {
+          todas: Math.max(cAll, cWait),
+          nao_lidas: cWait,
+          minhas: Number(f.minhas ?? 0),
+          equipe: Number(f.equipe ?? 0),
+          sem_responsavel: Number(f.sem_responsavel ?? 0),
+          arquivadas: Number(f.arquivadas ?? 0),
+        };
+        serverChannelCounts = {
+          todos: Math.max(Number(ch.todos ?? 0), cAll),
+          whatsapp: Number(ch.whatsapp ?? 0),
+          instagram: Number(ch.instagram ?? 0),
+          messenger: Number(ch.messenger ?? 0),
+          telegram: Number(ch.telegram ?? 0),
+        };
+      } else if (rpcErr) {
+        console.warn("[fetchInboxCardsPage] inbox_folder_and_channel_counts fallback:", rpcErr.message);
+      }
     }
 
-    return { cards: pageCards, hasMore, nextCursor, totalWaiting, serverCounts };
+    return { cards: pageCards, hasMore, nextCursor, totalWaiting, serverCounts, serverChannelCounts };
   });
 
 export const fetchMessagesForContact = createServerFn({ method: "POST" })

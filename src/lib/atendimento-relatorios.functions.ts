@@ -222,19 +222,26 @@ export type PanoramaRow = {
 
 export const panoramaAtendimentos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => ({
+  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null; tzOffsetMin?: number | null }) => ({
     de: typeof d?.de === "string" ? d.de.trim().slice(0, 16) : "",
     ate: typeof d?.ate === "string" ? d.ate.trim().slice(0, 16) : "",
     atendenteId: typeof d?.atendenteId === "string" ? d.atendenteId.trim().slice(0, 64) || null : null,
     situacao: d?.situacao === "resolvido" || d?.situacao === "pendente" || d?.situacao === "em_atendimento" || d?.situacao === "aguardando" ? d.situacao : null,
+    tzOffsetMin:
+      typeof d?.tzOffsetMin === "number" && Number.isFinite(d.tzOffsetMin)
+        ? Math.max(-840, Math.min(840, Math.trunc(d.tzOffsetMin)))
+        : 0,
   }))
   .handler(async ({ context, data }) => {
     const { companyId, role } = await operationalContext(context.supabase, context.userId);
     if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
     const de = assertIsoDay(data?.de, "de");
     const ate = assertIsoDay(data?.ate, "ate");
-    const inicio = `${de}T00:00:00.000Z`;
-    const fim = `${ate}T23:59:59.999Z`;
+    const tzMs = (data.tzOffsetMin ?? 0) * 60_000;
+    const [y1, m1, d1] = de.split("-").map(Number);
+    const [y2, m2, d2] = ate.split("-").map(Number);
+    const inicio = new Date(Date.UTC(y1, m1 - 1, d1, 0, 0, 0, 0) + tzMs).toISOString();
+    const fim = new Date(Date.UTC(y2, m2 - 1, d2, 23, 59, 59, 999) + tzMs).toISOString();
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [cards, { data: relatorios }, { data: analises }, { data: members }, { data: departments }] = await Promise.all([

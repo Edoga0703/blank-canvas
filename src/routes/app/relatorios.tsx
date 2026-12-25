@@ -83,7 +83,8 @@ function RelatoriosPage() {
     if (!silencioso) setLoading(true);
     try {
       const f = filtros.current;
-      setData(await panoramaFn({ data: { de: f.de, ate: f.ate, situacao: f.situacao || null, atendenteId: f.atendenteId || null } }) as any);
+      const tzOffsetMin = new Date().getTimezoneOffset();
+      setData(await panoramaFn({ data: { de: f.de, ate: f.ate, situacao: f.situacao || null, atendenteId: f.atendenteId || null, tzOffsetMin } }) as any);
       setModuleDisabled(false);
       setUpdatedAt(new Date());
     } catch (e: any) {

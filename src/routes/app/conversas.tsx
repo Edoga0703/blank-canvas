@@ -420,8 +420,16 @@ function ConversasPage() {
     todas: number;
     nao_lidas: number;
     minhas: number;
+    equipe?: number;
     sem_responsavel: number;
     arquivadas: number;
+  } | null>(null);
+  const [serverChannelCounts, setServerChannelCounts] = useState<{
+    todos: number;
+    whatsapp: number;
+    instagram: number;
+    messenger: number;
+    telegram: number;
   } | null>(null);
   const loadingMoreInboxRef = useRef(false);
   const inboxMoreSentinelRef = useRef<HTMLLIElement>(null);
@@ -1789,6 +1797,9 @@ function ConversasPage() {
         if (res?.serverCounts && typeof res.serverCounts === "object") {
           setServerFolderCounts(res.serverCounts);
         }
+        if (res?.serverChannelCounts && typeof res.serverChannelCounts === "object") {
+          setServerChannelCounts(res.serverChannelCounts);
+        }
       })
       .catch(() => {});
 
@@ -2347,9 +2358,8 @@ function ConversasPage() {
   const iaRespondeAqui = iaAtivaAqui && iaDaEtapa;
   const totalUnread = Object.values(unread).reduce((a, b) => a + b, 0);
 
-  // Contadores por aba e por responsável (sobre TODAS as conversas, sem aplicar o filtro atual)
+  // Contadores por aba e por responsável (sobre TODAS as conversas, sem colapsar ao digitar busca)
   const inboxCounts = useMemo(() => {
-    const q = search.toLowerCase();
     const all = conversationIndex.filter((c) => {
       const card = cards[c.numero];
       
@@ -2364,11 +2374,7 @@ function ConversasPage() {
       }
 
       if (sectorFilter && (card as any)?.department_id !== sectorFilter) return false;
-
-
-      if (!q) return true;
-      const nome = cards[c.numero]?.nome ?? c.last.contato_nome ?? "";
-      return nome.toLowerCase().includes(q) || c.numero.includes(q);
+      return true;
     });
     const groupJids = new Set([...grupos.map((g) => g.jid), ...all.filter((x) => isGrupo(x.numero)).map((x) => x.numero)]);
     const c: Record<Filter, number> = {
@@ -2403,11 +2409,14 @@ function ConversasPage() {
       if (iaAtiva && !resolvida) c.ia_ativa++;
       if (resolvida) c.resolvidas++;
     }
-    if (!search && !sectorFilter) {
+    if (!sectorFilter) {
       if (serverFolderCounts) {
         c.nao_lidas = Math.max(c.nao_lidas, serverFolderCounts.nao_lidas);
         c.todas = Math.max(c.todas, serverFolderCounts.todas, c.nao_lidas);
         c.minhas = Math.max(c.minhas, serverFolderCounts.minhas);
+        if (typeof serverFolderCounts.equipe === "number") {
+          c.equipe = Math.max(c.equipe, serverFolderCounts.equipe);
+        }
         c.sem_responsavel = Math.max(c.sem_responsavel, serverFolderCounts.sem_responsavel);
         c.arquivadas = Math.max(c.arquivadas, serverFolderCounts.arquivadas);
       } else if (serverWaitingCount != null) {
@@ -2418,7 +2427,6 @@ function ConversasPage() {
     return { tabs: c, byOwner };
   }, [
     conversationIndex,
-    search,
     sectorFilter,
     mySectorIds,
     unread,
@@ -2441,12 +2449,24 @@ function ConversasPage() {
     for (const c of conversationIndex) {
       if (isGrupo(c.numero)) continue;
       const card = cards[c.numero];
+      if ((card as any)?.archived_at) continue;
       const canal = getChannel(card, c.last, c.fallbackMsgs);
       counts.todos++;
       counts[canal]++;
     }
+    if (!sectorFilter && serverChannelCounts) {
+      counts.whatsapp = Math.max(counts.whatsapp, serverChannelCounts.whatsapp);
+      counts.instagram = Math.max(counts.instagram, serverChannelCounts.instagram);
+      counts.messenger = Math.max(counts.messenger, serverChannelCounts.messenger);
+      counts.telegram = Math.max(counts.telegram, serverChannelCounts.telegram);
+      counts.todos = Math.max(
+        counts.todos,
+        serverChannelCounts.todos,
+        counts.whatsapp + counts.instagram + counts.messenger + counts.telegram,
+      );
+    }
     return counts;
-  }, [conversationIndex, cards]);
+  }, [conversationIndex, cards, sectorFilter, serverChannelCounts]);
 
   const channelOptions = INBOX_CHANNELS.map((channel) => ({
     channel,

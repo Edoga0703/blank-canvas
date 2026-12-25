@@ -376,7 +376,14 @@ function ContatosPage() {
           { header: "country", key: "country", width: 10 },
         ], data, false);
         await baixar(`meta-publico-personalizado-${stamp}.xlsx`);
-        toast.success(`${data.length} contato(s) exportados no formato Meta Ads`, { id: t });
+        toast.success(
+          tr(
+            `${data.length} contacto(s) exportados en formato Meta Ads`,
+            `${data.length} contato(s) exportados no formato Meta Ads`,
+            `${data.length} contact(s) exported in Meta Ads format`,
+          ),
+          { id: t },
+        );
       } else {
         const data = rows.map((c: any) => ({
           nome: c.nome ?? "",
@@ -387,26 +394,33 @@ function ContatosPage() {
           responsavel: members.find((m) => m.user_id === c.owner_id)?.nome ?? members.find((m) => m.user_id === c.owner_id)?.email ?? "",
           valor: c.valor != null && c.valor !== "" ? Number(c.valor) : null,
           ultima: c.ultima_em ? new Date(c.ultima_em).toLocaleString(localeCode) : "",
-          bloqueado: blockMap.has(blockKey(c.numero)) ? "Sim" : "Não",
+          bloqueado: blockMap.has(blockKey(c.numero)) ? tr("Sí", "Sim", "Yes") : tr("No", "Não", "No"),
           extras: (c.campos_extras?.respostas ?? []).map((r: any) => `${r.label}: ${r.valor}`).join(" | "),
         }));
-        montar("Contatos", [
-          { header: "Nome", key: "nome", width: 30 },
-          { header: "Telefone", key: "telefone", width: 22 },
-          { header: "E-mail", key: "email", width: 32 },
-          { header: "Tags", key: "tags", width: 28 },
-          { header: "Etapa", key: "etapa", width: 20 },
-          { header: "Responsável", key: "responsavel", width: 24 },
-          { header: "Valor", key: "valor", width: 15, numFmt: `"${currencySymbol}" #,##0.00` },
-          { header: "Última interação", key: "ultima", width: 22 },
-          { header: "Bloqueado", key: "bloqueado", width: 12 },
-          { header: "Informações extras", key: "extras", width: 50 },
+        montar(tr("Contactos", "Contatos", "Contacts"), [
+          { header: tr("Nombre", "Nome", "Name"), key: "nome", width: 30 },
+          { header: tr("Teléfono", "Telefone", "Phone"), key: "telefone", width: 22 },
+          { header: tr("Correo", "E-mail", "Email"), key: "email", width: 32 },
+          { header: tr("Etiquetas", "Tags", "Tags"), key: "tags", width: 28 },
+          { header: tr("Etapa", "Etapa", "Stage"), key: "etapa", width: 20 },
+          { header: tr("Responsable", "Responsável", "Owner"), key: "responsavel", width: 24 },
+          { header: tr("Valor", "Valor", "Value"), key: "valor", width: 15, numFmt: `"${currencySymbol}" #,##0.00` },
+          { header: tr("Última interacción", "Última interação", "Last interaction"), key: "ultima", width: 22 },
+          { header: tr("Bloqueado", "Bloqueado", "Blocked"), key: "bloqueado", width: 12 },
+          { header: tr("Información extra", "Informações extras", "Extra info"), key: "extras", width: 50 },
         ], data, true);
-        await baixar(`contatos-${stamp}.xlsx`);
-        toast.success(`${data.length} contato(s) exportados`, { id: t });
+        await baixar(`contactos-${stamp}.xlsx`);
+        toast.success(
+          tr(
+            `${data.length} contacto(s) exportados`,
+            `${data.length} contato(s) exportados`,
+            `${data.length} contact(s) exported`,
+          ),
+          { id: t },
+        );
       }
     } catch (e: any) {
-      toast.error(e?.message || "Falha ao exportar", { id: t });
+      toast.error(e?.message || tr("Error al exportar", "Falha ao exportar", "Export failed"), { id: t });
     } finally { setExportBusy(false); }
   }
 
