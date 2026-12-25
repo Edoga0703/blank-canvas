@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T23:50:40.450430+00:00",
+  "generated_at": "2026-12-25T00:14:19.490598+00:00",
   "files": [
     {
       "path": "package.json",
@@ -192,6 +192,10 @@
     {
       "path": "docs/sql/20261122160000_automation_sprint1_core_fixes.sql",
       "bytes": 4185
+    },
+    {
+      "path": "docs/sql/20261224210000_perf_rls_initplan_remaining_and_storage.sql",
+      "bytes": 6940
     },
     {
       "path": "docs/sql/20261223040000_be011_db001_003_indices_y_rpcs.sql",
@@ -3880,6 +3884,10 @@
     {
       "path": "supabase/migrations/20261024170000_crm_lead_analyzer_and_stage_criteria.sql",
       "bytes": 1264
+    },
+    {
+      "path": "supabase/migrations/20261224210000_perf_rls_initplan_remaining_and_storage.sql",
+      "bytes": 6940
     },
     {
       "path": "supabase/migrations/20261223040000_be011_db001_003_indices_y_rpcs.sql",
