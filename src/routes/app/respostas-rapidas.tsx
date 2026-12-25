@@ -207,7 +207,7 @@ function Page() {
                   const previewText =
                     r.tipo === "texto"
                       ? isSensitive && !isRevealed
-                        ? maskSensitivePreview(r.texto ?? "")
+                        ? tr("Contenido protegido — haz clic en el ojo para ver", "Conteúdo protegido — clique no olho para ver", "Protected content — click the eye icon to view")
                         : r.texto
                       : r.media_nome || tr("(archivo multimedia)", "(mídia)", "(media)");
                   return (

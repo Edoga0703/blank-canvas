@@ -63,6 +63,13 @@ export type FormState = {
 
 export function formVazio(preset?: Partial<FormState>): FormState {
   const agora = new Date();
+  const prox = new Date(agora.getTime());
+  if (prox.getHours() >= 23) {
+    prox.setDate(prox.getDate() + 1);
+    prox.setHours(9, 0, 0, 0);
+  } else {
+    prox.setHours(prox.getHours() + 1, 0, 0, 0);
+  }
   return {
     id: null,
     titulo: "",
@@ -74,8 +81,8 @@ export function formVazio(preset?: Partial<FormState>): FormState {
     servico_id: "",
     profissional_id: "",
     participantes: [],
-    dia: dateOnly(agora),
-    hora: `${pad(agora.getHours())}:00`,
+    dia: dateOnly(prox),
+    hora: `${pad(prox.getHours())}:00`,
     duracao_min: 30,
     modalidade: "presencial",
     local: "",
@@ -364,7 +371,14 @@ export function AppointmentForm({
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="ag-dia">{tx("Fecha", "Data", "Date")}</Label>
-              <Input id="ag-dia" type="date" value={form.dia} onChange={(e) => set({ dia: e.target.value })} />
+              <Input
+                id="ag-dia"
+                type="date"
+                min="2020-01-01"
+                max="2099-12-31"
+                value={form.dia}
+                onChange={(e) => set({ dia: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ag-hora">{tx("Inicio", "Início", "Start")}</Label>
@@ -684,10 +698,26 @@ export function AppointmentForm({
               {tx("Guardar de todos modos", "Salvar mesmo assim", "Save anyway")}
             </Button>
           )}
-          <Button className="flex-1" onClick={() => onSalvar(false)} disabled={salvando}>
-            {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
-            {tx("Guardar", "Salvar", "Save")}
-          </Button>
+          {(() => {
+            const yr = Number((form.dia || "").slice(0, 4));
+            const validDate = /^\d{4}-\d{2}-\d{2}$/.test(form.dia || "") && yr >= 2020 && yr <= 2099;
+            return (
+              <Button
+                className="flex-1"
+                onClick={() => {
+                  if (!validDate) {
+                    toast.error(tx("Fecha inválida (usa un año entre 2020 y 2099).", "Data inválida (use um ano entre 2020 e 2099).", "Invalid date (use a year between 2020 and 2099)."));
+                    return;
+                  }
+                  onSalvar(false);
+                }}
+                disabled={salvando || !validDate}
+              >
+                {salvando && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+                {tx("Guardar", "Salvar", "Save")}
+              </Button>
+            );
+          })()}
         </div>
       </DialogContent>
     </Dialog>

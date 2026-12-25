@@ -145,11 +145,11 @@ function Page() {
       </div>
 
 
-      {loading ? (
+      {loading && rows.length === 0 ? (
         <div className="flex items-center gap-2 text-muted-foreground py-8"><Loader2 className="size-4 animate-spin" /> {tr("Cargando...", "Carregando...", "Loading...")}</div>
       ) : grouped.length === 0 ? (
         <div className="rounded-2xl border border-[color:var(--hairline)] bg-[color:var(--panel)] p-12 text-center text-muted-foreground text-sm">
-          {t("catalog.no_products", undefined, "Nenhum produto ainda. Clique em Novo produto para começar.")}
+          {t("catalog.no_products", undefined, tr("Ningún producto todavía. Haz clic en Nuevo producto para comenzar.", "Nenhum produto ainda. Clique em Novo produto para começar.", "No products yet. Click New product to get started."))}
         </div>
       ) : (
         <div className="space-y-6">
@@ -165,25 +165,52 @@ function Page() {
                   <Card key={p.id} className={`overflow-hidden group hover:shadow-md transition ${!p.ativo ? "opacity-60" : ""}`}>
                     <div className="aspect-square bg-muted relative">
                       {p.foto_url ? (
-                        <img src={p.foto_url} alt={p.nome} className="w-full h-full object-cover" loading="lazy" />
-                      ) : (
-                        <div className="w-full h-full grid place-items-center text-muted-foreground">
-                          <ImageIcon className="size-10" />
-                        </div>
-                      )}
+                        <img
+                          src={p.foto_url}
+                          alt={p.nome}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                          onError={(e) => {
+                            const el = e.currentTarget;
+                            el.style.display = "none";
+                            const fallback = el.nextElementSibling as HTMLElement | null;
+                            if (fallback) fallback.style.display = "grid";
+                          }}
+                        />
+                      ) : null}
+                      <div
+                        className="w-full h-full place-items-center text-muted-foreground"
+                        style={{ display: p.foto_url ? "none" : "grid" }}
+                      >
+                        <ImageIcon className="size-10" />
+                      </div>
                       {Array.isArray((p as any).fotos) && (p as any).fotos.length > 1 && (
                         <span className="absolute bottom-2 left-2 text-[10px] font-bold bg-black/75 text-white px-1.5 py-0.5 rounded flex items-center gap-1 shadow backdrop-blur-xs">
                           <Images className="size-3" /> {(p as any).fotos.length}
                         </span>
                       )}
                       {!p.ativo && (
-                        <span className="absolute top-2 left-2 text-[10px] font-bold uppercase bg-black/70 text-white px-2 py-0.5 rounded">{t("catalog.inactive", undefined, "Inativo")}</span>
+                        <span className="absolute top-2 left-2 text-[10px] font-bold uppercase bg-black/70 text-white px-2 py-0.5 rounded">{t("catalog.inactive", undefined, tr("Inactivo", "Inativo", "Inactive"))}</span>
                       )}
-                      <div className="absolute top-2 right-2 flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
-                        <Button size="icon" variant="secondary" className="size-7" onClick={() => setEditing(p)}>
+                      <div className="absolute top-2 right-2 flex gap-1">
+                        <Button
+                          size="icon"
+                          variant="secondary"
+                          className="size-7 bg-background/90 backdrop-blur-xs shadow-sm"
+                          title={tr("Editar producto", "Editar produto", "Edit product")}
+                          aria-label={tr("Editar producto", "Editar produto", "Edit product")}
+                          onClick={() => setEditing(p)}
+                        >
                           <Pencil className="size-3.5" />
                         </Button>
-                        <Button size="icon" variant="secondary" className="size-7" onClick={() => handleDelete(p.id)}>
+                        <Button
+                          size="icon"
+                          variant="secondary"
+                          className="size-7 bg-background/90 backdrop-blur-xs shadow-sm hover:bg-red-50"
+                          title={tr("Eliminar producto", "Excluir produto", "Delete product")}
+                          aria-label={tr("Eliminar producto", "Excluir produto", "Delete product")}
+                          onClick={() => handleDelete(p.id)}
+                        >
                           <Trash2 className="size-3.5 text-red-500" />
                         </Button>
                       </div>

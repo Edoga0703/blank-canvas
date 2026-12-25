@@ -40,7 +40,7 @@ export const Route = createFileRoute("/app/conteudo")({
 });
 
 function ConteudoPage() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: "/app/conteudo" });
   const listAccountsFn = useServerFn(listSocialAccounts);
@@ -90,7 +90,7 @@ function ConteudoPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-[26px] font-extrabold tracking-tight text-foreground flex items-center gap-2">
-            <span>{t("content.title", undefined, "Central de Conteúdo & Redes")}</span>
+            <span>{t("content.title", undefined, tr("Central de Contenido y Redes", "Central de Conteúdo & Redes", "Content & Social Hub"))}</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-bold uppercase tracking-wider">
               {t("content.multichannel", undefined, "Multicanal")}
             </span>

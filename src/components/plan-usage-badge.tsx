@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
+import { useLanguage } from "@/lib/i18n/context";
 
 type Props = {
   label: string;
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export function PlanUsageBadge({ label, used, limit, className }: Props) {
+  const { tr } = useLanguage();
   const unlimited = limit >= 1000000 || limit >= 2147483647;
   const pct = !unlimited && limit > 0 ? (used / limit) * 100 : 0;
   const hit = !unlimited && used >= limit;
@@ -35,7 +37,7 @@ export function PlanUsageBadge({ label, used, limit, className }: Props) {
         <>
           <AlertTriangle className="size-3.5" />
           <Link to="/app/checkout" className="underline underline-offset-2 font-semibold">
-            Fazer upgrade
+            {tr("Mejorar plan", "Fazer upgrade", "Upgrade plan")}
           </Link>
         </>
       )}

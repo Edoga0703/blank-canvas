@@ -44,6 +44,9 @@ import { useFeatureFlags, type FlagEntry } from "@/hooks/use-feature-flags";
 import { useCapacidades } from "@/hooks/use-capacidades";
 import { useLanguage } from "@/lib/i18n/context";
 
+const APP_VERSION = process.env.VITE_APP_VERSION || "1.3.09";
+const GIT_SHA = process.env.VITE_GIT_SHA || "prod";
+
 const PATH_TO_NAV_KEY: Record<string, string> = {
   "/app/dashboard": "nav.dashboard",
   "/app/conversas": "nav.conversations",
@@ -563,7 +566,7 @@ function Sidebar({
   activePath, company, isSuperAdmin, isAdmin, permissions, primary, companyName, companyLogo, signOut, collapsed, onToggleCollapsed, unreadConversations, onNavigateStart, userName, userEmail, userAvatar, userId,
 }: any) {
   const loc = useLocation();
-  const { t, language, setLanguage, languages } = useLanguage();
+  const { t, tr, language, setLanguage, languages } = useLanguage();
   const flags = useFeatureFlags(company?.id);
   const { muted: soundsMuted, toggle: toggleSounds } = useSoundsMuted();
   const [activeAgent, setActiveAgent] = useState<any>(null);
@@ -601,6 +604,44 @@ function Sidebar({
 
 
 
+  // Sincroniza dinámicamente document.title con el idioma configurado en todas las rutas
+  // y expone el commit/versión del build en data-build-sha para verificación QA.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.buildVersion = APP_VERSION;
+    document.documentElement.dataset.buildSha = GIT_SHA;
+    const matchKey = Object.keys(PATH_TO_NAV_KEY).find(
+      (p) => activePath === p || activePath.startsWith(`${p}/`),
+    );
+    const navKey = matchKey ? PATH_TO_NAV_KEY[matchKey] : undefined;
+    const fallbackTitles: Record<string, [string, string, string]> = {
+      "nav.dashboard": ["Panel de Control", "Painel", "Dashboard"],
+      "nav.conversations": ["Conversaciones", "Conversas", "Conversations"],
+      "nav.crm": ["CRM Kanban", "CRM Kanban", "CRM Kanban"],
+      "nav.automations": ["Flujos", "Automações", "Workflows"],
+      "nav.sales": ["Comercial", "Comercial", "Sales"],
+      "nav.contacts": ["Contactos", "Contatos", "Contacts"],
+      "nav.ai_agent": ["Agente IA", "Agente IA", "AI Agent"],
+      "nav.quick_replies": ["Respuestas Rápidas", "Respostas Rápidas", "Quick Replies"],
+      "nav.schedules": ["Agendamientos", "Agendamentos", "Schedules"],
+      "nav.campaigns": ["Campañas", "Campanhas", "Campaigns"],
+      "nav.templates": ["Plantillas", "Templates", "Templates"],
+      "nav.catalog": ["Catálogo", "Catálogo", "Catalog"],
+      "nav.publications": ["Publicaciones", "Publicações", "Publications"],
+      "nav.content": ["Contenido Social", "Conteúdo Social", "Social Content"],
+      "nav.users": ["Usuarios", "Usuários", "Users"],
+      "nav.connection": ["Conexiones", "Conexões", "Connections"],
+      "nav.plugins": ["Plugins", "Plugins", "Plugins"],
+      "nav.settings": ["Configuración", "Configurações", "Settings"],
+      "nav.reports": ["Reportes", "Relatórios", "Reports"],
+    };
+    const fb = navKey && fallbackTitles[navKey] ? tr(...fallbackTitles[navKey]) : undefined;
+    const pageTitle = navKey ? t(navKey, undefined, fb) : undefined;
+    if (pageTitle) {
+      document.title = `${brand.name} — ${pageTitle}`;
+    }
+  }, [activePath, language, t, tr]);
+
   const width = collapsed ? "w-[72px]" : "w-[248px]";
 
   return (
@@ -616,7 +657,7 @@ function Sidebar({
        </div>
 
 
-        <nav aria-label="Menu principal" className={`${collapsed ? "px-2" : "px-3"} py-3 flex-1 overflow-y-auto overflow-x-hidden space-y-4`}>
+        <nav aria-label={tr("Menú principal", "Menu principal", "Main menu")} className={`${collapsed ? "px-2" : "px-3"} py-3 flex-1 overflow-y-auto overflow-x-hidden space-y-4`}>
         {sections.map((sec, i) => {
           const visibleItems = sec.items.filter(
             (it: any) =>
@@ -714,6 +755,9 @@ function Sidebar({
               <div className="flex flex-col">
                 <span className="text-sm font-semibold truncate">{userName}</span>
                 <span className="text-xs text-muted-foreground truncate">{userEmail}</span>
+                <span className="text-[10px] font-mono text-muted-foreground/70 mt-0.5">
+                  v{APP_VERSION} · {GIT_SHA}
+                </span>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

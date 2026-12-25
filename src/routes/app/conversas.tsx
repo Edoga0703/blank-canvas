@@ -571,8 +571,9 @@ function ConversasPage() {
     if (!companyId || !numero) return;
     markConvUnread(companyId, numero, userId);
     setReadMap((p) => ({ ...p, [numero]: CONV_FORCE_UNREAD }));
-    toast.success(t("chat.marked_unread", undefined, "Conversación marcada como no leída"));
-  }, [companyId, userId, t]);
+    setActive((cur) => (cur === numero ? null : cur));
+    toast.success(t("chat.marked_unread", undefined, tr("Conversación marcada como no leída", "Conversa marcada como não lida", "Conversation marked as unread")));
+  }, [companyId, userId, t, tr]);
 
   // Não lidas no padrão WhatsApp: mensagens de entrada posteriores à última
   // leitura OU à última resposta enviada pela equipe naquela conversa.
@@ -1367,13 +1368,13 @@ function ConversasPage() {
   async function runAction(numero: string, action: any) {
     try {
       await chatActionFn({ data: { numero, action } });
-      toast.success("Ação concluída com sucesso");
+      toast.success(tr("Acción completada con éxito", "Ação concluída com sucesso", "Action completed successfully"));
       if (action === "excluir" || action === "excluir_local") {
         setMsgs(prev => prev.filter(m => m.numero !== numero));
         if (active === numero) setActive(null);
       }
     } catch (e: any) {
-      toast.error(e.message || "Erro ao executar ação");
+      toast.error(e.message || tr("Error al ejecutar la acción", "Erro ao executar ação", "Failed to execute action"));
     }
   }
 
@@ -2870,6 +2871,14 @@ function ConversasPage() {
           },
         });
         if (!result.ok) {
+          // Evita duplicar burbujas fallidas cuando el reintento vuelve a registrar fallo en BD
+          if ((result as any).messageId && (result as any).messageId !== failedMsg.id) {
+            try {
+              await supabase.from("mensagens").delete().eq("id", failedMsg.id);
+            } catch {}
+            setMsgs((p) => p.filter((item) => item.id !== failedMsg.id));
+            void refreshRecent(cid);
+          }
           toast.error(result.error ?? tr("No se pudo enviar el mensaje.", "A mensagem não foi enviada.", "Message could not be sent."));
           return;
         }

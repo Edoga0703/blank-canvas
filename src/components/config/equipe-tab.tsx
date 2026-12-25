@@ -515,17 +515,17 @@ function UsuariosPanel({
               <>
                 <div className="flex items-center gap-2">
                   <Badge variant={atLimit ? "destructive" : "outline"} className="text-xs font-medium">
-                    {used} / {limit >= 999999 ? "∞" : limit} usuários utilizados
+                    {used} / {limit >= 999999 ? "∞" : limit} {tr("usuarios utilizados", "usuários utilizados", "users used")}
                   </Badge>
                   {atLimit && (
                     <Link to="/app/configuracoes" search={{ tab: "plano" } as any} className="text-xs text-primary underline font-medium">
-                      Ampliar plano
+                      {tr("Ampliar plan", "Ampliar plano", "Upgrade plan")}
                     </Link>
                   )}
                 </div>
                 {showInlineCreate && (userRole === "owner" || userRole === "admin") && (
                   <Button size="sm" className="h-9 sm:h-10" disabled={atLimit} onClick={openCreate}>
-                    <UserPlus className="size-4 sm:mr-1.5" /> <span className="hidden sm:inline">Novo Usuário</span>
+                    <UserPlus className="size-4 sm:mr-1.5" /> <span className="hidden sm:inline">{tr("Nuevo Usuario", "Novo Usuário", "New User")}</span>
                   </Button>
                 )}
               </>
@@ -1110,7 +1110,9 @@ function UsuariosPanel({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {offboardTarget?.mode === "deactivate" ? "Desativar membro com segurança" : "Remover membro com segurança"}
+              {offboardTarget?.mode === "deactivate"
+                ? tr("Desactivar miembro con seguridad", "Desativar membro com segurança", "Safely deactivate member")
+                : tr("Eliminar miembro con seguridad", "Remover membro com segurança", "Safely remove member")}
             </DialogTitle>
             <DialogDescription>
               {offboardTarget?.member.nome || offboardTarget?.member.email}
@@ -1120,18 +1122,21 @@ function UsuariosPanel({
           <div className="space-y-4 py-1 text-sm">
             {offboardLoading ? (
               <div className="flex items-center gap-2 text-muted-foreground py-3">
-                <Loader2 className="size-4 animate-spin" /> Consultando carteira atribuída...
+                <Loader2 className="size-4 animate-spin" /> {tr("Consultando cartera asignada...", "Consultando carteira atribuída...", "Checking assigned portfolio...")}
               </div>
             ) : offboardSummary ? (
               <div className="rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed">
-                <strong>{offboardTarget?.member.nome || offboardTarget?.member.email}</strong> possui{" "}
-                <strong>{offboardSummary.assignedCards}</strong> lead(s)/chat(s) atribuído(s) e{" "}
-                <strong>{offboardSummary.pendingTransfers}</strong> transferência(s) pendente(s).
+                <strong>{offboardTarget?.member.nome || offboardTarget?.member.email}</strong>{" "}
+                {tr("tiene", "possui", "has")}{" "}
+                <strong>{offboardSummary.assignedCards}</strong>{" "}
+                {tr("lead(s)/chat(s) asignado(s) y", "lead(s)/chat(s) atribuído(s) e", "assigned lead(s)/chat(s) and")}{" "}
+                <strong>{offboardSummary.pendingTransfers}</strong>{" "}
+                {tr("transferencia(s) pendiente(s).", "transferência(s) pendente(s).", "pending transfer(s).")}
               </div>
             ) : null}
 
             <div className="space-y-2">
-              <Label>Destino da carteira (crm_cards)</Label>
+              <Label>{tr("Destino de la cartera (crm_cards)", "Destino da carteira (crm_cards)", "Portfolio destination (crm_cards)")}</Label>
               <Select
                 value={offboardStrategy}
                 onValueChange={(v) => setOffboardStrategy(v as OffboardingStrategy)}
@@ -1140,19 +1145,19 @@ function UsuariosPanel({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="user">Transferir para outro membro</SelectItem>
-                  <SelectItem value="round_robin">Distribuir automaticamente (Round-Robin)</SelectItem>
-                  <SelectItem value="unassign">Devolver para "Sem responsável"</SelectItem>
+                  <SelectItem value="user">{tr("Transferir a otro miembro", "Transferir para outro membro", "Transfer to another member")}</SelectItem>
+                  <SelectItem value="round_robin">{tr("Distribuir automáticamente (Round-Robin)", "Distribuir automaticamente (Round-Robin)", "Distribute automatically (Round-Robin)")}</SelectItem>
+                  <SelectItem value="unassign">{tr('Devolver a "Sin responsable"', 'Devolver para "Sem responsável"', 'Return to "Unassigned"')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             {offboardStrategy === "user" && (
               <div className="space-y-2">
-                <Label>Membro destinatário</Label>
+                <Label>{tr("Miembro destinatario", "Membro destinatário", "Target member")}</Label>
                 <Select value={offboardAssigneeId} onValueChange={setOffboardAssigneeId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecione um membro ativo" />
+                    <SelectValue placeholder={tr("Selecciona un miembro activo", "Selecione um membro ativo", "Select an active member")} />
                   </SelectTrigger>
                   <SelectContent>
                     {members
@@ -1168,13 +1173,17 @@ function UsuariosPanel({
             )}
 
             <p className="text-xs text-muted-foreground">
-              A sessão ativa será revogada imediatamente e o histórico de mensagens/vendas será preservado.
+              {tr(
+                "La sesión activa se revocará de inmediato y el historial de mensajes y ventas se conservará.",
+                "A sessão ativa será revogada imediatamente e o histórico de mensagens/vendas será preservado.",
+                "The active session will be revoked immediately and message/sales history will be preserved.",
+              )}
             </p>
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOffboardTarget(null)} disabled={offboardBusy}>
-              Cancelar
+              {tr("Cancelar", "Cancelar", "Cancel")}
             </Button>
             <Button
               type="button"
@@ -1183,7 +1192,9 @@ function UsuariosPanel({
               disabled={offboardBusy || offboardLoading}
             >
               {offboardBusy ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : null}
-              {offboardTarget?.mode === "deactivate" ? "Confirmar desativação" : "Confirmar remoção"}
+              {offboardTarget?.mode === "deactivate"
+                ? tr("Confirmar desactivación", "Confirmar desativação", "Confirm deactivation")
+                : tr("Confirmar eliminación", "Confirmar remoção", "Confirm removal")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/lib/i18n/context";
 import { requirePermission } from "@/lib/route-guards";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 
 export const Route = createFileRoute("/app/plugins")({
@@ -72,7 +73,22 @@ const CATEGORIA_LABELS: Record<string, string> = {
 
 
 function PluginsStorePage() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
+  const getCategoryLabel = (key: string) => {
+    switch (key) {
+      case "canal": return tr("Canales", "Canais", "Channels");
+      case "ia": return tr("Inteligencia Artificial", "Inteligência Artificial", "Artificial Intelligence");
+      case "automacao": return tr("Automatización", "Automação", "Automation");
+      case "comercial": return tr("Comercial", "Comercial", "Sales");
+      case "marketing": return "Marketing";
+      case "financeiro": return tr("Financiero", "Financeiro", "Finance");
+      case "produtividade": return tr("Productividad", "Produtividade", "Productivity");
+      case "ecommerce": return "E-commerce";
+      case "integracao": return tr("Integraciones", "Integrações", "Integrations");
+      default: return CATEGORIA_LABELS[key] ?? key;
+    }
+  };
   const list = useServerFn(listStorePlugins);
   const listBanners = useServerFn(listPluginBanners);
   const install = useServerFn(installPlugin);
@@ -137,20 +153,20 @@ function PluginsStorePage() {
       if (r?.requiresCheckout) {
         const url = r.checkoutUrl || p.checkout_url;
         if (!url) {
-          toast.error("Checkout indisponível. Fale com o suporte para contratar este plugin.");
+          toast.error(tr("Checkout no disponible. Contacta a soporte para contratar este plugin.", "Checkout indisponível. Fale com o suporte para contratar este plugin.", "Checkout unavailable. Contact support to subscribe to this plugin."));
           return;
         }
         window.open(url, "_blank", "noopener");
-        toast.info("Finalize o pagamento. A instalação é liberada automaticamente após a confirmação.");
+        toast.info(tr("Finaliza el pago. La instalación se habilitará automáticamente tras la confirmación.", "Finalize o pagamento. A instalação é liberada automaticamente após a confirmação.", "Complete payment. Installation unlocks automatically after confirmation."));
         return;
       }
       // atualização otimista: sem recarregar a página
       setItems((prev) => prev.map((x) => (x.id === p.id ? { ...x, instalado: true, ativo: true } : x)));
       setDetail((d) => (d && d.id === p.id ? { ...d, instalado: true, ativo: true } : d));
-      toast.success(`${p.nome} instalado`);
+      toast.success(tr(`${p.nome} instalado`, `${p.nome} instalado`, `${p.nome} installed`));
       invalidateCapacidades();
       void load(true);
-    } catch (e: any) { toast.error(e?.message || "Erro"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error", "Erro", "Error")); }
     finally { setBusy(null); }
   }
 
@@ -162,12 +178,18 @@ function PluginsStorePage() {
       setItems((prev) => prev.map((x) => (x.id === p.id ? { ...x, ativo } : x)));
       setDetail((d) => (d && d.id === p.id ? { ...d, ativo } : d));
       invalidateCapacidades();
-    } catch (e: any) { toast.error(e?.message || "Erro"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error", "Erro", "Error")); }
     finally { setBusy(null); }
   }
 
   async function doRemove(p: StorePlugin) {
-    if (!confirm(`Desinstalar ${p.nome}? O plugin será removido da sua conta.`)) return;
+    const ok = await confirmDialog({
+      title: tr(`¿Desinstalar ${p.nome}?`, `Desinstalar ${p.nome}?`, `Uninstall ${p.nome}?`),
+      description: tr("El plugin será eliminado de tu cuenta.", "O plugin será removido da sua conta.", "The plugin will be removed from your account."),
+      confirmLabel: tr("Desinstalar", "Desinstalar", "Uninstall"),
+      destructive: true,
+    });
+    if (!ok) return;
     setBusy(p.id);
     try {
       await remove({ data: { pluginId: p.id } });
@@ -179,10 +201,10 @@ function PluginsStorePage() {
         ),
       );
       setDetail(null);
-      toast.success(`${p.nome} desinstalado`);
+      toast.success(tr(`${p.nome} desinstalado`, `${p.nome} desinstalado`, `${p.nome} uninstalled`));
       invalidateCapacidades();
       void load(true);
-    } catch (e: any) { toast.error(e?.message || "Erro"); }
+    } catch (e: any) { toast.error(e?.message || tr("Error", "Erro", "Error")); }
     finally { setBusy(null); }
   }
 
@@ -205,7 +227,7 @@ function PluginsStorePage() {
     return (
       <Card className="p-10 text-center max-w-md mx-auto mt-10">
         <Lock className="size-8 mx-auto mb-3 text-muted-foreground/60" />
-        <div className="font-semibold mb-1">Módulo interno</div>
+        <div className="font-semibold mb-1">{tr("Módulo interno", "Módulo interno", "Internal module")}</div>
         <p className="text-sm text-muted-foreground">{erro}</p>
       </Card>
     );
@@ -279,12 +301,12 @@ function PluginsStorePage() {
               <div className="absolute right-0 top-full mt-2 w-64 p-4 bg-background border border-border shadow-2xl rounded-2xl z-50 animate-in fade-in zoom-in-95 duration-200">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Filtrar Categoria</span>
+                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{tr("Filtrar categoría", "Filtrar Categoria", "Filter category")}</span>
                     <button 
                       onClick={() => { setCat("todos"); setShowFilters(false); }}
                       className="text-[10px] text-primary hover:underline font-medium"
                     >
-                      Limpar
+                      {tr("Limpiar", "Limpar", "Clear")}
                     </button>
                   </div>
                   <div className="grid grid-cols-1 gap-1">
@@ -301,7 +323,7 @@ function PluginsStorePage() {
                             : "text-muted-foreground hover:bg-muted hover:text-foreground"
                         }`}
                       >
-                        <span className="capitalize">{c === "todos" ? "Todos os Plugins" : c}</span>
+                        <span className="capitalize">{c === "todos" ? tr("Todos los plugins", "Todos os Plugins", "All plugins") : getCategoryLabel(c)}</span>
                         {cat === c && <div className="ml-auto size-1.5 rounded-full bg-primary" />}
                       </button>
                     ))}
@@ -326,14 +348,22 @@ function PluginsStorePage() {
       ) : filtered.length === 0 ? (
         <Card className="p-16 text-center text-sm text-muted-foreground bg-muted/5 border-dashed">
           <Puzzle className="size-12 mx-auto mb-4 text-muted-foreground/30" />
-          <h3 className="text-base font-medium text-foreground mb-1">Nada por aqui ainda</h3>
-          <p>Tente buscar por termos diferentes ou explore as categorias.</p>
+          <h3 className="text-base font-medium text-foreground mb-1">
+            {items.length === 0
+              ? tr("Sin plugins disponibles por el momento", "Nenhum plugin disponível no momento", "No plugins available right now")
+              : tr("Ningún plugin encontrado", "Nada por aqui ainda", "Nothing here yet")}
+          </h3>
+          <p>
+            {items.length === 0
+              ? tr("Cuando se publiquen nuevas integraciones aparecerán aquí. También puedes sugerir una integración.", "Quando novas integrações forem publicadas elas aparecerão aqui. Você também pode sugerir uma integração.", "New integrations will appear here as soon as they are published. You can also suggest an integration.")
+              : tr("Intenta buscar con términos diferentes o explora las categorías.", "Tente buscar por termos diferentes ou explore as categorias.", "Try searching with different terms or browse categories.")}
+          </p>
         </Card>
       ) : (
         <div className="space-y-8">
           {grupos.map(([categoria, plugins]) => (
             <section key={categoria} className="space-y-3">
-              <h2 className="text-lg font-semibold capitalize">{CATEGORIA_LABELS[categoria] ?? categoria}</h2>
+              <h2 className="text-lg font-semibold capitalize">{getCategoryLabel(categoria)}</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-6 gap-y-10">
                 {plugins.map((p) => (
                   <PluginTile
@@ -356,26 +386,26 @@ function PluginsStorePage() {
       <Dialog open={showSuggest} onOpenChange={setShowSuggest}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Sugerir Integração</DialogTitle>
+            <DialogTitle>{tr("Sugerir integración", "Sugerir Integração", "Suggest integration")}</DialogTitle>
             <DialogDescription>
-              Não encontrou o plugin que precisava? Diga-nos qual ferramenta você gostaria de ver aqui.
+              {tr("¿No encontraste el plugin que necesitabas? Cuéntanos qué herramienta te gustaría ver aquí.", "Não encontrou o plugin que precisava? Diga-nos qual ferramenta você gostaria de ver aqui.", "Didn't find the plugin you needed? Tell us which tool you would like to see here.")}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
-              <Label htmlFor="title">Nome da Ferramenta</Label>
+              <Label htmlFor="title">{tr("Nombre de la herramienta", "Nome da Ferramenta", "Tool name")}</Label>
               <Input
                 id="title"
-                placeholder="Ex: Trello, Slack, RD Station..."
+                placeholder={tr("Ej: Trello, Slack, HubSpot...", "Ex: Trello, Slack, RD Station...", "e.g., Trello, Slack, HubSpot...")}
                 value={suggestForm.titulo}
                 onChange={(e) => setSuggestForm(s => ({ ...s, titulo: e.target.value }))}
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="desc">Como você usaria essa integração?</Label>
+              <Label htmlFor="desc">{tr("¿Cómo usarías esta integración?", "Como você usaria essa integração?", "How would you use this integration?")}</Label>
               <Textarea
                 id="desc"
-                placeholder="Descreva brevemente quais funções você gostaria que esse plugin tivesse..."
+                placeholder={tr("Describe brevemente qué funciones te gustaría que tuviera este plugin...", "Descreva brevemente quais funções você gostaria que esse plugin tivesse...", "Briefly describe what features you would like this plugin to have...")}
                 value={suggestForm.descricao}
                 onChange={(e) => setSuggestForm(s => ({ ...s, descricao: e.target.value }))}
                 className="min-h-[100px]"
@@ -384,23 +414,23 @@ function PluginsStorePage() {
           </div>
           <DialogFooter>
             <Button
-              disabled={suggesting || !suggestForm.titulo}
+              disabled={suggesting || !suggestForm.titulo.trim()}
               onClick={async () => {
                 setSuggesting(true);
                 try {
                   await suggest({ data: suggestForm });
-                  toast.success("Sugestão enviada com sucesso! Nossa equipe irá analisar.");
+                  toast.success(tr("¡Sugerencia enviada con éxito! Nuestro equipo la analizará.", "Sugestão enviada com sucesso! Nossa equipe irá analisar.", "Suggestion sent successfully! Our team will review it."));
                   setSuggestForm({ titulo: "", descricao: "" });
                   setShowSuggest(false);
                 } catch (e: any) {
-                  toast.error(e?.message || "Erro ao enviar sugestão");
+                  toast.error(e?.message || tr("Error al enviar sugerencia", "Erro ao enviar sugestão", "Failed to submit suggestion"));
                 } finally {
                   setSuggesting(false);
                 }
               }}
             >
               {suggesting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Enviar Sugestão
+              {tr("Enviar sugerencia", "Enviar Sugestão", "Send suggestion")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -414,6 +444,7 @@ function PluginsStorePage() {
         onToggle={doToggle}
         onRemove={doRemove}
       />
+      {ConfirmModal}
     </div>
   );
 }

@@ -124,7 +124,7 @@ export function ChatThreadHeader({
             type="button"
             onClick={() => setActive(null)}
             className="lg:hidden size-9 grid place-items-center rounded-full hover:bg-[color:var(--panel-2)] shrink-0"
-            aria-label="Voltar"
+            aria-label={tr("Volver", "Voltar", "Back")}
           >
             <ChevronLeft className="size-5" />
           </button>
@@ -191,13 +191,21 @@ export function ChatThreadHeader({
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-[color:var(--hairline)] text-[11.5px] sm:text-[12px] font-semibold cursor-pointer bg-[color:var(--panel)] shadow-xs hover:bg-[color:var(--panel-2)] transition-colors"
               title={
                 !iaDaEtapa
-                  ? "Esta etapa do funil está em atendimento manual — o agente de IA não responde aqui."
+                  ? tr(
+                      "Esta etapa del embudo está en atención manual — el agente de IA no responde aquí.",
+                      "Esta etapa do funil está em atendimento manual — o agente de IA não responde aqui.",
+                      "This funnel stage is set to manual support — the AI agent will not reply here.",
+                    )
                   : undefined
               }
             >
               <Bot className={`size-3.5 ${iaRespondeAqui ? "text-[color:var(--brand-text)]" : "text-muted-foreground"}`} />
               <span className={`hidden sm:inline ${iaRespondeAqui ? "text-[color:var(--brand-text)]" : "text-muted-foreground"}`}>
-                {!iaDaEtapa ? "IA off" : iaAtivaAqui ? "IA ativa" : "IA pausada"}
+                {!iaDaEtapa
+                  ? "IA off"
+                  : iaAtivaAqui
+                    ? tr("IA activa", "IA ativa", "AI active")
+                    : tr("IA pausada", "IA pausada", "AI paused")}
               </span>
               <Switch checked={iaAtivaAqui} onCheckedChange={(v) => onToggleIa(v)} className="scale-75 sm:scale-90" />
             </label>
@@ -241,8 +249,8 @@ export function ChatThreadHeader({
               if (!inChatSearchOpen) setInChatMatchIndex(0);
               else setInChatQuery("");
             }}
-            title="Buscar nesta conversa (Ctrl+F)"
-            aria-label="Buscar nesta conversa"
+            title={tr("Buscar en esta conversación (Ctrl+F)", "Buscar nesta conversa (Ctrl+F)", "Search in this conversation (Ctrl+F)")}
+            aria-label={tr("Buscar en esta conversación", "Buscar nesta conversa", "Search in this conversation")}
           >
             <Search className="size-4" />
           </Button>
@@ -254,8 +262,8 @@ export function ChatThreadHeader({
                   size="sm"
                   variant="outline"
                   className="size-9 p-0 rounded-full shadow-xs text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)] transition-colors"
-                  title={t("chat.more_actions", undefined, "Más ações")}
-                  aria-label={t("chat.more_actions", undefined, "Más ações")}
+                  title={t("chat.more_actions", undefined, tr("Más acciones", "Mais ações", "More actions"))}
+                  aria-label={t("chat.more_actions", undefined, tr("Más acciones", "Mais ações", "More actions"))}
                 >
                   <MoreVertical className="size-4" />
                 </Button>
@@ -303,8 +311,8 @@ export function ChatThreadHeader({
           <button
             type="button"
             onClick={() => setShowDetails((v) => !v)}
-            title={showDetails ? "Ocultar painel" : "Mostrar painel"}
-            aria-label={showDetails ? "Ocultar painel" : "Mostrar painel"}
+            title={showDetails ? tr("Ocultar panel", "Ocultar painel", "Hide panel") : tr("Mostrar panel", "Mostrar painel", "Show panel")}
+            aria-label={showDetails ? tr("Ocultar panel", "Ocultar painel", "Hide panel") : tr("Mostrar panel", "Mostrar painel", "Show panel")}
             className="hidden lg:grid size-8 place-items-center rounded-full text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)]"
           >
             {showDetails ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
@@ -314,7 +322,8 @@ export function ChatThreadHeader({
             <div className="flex-1 flex items-center justify-center">
               <div className="bg-red-50 text-red-600 px-4 py-1.5 rounded-full border border-red-100 flex items-center gap-2 text-xs font-medium animate-in fade-in slide-in-from-top-1">
                 <AlertCircle className="size-3.5" />
-                {activeCard?.provider === "meta_instagram" ? "Instagram" : "Messenger"} não conectado. Reconecte o canal em Conexões.
+                {activeCard?.provider === "meta_instagram" ? "Instagram" : "Messenger"}{" "}
+                {tr("no conectado. Reconecta el canal en Conexiones.", "não conectado. Reconecte o canal em Conexões.", "not connected. Reconnect the channel in Connections.")}
               </div>
             </div>
           )}
@@ -324,15 +333,17 @@ export function ChatThreadHeader({
       {convitePendente && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3">
           <div className="text-[13px] text-amber-900">
-            <span className="font-semibold">Atendimento encaminhado para você.</span>{" "}
-            Aceite para assumir a conversa.
+            <span className="font-semibold">
+              {tr("Atención transferida para ti.", "Atendimento encaminhado para você.", "Conversation transferred to you.")}
+            </span>{" "}
+            {tr("Acepta para tomar la conversación.", "Aceite para assumir a conversa.", "Accept to take over the conversation.")}
           </div>
           <div className="flex gap-2">
             <Button size="sm" className="h-8 rounded-full" onClick={() => onResponderConvite(true)}>
-              Assumir
+              {tr("Tomar", "Assumir", "Accept")}
             </Button>
             <Button size="sm" variant="outline" className="h-8 rounded-full" onClick={() => onResponderConvite(false)}>
-              Recusar
+              {tr("Rechazar", "Recusar", "Decline")}
             </Button>
           </div>
         </div>
@@ -359,7 +370,7 @@ export function ChatThreadHeader({
                   setInChatQuery("");
                 }
               }}
-              placeholder="Buscar nesta conversa... (Enter para navegar)"
+              placeholder={tr("Buscar en esta conversación... (Enter para navegar)", "Buscar nesta conversa... (Enter para navegar)", "Search in this conversation... (Enter to jump)")}
               className="pl-8 pr-7 h-8 rounded-lg bg-muted/60 border-transparent text-[12.5px]"
             />
             {inChatQuery && (
@@ -379,10 +390,10 @@ export function ChatThreadHeader({
           <div className="flex items-center gap-1">
             <span className="text-[11px] font-medium text-muted-foreground px-1 tabular-nums whitespace-nowrap">
               {inChatQuery.trim().length < 2
-                ? "Digite 2+ letras"
+                ? tr("Escribe 2+ letras", "Digite 2+ letras", "Type 2+ chars")
                 : inChatMatchesCount === 0
-                  ? "Sem resultados"
-                  : `${inChatMatchIndex + 1} de ${inChatMatchesCount}`}
+                  ? tr("Sin resultados", "Sem resultados", "No results")
+                  : `${inChatMatchIndex + 1} ${tr("de", "de", "of")} ${inChatMatchesCount}`}
             </span>
 
             <button
@@ -390,7 +401,7 @@ export function ChatThreadHeader({
               disabled={inChatMatchesCount === 0}
               onClick={() => onScrollToInChatMatch(inChatMatchIndex - 1)}
               className="size-7 grid place-items-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-              title="Anterior (Shift+Enter)"
+              title={tr("Anterior (Shift+Enter)", "Anterior (Shift+Enter)", "Previous (Shift+Enter)")}
             >
               <ChevronUp className="size-4" />
             </button>
@@ -399,7 +410,7 @@ export function ChatThreadHeader({
               disabled={inChatMatchesCount === 0}
               onClick={() => onScrollToInChatMatch(inChatMatchIndex + 1)}
               className="size-7 grid place-items-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-              title="Próximo (Enter)"
+              title={tr("Siguiente (Enter)", "Próximo (Enter)", "Next (Enter)")}
             >
               <ChevronDown className="size-4" />
             </button>
@@ -410,7 +421,7 @@ export function ChatThreadHeader({
                 setInChatQuery("");
               }}
               className="size-7 grid place-items-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors ml-1"
-              title="Fechar busca (Esc)"
+              title={tr("Cerrar búsqueda (Esc)", "Fechar busca (Esc)", "Close search (Esc)")}
             >
               <X className="size-4" />
             </button>

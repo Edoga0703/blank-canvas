@@ -1670,8 +1670,8 @@ export function Composer({
                 disabled={disabled}
                 style={{ touchAction: "none" }}
                 className="size-10 sm:size-11 shrink-0 rounded-full grid place-items-center text-primary-foreground bg-[color:var(--brand)] hover:brightness-110 transition disabled:opacity-50 shadow-sm select-none"
-                aria-label="Gravar áudio"
-                title="Gravar áudio (segure e arraste pra cima para travar)"
+                aria-label={trLang("Grabar audio", "Gravar áudio", "Record audio")}
+                title={trLang("Grabar audio (mantén y arrastra hacia arriba para fijar)", "Gravar áudio (segure e arraste pra cima para travar)", "Record audio (hold and drag up to lock)")}
               >
                 <Mic className="size-4" />
               </button>
@@ -1684,20 +1684,20 @@ export function Composer({
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Package className="size-5 text-[color:var(--brand)]" /> Enviar produto do catálogo
+              <Package className="size-5 text-[color:var(--brand)]" /> {trLang("Enviar producto del catálogo", "Enviar produto do catálogo", "Send catalog product")}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <Input
-              placeholder="Buscar por nome, SKU, categoria..."
+              placeholder={trLang("Buscar por nombre, SKU, categoría...", "Buscar por nome, SKU, categoria...", "Search by name, SKU, category...")}
               value={prodSearch}
               onChange={(e) => setProdSearch(e.target.value)}
             />
             {!produtosLoaded ? (
-              <div className="py-8 text-center text-sm text-muted-foreground">Carregando...</div>
+              <div className="py-8 text-center text-sm text-muted-foreground">{trLang("Cargando...", "Carregando...", "Loading...")}</div>
             ) : produtos.length === 0 ? (
               <div className="py-8 text-center text-sm text-muted-foreground">
-                Nenhum produto ativo. Cadastre em <b>Catálogo</b>.
+                {trLang("Ningún producto activo. Regístralo en", "Nenhum produto ativo. Cadastre em", "No active products. Add one in")} <b>{trLang("Catálogo", "Catálogo", "Catalog")}</b>.
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[420px] overflow-auto pr-1">
@@ -1712,7 +1712,7 @@ export function Composer({
                       type="button"
                       onClick={() => selectProdutoToStage(p)}
                       className="text-left rounded-lg border border-[color:var(--hairline)] overflow-hidden hover:border-[color:var(--brand)] hover:shadow-sm transition group"
-                      title="Selecionar produto para enviar"
+                      title={trLang("Seleccionar producto para enviar", "Selecionar produto para enviar", "Select product to send")}
                     >
                       <div className="aspect-square bg-muted flex items-center justify-center relative overflow-hidden">
                         {(p.foto_url || (p.fotos && p.fotos[0])) ? (
@@ -1834,7 +1834,7 @@ export function ComposerPlusMenu({
 
   onEmoji: (e: string) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "emoji">("menu");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -1859,8 +1859,8 @@ export function ComposerPlusMenu({
         onClick={() => setOpen((v) => !v)}
         disabled={disabled}
         className="size-10 rounded-full grid place-items-center text-muted-foreground hover:text-foreground hover:bg-[color:var(--panel-2)] transition disabled:opacity-40"
-        aria-label="Mais ações"
-        title="Anexar, catálogo ou emoji"
+        aria-label={tr("Más acciones", "Mais ações", "More actions")}
+        title={tr("Adjuntar, catálogo o emoji", "Anexar, catálogo ou emoji", "Attach, catalog or emoji")}
       >
         <Plus className={`size-5 transition-transform ${open ? "rotate-45" : ""}`} />
       </button>
@@ -1873,7 +1873,7 @@ export function ComposerPlusMenu({
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
             >
               <Paperclip className="size-4 text-muted-foreground" />
-              <span>Anexar arquivo</span>
+              <span>{tr("Adjuntar archivo", "Anexar arquivo", "Attach file")}</span>
             </button>
             <button
               type="button"
@@ -1881,7 +1881,7 @@ export function ComposerPlusMenu({
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
             >
               <UserRound className="size-4 text-muted-foreground" />
-              <span>Contato</span>
+              <span>{tr("Contacto", "Contato", "Contact")}</span>
             </button>
             <button
               type="button"

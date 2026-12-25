@@ -51,11 +51,11 @@ export function InboxFoldersNav({
   userId,
   conversationsCount,
 }: InboxFoldersNavProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
 
   return (
     <nav
-      aria-label="Pastas de conversas"
+      aria-label={tr("Carpetas de conversaciones", "Pastas de conversas", "Conversation folders")}
       className={cn(
         "inbox-panel cc-folders hidden xl:flex flex-col min-h-0",
         foldersCollapsed ? "p-2 items-center" : "p-3",
@@ -225,7 +225,7 @@ export function InboxFoldersNav({
 
       {!foldersCollapsed ? (
         <div className="w-full border-t border-border px-2 py-3 text-[11px] text-muted-foreground">
-          {conversationsCount} {t("chat.conversations_count", undefined, "conversaciones")}
+          {conversationsCount}{" "}{t("chat.conversations_count", undefined, tr("conversaciones", "conversas", "conversations"))}
         </div>
       ) : (
         <div

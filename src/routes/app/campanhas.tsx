@@ -982,7 +982,15 @@ function CampanhasPage() {
           )}
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setOpen(false)}>{t("common.cancel", undefined, "Cancelar")}</Button>
-            <Button onClick={handleSave}><Send className="size-4 mr-1" /> {editing?.id ? t("common.save", undefined, "Salvar") : t("campaigns.new_campaign", undefined, "Criar Campanha")}</Button>
+            <Button
+              onClick={handleSave}
+              disabled={
+                !editing?.nome?.trim() ||
+                (!editing?.mensagem?.trim() && !editing?.meta_template_id && !editing?.media_url)
+              }
+            >
+              <Send className="size-4 mr-1" /> {editing?.id ? t("common.save", undefined, "Salvar") : t("campaigns.new_campaign", undefined, "Criar Campanha")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

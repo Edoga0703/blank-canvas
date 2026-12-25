@@ -173,13 +173,11 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
   const [previewLiked, setPreviewLiked] = useState(false);
   const [previewLikeCount, setPreviewLikeCount] = useState(14200);
 
-  // Texto mestre genérico e profissional
-  const [baseCaption, setBaseCaption] = useState(
-    "🚀 Novidade imperdível! Confira nossos lançamentos e soluções desenvolvidas para acelerar seus resultados neste mês.\n\n👉 Acesse o link da bio ou envie uma mensagem direta para atendimento exclusivo!",
-  );
+  // Texto mestre: empieza vacío para no publicar copy promocional de prueba por accidente
+  const [baseCaption, setBaseCaption] = useState("");
 
   // Requisitos específicos por rede
-  const [youtubeTitle, setYoutubeTitle] = useState("Lançamento Oficial | Conheça Nossas Soluções Exclusivas");
+  const [youtubeTitle, setYoutubeTitle] = useState("");
   const [youtubeMadeForKids, setYoutubeMadeForKids] = useState(false);
   const [tiktokPrivacy, setTiktokPrivacy] = useState<"PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "SELF_ONLY">("PUBLIC_TO_EVERYONE");
   const [tiktokIsCommercial, setTiktokIsCommercial] = useState(true);
@@ -707,26 +705,30 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <span>1. Destinos da Publicação (Conexões Ativas)</span>
+              <span>{tr("1. Destinos de la Publicación (Conexiones Activas)", "1. Destinos da Publicação (Conexões Ativas)", "1. Publishing Destinations (Active Connections)")}</span>
             </Label>
             <span className="text-[11px] text-muted-foreground">
-              {selectedPlatforms.length} de {availablePlatforms.length} selecionadas
+              {selectedPlatforms.length} {tr("de", "de", "of")} {availablePlatforms.length} {tr("seleccionadas", "selecionadas", "selected")}
             </span>
           </div>
 
           {accountsLoading ? (
             <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/30 border border-[color:var(--hairline)] text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
-              <span>Verificando conexões ativas...</span>
+              <span>{tr("Verificando conexiones activas...", "Verificando conexões ativas...", "Checking active connections...")}</span>
             </div>
           ) : availablePlatforms.length === 0 ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs">
               <div className="space-y-0.5">
                 <p className="font-semibold text-foreground">
-                  Nenhuma rede social ativa para publicar
+                  {tr("Ninguna red social activa para publicar", "Nenhuma rede social ativa para publicar", "No active social network to publish")}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Conecte uma conta ativa de Instagram, Facebook ou canal de Telegram em Conexões para habilitá-la aqui.
+                  {tr(
+                    "Conecta una cuenta activa de Instagram, Facebook o canal de Telegram en Conexiones para habilitarla aquí.",
+                    "Conecte uma conta ativa de Instagram, Facebook ou canal de Telegram em Conexões para habilitá-la aqui.",
+                    "Connect an active Instagram, Facebook, or Telegram channel in Connections to enable it here.",
+                  )}
                 </p>
               </div>
               <Link
@@ -734,7 +736,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs shrink-0 hover:opacity-90 transition"
               >
                 <ExternalLink className="size-3.5" />
-                <span>Ir para Conexões</span>
+                <span>{tr("Ir a Conexiones", "Ir para Conexões", "Go to Connections")}</span>
               </Link>
             </div>
           ) : (
@@ -785,7 +787,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                       return (
                         <div key={`acc-select-${p}`} className="flex items-center gap-2 text-[11px]">
                           <span className="font-semibold text-muted-foreground capitalize shrink-0">
-                            Conta {p}:
+                            {tr("Cuenta", "Conta", "Account")} {p}:
                           </span>
                           <select
                             value={selectedAccountIdByPlatform[p] ?? list[0]?.id ?? ""}
@@ -816,29 +818,29 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <span>2. Mídia (Vídeo Vertical ou Imagem)</span>
+              <span>{tr("2. Multimedia (Video Vertical o Imagen)", "2. Mídia (Vídeo Vertical ou Imagem)", "2. Media (Vertical Video or Image)")}</span>
             </Label>
             
             {/* Opções de Mídia de Demonstração */}
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground hidden sm:inline">Testar com:</span>
+              <span className="text-[10px] text-muted-foreground hidden sm:inline">{tr("Probar con:", "Testar com:", "Try with:")}</span>
               <button
                 type="button"
                 onClick={() => handleLoadDemoMedia("video")}
                 className="text-[10.5px] px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-foreground font-medium flex items-center gap-1 transition"
-                title="Carregar vídeo vertical de teste"
+                title={tr("Cargar video vertical de prueba", "Carregar vídeo vertical de teste", "Load demo vertical video")}
               >
                 <Film className="size-3 text-primary" />
-                <span>Vídeo Demo</span>
+                <span>{tr("Video Demo", "Vídeo Demo", "Demo Video")}</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleLoadDemoMedia("image")}
                 className="text-[10.5px] px-2 py-0.5 rounded-md bg-muted/60 hover:bg-muted text-foreground font-medium flex items-center gap-1 transition"
-                title="Carregar imagem promocional de teste"
+                title={tr("Cargar imagen de prueba", "Carregar imagem promocional de teste", "Load demo image")}
               >
                 <ImageIcon className="size-3 text-emerald-500" />
-                <span>Foto Demo</span>
+                <span>{tr("Foto Demo", "Foto Demo", "Demo Photo")}</span>
               </button>
             </div>
           </div>
@@ -1233,7 +1235,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         {/* Barra de Controle do Simulador */}
         <div className="flex items-center justify-between px-1">
           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Pré-visualização 9:16
+            {tr("Vista previa 9:16", "Pré-visualização 9:16", "9:16 Preview")}
           </Label>
 
           <div className="flex items-center gap-2">
@@ -1246,7 +1248,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
                   : "bg-muted/40 text-muted-foreground border-transparent hover:text-foreground"
               }`}
-              title="Exibir linhas de segurança onde os botões não tapam os textos"
+              title={tr("Mostrar líneas seguras donde los botones no tapan el texto", "Exibir linhas de segurança onde os botões não tapam os textos", "Show safe zone guides so UI buttons do not cover text")}
             >
               <ShieldCheck className="size-3" />
               <span>Safe Zones</span>

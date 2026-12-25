@@ -125,8 +125,23 @@ function TemplatesPage() {
           <p className="text-xs sm:text-sm text-muted-foreground">{t("templates.subtitle", undefined, "Mensagens pré-aprovadas pela Meta para campanhas.")}</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
-          <Button variant="outline" size="sm" className="h-9 flex-1 sm:flex-none" onClick={() => void handleSync()}>
-            <Download className="size-4 mr-1.5" /> <span className="sm:hidden">{t("templates.sync", undefined, "Sincronizar")}</span><span className="hidden sm:inline">{t("templates.sync_meta", undefined, "Sincronizar com a Meta")}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 flex-1 sm:flex-none"
+            disabled={!hasOfficial}
+            title={
+              !hasOfficial
+                ? tr(
+                    "Conecta WhatsApp Oficial (Meta Cloud API) en Conexiones para sincronizar plantillas.",
+                    "Conecte o WhatsApp Oficial (Meta Cloud API) em Conexões para sincronizar templates.",
+                    "Connect Official WhatsApp (Meta Cloud API) in Connections to sync templates.",
+                  )
+                : undefined
+            }
+            onClick={() => void handleSync()}
+          >
+            <Download className="size-4 mr-1.5" /> <span className="sm:hidden">{t("templates.sync", undefined, tr("Sincronizar", "Sincronizar", "Sync"))}</span><span className="hidden sm:inline">{t("templates.sync_meta", undefined, tr("Sincronizar con Meta", "Sincronizar com a Meta", "Sync with Meta"))}</span>
           </Button>
           <Button
             size="sm"
@@ -218,7 +233,16 @@ function TemplatesPage() {
             ) : rows.length === 0 ? (
               <TableRow><TableCell colSpan={7} className="text-center py-16 text-muted-foreground text-sm">
                 <FileText className="size-8 mx-auto mb-2 opacity-40" />
-                {t("templates.empty_title", undefined, "Nenhum template ainda. Clique em Novo template para criar.")}
+                {hasOfficial ? (
+                  t("templates.empty_title", undefined, tr("Ninguna plantilla todavía. Haz clic en Nueva plantilla para crear.", "Nenhum template ainda. Clique em Novo template para criar.", "No templates yet. Click New template to create one."))
+                ) : (
+                  <div className="space-y-2">
+                    <p>{tr("Conecta WhatsApp Oficial (Meta Cloud API) para crear y sincronizar plantillas HSM.", "Conecte o WhatsApp Oficial (Meta Cloud API) para criar e sincronizar templates HSM.", "Connect Official WhatsApp (Meta Cloud API) to create and sync HSM templates.")}</p>
+                    <a href="/app/conexao" className="inline-flex items-center px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90">
+                      {tr("Ir a Conexiones", "Ir para Conexões", "Go to Connections")}
+                    </a>
+                  </div>
+                )}
               </TableCell></TableRow>
             ) : rows.map((r) => (
               <TableRow key={r.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setDetail(r)}>

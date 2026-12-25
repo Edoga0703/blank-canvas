@@ -345,7 +345,14 @@ function ComercialPage() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="font-display text-[26px] font-extrabold tracking-tight flex items-center gap-2">
-            {t("sales.title", undefined, "Comercial")} <HelpTip text={t("sales.help_tip", undefined, "Acompaña ventas, metas, productos y el desempeño del equipo.")} />
+            {t("sales.title", undefined, "Comercial")}{" "}
+            <HelpTip
+              text={tr(
+                "Registra ventas confirmadas, metas y rendimiento del equipo. Los totales de Ventas e Ingresos del panel se calculan a partir de las ventas registradas aquí (independiente de las tarjetas en etapa Ganado del Kanban).",
+                "Registra vendas confirmadas, metas e desempenho da equipe. Os totais de Vendas e Faturamento do painel são calculados pelas vendas registradas aqui (independente dos cards em Ganho no Kanban).",
+                "Tracks confirmed sales, targets, and team performance. Dashboard Sales and Revenue totals come from sales recorded here (separate from Won cards on the Kanban board).",
+              )}
+            />
           </h1>
           <p className="text-sm text-muted-foreground">{t("sales.subtitle", undefined, "Ingresos, metas y rendimiento de ventas en un solo lugar.")}</p>
         </div>

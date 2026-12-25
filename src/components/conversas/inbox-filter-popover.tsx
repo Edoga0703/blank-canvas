@@ -73,7 +73,7 @@ export function InboxFilterPopover({
   members,
   canViewAllChats,
 }: InboxFilterPopoverProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const hasAny = Boolean(pipelineFilter || stageFilter || channelFilter || sectorFilter || agentFilter);
 
   return (
@@ -81,8 +81,8 @@ export function InboxFilterPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title="Filtrar conversas por embudo e etapa"
-          aria-label="Filtrar conversas por embudo e etapa"
+          title={tr("Filtrar conversaciones por embudo y etapa", "Filtrar conversas por funil e etapa", "Filter conversations by funnel and stage")}
+          aria-label={tr("Filtrar conversaciones por embudo y etapa", "Filtrar conversas por funil e etapa", "Filter conversations by funnel and stage")}
           className={`relative inline-flex items-center justify-center size-8 rounded-xl transition-colors ${
             hasAny
               ? "bg-[color:var(--brand)]/10 text-[color:var(--brand)] font-semibold"
@@ -302,7 +302,7 @@ export function InboxFilterPopover({
           {sectors.length > 0 && (
             <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
               <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                Departamento / Setor
+                {tr("Departamento / Sector", "Departamento / Setor", "Department / Sector")}
               </p>
               <div className="relative">
                 <select
@@ -310,7 +310,7 @@ export function InboxFilterPopover({
                   onChange={(e) => setSectorFilter(e.target.value || null)}
                   className="w-full h-8 px-2.5 pr-8 text-xs bg-muted/50 hover:bg-muted border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer"
                 >
-                  <option value="">Todos os setores</option>
+                  <option value="">{tr("Todos los sectores", "Todos os setores", "All sectors")}</option>
                   {sectors.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.nome}
@@ -326,7 +326,7 @@ export function InboxFilterPopover({
           {canViewAllChats && members.length > 0 && (
             <div className="pt-2 border-t border-[color:var(--hairline)] space-y-1.5">
               <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider px-0.5">
-                Atendente
+                {tr("Agente", "Atendente", "Agent")}
               </p>
               <div className="relative">
                 <select
@@ -338,10 +338,10 @@ export function InboxFilterPopover({
                   }}
                   className="w-full h-8 px-2.5 pr-8 text-xs bg-muted/50 hover:bg-muted border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary appearance-none cursor-pointer"
                 >
-                  <option value="">Todos os atendentes</option>
+                  <option value="">{tr("Todos los agentes", "Todos os atendentes", "All agents")}</option>
                   {members.map((m) => (
                     <option key={m.user_id} value={m.user_id}>
-                      {m.nome || m.email || "Usuário"}
+                      {m.nome || m.email || tr("Usuario", "Usuário", "User")}
                     </option>
                   ))}
                 </select>

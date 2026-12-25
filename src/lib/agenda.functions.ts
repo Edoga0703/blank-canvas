@@ -115,7 +115,7 @@ async function garantirContatoNoCrm(
       nome: nome ?? null,
       canal: "agenda",
       origem: "agenda",
-      mensagem: "Contato criado pela agenda",
+      mensagem: "Agenda",
     });
     return r.cardId;
   } catch (e: any) {
@@ -446,8 +446,8 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
     if (!duracao) duracao = 30;
 
     const inicio = new Date(data.agendado_para);
-    if (Number.isNaN(inicio.getTime())) {
-      throw new Error("Data/hora do compromisso inválida.");
+    if (Number.isNaN(inicio.getTime()) || inicio.getUTCFullYear() < 2020 || inicio.getUTCFullYear() > 2099) {
+      throw new Error("Fecha/hora inválida: el año debe estar entre 2020 y 2099.");
     }
     const fim = new Date(inicio.getTime() + duracao * 60_000);
 
@@ -682,8 +682,8 @@ export const moverCompromisso = createServerFn({ method: "POST" })
     if (!antes) throw new Error("Compromisso não encontrado.");
     const dur = data.duracao_min ?? antes.duracao_min ?? 30;
     const inicio = new Date(data.agendado_para);
-    if (Number.isNaN(inicio.getTime())) {
-      throw new Error("Data/hora do compromisso inválida.");
+    if (Number.isNaN(inicio.getTime()) || inicio.getUTCFullYear() < 2020 || inicio.getUTCFullYear() > 2099) {
+      throw new Error("Fecha/hora inválida: el año debe estar entre 2020 y 2099.");
     }
     const fim = new Date(inicio.getTime() + dur * 60_000);
     const prof = data.profissional_id !== undefined ? data.profissional_id : antes.profissional_id;

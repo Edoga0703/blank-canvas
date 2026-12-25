@@ -283,7 +283,7 @@ export function ConversationListSidebar({
   searchMoreSentinelRef,
   onSelectMessageResult,
 }: ConversationListSidebarProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
 
   const renderConversationRow = (c: ConversationRowItem) => {
     const conversaEhGrupo = isGrupo(c.numero);
@@ -406,23 +406,27 @@ export function ConversationListSidebar({
                         {t("chat.mark_unread", undefined, "Marcar como no leída")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRunAction(c.numero, "arquivar");
-                        }}
+                        disabled
+                        className="opacity-55 cursor-not-allowed justify-between"
+                        title={tr("Archivar conversaciones estará disponible próximamente.", "Arquivar conversas estará disponível em breve.", "Archiving conversations is coming soon.")}
                       >
-                        <Package className="size-3.5 mr-2" /> {t("chat.archive", undefined, "Archivar")}
+                        <span className="flex items-center">
+                          <Package className="size-3.5 mr-2" /> {t("chat.archive", undefined, tr("Archivar", "Arquivar", "Archive"))}
+                        </span>
+                        <span className="text-[9.5px] uppercase font-semibold text-muted-foreground ml-2">
+                          {tr("Pronto", "Em breve", "Soon")}
+                        </span>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={(e) => {
                           e.stopPropagation();
-                          onRunAction(c.numero, pauses[c.numero] === false ? "bloquear" : "desbloquear");
+                          onRunAction(c.numero, pauses[c.numero] ? "desbloquear" : "bloquear");
                         }}
                       >
                         <Ban className="size-3.5 mr-2" />{" "}
-                        {pauses[c.numero] === false
-                          ? t("chat.block", undefined, "Bloquear")
-                          : t("chat.unblock", undefined, "Desbloquear")}
+                        {pauses[c.numero]
+                          ? t("chat.unblock", undefined, tr("Desbloquear", "Desbloquear", "Unblock"))
+                          : t("chat.block", undefined, tr("Bloquear", "Bloquear", "Block"))}
                       </DropdownMenuItem>
                       {canDeleteChats && (
                         <>
@@ -639,7 +643,11 @@ export function ConversationListSidebar({
             onClick={() => {
               const next = !notifMuted;
               setNotifMuted(next);
-              toast.success(next ? "Notificações silenciadas" : "Notificações ativadas");
+              toast.success(
+                next
+                  ? tr("Notificaciones silenciadas", "Notificações silenciadas", "Notifications muted")
+                  : tr("Notificaciones activadas", "Notificações ativadas", "Notifications enabled"),
+              );
               if (
                 !next &&
                 typeof window !== "undefined" &&
@@ -649,8 +657,16 @@ export function ConversationListSidebar({
                 void Notification.requestPermission();
               }
             }}
-            title={notifMuted ? "Notificações silenciadas" : "Silenciar notificações"}
-            aria-label={notifMuted ? "Ativar notificações" : "Silenciar notificações"}
+            title={
+              notifMuted
+                ? tr("Notificaciones silenciadas", "Notificações silenciadas", "Notifications muted")
+                : tr("Silenciar notificaciones", "Silenciar notificações", "Mute notifications")
+            }
+            aria-label={
+              notifMuted
+                ? tr("Activar notificaciones", "Ativar notificações", "Enable notifications")
+                : tr("Silenciar notificaciones", "Silenciar notificações", "Mute notifications")
+            }
             className={`inline-flex items-center justify-center size-8 rounded-xl transition-colors ${
               notifMuted ? "text-red-500 bg-red-50" : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}

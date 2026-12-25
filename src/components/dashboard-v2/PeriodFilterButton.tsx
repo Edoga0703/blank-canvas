@@ -43,9 +43,9 @@ export function PeriodFilterButton({
   const { t, tr } = useLanguage();
   const PRESET_MAP: Record<Range, string> = {
     today: t("dashboard.today", undefined, tr("Hoy", "Hoje", "Today")),
-    "7d": t("dashboard.week", undefined, tr("Semana", "Semana", "Week")),
-    "30d": t("dashboard.month", undefined, tr("Mes", "Mês", "Month")),
-    "90d": t("dashboard.days_90", undefined, tr("90 días", "90 dias", "90 days")),
+    "7d": t("dashboard.week", undefined, tr("Últimos 7 días", "Últimos 7 dias", "Last 7 days")),
+    "30d": tr("Últimos 30 días", "Últimos 30 dias", "Last 30 days"),
+    "90d": t("dashboard.days_90", undefined, tr("Últimos 90 días", "Últimos 90 dias", "Last 90 days")),
   };
   const [open, setOpen] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);

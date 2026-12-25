@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n/context";
 
 interface HelpTipProps {
   text: string;
@@ -17,17 +18,17 @@ interface HelpTipProps {
 /**
  * Pequeno ícone "?" com tooltip explicativo no hover.
  * Use ao lado de títulos, KPIs, botões e campos para explicar a função.
- *
- * <h1>Campanhas <HelpTip text="Envie mensagens em massa..." /></h1>
  */
 export function HelpTip({ text, className, size = 14, side = "top" }: HelpTipProps) {
+  const { tr } = useLanguage();
+  const helpWord = tr("Ayuda", "Ajuda", "Help");
   return (
     <TooltipProvider delayDuration={120}>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
             type="button"
-            aria-label={`Ajuda: ${text}`}
+            aria-label={`${helpWord}: ${text}`}
             className={cn(
               "inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground/70 hover:text-foreground hover:bg-muted transition-colors align-middle",
               className,

@@ -475,16 +475,20 @@ export const Bubble = memo(function Bubble({
               )}
               <span className="flex items-center gap-1">
                 {new Date(m.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                {m.deletado_em ? <span className="italic">· apagada</span> : m.editado_em ? <span className="italic">· editada</span> : null}
-                {isOut && m.status_envio === "pendente" && <span className="italic">· enviando</span>}
+                {m.deletado_em ? <span className="italic">{tr("· eliminada", "· apagada", "· deleted")}</span> : m.editado_em ? <span className="italic">{tr("· editada", "· editada", "· edited")}</span> : null}
+                {isOut && m.status_envio === "pendente" && <span className="italic">{tr("· enviando", "· enviando", "· sending")}</span>}
                 {isOut && m.status_envio === "falha" && (
                   <span className="inline-flex items-center gap-1.5 font-semibold text-red-700 dark:text-red-300">
-                    <span>· falhou</span>
+                    <span>{tr("· falló", "· falhou", "· failed")}</span>
                     {!isDeleted && !media && m.texto && onRetry && (
                       <button
                         type="button"
                         disabled={retryDisabled || retrying}
-                        title={retryDisabled ? "Linha desconectada — reconecte ou selecione outra linha" : "Reintentar envio"}
+                        title={
+                          retryDisabled
+                            ? tr("Línea desconectada — reconecta o selecciona otra línea", "Linha desconectada — reconecte ou selecione outra linha", "Line disconnected — reconnect or select another line")
+                            : tr("Reintentar envío", "Tentar enviar novamente", "Retry sending")
+                        }
                         onClick={async () => {
                           if (retrying || retryDisabled) return;
                           setRetrying(true);
@@ -497,7 +501,7 @@ export const Bubble = memo(function Bubble({
                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/10 hover:bg-red-500/20 text-[11px] font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <RotateCcw className={`size-2.5 ${retrying ? "animate-spin" : ""}`} />
-                        <span>{retrying ? "Reenviando…" : "Reintentar"}</span>
+                        <span>{retrying ? tr("Reenviando…", "Reenviando…", "Resending…") : tr("Reintentar", "Tentar novamente", "Retry")}</span>
                       </button>
                     )}
                   </span>

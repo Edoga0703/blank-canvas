@@ -85,7 +85,7 @@ const OPERATIONAL_STATE: Omit<WidgetState, "id">[] = [
 ];
 
 export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(6);
   const [cellW, setCellW] = useState(160);
@@ -337,8 +337,14 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
           <p className="text-[12px] sm:text-[13px] text-muted-foreground mt-0.5">{t("dashboard.subtitle", undefined, "Resumen en tiempo real de tu negocio")}</p>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap sm:justify-end self-end">
-          <div className="-mx-1 px-1 min-w-0 flex-1 sm:flex-none sm:w-auto">
+          <div className="-mx-1 px-1 min-w-0 flex-1 sm:flex-none sm:w-auto flex items-center gap-2">
             <PeriodFilterButton value={range} onChange={setRange} />
+            {metrics.loading && (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground animate-pulse">
+                <span className="size-1.5 rounded-full bg-primary" />
+                {tr("Actualizando...", "Atualizando...", "Updating...")}
+              </span>
+            )}
           </div>
 
           <Button aria-label={t("dashboard.add_widget", undefined, "Adicionar widget")} variant="outline" size="sm" className="rounded-full h-8 w-8 sm:h-9 p-0 sm:w-auto sm:px-4 shadow-sm shrink-0" onClick={() => { setPickerCell(null); setPickerOpen(true); }}>
@@ -349,8 +355,8 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
               <RotateCcw className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{t("dashboard.reset_layout", undefined, "Restaurar")}</span>
             </Button>
           )}
-          <Button aria-label={editing ? "Concluir" : "Personalizar"} variant={editing ? "default" : "outline"} size="sm" className="rounded-full h-8 w-8 sm:h-9 p-0 sm:w-auto sm:px-4 shadow-sm shrink-0" onClick={() => setEditing((v) => !v)}>
-            <Settings className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{editing ? t("dashboard.finish", undefined, "Concluir") : t("dashboard.customize", undefined, "Personalizar")}</span>
+          <Button aria-label={editing ? tr("Finalizar", "Concluir", "Done") : tr("Personalizar", "Personalizar", "Customize")} variant={editing ? "default" : "outline"} size="sm" className="rounded-full h-8 w-8 sm:h-9 p-0 sm:w-auto sm:px-4 shadow-sm shrink-0" onClick={() => setEditing((v) => !v)}>
+            <Settings className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{editing ? t("dashboard.finish", undefined, tr("Finalizar", "Concluir", "Done")) : t("dashboard.customize", undefined, tr("Personalizar", "Personalizar", "Customize"))}</span>
           </Button>
         </div>
       </div>
@@ -435,8 +441,12 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
                     editing ? "cursor-grab active:cursor-grabbing" : ""
                   } ${draggingId === w.id ? "opacity-50" : ""}`}
                 >
-                  <div className="relative h-full w-full">
-                    {meta.render({ chart: w.chart, size: w.size, metrics, range })}
+                  <div className={`relative h-full w-full transition-opacity duration-200 ${metrics.loading ? "opacity-65" : "opacity-100"}`}>
+                    {metrics.loading && metrics.newLeads === 0 && metrics.funnelStages.length === 0 && metrics.convTotal === 0 && metrics.salesCount === 0 ? (
+                      <Skeleton className="h-full w-full rounded-2xl" />
+                    ) : (
+                      meta.render({ chart: w.chart, size: w.size, metrics, range })
+                    )}
                     {editing && (
                       <div className="absolute top-2 right-2 flex gap-1 z-10">
                         <WidgetSettingsDialog widget={meta} chart={w.chart} onChange={(c) => changeChart(w.id, c)} />

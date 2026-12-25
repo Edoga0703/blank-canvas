@@ -36,7 +36,8 @@ export const Route = createFileRoute("/app/relatorios")({
 });
 
 type Row = Record<string, any>;
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const COR: Record<string, string> = {
   resolvido: "bg-prospect-success text-prospect-success-foreground",
@@ -53,10 +54,10 @@ function RelatoriosPage() {
   const enviarMidiaFn = useServerFn(sendWhatsappMedia);
 
   const LABEL: Record<string, string> = {
-    resolvido: t("reports.resolved", undefined, "Resolvido"),
-    pendente: t("reports.pending", undefined, "Pendente"),
-    em_atendimento: t("reports.in_service", undefined, "Em atendimento"),
-    aguardando: t("reports.waiting", undefined, "Aguardando"),
+    resolvido: t("reports.resolved", undefined, tr("Resuelto", "Resolvido", "Resolved")),
+    pendente: t("reports.pending", undefined, tr("Pendiente", "Pendente", "Pending")),
+    em_atendimento: t("reports.in_service", undefined, tr("En atención", "Em atendimento", "In progress")),
+    aguardando: t("reports.waiting", undefined, tr("Esperando", "Aguardando", "Waiting")),
   };
 
   const [de, setDe] = useState(isoDay(new Date()));
@@ -315,7 +316,7 @@ function RelatoriosPage() {
         </div>
       )}
 
-      <section className="border-b border-border bg-report-background/70 px-5 py-4 lg:px-7" aria-label="Filtros do relatório">
+      <section className="border-b border-border bg-report-background/70 px-5 py-4 lg:px-7" aria-label={tr("Filtros del reporte", "Filtros do relatório", "Report filters")}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[0.9fr_0.9fr_1.15fr_1.25fr_auto_auto] xl:items-end">
           <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.start_date", undefined, "Data inicial")}</span><Input className="bg-report-surface" type="date" value={de} onChange={(e) => setDe(e.target.value)} /></label>
           <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.end_date", undefined, "Data final")}</span><Input className="bg-report-surface" type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></label>
@@ -326,11 +327,11 @@ function RelatoriosPage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border md:grid-cols-5 md:divide-y-0" aria-label="Resumo operacional">
+      <section className="grid grid-cols-2 divide-x divide-y divide-border border-b border-border md:grid-cols-5 md:divide-y-0" aria-label={tr("Resumen operacional", "Resumo operacional", "Operational summary")}>
         {kpis.map((k) => { const Icon = k.icon; return <div key={k.label} className="flex min-h-24 items-center gap-3 px-4 py-4 lg:px-5"><div className={`flex size-9 shrink-0 items-center justify-center rounded-md ${k.iconStyle}`}><Icon className="size-4" /></div><div className="min-w-0"><p className="truncate text-xs font-semibold text-muted-foreground">{k.label}</p><p className={`font-report-heading text-2xl font-bold ${k.cor}`}>{k.valor}</p></div></div>; })}
       </section>
 
-      <section aria-label="Lista de atendimentos">
+      <section aria-label={tr("Lista de atenciones", "Lista de atendimentos", "Service list")}>
         <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-7">
           <div><h2 className="font-report-heading text-base font-bold text-report-navy">{t("reports.services_label", undefined, "Atendimentos")}</h2><p className="text-xs text-muted-foreground">{rows.length} {t("reports.records_found", undefined, "registros encontrados no período")}</p></div>
           <div className="relative w-full sm:max-w-md"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="bg-report-background pl-9" placeholder={t("reports.search_placeholder", undefined, "Buscar cliente, solicitação ou responsável")} value={busca} onChange={(e) => setBusca(e.target.value)} /></div>

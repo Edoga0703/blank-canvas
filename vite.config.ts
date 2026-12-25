@@ -4,8 +4,26 @@
 //     componentTagger (dev-only), VITE_* env injection, @ path alias, React/TanStack dedupe,
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { execSync } from "node:child_process";
+import fs from "node:fs";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { serverFnWarmup } from "./vite-serverfn-warmup";
+
+const PKG_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version || "1.3.09";
+  } catch {
+    return "1.3.09";
+  }
+})();
+
+const GIT_SHA = (() => {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || "dev";
+  } catch {
+    return process.env.CF_PAGES_COMMIT_SHA?.slice(0, 7) || "prod";
+  }
+})();
 
 const VPS_SUPABASE_URL = "https://supabase.cuentastupana.com";
 const VPS_SUPABASE_ANON_KEY =
@@ -49,6 +67,8 @@ export default defineConfig({
       "process.env.DAPI_BASE_URL": JSON.stringify(process.env.DAPI_BASE_URL || "https://api.d-api.cloud/api/v1"),
       "process.env.PUBLIC_APP_URL": JSON.stringify(process.env.PUBLIC_APP_URL || "https://capiconversa.com"),
       "process.env.R2_BUCKET": JSON.stringify(process.env.R2_BUCKET || "capiversa-media"),
+      "process.env.VITE_APP_VERSION": JSON.stringify(PKG_VERSION),
+      "process.env.VITE_GIT_SHA": JSON.stringify(GIT_SHA),
     },
     // Reduce build memory usage (avoids OOM on publish)
     build: { sourcemap: false, reportCompressedSize: false },

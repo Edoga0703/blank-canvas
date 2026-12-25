@@ -41,7 +41,7 @@ export const Route = createFileRoute("/app/publicacoes")({
 });
 
 export function PublicacoesPage() {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const getChannelsFn = useServerFn(getConnectedPublishChannels);
   const publishFn = useServerFn(publishPostToMeta);
   const getFeedFn = useServerFn(getChannelFeed);
@@ -73,7 +73,7 @@ export function PublicacoesPage() {
           setSelectedChannelId(res.channels[0].id);
         }
       } catch (err: any) {
-        toast.error("Erro ao carregar canais conectados: " + err.message);
+        toast.error(tr("Error al cargar canales conectados: ", "Erro ao carregar canais conectados: ", "Failed to load connected channels: ") + err.message);
       } finally {
         setLoadingChannels(false);
       }
@@ -108,7 +108,7 @@ export function PublicacoesPage() {
     if (!file) return;
 
     if (file.size > 25 * 1024 * 1024) {
-      toast.error(t("publications.file_too_large", undefined, "O arquivo deve ter no máximo 25MB."));
+      toast.error(t("publications.file_too_large", undefined, tr("El archivo debe tener como máximo 25MB.", "O arquivo deve ter no máximo 25MB.", "File size must be at most 25MB.")));
       return;
     }
 
@@ -391,17 +391,17 @@ export function PublicacoesPage() {
                   <Button
                     onClick={handlePublish}
                     disabled={publishing || !mediaUrl.trim()}
-                    className="w-full gap-2 h-11 text-sm font-semibold bg-gradient-to-r from-purple-600 via-pink-600 to-rose-600 hover:from-purple-700 hover:to-rose-700 text-white shadow-md"
+                    className="w-full gap-2 h-11 text-sm font-semibold bg-gradient-to-r from-purple-600 via-pink-600 to-rose-600 hover:from-purple-700 hover:to-rose-700 text-white shadow-md disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
                   >
                     {publishing ? (
                       <>
                         <Loader2 className="size-4 animate-spin" />
-                        {t("publications.publishing", undefined, "Publicando...")}
+                        {t("publications.publishing", undefined, tr("Publicando...", "Publicando...", "Publishing..."))}
                       </>
                     ) : (
                       <>
                         <Send className="size-4" />
-                        {t("publications.publish_now", undefined, "Publicar Agora no")} {activeChannel?.provider === "meta_instagram" ? "Instagram" : "Facebook"}
+                        {t("publications.publish_now", undefined, tr("Publicar ahora en", "Publicar Agora no", "Publish now to"))} {activeChannel?.provider === "meta_instagram" ? "Instagram" : "Facebook"}
                       </>
                     )}
                   </Button>
@@ -427,7 +427,7 @@ export function PublicacoesPage() {
                       </div>
                     </div>
                     <div>
-                      <p className="text-xs font-bold leading-tight">{activeChannel?.name || "@suaconta"}</p>
+                      <p className="text-xs font-bold leading-tight">{activeChannel?.name || tr("@tucuenta", "@suaconta", "@youraccount")}</p>
                       <p className="text-[10px] text-neutral-400">{t("publications.sponsored_organic", undefined, "Patrocinado / Orgánico")}</p>
                     </div>
                   </div>

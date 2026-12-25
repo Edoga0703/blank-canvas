@@ -94,7 +94,7 @@ function ContatosPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [novoNome, setNovoNome] = useState("");
   const [novoNumero, setNovoNumero] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -576,7 +576,7 @@ function ContatosPage() {
         {loading ? (
           <div className="p-10 text-center text-sm text-muted-foreground">{tr("Cargando…", "Carregando…", "Loading…")}</div>
         ) : filteredCards.length === 0 ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">Nenhum contato encontrado.</div>
+          <div className="p-10 text-center text-sm text-muted-foreground">{tr("Ningún contacto encontrado.", "Nenhum contato encontrado.", "No contacts found.")}</div>
         ) : (
           <ul className="divide-y divide-[color:var(--hairline)]">
             {filteredCards.map((c) => {
@@ -633,12 +633,12 @@ function ContatosPage() {
                           <InitialsAvatar name={owner.nome || owner.email || "?"} size={24} />
                           <span className="text-[13px] truncate">{owner.nome || owner.email}</span>
                         </>
-                      ) : <span className="text-xs text-muted-foreground">Sem responsável</span>}
+                      ) : <span className="text-xs text-muted-foreground">{tr("Sin responsable", "Sem responsável", "Unassigned")}</span>}
                     </div>
                     <div className="font-semibold">{valor ?? <span className="text-muted-foreground font-normal">—</span>}</div>
                     <div className="text-muted-foreground text-[12.5px] truncate">{data}</div>
                     <div className="flex items-center justify-end gap-0.5">
-                      <Button variant="ghost" size="icon" className="size-8 shrink-0" title="Abrir conversa"
+                      <Button variant="ghost" size="icon" className="size-8 shrink-0" title={tr("Abrir conversación", "Abrir conversa", "Open conversation")}
                         onClick={(e) => { e.stopPropagation(); abrirConversa(c.numero); }}>
                         <MessageSquare className="size-4" />
                       </Button>
@@ -676,7 +676,7 @@ function ContatosPage() {
                       </div>
                     </button>
                     <div className="flex items-center justify-end gap-0.5">
-                      <Button variant="ghost" size="icon" className="size-8 shrink-0" title="Abrir conversa"
+                      <Button variant="ghost" size="icon" className="size-8 shrink-0" title={tr("Abrir conversación", "Abrir conversa", "Open conversation")}
                         onClick={(e) => { e.stopPropagation(); abrirConversa(c.numero); }}>
                         <MessageSquare className="size-4" />
                       </Button>
@@ -782,6 +782,7 @@ function KpiCard({ icon, label, value, tone }: { icon: React.ReactNode; label: s
 }
 
 function RowMenu({ blocked, onOpen, onChat, onToggleBlock }: { blocked: boolean; onOpen: () => void; onChat: () => void; onToggleBlock: () => void }) {
+  const { tr } = useLanguage();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -790,11 +791,11 @@ function RowMenu({ blocked, onOpen, onChat, onToggleBlock }: { blocked: boolean;
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onChat}><MessageSquare className="size-4 mr-2" /> Abrir conversa</DropdownMenuItem>
-        <DropdownMenuItem onClick={onOpen}>Abrir detalhes</DropdownMenuItem>
+        <DropdownMenuItem onClick={onChat}><MessageSquare className="size-4 mr-2" /> {tr("Abrir conversación", "Abrir conversa", "Open conversation")}</DropdownMenuItem>
+        <DropdownMenuItem onClick={onOpen}>{tr("Ver detalles", "Abrir detalhes", "Open details")}</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onToggleBlock} className={blocked ? "" : "text-red-600 focus:text-red-600"}>
-          {blocked ? (<><Shield className="size-4 mr-2" /> Desbloquear</>) : (<><ShieldOff className="size-4 mr-2" /> Bloquear</>)}
+          {blocked ? (<><Shield className="size-4 mr-2" /> {tr("Desbloquear", "Desbloquear", "Unblock")}</>) : (<><ShieldOff className="size-4 mr-2" /> {tr("Bloquear", "Bloquear", "Block")}</>)}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

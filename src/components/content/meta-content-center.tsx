@@ -511,7 +511,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
             </div>
           </div>
           <div>
-            <Label htmlFor="content-search">Buscar publicação</Label>
+            <Label htmlFor="content-search">{tr("Buscar publicación", "Buscar publicação", "Search post")}</Label>
             <div className="relative mt-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -519,7 +519,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 className="pl-9"
-                placeholder="Texto da publicação"
+                placeholder={tr("Texto de la publicación", "Texto da publicação", "Post text")}
               />
             </div>
           </div>
@@ -529,28 +529,28 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
             onClick={() => void handleSync()}
           >
             <RefreshCw className={`mr-2 size-4 ${syncing ? "animate-spin" : ""}`} />
-            Sincronizar
+            {tr("Sincronizar", "Sincronizar", "Sync")}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Nova publicação</CardTitle>
+          <CardTitle className="text-base">{tr("Nueva publicación", "Nova publicação", "New post")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 lg:grid-cols-2">
           <div className="lg:col-span-2">
-            <Label htmlFor="content-message">Texto ou legenda</Label>
+            <Label htmlFor="content-message">{tr("Texto o pie de foto", "Texto ou legenda", "Text or caption")}</Label>
             <Textarea
               id="content-message"
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder="Escreva o conteúdo"
+              placeholder={tr("Escribe el contenido", "Escreva o conteúdo", "Write your content")}
               className="mt-1 min-h-24"
             />
           </div>
           <div>
-            <Label htmlFor="content-link">Link opcional</Label>
+            <Label htmlFor="content-link">{tr("Enlace opcional", "Link opcional", "Optional link")}</Label>
             <Input
               id="content-link"
               value={link}
@@ -559,27 +559,27 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
             />
           </div>
           <div>
-            <Label htmlFor="content-photo">URL pública da imagem</Label>
+            <Label htmlFor="content-photo">{tr("URL pública de la imagen", "URL pública da imagem", "Public image URL")}</Label>
             <Input
               id="content-photo"
               value={photoUrl}
               onChange={(event) => setPhotoUrl(event.target.value)}
-              placeholder="https://.../imagem.jpg"
+              placeholder={tr("https://.../imagen.jpg", "https://.../imagem.jpg", "https://.../image.jpg")}
             />
           </div>
           <div className="lg:col-span-2 flex items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
               {activeChannel?.canal === "instagram"
-                ? "O Instagram exige uma imagem pública para publicar por esta tela."
-                : "Texto, link e foto são enviados pela API oficial da Meta."}
+                ? tr("Instagram requiere una imagen pública para publicar desde esta pantalla.", "O Instagram exige uma imagem pública para publicar por esta tela.", "Instagram requires a public image URL to publish from this screen.")
+                : tr("Texto, enlace y foto se envían mediante la API oficial de Meta.", "Texto, link e foto são enviados pela API oficial da Meta.", "Text, link, and photo are sent via the official Meta API.")}
             </p>
-            <Button disabled={publishing} onClick={() => void handlePublish()}>
+            <Button disabled={publishing || (!message.trim() && !photoUrl.trim())} onClick={() => void handlePublish()}>
               {publishing ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               ) : (
                 <Send className="mr-2 size-4" />
               )}
-              Publicar
+              {tr("Publicar", "Publicar", "Publish")}
             </Button>
           </div>
         </CardContent>
@@ -587,9 +587,9 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
 
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">Publicações</h2>
+          <h2 className="text-lg font-bold">{tr("Publicaciones", "Publicações", "Posts")}</h2>
           <p className="text-sm text-muted-foreground">
-            Abra uma publicação para ler a conversa completa e responder comentários.
+            {tr("Abre una publicación para leer la conversación completa y responder comentarios.", "Abra uma publicação para ler a conversa completa e responder comentários.", "Open a post to view the full thread and reply to comments.")}
           </p>
         </div>
         {activeChannel && (

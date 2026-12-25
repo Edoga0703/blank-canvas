@@ -220,7 +220,7 @@ export function MetaCapiCard() {
                   {tr("Híbrido Inteligente (Recomendado: WABA Official + Pixel Web)", "Híbrido Inteligente (Recomendado: WABA Official + Pixel Web)", "Smart Hybrid (Recommended: WABA Official + Web Pixel)")}
                 </option>
                 <option value="waba_official">
-                  {tr("WhatsApp Business Messaging (Solo D-API Official / WABA)", "WhatsApp Business Messaging (Apenas D-API Official / WABA)", "WhatsApp Business Messaging (D-API Official / WABA only)")}
+                  {tr("WhatsApp Business Messaging (Solo D-API Oficial / WABA)", "WhatsApp Business Messaging (Apenas D-API Oficial / WABA)", "WhatsApp Business Messaging (D-API Official / WABA only)")}
                 </option>
                 <option value="pixel_tradicional">
                   {tr("Pixel / Conversiones Tradicionales (Sitio Web & Hash SHA-256)", "Pixel / Conversões Tradicionais (Website & Hash SHA-256)", "Pixel / Traditional Conversions (Website & SHA-256 Hash)")}
@@ -378,7 +378,7 @@ export function MetaCapiCard() {
 
             <Button
               onClick={handleSave}
-              disabled={saving}
+              disabled={saving || !config.dataset_id.trim() || (!config.access_token.trim() && !config.has_access_token)}
               className="gap-1.5 text-xs"
             >
               {saving ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}

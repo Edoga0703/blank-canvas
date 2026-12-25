@@ -540,8 +540,8 @@ function ConfigPage() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium">Logo da empresa</div>
-                    <div className="text-xs text-muted-foreground">Aparece na barra lateral. PNG ou JPG até 5 MB.</div>
+                    <div className="text-sm font-medium">{tr("Logo de la empresa", "Logo da empresa", "Company logo")}</div>
+                    <div className="text-xs text-muted-foreground">{tr("Aparece en la barra lateral. PNG o JPG hasta 5 MB.", "Aparece na barra lateral. PNG ou JPG até 5 MB.", "Shown in the sidebar. PNG or JPG up to 5 MB.")}</div>
                   </div>
                   {companyId && (
                     <CompanyLogoDialog
@@ -550,7 +550,7 @@ function ConfigPage() {
                       onUploaded={(url) => setIdentidade((p) => ({ ...p, logo_url: url }))}
                       trigger={
                         <Button variant="outline" size="sm" type="button">
-                          <Upload className="size-4 mr-1.5" /> Alterar logo
+                          <Upload className="size-4 mr-1.5" /> {tr("Cambiar logo", "Alterar logo", "Change logo")}
                         </Button>
                       }
                     />
@@ -560,25 +560,25 @@ function ConfigPage() {
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
-                    <Label>Nome / Razão Social</Label>
+                    <Label>{tr("Nombre / Razón Social", "Nome / Razão Social", "Company Name")}</Label>
                     <Input value={empresa.razao_social} onChange={(e) => setEmpresa({ ...empresa, razao_social: e.target.value })} />
                   </div>
                   <div>
-                    <Label>CNPJ / CPF</Label>
+                    <Label>{tr("ID Fiscal / RIF / CNPJ", "CNPJ / CPF", "Tax ID / CNPJ")}</Label>
                     <div className="flex gap-1.5">
-                      <Input value={empresa.cnpj_cpf} onChange={(e) => setEmpresa({ ...empresa, cnpj_cpf: formatCpfCnpj(e.target.value) })} placeholder="Digite o CNPJ ou CPF" maxLength={18} />
-                      <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={buscarCnpj} disabled={buscandoCnpj || (empresa.cnpj_cpf || "").replace(/\D/g, "").length !== 14} title="Buscar dados pelo CNPJ">
+                      <Input value={empresa.cnpj_cpf} onChange={(e) => setEmpresa({ ...empresa, cnpj_cpf: formatCpfCnpj(e.target.value) })} placeholder={tr("Ingresa el ID fiscal", "Digite o CNPJ ou CPF", "Enter Tax ID")} maxLength={18} />
+                      <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={buscarCnpj} disabled={buscandoCnpj || (empresa.cnpj_cpf || "").replace(/\D/g, "").length !== 14} title={tr("Buscar datos por CNPJ", "Buscar dados pelo CNPJ", "Lookup by CNPJ")}>
                         {buscandoCnpj ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
                       </Button>
                     </div>
-                    <p className="text-[10.5px] text-muted-foreground mt-1">Ao digitar um CNPJ (14 dígitos) clique na lupa para preencher automaticamente. Para CPF, preencha manualmente.</p>
+                    <p className="text-[10.5px] text-muted-foreground mt-1">{tr("Para CNPJ de Brasil (14 dígitos), haz clic en la lupa para autocompletar. En otros casos ingrésalo manualmente.", "Ao digitar um CNPJ (14 dígitos) clique na lupa para preencher automaticamente. Para CPF, preencha manualmente.", "For Brazilian CNPJ (14 digits), click the search icon to auto-fill. Otherwise enter manually.")}</p>
                   </div>
                   <div>
-                    <Label>E-mail Financeiro</Label>
+                    <Label>{tr("Correo financiero", "E-mail Financeiro", "Billing email")}</Label>
                     <Input type="email" value={empresa.email_corporativo} onChange={(e) => setEmpresa({ ...empresa, email_corporativo: e.target.value })} />
                   </div>
                   <div>
-                    <Label>Telefone</Label>
+                    <Label>{tr("Teléfono", "Telefone", "Phone")}</Label>
                     <Input value={empresa.telefone} onChange={(e) => setEmpresa({ ...empresa, telefone: e.target.value })} />
                   </div>
                 </div>
@@ -590,8 +590,8 @@ function ConfigPage() {
                     className="w-full flex items-center justify-between px-4 py-3 text-sm"
                   >
                     <span className="flex items-center gap-2 font-medium">
-                      <MapPin className="size-4" /> Endereço
-                      <span className="text-xs text-muted-foreground font-normal">Auto-preenchido via CEP</span>
+                      <MapPin className="size-4" /> {tr("Dirección", "Endereço", "Address")}
+                      <span className="text-xs text-muted-foreground font-normal">{tr("Opcional", "Auto-preenchido via CEP", "Optional")}</span>
                     </span>
                     <ChevronDown className={`size-4 transition-transform ${enderecoOpen ? "rotate-180" : ""}`} />
                   </button>
@@ -599,7 +599,7 @@ function ConfigPage() {
                     <div className="px-4 pb-4 space-y-3">
                       <div className="grid sm:grid-cols-[140px_1fr_100px] gap-3">
                         <div>
-                          <Label>CEP</Label>
+                          <Label>{tr("Código postal", "CEP", "ZIP / Postal")}</Label>
                           <div className="flex gap-1.5">
                             <Input value={empresa.cep} onChange={(e) => setEmpresa({ ...empresa, cep: e.target.value })} />
                             <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={buscarCep}>
@@ -608,31 +608,31 @@ function ConfigPage() {
                           </div>
                         </div>
                         <div>
-                          <Label>Logradouro</Label>
+                          <Label>{tr("Calle / Avenida", "Logradouro", "Street")}</Label>
                           <Input value={empresa.rua} onChange={(e) => setEmpresa({ ...empresa, rua: e.target.value })} />
                         </div>
                         <div>
-                          <Label>Número</Label>
+                          <Label>{tr("Número", "Número", "Number")}</Label>
                           <Input value={empresa.numero} onChange={(e) => setEmpresa({ ...empresa, numero: e.target.value })} />
                         </div>
                       </div>
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
-                          <Label>Complemento</Label>
-                          <Input value={empresa.complemento} onChange={(e) => setEmpresa({ ...empresa, complemento: e.target.value })} placeholder="Sala, andar..." />
+                          <Label>{tr("Complemento", "Complemento", "Suite / Apt")}</Label>
+                          <Input value={empresa.complemento} onChange={(e) => setEmpresa({ ...empresa, complemento: e.target.value })} placeholder={tr("Oficina, piso...", "Sala, andar...", "Suite, floor...")} />
                         </div>
                         <div>
-                          <Label>Bairro</Label>
+                          <Label>{tr("Barrio / Sector", "Bairro", "Neighborhood")}</Label>
                           <Input value={empresa.bairro} onChange={(e) => setEmpresa({ ...empresa, bairro: e.target.value })} />
                         </div>
                       </div>
                       <div className="grid sm:grid-cols-[1fr_80px] gap-3">
                         <div>
-                          <Label>Cidade</Label>
+                          <Label>{tr("Ciudad", "Cidade", "City")}</Label>
                           <Input value={empresa.cidade} onChange={(e) => setEmpresa({ ...empresa, cidade: e.target.value })} />
                         </div>
                         <div>
-                          <Label>UF</Label>
+                          <Label>{tr("Estado / Prov.", "UF", "State")}</Label>
                           <Input maxLength={2} value={empresa.estado} onChange={(e) => setEmpresa({ ...empresa, estado: e.target.value.toUpperCase() })} />
                         </div>
                       </div>
@@ -642,7 +642,7 @@ function ConfigPage() {
 
                 <div className="flex justify-stretch sm:justify-end">
                   <Button className="w-full sm:w-auto" onClick={saveEmpresa} disabled={savingE}>
-                    {savingE ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Save className="size-4 mr-1.5" />} Salvar Empresa
+                    {savingE ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Save className="size-4 mr-1.5" />} {tr("Guardar Empresa", "Salvar Empresa", "Save Company")}
                   </Button>
                 </div>
               </Card>
@@ -653,40 +653,41 @@ function ConfigPage() {
               <Card className="p-4 sm:p-5 border-destructive/20 bg-destructive/5 space-y-4">
                 <div>
                   <h3 className="font-semibold text-destructive flex items-center gap-2">
-                    <AlertTriangle className="size-4" /> Zona de Perigo
+                    <AlertTriangle className="size-4" /> {tr("Zona de Peligro", "Zona de Perigo", "Danger Zone")}
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Estas ações são irreversíveis. Tenha certeza antes de prosseguir.
+                    {tr("Estas acciones son irreversibles. Asegúrate antes de continuar.", "Estas ações são irreversíveis. Tenha certeza antes de prosseguir.", "These actions are irreversible. Make sure before proceeding.")}
                   </p>
                 </div>
                 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-destructive/20 bg-background/50">
                   <div className="space-y-0.5">
-                    <div className="text-sm font-medium">Limpar todos os dados</div>
+                    <div className="text-sm font-medium">{tr("Limpiar todos los datos", "Limpar todos os dados", "Clear all data")}</div>
                     <div className="text-xs text-muted-foreground max-w-sm">
-                      Remove permanentemente os cards/leads do CRM e as automações (fluxos, execuções e jobs). Mensagens, auditoria, campanhas, catálogo e configurações de IA são preservados. Sua conta e empresa permanecem ativas.                    </div>
+                      {tr("Elimina permanentemente las tarjetas/leads del CRM y las automatizaciones (flujos, ejecuciones y jobs). Mensajes, auditoría, campañas, catálogo y configuración de IA se conservan. Tu cuenta y empresa siguen activas.", "Remove permanentemente os cards/leads do CRM e as automações (fluxos, execuções e jobs). Mensagens, auditoria, campanhas, catálogo e configurações de IA são preservados. Sua conta e empresa permanecem ativas.", "Permanently deletes CRM cards/leads and automations (flows, runs, and jobs). Messages, audit logs, campaigns, catalog, and AI settings are preserved. Your account and company remain active.")}
+                    </div>
                   </div>
                   
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
                       <Button variant="destructive" size="sm" className="shrink-0">
-                        <AlertTriangle className="size-4 mr-1.5" /> Resetar Sistema
+                        <AlertTriangle className="size-4 mr-1.5" /> {tr("Restablecer sistema", "Resetar Sistema", "Reset System")}
                       </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Você tem certeza absoluta?</AlertDialogTitle>
+                        <AlertDialogTitle>{tr("¿Estás completamente seguro?", "Você tem certeza absoluta?", "Are you absolutely sure?")}</AlertDialogTitle>
                         <AlertDialogDescription>
-                          Esta ação excluirá permanentemente os cards/leads do CRM e as automações (fluxos, execuções e jobs). O histórico de mensagens e a auditoria serão preservados.
-                          Não há como desfazer isso.                        </AlertDialogDescription>
+                          {tr("Esta acción eliminará permanentemente las tarjetas/leads del CRM y las automatizaciones (flujos, ejecuciones y jobs). El historial de mensajes y la auditoría se conservarán. No se puede deshacer.", "Esta ação excluirá permanentemente os cards/leads do CRM e as automações (fluxos, execuções e jobs). O histórico de mensagens e a auditoria serão preservados. Não há como desfazer isso.", "This will permanently delete CRM cards/leads and automations (flows, runs, and jobs). Message history and audit logs will be preserved. This cannot be undone.")}
+                        </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
-                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogCancel>{tr("Cancelar", "Cancelar", "Cancel")}</AlertDialogCancel>
                         <AlertDialogAction 
                           onClick={handleResetData}
                           className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                          {reseting ? <Loader2 className="size-4 animate-spin" /> : "Sim, apagar tudo"}
+                          {reseting ? <Loader2 className="size-4 animate-spin" /> : tr("Sí, borrar todo", "Sim, apagar tudo", "Yes, delete everything")}
                         </AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
@@ -1030,8 +1031,8 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
             {isExpired ? <AlertTriangle className="size-4 mt-0.5" /> : <Sparkles className="size-4 mt-0.5" />}
             <div>
               {isExpired
-                ? <>Seu período de teste terminou. Ative um plano para continuar usando.</>
-                : <>Restam <b>{days} {days === 1 ? "dia" : "dias"}</b> de teste gratuito. Ative seu plano antes do fim do prazo.</>}
+                ? <>{tr("Tu período de prueba finalizó. Activa un plan para continuar usando.", "Seu período de teste terminou. Ative um plano para continuar usando.", "Your trial has ended. Activate a plan to keep using the platform.")}</>
+                : <>{tr("Quedan", "Restam", "You have")} <b>{days} {days === 1 ? tr("día", "dia", "day") : tr("días", "dias", "days")}</b> {tr("de prueba gratuita. Activa tu plan antes de que venza.", "de teste gratuito. Ative seu plano antes do fim do prazo.", "left in your free trial. Activate your plan before it ends.")}</>}
             </div>
           </div>
         )}
@@ -1042,7 +1043,7 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
             <div>
               {pctIA >= 100
                 ? <>{tr("Créditos de IA agotados. La IA fue pausada — la atención humana continúa normal. Se renuevan el", "Créditos de IA esgotados. A IA foi pausada — o atendimento humano continua normal. Renovam em", "AI credits depleted. AI was paused — human support continues normally. Renews on")} {resetIA ? formatDate(resetIA) : tr("breve", "breve", "soon")}.</>
-                : <>Você já usou <b>{Math.round(pctIA)}%</b> dos créditos de IA deste ciclo.</>}
+                : <>{tr("Ya usaste", "Você já usou", "You have already used")} <b>{Math.round(pctIA)}%</b> {tr("de los créditos de IA de este ciclo.", "dos créditos de IA deste ciclo.", "of this cycle's AI credits.")}</>}
             </div>
           </div>
         )}
@@ -1055,7 +1056,7 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold flex items-center gap-2">
             <Coins className="size-4 text-primary" />
-            Consumo de Inteligência Artificial (Últimos 30 dias)
+            {tr("Consumo de Inteligencia Artificial (Últimos 30 días)", "Consumo de Inteligência Artificial (Últimos 30 dias)", "AI Consumption (Last 30 days)")}
           </h3>
           <Badge variant="outline" className="text-xs">
             {tr("Saldo actual", "Saldo atual", "Current balance")}: {formatNumber(Number(creditos.saldo ?? 0))} {tr("créditos", "créditos", "credits")}
@@ -1064,19 +1065,19 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-lg border p-3 bg-muted/20">
-            <div className="text-xs text-muted-foreground">Chamadas de IA</div>
+            <div className="text-xs text-muted-foreground">{tr("Llamadas de IA", "Chamadas de IA", "AI calls")}</div>
             <div className="text-xl font-bold mt-0.5">
               {formatNumber(Number(aiUsage?.totals?.requests ?? 0))}
             </div>
           </div>
           <div className="rounded-lg border p-3 bg-muted/20">
-            <div className="text-xs text-muted-foreground">Créditos consumidos</div>
+            <div className="text-xs text-muted-foreground">{tr("Créditos consumidos", "Créditos consumidos", "Credits used")}</div>
             <div className="text-xl font-bold mt-0.5">
               {formatNumber(Number(aiUsage?.totals?.credits_charged ?? 0))}
             </div>
           </div>
           <div className="rounded-lg border p-3 bg-muted/20">
-            <div className="text-xs text-muted-foreground">Tokens processados</div>
+            <div className="text-xs text-muted-foreground">{tr("Tokens procesados", "Tokens processados", "Tokens processed")}</div>
             <div className="text-xl font-bold mt-0.5">
               {formatNumber(
                 Number(aiUsage?.totals?.input_tokens ?? 0) +
@@ -1091,14 +1092,14 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
             {(aiUsage.by_feature?.length ?? 0) > 0 && (
               <div className="rounded-lg border p-3 space-y-2">
                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Por módulo / recurso
+                  {tr("Por módulo / recurso", "Por módulo / recurso", "By module / feature")}
                 </div>
                 <div className="space-y-1.5">
                   {aiUsage.by_feature.slice(0, 6).map((row: any) => (
                     <div key={row.feature} className="flex items-center justify-between text-xs">
                       <span className="font-medium truncate pr-2">{row.feature}</span>
                       <span className="text-muted-foreground shrink-0">
-                        {Number(row.requests ?? 0)}x · {Number(row.credits_charged ?? 0)} créd.
+                        {Number(row.requests ?? 0)}x · {Number(row.credits_charged ?? 0)} {tr("créd.", "créd.", "cred.")}
                       </span>
                     </div>
                   ))}
@@ -1108,14 +1109,14 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
             {(aiUsage.by_user?.length ?? 0) > 0 && (
               <div className="rounded-lg border p-3 space-y-2">
                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Por usuário / automação
+                  {tr("Por usuario / automatización", "Por usuário / automação", "By user / automation")}
                 </div>
                 <div className="space-y-1.5">
                   {aiUsage.by_user.slice(0, 6).map((row: any, idx: number) => (
                     <div key={row.user_id ?? idx} className="flex items-center justify-between text-xs">
-                      <span className="font-medium truncate pr-2">{row.user_name || "Sistema / Automático"}</span>
+                      <span className="font-medium truncate pr-2">{row.user_name || tr("Sistema / Automático", "Sistema / Automático", "System / Automated")}</span>
                       <span className="text-muted-foreground shrink-0">
-                        {Number(row.requests ?? 0)}x · {Number(row.credits_charged ?? 0)} créd.
+                        {Number(row.requests ?? 0)}x · {Number(row.credits_charged ?? 0)} {tr("créd.", "créd.", "cred.")}
                       </span>
                     </div>
                   ))}
@@ -1128,7 +1129,7 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
 
       {features.length > 0 && (
         <Card className="p-4 sm:p-5 space-y-2">
-          <h3 className="font-semibold flex items-center gap-2"><Star className="size-4" /> Incluído no plano</h3>
+          <h3 className="font-semibold flex items-center gap-2"><Star className="size-4" /> {tr("Incluido en el plan", "Incluído no plano", "Included in plan")}</h3>
           <ul className="text-sm space-y-1.5 sm:columns-2">
             {features.map((f, i) => (
               <li key={i} className="flex items-start gap-2 break-inside-avoid">
@@ -1145,7 +1146,7 @@ function PlanoCard({ company, sub }: { company: any; sub: any }) {
       {!isActive && (
         <Button asChild>
           <Link to="/app/checkout" search={{ plano: (plan?.slug ?? "pro") } as any}>
-            <CreditCard className="size-4 mr-1.5" /> Ativar assinatura
+            <CreditCard className="size-4 mr-1.5" /> {tr("Activar suscripción", "Ativar assinatura", "Activate subscription")}
           </Link>
         </Button>
       )}
