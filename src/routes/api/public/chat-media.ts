@@ -640,10 +640,14 @@ async function handleChatMedia(request: Request, method: "GET" | "HEAD"): Promis
 
                 const isActiveMime = ACTIVE_MIME_RE.test(mime);
                 const safeMime = isActiveMime ? "application/octet-stream" : mime;
+                const isPdfMime = safeMime.toLowerCase().startsWith("application/pdf");
                 const headers = new Headers();
                 headers.set("Content-Type", safeMime);
                 headers.set("X-Content-Type-Options", "nosniff");
-                headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+                headers.set(
+                  "Content-Security-Policy",
+                  isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
+                );
                 headers.set("Content-Length", String(buf.length));
                 headers.set("Accept-Ranges", "bytes");
                 headers.set("Cache-Control", "private, max-age=3600");
@@ -747,10 +751,14 @@ async function handleChatMedia(request: Request, method: "GET" | "HEAD"): Promis
 
                 const isActiveMime = ACTIVE_MIME_RE.test(mime);
                 const safeMime = isActiveMime ? "application/octet-stream" : mime;
+                const isPdfMime = safeMime.toLowerCase().startsWith("application/pdf");
                 const headers = new Headers();
                 headers.set("Content-Type", safeMime);
                 headers.set("X-Content-Type-Options", "nosniff");
-                headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+                headers.set(
+                  "Content-Security-Policy",
+                  isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
+                );
                 headers.set("Content-Length", String(buf.length));
                 headers.set("Accept-Ranges", "bytes");
                 headers.set("Cache-Control", "private, max-age=3600");
