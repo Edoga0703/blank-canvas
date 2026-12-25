@@ -91,6 +91,7 @@ const migrationPairs = [
   "20261223070000_db007_cleanup_telemetry_7d_skip_locked.sql",
   "20261224190000_db008_drop_duplicate_indexes.sql",
   "20261224200000_perf_rls_initplan_and_indexes.sql",
+  "20261224210000_perf_rls_initplan_remaining_and_storage.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
