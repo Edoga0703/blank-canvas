@@ -539,9 +539,33 @@ function CampanhasPage() {
       ) : filtered.length === 0 ? (
         <Card className="p-10 text-center">
           <Send className="size-10 mx-auto mb-3 text-muted-foreground" />
-          <p className="font-medium">{t("campaigns.no_campaigns", undefined, "Nenhuma campanha encontrada")}</p>
-          <p className="text-sm text-muted-foreground mb-4">{t("campaigns.create_first", undefined, "Crie sua primeira campanha para começar.")}</p>
-          <Button onClick={openNew}><Plus className="size-4 mr-1" /> {t("campaigns.new_campaign", undefined, "Nova Campanha")}</Button>
+          {q.trim() || statusFilter !== "all" ? (
+            <>
+              <p className="font-medium">
+                {tr(
+                  "Ninguna campaña coincide con los filtros actuales",
+                  "Nenhuma campanha corresponde aos filtros atuais",
+                  "No campaigns match your current filters",
+                )}
+              </p>
+              <p className="text-sm text-muted-foreground mb-4">
+                {tr(
+                  "Prueba con otro término de búsqueda o limpia los filtros.",
+                  "Tente outro termo de busca ou limpe os filtros.",
+                  "Try another search term or clear your filters.",
+                )}
+              </p>
+              <Button variant="outline" onClick={() => { setQ(""); setStatusFilter("all"); }}>
+                <X className="size-4 mr-1" /> {tr("Limpiar filtros", "Limpar filtros", "Clear filters")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">{t("campaigns.no_campaigns", undefined, "Nenhuma campanha encontrada")}</p>
+              <p className="text-sm text-muted-foreground mb-4">{t("campaigns.create_first", undefined, "Crie sua primeira campanha para começar.")}</p>
+              <Button onClick={openNew}><Plus className="size-4 mr-1" /> {t("campaigns.new_campaign", undefined, "Nova Campanha")}</Button>
+            </>
+          )}
         </Card>
       ) : (
         <div className="space-y-3">

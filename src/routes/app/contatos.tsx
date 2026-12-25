@@ -449,7 +449,20 @@ function ContatosPage() {
     ? <ChevronsUpDown className="size-3 opacity-40" />
     : sortDir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />;
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const displayTotal = useMemo(() => {
+    if (statusFilter === "bloqueados") {
+      if (debounced.trim() || stageId !== "todos" || ownerId !== "todos") {
+        return filteredCards.length;
+      }
+      return blockedCount;
+    }
+    if (statusFilter === "ativos" && (debounced.trim() || stageId !== "todos" || ownerId !== "todos") && total <= PAGE_SIZE) {
+      return filteredCards.length;
+    }
+    return total;
+  }, [statusFilter, debounced, stageId, ownerId, filteredCards.length, blockedCount, total]);
+
+  const totalPages = Math.max(1, Math.ceil(displayTotal / PAGE_SIZE));
   const activeFilters = (stageId !== "todos" ? 1 : 0) + (ownerId !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0);
 
   return (
@@ -464,7 +477,7 @@ function ContatosPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <KpiCard icon={<Users className="size-4" />} label={tr("Total", "Total", "Total")} value={total} tone="brand" />
+        <KpiCard icon={<Users className="size-4" />} label={tr("Total", "Total", "Total")} value={displayTotal} tone="brand" />
         <KpiCard icon={<UserCheck className="size-4" />} label={tr("Activos (30d)", "Ativos (30d)", "Active (30d)")} value={totalActive} tone="ok" />
         <KpiCard icon={<UserX className="size-4" />} label={tr("Bloqueados", "Bloqueados", "Blocked")} value={blockedCount} tone="warn" />
       </div>

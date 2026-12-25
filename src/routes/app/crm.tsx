@@ -1768,7 +1768,9 @@ function KanbanPage() {
                         onClick={() => void loadMoreForStage(col.id)}
                         className="w-full py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground rounded-md border border-dashed border-[color:var(--hairline)] hover:bg-muted/40 transition-colors disabled:opacity-50"
                       >
-                        {loadingMoreStage[col.id] ? "Carregando..." : `Carregar mais (+${VISIBLE_PER_COL})`}
+                        {loadingMoreStage[col.id]
+                          ? tr("Cargando...", "Carregando...", "Loading...")
+                          : tr(`Cargar más (+${VISIBLE_PER_COL})`, `Carregar mais (+${VISIBLE_PER_COL})`, `Load more (+${VISIBLE_PER_COL})`)}
                       </button>
                     )}
                   </>

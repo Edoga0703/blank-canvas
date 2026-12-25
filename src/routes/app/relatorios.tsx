@@ -80,9 +80,30 @@ function RelatoriosPage() {
   filtros.current = { de, ate, situacao, atendenteId };
 
   async function load(silencioso = false) {
+    const f = filtros.current;
+    const today = isoDay(new Date());
+    if (f.de && f.ate && f.de > f.ate) {
+      if (!silencioso) {
+        toast.error(tr(
+          "La fecha inicial no puede ser posterior a la fecha final.",
+          "A data inicial não pode ser posterior à data final.",
+          "Start date cannot be after end date.",
+        ));
+      }
+      return;
+    }
+    if ((f.de && f.de > today) || (f.ate && f.ate > today)) {
+      if (!silencioso) {
+        toast.error(tr(
+          "No se pueden consultar fechas futuras en el reporte.",
+          "Não é possível consultar datas futuras no relatório.",
+          "Cannot query future dates in the report.",
+        ));
+      }
+      return;
+    }
     if (!silencioso) setLoading(true);
     try {
-      const f = filtros.current;
       const tzOffsetMin = new Date().getTimezoneOffset();
       setData(await panoramaFn({ data: { de: f.de, ate: f.ate, situacao: f.situacao || null, atendenteId: f.atendenteId || null, tzOffsetMin } }) as any);
       setModuleDisabled(false);
@@ -319,8 +340,8 @@ function RelatoriosPage() {
 
       <section className="border-b border-border bg-report-background/70 px-5 py-4 lg:px-7" aria-label={tr("Filtros del reporte", "Filtros do relatório", "Report filters")}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[0.9fr_0.9fr_1.15fr_1.25fr_auto_auto] xl:items-end">
-          <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.start_date", undefined, "Data inicial")}</span><Input className="bg-report-surface" type="date" value={de} onChange={(e) => setDe(e.target.value)} /></label>
-          <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.end_date", undefined, "Data final")}</span><Input className="bg-report-surface" type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></label>
+          <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.start_date", undefined, "Data inicial")}</span><Input className="bg-report-surface" type="date" max={isoDay(new Date())} value={de} onChange={(e) => setDe(e.target.value)} /></label>
+          <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.end_date", undefined, "Data final")}</span><Input className="bg-report-surface" type="date" max={isoDay(new Date())} value={ate} onChange={(e) => setAte(e.target.value)} /></label>
           <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.situation", undefined, "Situação")}</span><select className="h-9 w-full rounded-md border border-input bg-report-surface px-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring" value={situacao} onChange={(e) => setSituacao(e.target.value)}><option value="">{t("reports.all_situations", undefined, "Todas as situações")}</option><option value="em_atendimento">{t("reports.in_service", undefined, "Em atendimento")}</option><option value="aguardando">{t("reports.waiting", undefined, "Aguardando")}</option><option value="resolvido">{t("reports.resolved", undefined, "Resolvidos")}</option><option value="pendente">{t("reports.pending", undefined, "Pendentes")}</option></select></label>
           <label className="space-y-1.5 text-xs font-semibold text-muted-foreground"><span>{t("reports.responsible", undefined, "Responsável")}</span><select className="h-9 w-full rounded-md border border-input bg-report-surface px-3 text-sm text-foreground outline-none focus:ring-1 focus:ring-ring" value={atendenteId} onChange={(e) => setAtendenteId(e.target.value)}><option value="">{t("reports.all_responsible", undefined, "Todos os responsáveis")}</option>{data.atendentes.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}</select></label>
           <Button onClick={() => void load()} disabled={loading}>{loading ? <RefreshCw className="animate-spin" /> : <Search />}{t("reports.apply", undefined, "Aplicar")}</Button>

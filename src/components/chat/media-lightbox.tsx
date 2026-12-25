@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, Download, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, Download, ZoomIn, ZoomOut, FileText, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -8,7 +8,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { WhatsappAudio } from "@/components/chat/whatsapp-audio";
+import { useLanguage } from "@/lib/i18n/context";
 
 export type LightboxMedia = { url: string; tipo: string; nome?: string | null };
 
@@ -50,6 +52,7 @@ function ToolbarButton({
 }
 
 export function MediaLightbox() {
+  const { tr } = useLanguage();
   const [media, setMedia] = useState<LightboxMedia | null>(null);
   const [zoom, setZoom] = useState(1);
   const [open, setOpen] = useState(false);
@@ -71,9 +74,23 @@ export function MediaLightbox() {
     };
   }, []);
 
-  const isImage = media?.tipo === "image" || media?.tipo === "sticker";
+  const lowerName = String(media?.nome || "").toLowerCase();
+  const lowerUrl = String(media?.url || "").toLowerCase();
+  const isPdf =
+    lowerName.endsWith(".pdf") ||
+    lowerUrl.includes(".pdf") ||
+    lowerUrl.startsWith("data:application/pdf");
+  const isImage = !isPdf && (media?.tipo === "image" || media?.tipo === "sticker");
   const isVideo = media?.tipo === "video";
   const isAudio = media?.tipo === "audio";
+  const isDocument = !isImage && !isVideo && !isAudio;
+
+  const fileName = media?.nome || tr("archivo", "arquivo", "file");
+  const downloadHref = !media?.url
+    ? "#"
+    : media.url.includes("/api/public/chat-media")
+      ? `${media.url}${media.url.includes("?") ? "&" : "?"}download=1&filename=${encodeURIComponent(fileName)}`
+      : media.url;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -88,22 +105,28 @@ export function MediaLightbox() {
         <DialogHeader className="border-b bg-muted/40 px-3 py-2.5 sm:px-5 sm:py-3">
           <div className="flex items-center justify-between gap-3">
             <DialogTitle className="flex min-w-0 items-center gap-2 text-xs font-medium sm:text-sm sm:text-base">
-              <span className="truncate">{media?.nome ?? "Visualizar mídia"}</span>
+              <span className="truncate">
+                {media?.nome ?? tr("Ver multimedia", "Visualizar mídia", "View media")}
+              </span>
             </DialogTitle>
             <DialogDescription className="sr-only">
-              Visualização ampliada da mídia selecionada.
+              {tr(
+                "Vista ampliada del archivo multimedia seleccionado.",
+                "Visualização ampliada da mídia selecionada.",
+                "Expanded view of the selected media file.",
+              )}
             </DialogDescription>
             <div className="flex shrink-0 items-center gap-1">
               {isImage && (
                 <>
                   <ToolbarButton
-                    title="Reduzir"
+                    title={tr("Alejar", "Reduzir", "Zoom out")}
                     onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
                   >
                     <ZoomOut className="size-4" />
                   </ToolbarButton>
                   <ToolbarButton
-                    title="Ampliar"
+                    title={tr("Acercar", "Ampliar", "Zoom in")}
                     onClick={() => setZoom((z) => Math.min(4, z + 0.25))}
                   >
                     <ZoomIn className="size-4" />
@@ -112,15 +135,15 @@ export function MediaLightbox() {
               )}
               <ToolbarButton
                 as="a"
-                title="Baixar"
-                href={media?.url}
-                download
+                title={tr("Descargar", "Baixar", "Download")}
+                href={downloadHref}
+                download={fileName}
                 target="_blank"
                 rel="noreferrer"
               >
                 <Download className="size-4" />
               </ToolbarButton>
-              <ToolbarButton title="Fechar" onClick={() => setOpen(false)}>
+              <ToolbarButton title={tr("Cerrar", "Fechar", "Close")} onClick={() => setOpen(false)}>
                 <X className="size-4" />
               </ToolbarButton>
             </div>
@@ -143,10 +166,56 @@ export function MediaLightbox() {
             <div className="m-auto w-full max-w-xl rounded-lg border bg-background p-4 shadow-sm">
               <WhatsappAudio src={media.url} outbound={false} />
             </div>
+          ) : isDocument && media?.url ? (
+            isPdf ? (
+              <div className="m-auto flex w-full flex-col gap-3">
+                <iframe
+                  src={media.url}
+                  title={fileName}
+                  className="h-[65vh] w-full rounded-xl border bg-white"
+                />
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button asChild size="sm" variant="outline">
+                    <a href={media.url} target="_blank" rel="noreferrer">
+                      <ExternalLink className="mr-1.5 size-4" />
+                      {tr("Abrir en nueva pestaña", "Abrir em nova aba", "Open in new tab")}
+                    </a>
+                  </Button>
+                  <Button asChild size="sm">
+                    <a href={downloadHref} download={fileName} target="_blank" rel="noreferrer">
+                      <Download className="mr-1.5 size-4" />
+                      {tr("Descargar PDF", "Baixar PDF", "Download PDF")}
+                    </a>
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="m-auto flex max-w-md flex-col items-center gap-4 rounded-xl border bg-background p-8 text-center shadow-sm">
+                <div className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+                  <FileText className="size-7" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold break-all">{fileName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {tr(
+                      "Vista previa del documento no disponible en el navegador. Puedes descargarlo para abrirlo.",
+                      "Visualização do documento indisponível no navegador. Baixe o arquivo para abrir.",
+                      "Document preview is not available in the browser. Download the file to open it.",
+                    )}
+                  </p>
+                </div>
+                <Button asChild size="sm">
+                  <a href={downloadHref} download={fileName} target="_blank" rel="noreferrer">
+                    <Download className="mr-1.5 size-4" />
+                    {tr("Descargar archivo", "Baixar arquivo", "Download file")}
+                  </a>
+                </Button>
+              </div>
+            )
           ) : (
             <img
               src={media?.url}
-              alt={media?.nome ?? "Imagem"}
+              alt={media?.nome ?? tr("Imagen", "Imagem", "Image")}
               style={{ maxHeight: `${(zoom > 1 ? 70 : 60) * zoom}vh`, maxWidth: zoom > 1 ? "none" : undefined }}
               className="m-auto max-h-[60vh] sm:max-h-[70vh] max-w-full rounded-xl object-contain transition-[max-height] duration-200 ease-out"
             />

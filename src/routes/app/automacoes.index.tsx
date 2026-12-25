@@ -788,7 +788,7 @@ function WorkflowTemplatesGallery({ connections, onSelectTemplate }: WorkflowTem
       channelLabel: "Instagram & Facebook",
       color: "from-fuchsia-500/10 via-pink-500/10 to-rose-500/10 border-pink-200/60 dark:border-pink-900/40",
       badgeColor: "bg-pink-500/10 text-pink-700 dark:text-pink-400 border-pink-200",
-      badge: "Alta Conversão",
+      badge: tr("Alta conversión", "Alta Conversão", "High Conversion"),
     },
     {
       id: "keyword_responder",
@@ -815,10 +815,10 @@ function WorkflowTemplatesGallery({ connections, onSelectTemplate }: WorkflowTem
       ),
       icon: Bot,
       channelRequired: "any",
-      channelLabel: "Todos os Canais",
+      channelLabel: tr("Todos los canales", "Todos os Canais", "All Channels"),
       color: "from-blue-500/10 via-indigo-500/10 to-violet-500/10 border-blue-200/60 dark:border-blue-900/40",
       badgeColor: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200",
-      badge: "Triagem Inteligente",
+      badge: tr("Triaje inteligente", "Triagem Inteligente", "Smart Triage"),
     },
     {
       id: "followup_24h",

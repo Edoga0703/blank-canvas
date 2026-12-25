@@ -338,38 +338,51 @@ async function handleChatMedia(request: Request, method: "GET" | "HEAD"): Promis
             : "application/octet-stream");
         const downloadFileName = customFilename || msg?.midia_nome || attachment?.file_name || "archivo";
 
-        // Si el archivo ya fue archivado (>30d) a Google Drive, servirlo únicamente desde Drive (ya no existe en R2)
+        // Si el archivo ya fue archivado (>30d) a Google Drive, servirlo desde Drive;
+        // si todavía existe copia en R2 y Drive falla, caer a R2 sin romper la reproducción.
         if (attachment?.storage_tier === "cold_drive" && attachment?.cold_storage_file_id) {
-          const { fetchGoogleDriveFileResponse } = await import("@/lib/storage/google-drive-vault.server");
-          let driveRes = await fetchGoogleDriveFileResponse(
-            attachment.cold_storage_file_id,
-            method === "GET" ? request.headers.get("range") : null,
-          );
-          if (driveRes.status === 416 && request.headers.get("range")) {
-            driveRes = await fetchGoogleDriveFileResponse(attachment.cold_storage_file_id, null);
+          try {
+            const { fetchGoogleDriveFileResponse } = await import("@/lib/storage/google-drive-vault.server");
+            let driveRes = await fetchGoogleDriveFileResponse(
+              attachment.cold_storage_file_id,
+              method === "GET" ? request.headers.get("range") : null,
+            );
+            if (driveRes.status === 416 && request.headers.get("range")) {
+              driveRes = await fetchGoogleDriveFileResponse(attachment.cold_storage_file_id, null);
+            }
+            if (driveRes && (driveRes.ok || driveRes.status === 206)) {
+              return buildUpstreamMediaResponse(
+                driveRes,
+                downloadFileName,
+                fallbackMime,
+                isDownload ? downloadFileName : null,
+                null,
+                method === "HEAD",
+              );
+            }
+            if (!attachment?.storage_key) {
+              return new Response("Media upstream error", { status: driveRes?.status || 502 });
+            }
+          } catch (driveErr) {
+            console.warn("[chat-media] Google Drive cold_drive read warning:", driveErr);
+            if (!attachment?.storage_key) {
+              return new Response("Media upstream error", { status: 502 });
+            }
           }
-          if (!driveRes || (!driveRes.ok && driveRes.status !== 206)) {
-            return new Response("Media upstream error", { status: driveRes?.status || 502 });
-          }
-          return buildUpstreamMediaResponse(
-            driveRes,
-            downloadFileName,
-            fallbackMime,
-            isDownload ? downloadFileName : null,
-            null,
-            method === "HEAD",
-          );
         }
 
-        // Caso R2 con storage_key: redirigir 302 directo al Edge de R2 para tipos seguros (0 bytes en servidor),
-        // manteniendo proxy para descargas forzadas, MIMEs activos o HEAD.
+        // Caso R2 con storage_key: redirigir 302 directo al Edge de R2 para tipos seguros con MIME real (0 bytes en servidor),
+        // manteniendo proxy para descargas forzadas, MIMEs activos, octet-stream (Safari) o HEAD.
         if (attachment?.storage_key) {
           const { resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
           const storageAccountId = (attachment as any)?.storage_account_id || null;
           const downloadUrl = await resolveR2DownloadUrlAsync(attachment.storage_key, 3600, storageAccountId);
+          const storedMime = String(attachment.mime_type || "").toLowerCase();
+          const hasReliableMime = Boolean(storedMime) && storedMime !== "application/octet-stream";
           const isSafeDirectRedirect =
             method === "GET" &&
             !isDownload &&
+            hasReliableMime &&
             !ACTIVE_MIME_RE.test(fallbackMime);
 
           if (isSafeDirectRedirect) {

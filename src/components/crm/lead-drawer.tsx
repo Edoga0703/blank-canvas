@@ -1662,6 +1662,7 @@ export function LeadTagsInline({
 
 /* ========== Origem (rastreio) ========== */
 function OrigemBlock({ cardId }: { cardId: string }) {
+  const { tr } = useLanguage();
   const [row, setRow] = useState<any>(null);
   useEffect(() => {
     (async () => {
@@ -1690,14 +1691,16 @@ function OrigemBlock({ cardId }: { cardId: string }) {
   const hasAny = items.some(([, v]) => !!v) || canal;
   if (!hasAny) return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--panel-2)] px-3 py-2 text-[11px] text-muted-foreground">
-      Sem dados de origem para este lead.
+      {tr("Sin datos de origen para este lead.", "Sem dados de origem para este lead.", "No source data for this lead.")}
     </div>
   );
   const preenchidos = items.filter(([, v]) => !!v);
   return (
     <details className="group rounded-lg border border-[var(--border)] bg-[var(--panel-2)]">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2">
-        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">Origem do lead</span>
+        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          {tr("Origen del lead", "Origem do lead", "Lead source")}
+        </span>
         {canal && (
           <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
             style={{ backgroundColor: `${CANAL_COLOR[canal]}22`, color: CANAL_COLOR[canal] }}>
@@ -1706,7 +1709,9 @@ function OrigemBlock({ cardId }: { cardId: string }) {
           </span>
         )}
         <span className="ml-auto text-[10.5px] text-muted-foreground">
-          {preenchidos.length > 0 ? `${preenchidos.length} detalhes` : "detalhes"}
+          {preenchidos.length > 0
+            ? tr(`${preenchidos.length} detalles`, `${preenchidos.length} detalhes`, `${preenchidos.length} details`)
+            : tr("detalles", "detalhes", "details")}
         </span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition group-open:rotate-180" />
       </summary>
@@ -1716,7 +1721,7 @@ function OrigemBlock({ cardId }: { cardId: string }) {
             <span className="text-muted-foreground font-mono">{k}</span>
             <span className="flex min-w-0 items-center gap-1">
               <span className="truncate max-w-[200px]" title={v!}>{v}</span>
-              <button onClick={() => { navigator.clipboard.writeText(v!); toast.success("Copiado"); }} className="opacity-60 hover:opacity-100">
+              <button onClick={() => { navigator.clipboard.writeText(v!); toast.success(tr("Copiado", "Copiado", "Copied")); }} className="opacity-60 hover:opacity-100">
                 <Copy className="size-3" />
               </button>
             </span>
@@ -1724,7 +1729,7 @@ function OrigemBlock({ cardId }: { cardId: string }) {
         ))}
         {row.primeiro_contato_em && (
           <li className="flex justify-between border-t border-[var(--border)] pt-1 text-[10.5px] text-muted-foreground">
-            <span>Primeiro contato</span>
+            <span>{tr("Primer contacto", "Primeiro contato", "First contact")}</span>
             <span>{formatDate(row.primeiro_contato_em)} {formatTime(row.primeiro_contato_em)}</span>
           </li>
         )}
@@ -1735,6 +1740,7 @@ function OrigemBlock({ cardId }: { cardId: string }) {
 
 /* ========== Jornada (timeline de etapas) ========== */
 function JornadaTab({ cardId }: { cardId: string }) {
+  const { tr } = useLanguage();
   const fn = useServerFn(getCardStageHistory);
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1744,8 +1750,8 @@ function JornadaTab({ cardId }: { cardId: string }) {
       try { setRows(await fn({ data: { cardId } })); } finally { setLoading(false); }
     })();
   }, [cardId]);
-  if (loading) return <div className="text-sm text-muted-foreground text-center py-6">Carregando…</div>;
-  if (rows.length === 0) return <div className="text-sm text-muted-foreground text-center py-6">Sem movimentações registradas.</div>;
+  if (loading) return <div className="text-sm text-muted-foreground text-center py-6">{tr("Cargando…", "Carregando…", "Loading…")}</div>;
+  if (rows.length === 0) return <div className="text-sm text-muted-foreground text-center py-6">{tr("Sin movimientos registrados.", "Sem movimentações registradas.", "No stage movements recorded.")}</div>;
   return (
     <ol className="relative border-l-2 border-[var(--border)] ml-3 space-y-4 pl-4">
       {rows.map((r) => (
@@ -2109,7 +2115,7 @@ function CamposPersonalizadosSection({
         </div>
       ) : (
         <Button variant="ghost" size="sm" className="h-7 text-[11px]" onClick={() => setAdicionando(true)}>
-          <Plus className="size-3 mr-1" />Adicionar campo
+          <Plus className="size-3 mr-1" />{tr("Agregar campo", "Adicionar campo", "Add field")}
         </Button>
       )}
     </div>

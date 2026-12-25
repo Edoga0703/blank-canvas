@@ -85,7 +85,7 @@ export function ChatThreadBody({
   flashingMessageId,
   canDeleteChats,
 }: ChatThreadBodyProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
   const hasUnofficialInstance = instances.some(
     (i) =>
       (i.provider === "dapi" || (i as any).provider_type === "dapi") &&
@@ -107,7 +107,7 @@ export function ChatThreadBody({
       {loadingOlder && (
         <div className="flex items-center justify-center py-2 text-xs text-muted-foreground gap-1.5">
           <Loader2 className="size-3.5 animate-spin text-[color:var(--brand)]" />
-          <span>Carregando mensagens anteriores...</span>
+          <span>{tr("Cargando mensajes anteriores...", "Carregando mensagens anteriores...", "Loading earlier messages...")}</span>
         </div>
       )}
       {!loadingOlder && hasMoreOlder[active ?? ""] === false && thread.length > 0 && (

@@ -1214,11 +1214,19 @@ function ConversasPage() {
     // eslint-disable-next-line
   }, []);
 
+  const composerHasDraftRef = useRef(false);
+  useEffect(() => {
+    composerHasDraftRef.current = false;
+  }, [active]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && active && !e.defaultPrevented) {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
+        // No cerrar el hilo si hay un diálogo/lightbox/popover abierto o si hay borrador/adjunto pendiente
+        if (document.querySelector('[role="dialog"], [data-radix-popper-content-wrapper]')) return;
+        if (composerHasDraftRef.current) return;
         setActive(null);
         (document.activeElement as HTMLElement | null)?.blur();
       }
@@ -3460,6 +3468,7 @@ function ConversasPage() {
               <Composer
                 key={active}
                 active={active}
+                onDraftStateChange={(hasDraft) => { composerHasDraftRef.current = hasDraft; }}
                 activeName={activeGroup?.nome ?? activeCard?.nome ?? activeConv?.nome ?? null}
                 isGroup={activeIsGrupo}
                 allowedGroupInstanceIds={allowedGroupInstanceIds}

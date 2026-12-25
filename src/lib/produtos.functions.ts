@@ -72,7 +72,22 @@ export const saveProduto = createServerFn({ method: "POST" })
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
     const nomeClean = (typeof data.nome === "string" ? data.nome : "").trim().slice(0, 200);
-    if (!nomeClean) throw new Error("Nome do item é obrigatório.");
+    if (!nomeClean) throw new Error("El nombre del ítem es obligatorio.");
+    // Evitar duplicados exactos por nombre dentro de la misma empresa
+    const escapedNome = nomeClean.replace(/[\\%_]/g, (m) => `\\${m}`);
+    let dupQuery = supabase
+      .from("produto")
+      .select("id")
+      .eq("company_id", companyId)
+      .ilike("nome", escapedNome)
+      .limit(1);
+    if (data.id) {
+      dupQuery = dupQuery.neq("id", data.id);
+    }
+    const { data: existingDup } = await dupQuery.maybeSingle();
+    if (existingDup?.id) {
+      throw new Error(`Ya existe un ítem llamado "${nomeClean}" en tu catálogo.`);
+    }
     const sanitizePhotoUrl = (raw: unknown): string | null => {
       if (typeof raw !== "string") return null;
       const u = raw.trim().slice(0, 2048);

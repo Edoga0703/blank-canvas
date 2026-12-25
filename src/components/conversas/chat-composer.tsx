@@ -48,7 +48,7 @@ export function Composer({
   active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, loadingCard = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
-  members = [], onSendInternalNote, onTypingChange, onRefreshRecent, lastIncomingAt = null,
+  members = [], onSendInternalNote, onTypingChange, onRefreshRecent, onDraftStateChange, lastIncomingAt = null,
 }: {
   active: string;
   activeName: string | null;
@@ -93,6 +93,7 @@ export function Composer({
   onSendInternalNote?: (body: string, mentionedUserIds: string[]) => Promise<void>;
   onTypingChange?: (isTyping: boolean) => void;
   onRefreshRecent?: () => void;
+  onDraftStateChange?: (hasDraft: boolean) => void;
   lastIncomingAt?: string | null;
 }) {
   const connectedInstances = (instances || []).filter((i) => (i.status === "connected" || i.status === "open" || i.provider?.startsWith("meta_") || i.provider === "telegram") && !i.paused);
@@ -148,6 +149,8 @@ export function Composer({
   const rafRef = useRef<number | null>(null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
+  const forcedDocFilesRef = useRef<WeakSet<File>>(new WeakSet());
+  const docFileRef = useRef<HTMLInputElement>(null);
   const [stagedProduto, setStagedProduto] = useState<Produto | null>(null);
   const [showProdutos, setShowProdutos] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
@@ -158,10 +161,22 @@ export function Composer({
   const [prodSearch, setProdSearch] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  useEffect(() => {
+    const hasDraft = Boolean(
+      text.trim() ||
+      stagedFiles.length > 0 ||
+      stagedProduto ||
+      pendingFiles.length > 0 ||
+      recording
+    );
+    onDraftStateChange?.(hasDraft);
+  }, [text, stagedFiles.length, stagedProduto, pendingFiles.length, recording, onDraftStateChange]);
+
   const stagedUrls = useMemo(() => {
     return stagedFiles.map((f) => {
-      const isImg = f.type.startsWith("image/");
-      const isVid = f.type.startsWith("video/");
+      const forceDoc = forcedDocFilesRef.current.has(f);
+      const isImg = !forceDoc && f.type.startsWith("image/");
+      const isVid = !forceDoc && f.type.startsWith("video/");
       return {
         file: f,
         url: URL.createObjectURL(f),
@@ -308,9 +323,30 @@ export function Composer({
     } catch (e: any) { toast.error(e?.message ?? trLang("Error al eliminar", "Falha ao excluir", "Failed to delete")); }
   }
 
+  function resolveQuickReplyVariables(raw: string): string {
+    if (!raw || !raw.includes("{{")) return raw;
+    const fullName = (activeName || "").trim();
+    const cleanPhone = (active || "").replace(/@.*$/, "").trim();
+    const displayName = fullName || cleanPhone;
+    const firstName = (fullName.split(/\s+/)[0] || cleanPhone).trim();
+    return raw.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (match, rawKey: string) => {
+      const key = rawKey.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      if (key === "nome" || key === "nombre" || key === "name" || key === "cliente" || key === "contato" || key === "contacto") {
+        return displayName;
+      }
+      if (key === "primeiro_nome" || key === "primer_nombre" || key === "first_name" || key === "primeironome" || key === "primernombre") {
+        return firstName;
+      }
+      if (key === "telefone" || key === "telefono" || key === "phone" || key === "numero" || key === "whatsapp" || key === "celular") {
+        return cleanPhone;
+      }
+      return match;
+    });
+  }
+
   function insertQuickReply(qr: QuickReply) {
     if (qr.tipo === "texto") {
-      setText(qr.texto || "");
+      setText(resolveQuickReplyVariables(qr.texto || ""));
       setShowQuickPanel(false);
       setShowTpl(false);
       inputRef.current?.focus();
@@ -325,7 +361,7 @@ export function Composer({
 
   async function sendQuickReply(qr: QuickReply) {
     if (qr.tipo === "texto") {
-      const t = (qr.texto || "").trim();
+      const t = resolveQuickReplyVariables(qr.texto || "").trim();
       if (!t) return;
       onSendText(t);
       setShowTpl(false);
@@ -340,7 +376,7 @@ export function Composer({
       return;
     }
     if (qr.tipo === "texto") {
-      setText(qr.texto || "");
+      setText(resolveQuickReplyVariables(qr.texto || ""));
       setShowTpl(false);
       inputRef.current?.focus();
       return;
@@ -363,12 +399,13 @@ export function Composer({
         });
       } else {
         const mediatype = qr.tipo === "imagem" ? "image" : qr.tipo === "video" ? "video" : "document";
+        const resolvedCaption = qr.texto ? resolveQuickReplyVariables(qr.texto) : undefined;
         await sendMediaFn({ data: {
           numero: active, contatoNome: activeName,
           mediatype, media: qr.media_url,
           mimetype: qr.media_mime || "application/octet-stream",
           fileName: qr.media_nome || undefined,
-          caption: qr.texto || undefined,
+          caption: resolvedCaption,
           midiaUrl: qr.media_url,
           instanceId: activeSendInstance?.id ?? undefined,
         } });
@@ -556,9 +593,10 @@ export function Composer({
   async function handleFile(file: File, caption?: string) {
     if (!active) return;
     setBusy(true);
-    const isImg = file.type.startsWith("image/");
-    const isVid = file.type.startsWith("video/");
-    const mediatype: "image" | "video" | "document" = isImg ? "image" : isVid ? "video" : "document";
+    const forceDoc = forcedDocFilesRef.current.has(file);
+    const isImg = !forceDoc && file.type.startsWith("image/");
+    const isVid = !forceDoc && file.type.startsWith("video/");
+    const mediatype: "image" | "video" | "document" = forceDoc ? "document" : isImg ? "image" : isVid ? "video" : "document";
     const localUrl = URL.createObjectURL(file);
     const tmpId = onLocalMedia?.(localUrl, mediatype, file.type) ?? null;
 
@@ -1175,7 +1213,7 @@ export function Composer({
       {showTpl && filtered.length > 0 && (
         <div className="mx-4 mb-2 mt-2 max-h-56 overflow-auto rounded-xl border border-[color:var(--hairline)] bg-[color:var(--panel)] shadow-lg p-1">
           <div className="text-[10px] uppercase tracking-wider text-muted-foreground px-2 py-1.5 font-semibold">
-            Respostas rápidas · Esc fecha
+            {trLang("Respuestas rápidas · Esc cierra", "Respostas rápidas · Esc fecha", "Quick replies · Esc closes")}
           </div>
           {filtered.map((item) => (
             <button
@@ -1186,7 +1224,7 @@ export function Composer({
                   void pickQuickReply(item.qr);
                 } else {
                   const tpl = templates.find((t) => t.id === item.id);
-                  setText(tpl?.texto ?? "");
+                  setText(resolveQuickReplyVariables(tpl?.texto ?? ""));
                   setShowTpl(false);
                   inputRef.current?.focus();
                 }
@@ -1528,6 +1566,20 @@ export function Composer({
                 if (fileRef.current) fileRef.current.value = "";
               }}
             />
+            <input
+              ref={docFileRef}
+              type="file"
+              hidden
+              multiple
+              onChange={(e) => {
+                const list = Array.from(e.target.files ?? []);
+                if (list.length) {
+                  for (const f of list) forcedDocFilesRef.current.add(f);
+                  setStagedFiles((prev) => [...prev, ...list]);
+                }
+                if (docFileRef.current) docFileRef.current.value = "";
+              }}
+            />
             {pendingFiles.length > 0 && (
               <MediaPreviewDialog
                 files={pendingFiles}
@@ -1546,6 +1598,7 @@ export function Composer({
             <ComposerPlusMenu
               disabled={disabled}
               onAttach={() => fileRef.current?.click()}
+              onAttachDocument={() => docFileRef.current?.click()}
               onContact={() => setContactOpen(true)}
               onLocation={() => setLocationOpen(true)}
               onCatalog={() => void openProdutos()}
@@ -1821,6 +1874,7 @@ export function EmojiPickerButton({ onPick, disabled }: { onPick: (e: string) =>
 export function ComposerPlusMenu({
   disabled,
   onAttach,
+  onAttachDocument,
   onCatalog,
   onContact,
   onLocation,
@@ -1828,6 +1882,7 @@ export function ComposerPlusMenu({
 }: {
   disabled?: boolean;
   onAttach: () => void;
+  onAttachDocument?: () => void;
   onCatalog: () => void;
   onContact: () => void;
   onLocation: () => void;
@@ -1873,8 +1928,18 @@ export function ComposerPlusMenu({
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
             >
               <Paperclip className="size-4 text-muted-foreground" />
-              <span>{tr("Adjuntar archivo", "Anexar arquivo", "Attach file")}</span>
+              <span>{tr("Imagen / Video", "Imagem / Vídeo", "Image / Video")}</span>
             </button>
+            {onAttachDocument && (
+              <button
+                type="button"
+                onClick={() => { setOpen(false); onAttachDocument(); }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[color:var(--panel-2)] text-[13.5px]"
+              >
+                <FileText className="size-4 text-muted-foreground" />
+                <span>{tr("Documento", "Documento", "Document")}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => { setOpen(false); onContact(); }}

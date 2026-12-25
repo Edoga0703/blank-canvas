@@ -293,7 +293,7 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
         atendente_nome: c.owner_id ? (names.get(c.owner_id) ?? "—") : "—",
         responsavel_nome: rel
           ? (names.get(rel.situacao === "resolvido" ? rel.resolvido_por : rel.pendente_com) ?? "—")
-          : (c.owner_id ? (names.get(c.owner_id) ?? "—") : "Sem responsável"),
+          : (c.owner_id ? (names.get(c.owner_id) ?? "—") : ""),
         setor_nome: sectors.get(c.department_id) ?? "—",
         ultima_em: c.ultima_em ?? null,
         ultima_direcao: c.ultima_direcao ?? null,

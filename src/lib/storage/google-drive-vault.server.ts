@@ -530,29 +530,72 @@ async function getActiveDriveTokenCached(): Promise<string> {
   return token;
 }
 
-/** Lê um arquivo diretamente da bóveda Google Drive (sem passar pelo R2). */
+/** Lê um arquivo diretamente da bóveda Google Drive (sem passar pelo R2), seguindo redireções 3xx seguras do Google. */
 export async function fetchGoogleDriveFileResponse(
   fileId: string,
   rangeHeader?: string | null,
 ): Promise<Response> {
   let token = await getActiveDriveTokenCached();
-  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
+  const baseUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
 
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  if (rangeHeader) headers["Range"] = rangeHeader;
+  const fetchDriveWithSafeRedirects = async (accessToken: string): Promise<Response> => {
+    let currentUrl = baseUrl;
+    for (let hop = 0; hop <= 2; hop++) {
+      let host = "";
+      try {
+        const parsed = new URL(currentUrl);
+        if (parsed.protocol !== "https:") {
+          return new Response("Blocked non-HTTPS Drive redirect", { status: 403 });
+        }
+        host = parsed.hostname.toLowerCase();
+      } catch {
+        return new Response("Invalid Drive URL", { status: 400 });
+      }
+      const isAllowedGoogleHost =
+        host === "www.googleapis.com" ||
+        host.endsWith(".googleapis.com") ||
+        host.endsWith(".googleusercontent.com") ||
+        host === "drive.google.com" ||
+        host.endsWith(".drive.google.com");
+      if (!isAllowedGoogleHost) {
+        return new Response("Blocked untrusted Drive redirect host", { status: 403 });
+      }
 
-  let res = await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(25_000) });
+      const headers: Record<string, string> = {};
+      // Solo enviar Bearer al host oficial de Google APIs (no en URLs firmadas de googleusercontent)
+      if (host === "www.googleapis.com" || host.endsWith(".googleapis.com")) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+      if (rangeHeader) headers["Range"] = rangeHeader;
+
+      const res = await fetch(currentUrl, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(25_000),
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("location");
+        try {
+          await res.body?.cancel();
+        } catch {
+          // ignore
+        }
+        if (!loc || hop === 2) return res;
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+
+      return res;
+    }
+    return new Response("Drive redirect limit exceeded", { status: 502 });
+  };
+
+  let res = await fetchDriveWithSafeRedirects(token);
   if (res.status === 401) {
     cachedDriveToken = null;
     token = await getActiveDriveTokenCached();
-    res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(rangeHeader ? { Range: rangeHeader } : {}),
-      },
-      redirect: "manual",
-      signal: AbortSignal.timeout(25_000),
-    });
+    res = await fetchDriveWithSafeRedirects(token);
   }
   return res;
 }
