@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T01:38:48.514664+00:00",
+  "generated_at": "2026-12-25T03:08:42.205067+00:00",
   "files": [
     {
       "path": "package.json",
@@ -83,7 +83,7 @@
     },
     {
       "path": "scripts/schema-columns.json",
-      "bytes": 49470
+      "bytes": 49490
     },
     {
       "path": "src/router.tsx",
@@ -172,6 +172,10 @@
     {
       "path": "docs/sql/20261201000000_security_p1_views_rls_and_storage_columns.sql",
       "bytes": 3547
+    },
+    {
+      "path": "docs/sql/20261224235500_r5_perf_and_archive.sql",
+      "bytes": 43794
     },
     {
       "path": "docs/sql/20261127030000_agent_rag_memory_and_traces.sql",
@@ -859,7 +863,7 @@
     },
     {
       "path": "src/components/notifications-bell.tsx",
-      "bytes": 12954
+      "bytes": 13534
     },
     {
       "path": "src/hooks/use-capacidades.ts",
@@ -991,7 +995,7 @@
     },
     {
       "path": "src/routes/f.$slug.tsx",
-      "bytes": 13866
+      "bytes": 14126
     },
     {
       "path": "src/routes/esqueci-senha.tsx",
@@ -1231,7 +1235,7 @@
     },
     {
       "path": "src/lib/lead-forms-types.ts",
-      "bytes": 2479
+      "bytes": 2481
     },
     {
       "path": "src/lib/crm-lead-analyzer.functions.ts",
@@ -1271,7 +1275,7 @@
     },
     {
       "path": "src/lib/comercial-stats.functions.ts",
-      "bytes": 15938
+      "bytes": 15901
     },
     {
       "path": "src/lib/dashboard-layout.functions.ts",
@@ -1319,7 +1323,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 20441
+      "bytes": 22384
     },
     {
       "path": "src/lib/billing.functions.ts",
@@ -1591,7 +1595,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 103455
+      "bytes": 103868
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1855,7 +1859,7 @@
     },
     {
       "path": "src/lib/dashboard.functions.ts",
-      "bytes": 27661
+      "bytes": 16233
     },
     {
       "path": "src/lib/lead-name.ts",
@@ -2555,7 +2559,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 143422
+      "bytes": 146060
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2595,7 +2599,7 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 121189
+      "bytes": 122474
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2607,7 +2611,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 303956
+      "bytes": 304229
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -2615,15 +2619,15 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 193596
+      "bytes": 194274
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
-      "bytes": 99385
+      "bytes": 100097
     },
     {
       "path": "src/routes/app/comercial.tsx",
-      "bytes": 58981
+      "bytes": 59232
     },
     {
       "path": "src/routes/app/templates.tsx",
@@ -2771,7 +2775,7 @@
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
-      "bytes": 9923
+      "bytes": 9932
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
@@ -2931,7 +2935,7 @@
     },
     {
       "path": "src/components/agenda/appointment-form.tsx",
-      "bytes": 33279
+      "bytes": 33921
     },
     {
       "path": "src/components/agenda/detail-panel.tsx",
@@ -3003,7 +3007,7 @@
     },
     {
       "path": "src/components/catalogo/produto-edit-dialog.tsx",
-      "bytes": 16827
+      "bytes": 17019
     },
     {
       "path": "src/components/content/omnichannel-publisher.tsx",
@@ -3191,7 +3195,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 62023
+      "bytes": 62222
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3199,7 +3203,7 @@
     },
     {
       "path": "src/components/config/meta-capi-card.tsx",
-      "bytes": 24483
+      "bytes": 24500
     },
     {
       "path": "src/components/config/departamentos-tab.tsx",
@@ -3607,15 +3611,15 @@
     },
     {
       "path": "src/components/conversas/chat-ui-helpers.tsx",
-      "bytes": 17013
+      "bytes": 17056
     },
     {
       "path": "src/components/conversas/inbox-folders-nav.tsx",
-      "bytes": 9776
+      "bytes": 9903
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 50477
+      "bytes": 50256
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
@@ -3860,6 +3864,10 @@
     {
       "path": "supabase/migrations/20261201000000_security_p1_views_rls_and_storage_columns.sql",
       "bytes": 3547
+    },
+    {
+      "path": "supabase/migrations/20261224235500_r5_perf_and_archive.sql",
+      "bytes": 43794
     },
     {
       "path": "supabase/migrations/20261127030000_agent_rag_memory_and_traces.sql",
@@ -11605,10 +11613,6 @@
     },
     {
       "source": "src/lib/dashboard.functions.ts",
-      "target": "./ai-admin.server"
-    },
-    {
-      "source": "src/lib/dashboard.functions.ts",
       "target": "./permissions.server"
     },
     {
@@ -11617,7 +11621,7 @@
     },
     {
       "source": "src/lib/dashboard.functions.ts",
-      "target": "./ai-admin.server"
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/meta-oauth.server.ts",
