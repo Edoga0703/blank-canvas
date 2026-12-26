@@ -1,3 +1,4 @@
+import { lazy, memo, Suspense } from "react";
 import {
   AlertCircle,
   Bot,
@@ -25,7 +26,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
+const EncaminharDialog = lazy(() =>
+  import("@/components/chat/encaminhar-dialog").then((m) => ({ default: m.EncaminharDialog })),
+);
 import { ChannelBadge, type CanalChat } from "@/components/conversas/chat-ui-helpers";
 import type { LeadCard, Member } from "@/components/crm/lead-drawer";
 import { cn } from "@/lib/utils";
@@ -73,7 +76,7 @@ export interface ChatThreadHeaderProps {
   onScrollToInChatMatch: (idx: number) => void;
 }
 
-export function ChatThreadHeader({
+export const ChatThreadHeader = memo(function ChatThreadHeader({
   active,
   setActive,
   activeIsGrupo,
@@ -299,13 +302,15 @@ export function ChatThreadHeader({
             </DropdownMenu>
           )}
 
-          {!activeIsGrupo && (
-            <EncaminharDialog
-              open={encaminharOpen}
-              onOpenChange={setEncaminharOpen}
-              numero={active}
-              onDone={onEncaminharDone}
-            />
+          {!activeIsGrupo && encaminharOpen && (
+            <Suspense fallback={null}>
+              <EncaminharDialog
+                open={encaminharOpen}
+                onOpenChange={setEncaminharOpen}
+                numero={active}
+                onDone={onEncaminharDone}
+              />
+            </Suspense>
           )}
 
           <button
@@ -430,4 +435,4 @@ export function ChatThreadHeader({
       )}
     </>
   );
-}
+});

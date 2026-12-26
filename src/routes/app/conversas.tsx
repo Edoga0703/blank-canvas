@@ -1,6 +1,6 @@
 import "@/components/chat/inbox.css";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn, stripAiMediaAnalysis } from "@/lib/utils";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,21 +41,14 @@ import { Badge } from "@/components/ui/badge";
 import { useCapacidadeAtiva } from "@/hooks/use-capacidades";
 import { getCsatConfig } from "@/lib/csat-config.functions";
 import { toast, isAbortLike } from "@/components/ui/sonner";
-import { InitialsAvatar } from "@/components/ui/initials-avatar";
-import { AvatarViewer } from "@/components/ui/avatar-viewer";
 import { sendWhatsappText, sendWhatsappLocation, setContactIaActive, getWhatsappProfilePic, handleChatAction, syncWhatsappHistory, notifyDisconnectedInstance } from "@/lib/whatsapp.functions";
-import { QuickScheduleDialog } from "@/components/agenda/quick-schedule-dialog";
-import { LeadDrawer, LeadDetailsPanel, LeadTagsInline, type LeadCard, type Stage, type Member } from "@/components/crm/lead-drawer";
-import { GrupoDetailsPanel } from "@/components/chat/grupo-details-panel";
+import { type LeadCard, type Stage, type Member } from "@/components/crm/lead-drawer";
 import { listTemplates, type MessageTemplate } from "@/lib/templates.functions";
 import { listQuickReplies, type QuickReply } from "@/lib/quick-replies.functions";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ChatMedia } from "@/components/chat/chat-media";
 import { parseLocationText } from "@/components/chat/chat-location";
-import { MediaLightbox } from "@/components/chat/media-lightbox";
 import { markConvRead, markConvUnread, getConvReadMap, CONV_FORCE_UNREAD } from "@/hooks/use-unread-conversations";
 import { getInboxSectors, type SectorOption } from "@/lib/sectors.functions";
-import { EncaminharDialog } from "@/components/chat/encaminhar-dialog";
 import { listarGrupos, enviarMensagemGrupo, sincronizarGrupos, criarGrupoWhatsapp, getGruposStatus, detalhesGrupo, saveGlobalGroupPreferences } from "@/lib/grupos.functions";
 import { setCachedGroupPreferences, shouldMuteGroupNotification, useGroupPreferences } from "@/lib/group-prefs";
 import { responderTransferencia } from "@/lib/sectors.functions";
@@ -104,16 +97,15 @@ import {
   InternalNoteBubble,
 } from "@/components/conversas/chat-bubbles";
 import { Composer } from "@/components/conversas/chat-composer";
-import {
-  NewConversationDialog,
-  ContactPickerDialog,
-} from "@/components/conversas/chat-dialogs";
 import { InboxFoldersNav } from "@/components/conversas/inbox-folders-nav";
 import { ConversationListSidebar } from "@/components/conversas/conversation-list-sidebar";
 import { ChatThreadHeader } from "@/components/conversas/chat-thread-header";
 import { ChatThreadBody } from "@/components/conversas/chat-thread-body";
 import { ChatDetailsSidebar } from "@/components/conversas/chat-details-sidebar";
-import { ConversasDialogs } from "@/components/conversas/conversas-dialogs";
+
+const ConversasDialogs = lazy(() =>
+  import("@/components/conversas/conversas-dialogs").then((m) => ({ default: m.ConversasDialogs })),
+);
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { compareIsoDesc, insertMessageSorted, pruneMessagesMemory, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
 import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
@@ -3153,7 +3145,37 @@ function ConversasPage() {
     }
   }
 
+  const composerLastIncomingAt = useMemo(() => {
+    const activeInstId = activeSendInstance?.id ?? null;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (m.direcao === "entrada" && (!activeInstId || !m.instance_id || m.instance_id === activeInstId)) {
+        return m.created_at;
+      }
+    }
+    return null;
+  }, [msgs, activeSendInstance?.id]);
 
+  const composerScheduleTarget = useMemo(
+    () => ({
+      numero: active ?? "",
+      nome: activeCard?.nome ?? activeConv?.nome ?? null,
+      cardId: activeCard?.id,
+    }),
+    [active, activeCard?.nome, activeConv?.nome, activeCard?.id],
+  );
+
+  const handleComposerDraftChange = useCallback((hasDraft: boolean) => {
+    composerHasDraftRef.current = hasDraft;
+  }, []);
+
+  const handleCancelReply = useCallback(() => {
+    setReplyTo(null);
+  }, []);
+
+  const handleSelectInstance = useCallback((id: string | null) => {
+    setOverrideInstanceId(id);
+  }, []);
 
   return (
     <div className="inbox-workspace cc-inbox w-full h-full">
@@ -3468,7 +3490,7 @@ function ConversasPage() {
               <Composer
                 key={active}
                 active={active}
-                onDraftStateChange={(hasDraft) => { composerHasDraftRef.current = hasDraft; }}
+                onDraftStateChange={handleComposerDraftChange}
                 activeName={activeGroup?.nome ?? activeCard?.nome ?? activeConv?.nome ?? null}
                 isGroup={activeIsGrupo}
                 allowedGroupInstanceIds={allowedGroupInstanceIds}
@@ -3495,10 +3517,10 @@ function ConversasPage() {
                 currentUserId={userId ?? null}
                 ownerNome={members.find((m) => m.user_id === activeCard?.owner_id)?.nome || "Humano"}
                 replyTo={effectiveReplyTo}
-                onCancelReply={() => setReplyTo(null)}
+                onCancelReply={handleCancelReply}
                 agentTraits={agentConfig?.avatar_traits}
                 agentAvatarUrl={agentConfig?.avatar_url}
-                scheduleTarget={{ numero: active, nome: activeCard?.nome ?? activeConv?.nome ?? null, cardId: activeCard?.id }}
+                scheduleTarget={composerScheduleTarget}
                 onLocalMedia={addLocalMedia}
                 onLocalMediaFail={removeLocalMsg}
                 instances={instances}
@@ -3509,17 +3531,8 @@ function ConversasPage() {
                 otherConnectedWa={otherConnectedWa}
                 canManageConnection={canManageConnection}
                 onNotifyAdmin={handleNotifyDisconnectedAdmin}
-                onSelectInstance={(id) => setOverrideInstanceId(id)}
-                lastIncomingAt={(() => {
-                  const activeInstId = activeSendInstance?.id ?? null;
-                  for (let i = msgs.length - 1; i >= 0; i--) {
-                    const m = msgs[i];
-                    if (m.direcao === "entrada" && (!activeInstId || !m.instance_id || m.instance_id === activeInstId)) {
-                      return m.created_at;
-                    }
-                  }
-                  return null;
-                })()}
+                onSelectInstance={handleSelectInstance}
+                lastIncomingAt={composerLastIncomingAt}
               />
             </>
           )}
@@ -3565,50 +3578,60 @@ function ConversasPage() {
         />
       </div>
 
-      <ConversasDialogs
-        companyId={companyId}
-        active={active}
-        activeCard={activeCard}
-        drawerCard={drawerCard}
-        setDrawerCard={setDrawerCard}
-        stages={stages}
-        members={members}
-        operationalMode={operationalMode}
-        onRefreshLeadData={(cid) => void refreshLeadData(cid)}
-        newConvOpen={newConvOpen}
-        setNewConvOpen={setNewConvOpen}
-        contactPickerOpen={contactPickerOpen}
-        setContactPickerOpen={setContactPickerOpen}
-        onStartConversation={(numero, nome) => {
-          setActive(numero);
-          if (nome) {
-            setCards((c) => (c[numero] ? c : { ...c, [numero]: { numero, nome, company_id: companyId } as any }));
-          }
-        }}
-        finalizarDialogOpen={finalizarDialogOpen}
-        setFinalizarDialogOpen={setFinalizarDialogOpen}
-        relatorio={relatorio}
-        setRelatorio={setRelatorio}
-        relatorioLoading={relatorioLoading}
-        setRelatorioLoading={setRelatorioLoading}
-        onSuggestRelatorio={(numero) => sugerirRelatorioFn({ data: { numero, language } })}
-        onFinalizar={(keepOwner) => (operationalMode ? finalizarComRelatorio(keepOwner) : finalizar(keepOwner))}
-        resumoOpen={resumoOpen}
-        setResumoOpen={setResumoOpen}
-        resumoLoading={resumoLoading}
-        resumoTexto={resumoTexto}
-        sentOpen={sentOpen}
-        setSentOpen={setSentOpen}
-        sentLoading={sentLoading}
-        sentRes={sentRes}
-        takeConfirmOpen={takeConfirmOpen}
-        setTakeConfirmOpen={setTakeConfirmOpen}
-        takeConfirmReason={takeConfirmReason}
-        setTakeConfirmReason={setTakeConfirmReason}
-        takingChat={takingChat}
-        setTakingChat={setTakingChat}
-        onConfirmTakeChat={(reason) => assumir({ reason, skipConfirm: true })}
-      />
+      {(Boolean(drawerCard) ||
+        newConvOpen ||
+        contactPickerOpen ||
+        finalizarDialogOpen ||
+        resumoOpen ||
+        sentOpen ||
+        takeConfirmOpen) && (
+        <Suspense fallback={null}>
+          <ConversasDialogs
+            companyId={companyId}
+            active={active}
+            activeCard={activeCard}
+            drawerCard={drawerCard}
+            setDrawerCard={setDrawerCard}
+            stages={stages}
+            members={members}
+            operationalMode={operationalMode}
+            onRefreshLeadData={(cid) => void refreshLeadData(cid)}
+            newConvOpen={newConvOpen}
+            setNewConvOpen={setNewConvOpen}
+            contactPickerOpen={contactPickerOpen}
+            setContactPickerOpen={setContactPickerOpen}
+            onStartConversation={(numero, nome) => {
+              setActive(numero);
+              if (nome) {
+                setCards((c) => (c[numero] ? c : { ...c, [numero]: { numero, nome, company_id: companyId } as any }));
+              }
+            }}
+            finalizarDialogOpen={finalizarDialogOpen}
+            setFinalizarDialogOpen={setFinalizarDialogOpen}
+            relatorio={relatorio}
+            setRelatorio={setRelatorio}
+            relatorioLoading={relatorioLoading}
+            setRelatorioLoading={setRelatorioLoading}
+            onSuggestRelatorio={(numero) => sugerirRelatorioFn({ data: { numero, language } })}
+            onFinalizar={(keepOwner) => (operationalMode ? finalizarComRelatorio(keepOwner) : finalizar(keepOwner))}
+            resumoOpen={resumoOpen}
+            setResumoOpen={setResumoOpen}
+            resumoLoading={resumoLoading}
+            resumoTexto={resumoTexto}
+            sentOpen={sentOpen}
+            setSentOpen={setSentOpen}
+            sentLoading={sentLoading}
+            sentRes={sentRes}
+            takeConfirmOpen={takeConfirmOpen}
+            setTakeConfirmOpen={setTakeConfirmOpen}
+            takeConfirmReason={takeConfirmReason}
+            setTakeConfirmReason={setTakeConfirmReason}
+            takingChat={takingChat}
+            setTakingChat={setTakingChat}
+            onConfirmTakeChat={(reason) => assumir({ reason, skipConfirm: true })}
+          />
+        </Suspense>
+      )}
 
       {InboxConfirmModal}
     </div>

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   Archive,
   Bell,
@@ -35,7 +36,7 @@ export interface InboxFoldersNavProps {
   conversationsCount: number;
 }
 
-export function InboxFoldersNav({
+export const InboxFoldersNav = memo(function InboxFoldersNav({
   foldersCollapsed,
   setFoldersCollapsed,
   hideAllTab,
@@ -240,4 +241,4 @@ export function InboxFoldersNav({
       )}
     </nav>
   );
-}
+});

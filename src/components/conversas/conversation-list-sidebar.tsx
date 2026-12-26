@@ -1,3 +1,4 @@
+import { lazy, memo, Suspense } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Ban,
@@ -61,7 +62,9 @@ import {
   InboxFilterPopover,
   type ChannelOptionItem,
 } from "@/components/conversas/inbox-filter-popover";
-import { CreateGroupDialog } from "@/components/conversas/create-group-dialog";
+const CreateGroupDialog = lazy(() =>
+  import("@/components/conversas/create-group-dialog").then((m) => ({ default: m.CreateGroupDialog })),
+);
 import type { LeadCard, Member } from "@/components/crm/lead-drawer";
 import type {
   ContactSearchResult,
@@ -189,7 +192,7 @@ export interface ConversationListSidebarProps {
   onSelectMessageResult: (msg: MessageSearchResult) => void;
 }
 
-export function ConversationListSidebar({
+export const ConversationListSidebar = memo(function ConversationListSidebar({
   active,
   setActive,
   companyId,
@@ -979,21 +982,25 @@ export function ConversationListSidebar({
         </div>
       )}
 
-      <CreateGroupDialog
-        open={createGroupOpen}
-        onOpenChange={setCreateGroupOpen}
-        newGroupName={newGroupName}
-        setNewGroupName={setNewGroupName}
-        newGroupNumbers={newGroupNumbers}
-        setNewGroupNumbers={setNewGroupNumbers}
-        newGroupDesc={newGroupDesc}
-        setNewGroupDesc={setNewGroupDesc}
-        creatingGroup={creatingGroup}
-        setCreatingGroup={setCreatingGroup}
-        onCreateGroup={onCreateGroup}
-        onRefreshGroups={onRefreshGroups}
-        onSelectActive={(jid) => setActive(jid)}
-      />
+      {createGroupOpen && (
+        <Suspense fallback={null}>
+          <CreateGroupDialog
+            open={createGroupOpen}
+            onOpenChange={setCreateGroupOpen}
+            newGroupName={newGroupName}
+            setNewGroupName={setNewGroupName}
+            newGroupNumbers={newGroupNumbers}
+            setNewGroupNumbers={setNewGroupNumbers}
+            newGroupDesc={newGroupDesc}
+            setNewGroupDesc={setNewGroupDesc}
+            creatingGroup={creatingGroup}
+            setCreatingGroup={setCreatingGroup}
+            onCreateGroup={onCreateGroup}
+            onRefreshGroups={onRefreshGroups}
+            onSelectActive={(jid) => setActive(jid)}
+          />
+        </Suspense>
+      )}
 
       {search ? (
         <div className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
@@ -1174,4 +1181,4 @@ export function ConversationListSidebar({
       )}
     </aside>
   );
-}
+});

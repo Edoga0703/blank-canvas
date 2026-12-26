@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -19,13 +19,24 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
-import { SendContactDialog } from "@/components/chat/send-contact-dialog";
-import { SendLocationDialog } from "@/components/chat/send-location-dialog";
 import { AiAssistButton } from "@/components/chat/ai-assist-button";
-import { QuickScheduleDialog } from "@/components/agenda/quick-schedule-dialog";
-import { QuickRepliesDialog } from "@/components/chat/quick-replies-dialog";
 import { QuotedMediaThumb } from "@/components/chat/chat-media";
-import { MediaPreviewDialog } from "@/components/chat/media-preview-dialog";
+
+const SendContactDialog = lazy(() =>
+  import("@/components/chat/send-contact-dialog").then((m) => ({ default: m.SendContactDialog })),
+);
+const SendLocationDialog = lazy(() =>
+  import("@/components/chat/send-location-dialog").then((m) => ({ default: m.SendLocationDialog })),
+);
+const QuickScheduleDialog = lazy(() =>
+  import("@/components/agenda/quick-schedule-dialog").then((m) => ({ default: m.QuickScheduleDialog })),
+);
+const QuickRepliesDialog = lazy(() =>
+  import("@/components/chat/quick-replies-dialog").then((m) => ({ default: m.QuickRepliesDialog })),
+);
+const MediaPreviewDialog = lazy(() =>
+  import("@/components/chat/media-preview-dialog").then((m) => ({ default: m.MediaPreviewDialog })),
+);
 import { sendWhatsappMedia, sendWhatsappAudio } from "@/lib/whatsapp.functions";
 import { toggleQuickReplyFavorito, deleteQuickReply, type QuickReply } from "@/lib/quick-replies.functions";
 import { listProdutos, type Produto } from "@/lib/produtos.functions";
@@ -44,7 +55,95 @@ import {
   type Msg,
 } from "./chat-ui-helpers";
 
-export function Composer({
+/**
+ * Aísla el cronómetro (1Hz) y el medidor de volumen (~15Hz) fuera de Composer
+ * para evitar ~60 re-renders/s sobre las 2,000 líneas del composer al grabar audio.
+ */
+const AudioRecordingWaveform = memo(function AudioRecordingWaveform({
+  stream,
+  hintText,
+}: {
+  stream: MediaStream | null;
+  hintText: string;
+}) {
+  const [secs, setSecs] = useState(0);
+  const [levels, setLevels] = useState<number[]>([]);
+
+  useEffect(() => {
+    setSecs(0);
+    const timer = setInterval(() => setSecs((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [stream]);
+
+  useEffect(() => {
+    if (!stream) {
+      setLevels([]);
+      return;
+    }
+    let rafId: number | null = null;
+    let ctxAudio: AudioContext | null = null;
+    let lastPush = 0;
+    try {
+      const AC: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
+      ctxAudio = new AC();
+      const source = ctxAudio.createMediaStreamSource(stream);
+      const analyser = ctxAudio.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const tick = (now: number) => {
+        if (now - lastPush >= 65) {
+          lastPush = now;
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i]! - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / buf.length);
+          const level = Math.min(1, rms * 3.2);
+          setLevels((prev) => {
+            const next = prev.concat(level);
+            return next.length > 48 ? next.slice(next.length - 48) : next;
+          });
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    } catch {
+      /* sin medidor de nivel */
+    }
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      try { void ctxAudio?.close(); } catch {}
+    };
+  }, [stream]);
+
+  return (
+    <div className="flex-1 flex items-center gap-2 px-4 py-2.5 rounded-full bg-red-500/10 text-red-500">
+      <span className="size-2.5 rounded-full bg-red-500 animate-pulse" />
+      <span className="text-[13px] font-semibold tabular-nums">
+        {Math.floor(secs / 60).toString().padStart(2, "0")}:{(secs % 60).toString().padStart(2, "0")}
+      </span>
+      <div className="flex-1 min-w-0 flex items-center gap-[2px] h-7" aria-hidden>
+        {Array.from({ length: 48 }).map((_, i) => {
+          const lvl = levels[levels.length - 48 + i] ?? 0;
+          const h = Math.max(8, Math.round(lvl * 100));
+          return (
+            <span
+              key={i}
+              className="flex-1 rounded-full bg-red-500/70 transition-[height] duration-75"
+              style={{ height: `${h}%`, minWidth: 2 }}
+            />
+          );
+        })}
+      </div>
+      <span className="text-[12px] opacity-70 truncate hidden sm:inline">{hintText}</span>
+    </div>
+  );
+});
+
+export const Composer = memo(function Composer({
   active, activeName, isGroup = false, groupReadOnly = false, onOpenGroupSettings, allowedGroupInstanceIds, channel = "whatsapp", templates, quickReplies, onQuickRepliesChanged, sending, onSendText, companyId, iaAtiva, canTakeAssigned = true, takingChat = false, loadingCard = false, onAssumir, onPauseIa, onEncaminhar, replyTo, onCancelReply,
   ownerId, currentUserId, ownerNome, agentTraits, agentAvatarUrl, scheduleTarget, onLocalMedia, onLocalMediaFail,
   instances = [], activeSendInstance, stickyInstance, threadOriginInstance, isLineDisconnected = false, otherConnectedWa = [], canManageConnection = false, onNotifyAdmin, onSelectInstance,
@@ -141,12 +240,9 @@ export function Composer({
   const [showTpl, setShowTpl] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recordingStream, setRecordingStream] = useState<MediaStream | null>(null);
   const [recLocked, setRecLocked] = useState(false);
   const [holdDy, setHoldDy] = useState(0);
-  const [recSecs, setRecSecs] = useState(0);
-  const [recLevels, setRecLevels] = useState<number[]>([]);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const rafRef = useRef<number | null>(null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const forcedDocFilesRef = useRef<WeakSet<File>>(new WeakSet());
@@ -209,7 +305,6 @@ export function Composer({
   const mediaRecRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
-  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const lockedRef = useRef(false);
 
@@ -641,46 +736,6 @@ export function Composer({
   }
 
 
-  /** Mede o volume do microfone em tempo real para desenhar o gráfico da gravação. */
-  function startLevelMeter(stream: MediaStream) {
-    stopLevelMeter();
-    try {
-      const AC: typeof AudioContext = (window as any).AudioContext || (window as any).webkitAudioContext;
-      const ctxAudio = new AC();
-      const source = ctxAudio.createMediaStreamSource(stream);
-      const analyser = ctxAudio.createAnalyser();
-      analyser.fftSize = 1024;
-      source.connect(analyser);
-      audioCtxRef.current = ctxAudio;
-      const buf = new Uint8Array(analyser.fftSize);
-      const tick = () => {
-        analyser.getByteTimeDomainData(buf);
-        let sum = 0;
-        for (let i = 0; i < buf.length; i++) {
-          const v = (buf[i]! - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / buf.length);
-        const level = Math.min(1, rms * 3.2);
-        setRecLevels((prev) => {
-          const next = prev.concat(level);
-          return next.length > 48 ? next.slice(next.length - 48) : next;
-        });
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      /* sem medidor de nível */
-    }
-  }
-
-  function stopLevelMeter() {
-    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
-    try { void audioCtxRef.current?.close(); } catch {}
-    audioCtxRef.current = null;
-    setRecLevels([]);
-  }
-
   useEffect(() => {
     return () => {
       try {
@@ -689,12 +744,8 @@ export function Composer({
         }
       } catch {}
       mediaRecRef.current = null;
-      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
-      try { void audioCtxRef.current?.close(); } catch {}
-      audioCtxRef.current = null;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
-      if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; }
       document.body.classList.remove("rec-noselect");
     };
   }, []);
@@ -711,11 +762,8 @@ export function Composer({
       mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       mr.start();
       mediaRecRef.current = mr;
+      setRecordingStream(stream);
       setRecording(true);
-      setRecSecs(0);
-      setRecLevels([]);
-      startLevelMeter(stream);
-      recTimerRef.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
     } catch (e: any) {
       stopStream();
       toast.error(trLang("No se pudo acceder al micrófono: ", "Não foi possível acessar o microfone: ", "Could not access microphone: ") + (e?.message ?? ""));
@@ -723,10 +771,9 @@ export function Composer({
   }
 
   function stopStream() {
-    stopLevelMeter();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; }
+    setRecordingStream(null);
     setRecording(false);
     lockedRef.current = false;
     setRecLocked(false);
@@ -1357,32 +1404,18 @@ export function Composer({
           <button type="button" onClick={cancelRecording} className="size-10 rounded-full grid place-items-center text-red-500 hover:bg-red-500/10" aria-label="Cancelar">
             <Trash2 className="size-4" />
           </button>
-          <div className="flex-1 flex items-center gap-2 px-4 py-2.5 rounded-full bg-red-500/10 text-red-500">
-            <span className="size-2.5 rounded-full bg-red-500 animate-pulse" />
-            <span className="text-[13px] font-semibold tabular-nums">
-              {Math.floor(recSecs / 60).toString().padStart(2, "0")}:{(recSecs % 60).toString().padStart(2, "0")}
-            </span>
-            <div className="flex-1 min-w-0 flex items-center gap-[2px] h-7" aria-hidden>
-              {Array.from({ length: 48 }).map((_, i) => {
-                const lvl = recLevels[recLevels.length - 48 + i] ?? 0;
-                const h = Math.max(8, Math.round(lvl * 100));
-                return (
-                  <span
-                    key={i}
-                    className="flex-1 rounded-full bg-red-500/70 transition-[height] duration-75"
-                    style={{ height: `${h}%`, minWidth: 2 }}
-                  />
-                );
-              })}
-            </div>
-            <span className="text-[12px] opacity-70 truncate hidden sm:inline">
-              {isMobileWidth && !recLocked
-                ? (holdDy > 20 ? "↑ Solte para travar" : "↑ Arraste pra travar · ← cancelar")
-                : recLocked ? "Travado · toque em enviar" : "Gravando…"}
-            </span>
-
-
-          </div>
+          <AudioRecordingWaveform
+            stream={recordingStream}
+            hintText={
+              isMobileWidth && !recLocked
+                ? (holdDy > 20
+                    ? trLang("↑ Suelta para fijar", "↑ Solte para travar", "↑ Release to lock")
+                    : trLang("↑ Desliza para fijar · ← cancelar", "↑ Arraste pra travar · ← cancelar", "↑ Slide to lock · ← cancel"))
+                : recLocked
+                  ? trLang("Fijado · toca enviar", "Travado · toque em enviar", "Locked · tap send")
+                  : trLang("Grabando…", "Gravando…", "Recording…")
+            }
+          />
 
           <button
             type="button"
@@ -1581,19 +1614,21 @@ export function Composer({
               }}
             />
             {pendingFiles.length > 0 && (
-              <MediaPreviewDialog
-                files={pendingFiles}
-                busy={busy}
-                onRemove={(i) => setPendingFiles((p) => p.filter((_, idx) => idx !== i))}
-                onCancel={() => setPendingFiles([])}
-                onSend={async (caption) => {
-                  const list = pendingFiles;
-                  setPendingFiles([]);
-                  for (let i = 0; i < list.length; i++) {
-                    await handleFile(list[i]!, i === 0 ? caption : "");
-                  }
-                }}
-              />
+              <Suspense fallback={null}>
+                <MediaPreviewDialog
+                  files={pendingFiles}
+                  busy={busy}
+                  onRemove={(i) => setPendingFiles((p) => p.filter((_, idx) => idx !== i))}
+                  onCancel={() => setPendingFiles([])}
+                  onSend={async (caption) => {
+                    const list = pendingFiles;
+                    setPendingFiles([]);
+                    for (let i = 0; i < list.length; i++) {
+                      await handleFile(list[i]!, i === 0 ? caption : "");
+                    }
+                  }}
+                />
+              </Suspense>
             )}
             <ComposerPlusMenu
               disabled={disabled}
@@ -1608,25 +1643,33 @@ export function Composer({
                 inputRef.current?.focus();
               }}
             />
-            <SendContactDialog
-              open={contactOpen}
-              onOpenChange={setContactOpen}
-              numero={active}
-              contatoNome={activeName}
-            />
-            <SendLocationDialog
-              open={locationOpen}
-              onOpenChange={setLocationOpen}
-              numero={active}
-              contatoNome={activeName}
-              replyToMessageId={replyTo?.id ?? null}
-              instanceId={activeSendInstance?.id ?? null}
-              companyId={companyId}
-              onSent={() => {
-                onCancelReply?.();
-                onRefreshRecent?.();
-              }}
-            />
+            {contactOpen && (
+              <Suspense fallback={null}>
+                <SendContactDialog
+                  open={contactOpen}
+                  onOpenChange={setContactOpen}
+                  numero={active}
+                  contatoNome={activeName}
+                />
+              </Suspense>
+            )}
+            {locationOpen && (
+              <Suspense fallback={null}>
+                <SendLocationDialog
+                  open={locationOpen}
+                  onOpenChange={setLocationOpen}
+                  numero={active}
+                  contatoNome={activeName}
+                  replyToMessageId={replyTo?.id ?? null}
+                  instanceId={activeSendInstance?.id ?? null}
+                  companyId={companyId}
+                  onSent={() => {
+                    onCancelReply?.();
+                    onRefreshRecent?.();
+                  }}
+                />
+              </Suspense>
+            )}
 
             {!isGroup && (
               <>
@@ -1798,23 +1841,31 @@ export function Composer({
         </DialogContent>
       </Dialog>
 
-      <QuickRepliesDialog
-        open={showQuickPanel}
-        onOpenChange={setShowQuickPanel}
-        items={quickReplies}
-        onSend={(qr) => void sendQuickReply(qr)}
-        onInsert={(qr) => insertQuickReply(qr)}
-        onToggleFavorito={(qr) => void toggleFavorito(qr)}
-        onDelete={(qr) => void removeQuickReply(qr)}
-      />
-      <QuickScheduleDialog
-        open={agendarOpen}
-        onOpenChange={setAgendarOpen}
-        target={scheduleTarget}
-      />
+      {showQuickPanel && (
+        <Suspense fallback={null}>
+          <QuickRepliesDialog
+            open={showQuickPanel}
+            onOpenChange={setShowQuickPanel}
+            items={quickReplies}
+            onSend={(qr) => void sendQuickReply(qr)}
+            onInsert={(qr) => insertQuickReply(qr)}
+            onToggleFavorito={(qr) => void toggleFavorito(qr)}
+            onDelete={(qr) => void removeQuickReply(qr)}
+          />
+        </Suspense>
+      )}
+      {agendarOpen && (
+        <Suspense fallback={null}>
+          <QuickScheduleDialog
+            open={agendarOpen}
+            onOpenChange={setAgendarOpen}
+            target={scheduleTarget}
+          />
+        </Suspense>
+      )}
     </div>
   );
-}
+});
 
 
 /* =============== Emoji Picker =============== */

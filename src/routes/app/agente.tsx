@@ -5,7 +5,7 @@ import { saveDepartmentMenu } from "@/lib/department-menu.functions";
 import { Calendar, Sliders, ShieldAlert, Cpu } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HelpTip } from "@/components/help-tip";
-import { useEffect, useRef, useState, useMemo, useCallback, useReducer } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useMemo, useCallback, useReducer } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -38,15 +38,45 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Pencil } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AvatarBuilder } from "@/components/agente/avatar-builder";
 import { AgentAvatar } from "@/components/agente/agent-avatar";
-import { AgentCopilotSheet } from "@/components/agente/agent-copilot-sheet";
-import { AgentSimpleMode } from "@/components/agente/agent-simple-mode";
-import { AgentToolsPanel } from "@/components/agente/agent-tools-panel";
-import { AgentSecretaryPanel } from "@/components/agente/agent-secretary-panel";
-import { AgentAnalyticsPanel } from "@/components/agente/agent-analytics-panel";
-import { AgentVersionsDialog } from "@/components/agente/agent-versions-dialog";
-import { AgentChatTrainerDialog } from "@/components/agente/agent-chat-trainer-dialog";
+import {
+  KnowledgeCard,
+  Section,
+  SummaryRow,
+  EditableRow,
+  Hint,
+  composeKnowledge,
+  type AgentTipo,
+  type ChatMsg,
+} from "@/components/agente/agent-ui-primitives";
+
+const AvatarBuilder = lazy(() =>
+  import("@/components/agente/avatar-builder").then((m) => ({ default: m.AvatarBuilder })),
+);
+const AgentCopilotSheet = lazy(() =>
+  import("@/components/agente/agent-copilot-sheet").then((m) => ({ default: m.AgentCopilotSheet })),
+);
+const AgentSimpleMode = lazy(() =>
+  import("@/components/agente/agent-simple-mode").then((m) => ({ default: m.AgentSimpleMode })),
+);
+const AgentToolsPanel = lazy(() =>
+  import("@/components/agente/agent-tools-panel").then((m) => ({ default: m.AgentToolsPanel })),
+);
+const AgentSecretaryPanel = lazy(() =>
+  import("@/components/agente/agent-secretary-panel").then((m) => ({ default: m.AgentSecretaryPanel })),
+);
+const AgentAnalyticsPanel = lazy(() =>
+  import("@/components/agente/agent-analytics-panel").then((m) => ({ default: m.AgentAnalyticsPanel })),
+);
+const AgentVersionsDialog = lazy(() =>
+  import("@/components/agente/agent-versions-dialog").then((m) => ({ default: m.AgentVersionsDialog })),
+);
+const AgentChatTrainerDialog = lazy(() =>
+  import("@/components/agente/agent-chat-trainer-dialog").then((m) => ({ default: m.AgentChatTrainerDialog })),
+);
+const AgentInlineDialogs = lazy(() =>
+  import("@/components/agente/agent-inline-dialogs").then((m) => ({ default: m.AgentInlineDialogs })),
+);
 import { useLanguage } from "@/lib/i18n/context";
 
 import { cn } from "@/lib/utils";
@@ -64,8 +94,6 @@ export const Route = createFileRoute("/app/agente")({
   component: AgentePage,
 });
 
-
-type AgentTipo = "qualificacao" | "followup" | "posvenda";
 
 function AgentePage() {
   const { t, tr, language, localeCode } = useLanguage();
@@ -2116,6 +2144,7 @@ function AgentePage() {
 
           {effectiveStudioMode === "simple" ? (
             <div className="grid lg:grid-cols-[1fr_360px] gap-8 pt-2">
+              <Suspense fallback={<Skeleton className="h-96 w-full rounded-2xl" />}>
               <AgentSimpleMode
                 cfg={cfg}
                 setCfg={setCfg}
@@ -2169,6 +2198,7 @@ function AgentePage() {
                   toast.success(tr("Secretario actualizado", "Secretário atualizado", "Secretary updated"));
                 }}
               />
+              </Suspense>
               {playgroundColumn}
             </div>
           ) : (
@@ -2936,32 +2966,40 @@ function AgentePage() {
                   </Section>
                 </TabsContent>
                 <TabsContent value="ferramentas" className="mt-0 space-y-6">
-                  <AgentToolsPanel
-                    agentId={activeAgentId}
-                    tipo={tipo}
-                    allowed={Boolean(planCaps.modules.ferramentas_verificadas)}
-                    onOpenCopilotTools={() => {
-                      setCopilotInitialPrompt(
-                        tr(
-                          "Quiero integrar un webhook o API externa para este agente. Ayúdame a descubrir los datos, probarla en el Sandbox y guardarla como herramienta verificada.",
-                          "Quero integrar um webhook ou API externa para este agente. Me ajude a testar no Sandbox e salvar como ferramenta verificada.",
-                          "I want to integrate an external webhook or API for this agent. Help me discover the payload, test it in the Sandbox, and save it as a verified tool.",
-                        ),
-                      );
-                      setCopilotOpen(true);
-                    }}
-                  />
+                  {activeTab === "ferramentas" && (
+                    <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+                      <AgentToolsPanel
+                        agentId={activeAgentId}
+                        tipo={tipo}
+                        allowed={Boolean(planCaps.modules.ferramentas_verificadas)}
+                        onOpenCopilotTools={() => {
+                          setCopilotInitialPrompt(
+                            tr(
+                              "Quiero integrar un webhook o API externa para este agente. Ayúdame a descubrir los datos, probarla en el Sandbox y guardarla como herramienta verificada.",
+                              "Quero integrar um webhook ou API externa para este agente. Me ajude a testar no Sandbox e salvar como ferramenta verificada.",
+                              "I want to integrate an external webhook or API for this agent. Help me discover the payload, test it in the Sandbox, and save it as a verified tool.",
+                            ),
+                          );
+                          setCopilotOpen(true);
+                        }}
+                      />
+                    </Suspense>
+                  )}
                 </TabsContent>
 
                 <TabsContent value="secretario" className="mt-0 space-y-6">
-                  <AgentSecretaryPanel
-                    agentId={activeAgentId}
-                    cfg={cfg}
-                    allowed={Boolean(planCaps.modules.secretario_ia)}
-                    onConfigUpdated={(updatedFields) => {
-                      setCfg((prev: any) => (prev ? { ...prev, ...updatedFields } : prev));
-                    }}
-                  />
+                  {activeTab === "secretario" && (
+                    <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+                      <AgentSecretaryPanel
+                        agentId={activeAgentId}
+                        cfg={cfg}
+                        allowed={Boolean(planCaps.modules.secretario_ia)}
+                        onConfigUpdated={(updatedFields) => {
+                          setCfg((prev: any) => (prev ? { ...prev, ...updatedFields } : prev));
+                        }}
+                      />
+                    </Suspense>
+                  )}
                 </TabsContent>
 
                 <TabsContent value="canais" className="mt-0 space-y-6">
@@ -3378,10 +3416,14 @@ function AgentePage() {
                 </TabsContent>
 
                 <TabsContent value="analises" className="mt-0 space-y-6">
-                  <AgentAnalyticsPanel
-                    agentId={activeAgentId}
-                    allowed={Boolean(planCaps.modules.analises_ia)}
-                  />
+                  {activeTab === "analises" && (
+                    <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+                      <AgentAnalyticsPanel
+                        agentId={activeAgentId}
+                        allowed={Boolean(planCaps.modules.analises_ia)}
+                      />
+                    </Suspense>
+                  )}
                 </TabsContent>
               </div>
 
@@ -3392,134 +3434,41 @@ function AgentePage() {
         </div>
       </div>
 
-      {/* Dialog de Pré-visualização do System Prompt */}
-      <Dialog open={previewDialogOpen} onOpenChange={setPreviewDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Eye className="size-5 text-[var(--brand)]" /> {t("ai.preview_system_prompt", undefined, "Vista previa del System Prompt")}
-            </DialogTitle>
-            <DialogDescription>
-              {t("ai.preview_system_prompt_desc", undefined, "Prompt completo compilado con las directrices de la empresa, productos, reglas estrictas y variables activas.")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex-1 overflow-auto bg-slate-900 text-slate-100 p-4 rounded-xl font-mono text-xs whitespace-pre-wrap select-all">
-            {promptPreview || t("ai.loading_agent_guidelines", undefined, "Cargando directrices del agente...")}
-          </div>
-          <DialogFooter className="flex justify-between items-center sm:justify-between pt-2">
-            <span className="text-xs text-muted-foreground font-mono">
-              ~{Math.round((promptPreview?.length || 0) / 4)} {t("ai.estimated_tokens", undefined, "tokens estimados")}
-            </span>
-            <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => {
-                  navigator.clipboard.writeText(promptPreview);
-                  toast.success(t("ai.prompt_copied", undefined, "¡Prompt copiado al portapapeles!"));
-                }}
-              >
-                {t("ai.copy_prompt", undefined, "Copiar Prompt")}
-              </Button>
-              <Button size="sm" onClick={() => setPreviewDialogOpen(false)}>{t("common.close", undefined, "Cerrar")}</Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog de Histórico de Execuções e Auditoria */}
-      <Dialog open={historyDialogOpen} onOpenChange={setHistoryDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <History className="size-5 text-[var(--brand)]" /> {t("ai.audit_history_title", undefined, "Historial de Acciones de la IA")}
-            </DialogTitle>
-            <DialogDescription>
-              {t("ai.audit_history_desc", undefined, "Últimas ejecuciones, disparos de reglas y cambios de entrenamiento auditados.")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex-1 overflow-auto divide-y">
-            {loadingAuditLogs ? (
-              <div className="py-12 text-center text-muted-foreground">{t("common.loading", undefined, "Cargando auditoría...")}</div>
-            ) : auditLogs.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground">{t("ai.no_audit_actions", undefined, "Ninguna acción registrada en el historial reciente.")}</div>
-            ) : (
-              auditLogs.map((log) => (
-                <div key={log.id} className="py-3 flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-700">{log.acao}</p>
-                    <p className="text-xs text-muted-foreground">{log.detalhes?.descricao || log.detalhes?.message || JSON.stringify(log.detalhes || {})}</p>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                    {new Date(log.created_at).toLocaleString(localeCode)}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-          <DialogFooter className="pt-2">
-            <Button size="sm" onClick={() => setHistoryDialogOpen(false)}>{t("common.close", undefined, "Cerrar")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={teachOpen} onOpenChange={setTeachOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t("ai.teach_new_thing", undefined, "Enseñar algo nuevo a la IA")}</DialogTitle>
-            <DialogDescription>
-              {t("ai.teach_new_thing_desc", undefined, "Añade información específica que el agente deba conocer. Esto se adjuntará a la base de conocimiento.")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>{tr("¿Qué quieres enseñar a la IA?", "O que você quer ensinar?", "What do you want to teach the AI?")}</Label>
-              <Textarea 
-                value={teachText} 
-                onChange={(e) => setTeachText(e.target.value)}
-                placeholder={tr("Ej: A partir de hoy aceptamos pagos por Zelle, Binance Pay y transferencias en moneda local con 5% de descuento.", "Ex: A partir de hoje aceitamos Pix com 5% de desconto.", "Ex: Starting today we accept Zelle, Binance Pay, and local transfers with 5% off.")}
-                rows={6}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setTeachOpen(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
-            <Button onClick={saveTeach} disabled={teachSaving}>
-              {teachSaving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Plus className="size-4 mr-2" />}
-              {tr("Guardar Conocimiento", "Salvar Conhecimento", "Save Knowledge")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={correctOpen} onOpenChange={setCorrectOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{tr("Corregir respuesta del agente", "Corrigir resposta do agente", "Correct agent reply")}</DialogTitle>
-            <DialogDescription>
-              {tr("Escribe cómo debería haber respondido el agente para que aprenda con este ejemplo.", "Escreva como o agente deveria ter respondido para que ele aprenda com este exemplo.", "Write how the agent should have replied so it learns from this example.")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>{tr("Respuesta ideal", "Resposta ideal", "Ideal reply")}</Label>
-              <Textarea 
-                value={correctIdeal} 
-                onChange={(e) => setCorrectIdeal(e.target.value)}
-                placeholder={tr("Escribe la respuesta ideal...", "Digite a resposta perfeita...", "Write the ideal reply...")}
-                rows={6}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCorrectOpen(false)}>{tr("Cancelar", "Cancelar", "Cancel")}</Button>
-            <Button onClick={submitCorrection} disabled={correctSaving}>
-              {correctSaving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Save className="size-4 mr-2" />}
-              {tr("Guardar Corrección", "Salvar Correção", "Save Correction")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {(previewDialogOpen || historyDialogOpen || teachOpen || correctOpen || newAgentOpen) && (
+        <Suspense fallback={null}>
+          <AgentInlineDialogs
+            previewDialogOpen={previewDialogOpen}
+            setPreviewDialogOpen={setPreviewDialogOpen}
+            promptPreview={promptPreview}
+            historyDialogOpen={historyDialogOpen}
+            setHistoryDialogOpen={setHistoryDialogOpen}
+            loadingAuditLogs={loadingAuditLogs}
+            auditLogs={auditLogs}
+            teachOpen={teachOpen}
+            setTeachOpen={setTeachOpen}
+            teachText={teachText}
+            setTeachText={setTeachText}
+            teachSaving={teachSaving}
+            onSaveTeach={saveTeach}
+            correctOpen={correctOpen}
+            setCorrectOpen={setCorrectOpen}
+            correctIdeal={correctIdeal}
+            setCorrectIdeal={setCorrectIdeal}
+            correctSaving={correctSaving}
+            onSubmitCorrection={submitCorrection}
+            newAgentOpen={newAgentOpen}
+            setNewAgentOpen={setNewAgentOpen}
+            newAgentName={newAgentName}
+            setNewAgentName={setNewAgentName}
+            newAgentTipo={newAgentTipo}
+            setNewAgentTipo={setNewAgentTipo}
+            descricao={descricao}
+            setDescricao={setDescricao}
+            saving={saving}
+            onCreateNewAgent={createNewAgent}
+          />
+        </Suspense>
+      )}
 
       <AlertDialog open={!!deletingId} onOpenChange={(open) => !open && setDeletingId(null)}>
         <AlertDialogContent>
@@ -3541,144 +3490,92 @@ function AgentePage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={newAgentOpen} onOpenChange={setNewAgentOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{t("ai.configure_new_agent", undefined, "Configurar nuevo agente")}</DialogTitle>
-            <DialogDescription>
-              {t("ai.configure_new_agent_desc", undefined, "Sigue los pasos a continuación para crear un agente personalizado para tu negocio.")}
-            </DialogDescription>
-          </DialogHeader>
-          
-          <Tabs defaultValue="base" className="w-full mt-4">
-            <TabsList className="grid grid-cols-3 w-full">
-              <TabsTrigger value="base">{t("ai.tab_identity", undefined, "Identidad")}</TabsTrigger>
-              <TabsTrigger value="objetivo">{t("ai.tab_objective", undefined, "Objetivo")}</TabsTrigger>
-              <TabsTrigger value="avatar">{t("ai.tab_avatar", undefined, "Avatar")}</TabsTrigger>
-            </TabsList>
-            
-            <TabsContent value="base" className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label>{t("ai.agent_name", undefined, "Nombre del Agente")}</Label>
-                <Input 
-                  value={newAgentName} 
-                  onChange={(e) => setNewAgentName(e.target.value)}
-                  placeholder={t("ai.agent_name_placeholder", undefined, "Ej: Lía, Max, Sofía...")}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("ai.agent_type", undefined, "Tipo de Agente")}</Label>
-                <Select value={newAgentTipo} onValueChange={(v) => setNewAgentTipo(v as AgentTipo)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="qualificacao">{t("ai.agent_type_qualificacao_option", undefined, "Calificación / Ventas")}</SelectItem>
-                    <SelectItem value="followup">{t("ai.agent_type_followup_option", undefined, "Follow-up / Reenganche")}</SelectItem>
-                    <SelectItem value="posvenda">{t("ai.agent_type_posvenda_option", undefined, "Postventa / Soporte")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </TabsContent>
+      {avatarBuilderOpen && (
+        <Suspense fallback={null}>
+          <AvatarBuilder 
+            open={avatarBuilderOpen}
+            onOpenChange={setAvatarBuilderOpen}
+            agentId={activeAgentId || ""}
+            agentName={cfg?.nome_agente || "IA"}
+            currentTraits={cfg?.avatar_traits}
+            currentAvatarUrl={cfg?.avatar_url}
+            onSuccess={(url, traits) => {
+              setCfg((prev: any) => ({ ...prev, avatar_url: url, avatar_traits: traits }));
+              setAgents(prev => prev.map(a => a.id === activeAgentId ? { ...a, avatar_url: url, avatar_traits: traits } : a));
+            }}
+          />
+        </Suspense>
+      )}
 
-            <TabsContent value="objetivo" className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label>{t("ai.business_description", undefined, "Descripción del Negocio")}</Label>
-                <Textarea 
-                  value={descricao}
-                  onChange={(e) => setDescricao(e.target.value)}
-                  placeholder={t("ai.business_description_placeholder", undefined, "Cuéntanos un poco sobre lo que hace tu empresa y lo que este agente debe hacer...")}
-                  rows={6}
-                />
-              </div>
-            </TabsContent>
+      {copilotOpen && (
+        <Suspense fallback={null}>
+          <AgentCopilotSheet
+            open={copilotOpen}
+            onOpenChange={setCopilotOpen}
+            companyId={companyId}
+            agentId={activeAgentId || cfg?.id || null}
+            agentName={cfg?.nome_agente || "Agente"}
+            tipo={tipo || cfg?.tipo || "qualificacao"}
+            initialPrompt={copilotInitialPrompt}
+            onRuleApplied={async () => {
+              await loadAgents(activeAgentId || undefined);
+              if (activeAgentId) {
+                const { data: updated } = await supabase
+                  .from("agent_config")
+                  .select("*")
+                  .eq("id", activeAgentId)
+                  .maybeSingle();
+                if (updated) applyAgentData(updated);
+              }
+              await loadSuggestions(activeAgentId || cfg?.id || undefined);
+            }}
+            onCatalogUpdated={async () => {
+              toast.success(t("ai.catalog_updated_success", undefined, "Catálogo actualizado con éxito"));
+              if (companyId) {
+                try {
+                  const { data: prods } = await supabase
+                    .from("produto")
+                    .select("id,nome,preco,ativo")
+                    .eq("company_id", companyId)
+                    .order("ordem", { ascending: true });
+                  if (prods) setProdutos(prods);
+                } catch {}
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
-            <TabsContent value="avatar" className="space-y-4 py-4">
-              <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed rounded-xl bg-slate-50">
-                <Bot className="size-12 text-slate-300 mb-4" />
-                <p className="text-sm text-slate-500 text-center">
-                  {t("ai.avatar_after_create_hint", undefined, "Después de crear el agente, podrás usar el generador de avatares para darle una identidad visual única.")}
-                </p>
-              </div>
-            </TabsContent>
-          </Tabs>
+      {versionsOpen && (
+        <Suspense fallback={null}>
+          <AgentVersionsDialog
+            open={versionsOpen}
+            onOpenChange={setVersionsOpen}
+            agentId={activeAgentId}
+            activeVersion={liveCfg?.active_version || cfg?.active_version}
+            onRestored={(restoredCfg) => {
+              applyAgentData(restoredCfg);
+              setTestTarget("draft");
+            }}
+          />
+        </Suspense>
+      )}
 
-          <DialogFooter className="mt-6">
-            <Button variant="outline" onClick={() => setNewAgentOpen(false)}>{t("common.cancel", undefined, "Cancelar")}</Button>
-            <Button onClick={createNewAgent} disabled={saving || !newAgentName.trim()}>
-              {saving ? <Loader2 className="size-4 mr-2 animate-spin" /> : <Plus className="size-4 mr-2" />}
-              {t("ai.create_agent", undefined, "Crear Agente")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <AvatarBuilder 
-        open={avatarBuilderOpen}
-        onOpenChange={setAvatarBuilderOpen}
-        agentId={activeAgentId || ""}
-        agentName={cfg?.nome_agente || "IA"}
-        currentTraits={cfg?.avatar_traits}
-        currentAvatarUrl={cfg?.avatar_url}
-        onSuccess={(url, traits) => {
-          setCfg((prev: any) => ({ ...prev, avatar_url: url, avatar_traits: traits }));
-          setAgents(prev => prev.map(a => a.id === activeAgentId ? { ...a, avatar_url: url, avatar_traits: traits } : a));
-        }}
-      />
-      <AgentCopilotSheet
-        open={copilotOpen}
-        onOpenChange={setCopilotOpen}
-        companyId={companyId}
-        agentId={activeAgentId || cfg?.id || null}
-        agentName={cfg?.nome_agente || "Agente"}
-        tipo={tipo || cfg?.tipo || "qualificacao"}
-        initialPrompt={copilotInitialPrompt}
-        onRuleApplied={async () => {
-          await loadAgents(activeAgentId || undefined);
-          if (activeAgentId) {
-            const { data: updated } = await supabase
-              .from("agent_config")
-              .select("*")
-              .eq("id", activeAgentId)
-              .maybeSingle();
-            if (updated) applyAgentData(updated);
-          }
-          await loadSuggestions(activeAgentId || cfg?.id || undefined);
-        }}
-        onCatalogUpdated={async () => {
-          toast.success(t("ai.catalog_updated_success", undefined, "Catálogo actualizado con éxito"));
-          if (companyId) {
-            try {
-              const { data: prods } = await supabase
-                .from("produto")
-                .select("id,nome,preco,ativo")
-                .eq("company_id", companyId)
-                .order("ordem", { ascending: true });
-              if (prods) setProdutos(prods);
-            } catch {}
-          }
-        }}
-      />
-
-      <AgentVersionsDialog
-        open={versionsOpen}
-        onOpenChange={setVersionsOpen}
-        agentId={activeAgentId}
-        activeVersion={liveCfg?.active_version || cfg?.active_version}
-        onRestored={(restoredCfg) => {
-          applyAgentData(restoredCfg);
-          setTestTarget("draft");
-        }}
-      />
-
-      <AgentChatTrainerDialog
-        open={chatTrainerOpen}
-        onOpenChange={setChatTrainerOpen}
-        agentId={activeAgentId || cfg?.id || null}
-        agentName={cfg?.nome_agente || "Agente"}
-        stages={stages}
-        onAppliedToDraft={(updatedCfg) => {
-          applyAgentData(updatedCfg);
-          setTestTarget("draft");
-        }}
-      />
+      {chatTrainerOpen && (
+        <Suspense fallback={null}>
+          <AgentChatTrainerDialog
+            open={chatTrainerOpen}
+            onOpenChange={setChatTrainerOpen}
+            agentId={activeAgentId || cfg?.id || null}
+            agentName={cfg?.nome_agente || "Agente"}
+            stages={stages}
+            onAppliedToDraft={(updatedCfg) => {
+              applyAgentData(updatedCfg);
+              setTestTarget("draft");
+            }}
+          />
+        </Suspense>
+      )}
 
       <AlertDialog open={confirmSimpleOpen} onOpenChange={setConfirmSimpleOpen}>
         <AlertDialogContent>
@@ -3717,135 +3614,4 @@ function AgentePage() {
     </div>
   );
 }
-
-
-
-
-
-function KnowledgeCard({ icon, title, description, status, badge }: { icon: React.ReactNode; title: string; description: string; status?: string; badge?: string }) {
-  return (
-    <div className="flex items-center justify-between p-4 rounded-xl border border-[var(--border)] bg-card hover:bg-[var(--panel-2)]/40 transition-colors cursor-pointer group">
-      <div className="flex items-center gap-4">
-        <div className="size-10 shrink-0 aspect-square rounded-lg bg-[var(--panel-2)] flex items-center justify-center text-muted-foreground group-hover:bg-background transition-colors">
-          {icon}
-        </div>
-        <div className="space-y-0.5">
-          <h4 className="text-sm font-bold">{title}</h4>
-          <p className="text-xs text-muted-foreground line-clamp-1">{description}</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        {status && <span className="text-[10px] font-medium text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/50 px-2 py-0.5 rounded-full">{status}</span>}
-        {badge && <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 px-2 py-0.5 rounded-full">{badge}</span>}
-        <ChevronDown className="size-4 text-muted-foreground -rotate-90" />
-      </div>
-    </div>
-  );
-}
-
-
-
-
-
-
-function Section({ title, icon, children, className }: { title?: string; icon?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("rounded-2xl border border-[var(--border)] bg-[var(--panel)] p-5 space-y-3", className)}>
-      {title && (
-        <h3 className="font-display text-[12px] font-semibold uppercase tracking-wider text-[var(--brand-text)] flex items-center gap-1.5">
-          {icon}{title}
-        </h3>
-      )}
-      {children}
-    </div>
-  );
-}
-
-
-function SummaryRow({ label, value, multiline }: { label: string; value?: string; multiline?: boolean }) {
-  if (!value || !value.trim()) return null;
-  return (
-    <div className="space-y-1">
-      <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={`text-sm ${multiline ? "whitespace-pre-wrap leading-relaxed" : ""}`}>{value}</div>
-    </div>
-  );
-}
-
-function EditableRow({ label, value, multiline, onChange }: { label: string; value?: string; multiline?: boolean; onChange: (v: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value || "");
-  useEffect(() => { setDraft(value || ""); }, [value]);
-  const hasValue = !!(value && value.trim());
-  return (
-    <div className="group space-y-1 rounded-lg -mx-1 px-1 py-1 hover:bg-[var(--panel-2)] transition">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
-        {!editing && (
-          <button
-            type="button"
-            onClick={() => { setDraft(value || ""); setEditing(true); }}
-            className="opacity-0 group-hover:opacity-100 transition text-muted-foreground hover:text-[var(--brand-text)]"
-            aria-label={`Editar ${label}`}
-          >
-            <Pencil className="size-3.5" />
-          </button>
-        )}
-      </div>
-      {editing ? (
-        <div className="space-y-2">
-          {multiline ? (
-            <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={4} autoFocus />
-          ) : (
-            <Input value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
-          )}
-          <div className="flex items-center gap-2">
-            <Button size="sm" onClick={() => { onChange(draft.trim()); setEditing(false); }}>
-              <CheckCircle2 className="size-3.5 mr-1" /> OK
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => { setDraft(value || ""); setEditing(false); }}>Cancelar</Button>
-          </div>
-        </div>
-      ) : hasValue ? (
-        <div className={`text-sm ${multiline ? "whitespace-pre-wrap leading-relaxed" : ""}`}>{value}</div>
-      ) : (
-        <div className="text-sm italic text-muted-foreground">— vazio (clique no lápis para adicionar)</div>
-      )}
-    </div>
-  );
-}
-
-function Hint({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <div className="flex items-center gap-1.5 rounded-lg bg-[var(--panel-2)] px-2 py-1.5">
-      <span className="text-[var(--brand-text)]">{icon}</span>
-      <span className="truncate">{text}</span>
-    </div>
-  );
-}
-
-function composeKnowledge(data: any): string {
-  if (!data) return "";
-  return data.sobre_empresa || "";
-}
-
-type ChatMsg = {
-  role: "user" | "assistant";
-  content: string;
-  parts?: string[];
-  fonte?: string;
-  regra?: string;
-  xray?: {
-    route?: string;
-    latencyMs?: number;
-    provider?: string;
-    model?: string;
-    ragChunksUsed?: Array<{ id: string; source_name: string }>;
-    verifiedToolsAvailable?: string[];
-    receiptDetected?: boolean;
-    proposedToolCall?: { nombre: string; argumentos: any } | null;
-    proposedMemoryUpdate?: Record<string, any> | null;
-    proposedActiveTask?: Record<string, any> | null;
-  };
-};
 

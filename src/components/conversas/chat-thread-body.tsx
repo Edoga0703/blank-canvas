@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Loader2 } from "lucide-react";
 import { stripAiMediaAnalysis } from "@/lib/utils";
 import { useLanguage } from "@/lib/i18n/context";
@@ -55,7 +56,7 @@ export interface ChatThreadBodyProps {
   canDeleteChats: boolean;
 }
 
-export function ChatThreadBody({
+export const ChatThreadBody = memo(function ChatThreadBody({
   threadRef,
   active,
   companyId,
@@ -237,4 +238,4 @@ export function ChatThreadBody({
       })}
     </div>
   );
-}
+});

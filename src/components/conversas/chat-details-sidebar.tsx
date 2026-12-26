@@ -1,12 +1,16 @@
+import { lazy, memo, Suspense } from "react";
 import { X } from "lucide-react";
 import { AvatarViewer } from "@/components/ui/avatar-viewer";
-import { GrupoDetailsPanel } from "@/components/chat/grupo-details-panel";
 import {
   LeadDetailsPanel,
   LeadTagsInline,
   type LeadCard,
   type Member,
 } from "@/components/crm/lead-drawer";
+
+const GrupoDetailsPanel = lazy(() =>
+  import("@/components/chat/grupo-details-panel").then((m) => ({ default: m.GrupoDetailsPanel })),
+);
 import { useLanguage } from "@/lib/i18n/context";
 import type { StageWithTipo } from "@/components/conversas/chat-ui-helpers";
 
@@ -34,7 +38,7 @@ export interface ChatDetailsSidebarProps {
   onRefreshLeadData: (cid: string) => void;
 }
 
-export function ChatDetailsSidebar({
+export const ChatDetailsSidebar = memo(function ChatDetailsSidebar({
   showDetails,
   setShowDetails,
   active,
@@ -108,14 +112,16 @@ export function ChatDetailsSidebar({
         </header>
 
         {active && activeIsGrupo ? (
-          <GrupoDetailsPanel
-            jid={active}
-            companyId={companyId ?? undefined}
-            nomeFallback={activeGroup?.nome ?? activeConv?.nome ?? activeCard?.nome ?? null}
-            onGroupUpdated={onRefreshGroups}
-            onLeftGroup={onLeftGroup}
-            onOpenPrivate={onOpenPrivate}
-          />
+          <Suspense fallback={null}>
+            <GrupoDetailsPanel
+              jid={active}
+              companyId={companyId ?? undefined}
+              nomeFallback={activeGroup?.nome ?? activeConv?.nome ?? activeCard?.nome ?? null}
+              onGroupUpdated={onRefreshGroups}
+              onLeftGroup={onLeftGroup}
+              onOpenPrivate={onOpenPrivate}
+            />
+          </Suspense>
         ) : !active || !activeCard ? (
           <p className="text-xs text-muted-foreground text-center mt-6 px-4">
             {active ? "Sem card CRM para este contato." : "Selecione uma conversa para ver os detalhes."}
@@ -166,4 +172,4 @@ export function ChatDetailsSidebar({
       </aside>
     </>
   );
-}
+});
