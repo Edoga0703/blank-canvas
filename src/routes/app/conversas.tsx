@@ -55,7 +55,9 @@ import { responderTransferencia } from "@/lib/sectors.functions";
 import { Forward } from "lucide-react";
 import { useFeatureEnabled } from "@/hooks/use-feature-flags";
 import { hasPermission } from "@/lib/permissions";
-import { salvarRelatorioAtendimento, sugerirRelatorioAtendimento, type AtendimentoSituacao } from "@/lib/atendimento-relatorios.functions";
+import { salvarRelatorioAtendimento, sugerirRelatorioAtendimento } from "@/lib/atendimento-relatorios.functions";
+import type { RelatorioState } from "@/components/conversas/conversas-dialogs";
+import { MediaLightbox } from "@/components/chat/media-lightbox";
 import { syncMetaNow } from "@/lib/meta-content.functions";
 import { backfillMetaProfiles } from "@/lib/meta.functions";
 
@@ -107,7 +109,15 @@ const ConversasDialogs = lazy(() =>
   import("@/components/conversas/conversas-dialogs").then((m) => ({ default: m.ConversasDialogs })),
 );
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import { compareIsoDesc, insertMessageSorted, pruneMessagesMemory, reconcileOptimisticMessage, withJitter } from "@/lib/conversas-helpers";
+import {
+  applyCardUpdatesBatch,
+  applyMessageUpdatesBatch,
+  compareIsoDesc,
+  findLatestIncomingMessageAt,
+  insertMessageSorted,
+  pruneMessagesMemory,
+  withJitter,
+} from "@/lib/conversas-helpers";
 import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
 
 export const Route = createFileRoute("/app/conversas")({
@@ -152,7 +162,7 @@ export const Route = createFileRoute("/app/conversas")({
 function ConversasPage() {
   const { t, tr, language, formatDate, formatTime } = useLanguage();
   const { confirm: confirmInboxAction, ConfirmModal: InboxConfirmModal } = useConfirmDialog();
-  const getFilterLabel = (f: Filter) => {
+  const getFilterLabel = useCallback((f: Filter) => {
     switch (f) {
       case "todas": return t("chat.filter_all", undefined, "Todas las Conversaciones");
       case "nao_lidas": return t("chat.filter_unread", undefined, "Esperando Respuesta");
@@ -164,8 +174,8 @@ function ConversasPage() {
       case "resolvidas": return t("chat.filter_closed", undefined, "Cerradas");
       case "arquivadas": return tr("Archivadas", "Arquivadas", "Archived");
     }
-  };
-  const getQuickLabel = (key: Filter) => {
+  }, [t, tr]);
+  const getQuickLabel = useCallback((key: Filter) => {
     switch (key) {
       case "todas": return t("chat.quick_all", undefined, "Todas");
       case "nao_lidas": return t("chat.quick_unread", undefined, "Esperando respuesta");
@@ -174,7 +184,7 @@ function ConversasPage() {
       case "grupos": return t("chat.filter_groups", undefined, "Grupos");
       default: return key;
     }
-  };
+  }, [t]);
   const ctx = Route.useRouteContext();
   const companyId = ctx.company?.id;
   const userId = ctx.user.id;
@@ -206,16 +216,11 @@ function ConversasPage() {
   const [togglingGroupSilence, setTogglingGroupSilence] = useState(false);
   const [syncingGrupos, setSyncingGrupos] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
-  const [newGroupName, setNewGroupName] = useState("");
-  const [newGroupNumbers, setNewGroupNumbers] = useState("");
-  const [newGroupDesc, setNewGroupDesc] = useState("");
-  const [creatingGroup, setCreatingGroup] = useState(false);
   const responderTransferenciaFn = useServerFn(responderTransferencia);
   const takeChatWithAuditFn = useServerFn(takeChatWithAudit);
   const recordCloseChatAuditFn = useServerFn(recordCloseChatAudit);
   const releaseChatWithAuditFn = useServerFn(releaseChatWithAudit);
   const [takeConfirmOpen, setTakeConfirmOpen] = useState(false);
-  const [takeConfirmReason, setTakeConfirmReason] = useState("");
   const [takingChat, setTakingChat] = useState(false);
   const takingChatRef = useRef<Set<string>>(new Set());
   const sendCsatFn = useServerFn(sendCsat);
@@ -250,20 +255,6 @@ function ConversasPage() {
   const [agentConfig, setAgentConfig] = useState<{ avatar_traits?: any, avatar_url?: string, nome_agente?: string } | null>(null);
 
   useEffect(() => {
-    if (!companyId) return;
-    const fetchAgent = async () => {
-      const { data } = await supabase
-        .from("agent_config")
-        .select("avatar_traits, avatar_url, nome_agente")
-        .eq("company_id", companyId)
-        .eq("tipo", "qualificacao")
-        .order("created_at", { ascending: true }).limit(1).maybeSingle();
-      if (data) setAgentConfig(data as any);
-    };
-    void fetchAgent();
-  }, [companyId]);
-
-  useEffect(() => {
     getCsatCfgFn().then((c: any) => {
       setCsatAtivo(c?.ativo !== false);
       setCsatFormato(c?.formato === "chat" ? "chat" : "link");
@@ -289,8 +280,6 @@ function ConversasPage() {
 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
-  const [showTemplatePicker, setShowTemplatePicker] = useState(false);
-  const composerRef = useRef<HTMLInputElement>(null);
 
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [cards, setCards] = useState<Record<string, LeadCard>>({});
@@ -636,14 +625,11 @@ function ConversasPage() {
     return next;
   }, [unreadBase, active]);
 
-  const [composer, setComposer] = useState("");
   useEffect(() => { setOverrideInstanceId(null); }, [active]);
   const [drawerCard, setDrawerCard] = useState<LeadCard | null>(null);
   const [sending, setSending] = useState(false);
   const [loadingActiveCard, setLoadingActiveCard] = useState(false);
   const [finalizarDialogOpen, setFinalizarDialogOpen] = useState(false);
-  const [relatorio, setRelatorio] = useState({ solicitacao: "", resolucao: "", situacao: "pendente" as AtendimentoSituacao, pendenteCom: "", aiSugerido: false });
-  const [relatorioLoading, setRelatorioLoading] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia("(min-width: 1024px)").matches) return;
@@ -657,29 +643,6 @@ function ConversasPage() {
       try { localStorage.setItem("conv:showDetails", showDetails ? "1" : "0"); } catch {}
     }
   }, [showDetails]);
-  // arrastar para baixo (mobile) para fechar o painel de detalhes
-  const [sheetDrag, setSheetDrag] = useState(0);
-  const [sheetDragging, setSheetDragging] = useState(false);
-  const dragStartY = useRef<number | null>(null);
-  const onSheetPointerDown = (e: React.PointerEvent) => {
-    if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) return;
-    dragStartY.current = e.clientY;
-    setSheetDragging(true);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const onSheetPointerMove = (e: React.PointerEvent) => {
-    if (dragStartY.current === null) return;
-    setSheetDrag(Math.max(0, e.clientY - dragStartY.current));
-  };
-  const onSheetPointerUp = () => {
-    if (dragStartY.current === null) return;
-    dragStartY.current = null;
-    setSheetDragging(false);
-    setSheetDrag((d) => {
-      if (d > 110) setShowDetails(false);
-      return 0;
-    });
-  };
   const INBOX_MIN = operationalMode ? 380 : 320;
   const INBOX_MAX = 520;
   const [inboxWidth, setInboxWidth] = useState<number>(() => {
@@ -688,7 +651,9 @@ function ConversasPage() {
     if (saved && saved >= INBOX_MIN && saved <= INBOX_MAX) return saved;
     return operationalMode ? 410 : 340;
   });
+  const inboxWidthLiveRef = useRef(inboxWidth);
   useEffect(() => {
+    inboxWidthLiveRef.current = inboxWidth;
     try { localStorage.setItem("conv:inboxWidth", String(inboxWidth)); } catch {}
   }, [inboxWidth]);
   const [foldersCollapsed, setFoldersCollapsed] = useState<boolean>(() => {
@@ -707,20 +672,23 @@ function ConversasPage() {
       if (!resizingRef.current || !gridRootRef.current) return;
       const left = gridRootRef.current.getBoundingClientRect().left;
       const filterWidth = window.innerWidth >= 1280 ? (foldersCollapsedRef.current ? 64 : 196) : 0;
-      const w = Math.min(INBOX_MAX, Math.max(INBOX_MIN, e.clientX - left - filterWidth));
-      setInboxWidth(w);
+      const w = Math.min(INBOX_MAX, Math.max(INBOX_MIN, Math.round(e.clientX - left - filterWidth)));
+      inboxWidthLiveRef.current = w;
+      // Atualiza CSS var diretamente sem re-renderizar ConversasPage 60x/s durante arrasto
+      gridRootRef.current.style.setProperty("--inbox-w", `${w}px`);
     }
     function onUp() {
       if (resizingRef.current) {
         resizingRef.current = false;
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
+        setInboxWidth(inboxWidthLiveRef.current);
       }
     }
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
-  }, []);
+  }, [INBOX_MIN, INBOX_MAX]);
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const effectiveReplyTo = useMemo(() => {
     if (!replyTo || !active) return null;
@@ -791,6 +759,54 @@ function ConversasPage() {
       void loadInstancesForCompany(companyId);
     });
 
+    // Micro-batching de Realtime (~80 ms para chats em segundo plano; 0 ms imediato para o chat ativo)
+    let pendingMsgInserts: Msg[] = [];
+    let pendingMsgUpdates: Msg[] = [];
+    let pendingCardUpserts: LeadCard[] = [];
+    let pendingCardDeletes: Array<{ id?: string; numero?: string }> = [];
+    let batchTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const flushRealtimeBatch = () => {
+      if (batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
+      if (!activeSub) return;
+      if (pendingMsgInserts.length > 0 || pendingMsgUpdates.length > 0) {
+        const ins = pendingMsgInserts;
+        const upds = pendingMsgUpdates;
+        pendingMsgInserts = [];
+        pendingMsgUpdates = [];
+        setMsgs((p) => applyMessageUpdatesBatch(p, ins, upds));
+      }
+      if (pendingCardUpserts.length > 0 || pendingCardDeletes.length > 0) {
+        const upserts = pendingCardUpserts;
+        const dels = pendingCardDeletes;
+        pendingCardUpserts = [];
+        pendingCardDeletes = [];
+        setCards((p) => applyCardUpdatesBatch(p, upserts, dels));
+      }
+    };
+
+    const scheduleRealtimeFlush = (immediate: boolean) => {
+      if (immediate) {
+        flushRealtimeBatch();
+        return;
+      }
+      if (!batchTimer) {
+        batchTimer = setTimeout(flushRealtimeBatch, 80);
+      }
+    };
+
+    const isActiveChatNumero = (num?: string | null) => {
+      const cur = activeRef.current;
+      if (!cur || !num) return false;
+      if (num === cur) return true;
+      if (isGrupo(cur) || isGrupo(num)) return false;
+      const compCur = numeroComparable(cur);
+      return Boolean(compCur && numeroComparable(num) === compCur);
+    };
+
     const unsubMsgsInsert = subscribeCompanyTable(
       companyId,
       "mensagens",
@@ -800,7 +816,8 @@ function ConversasPage() {
         if (m.created_at && (!lastMsgIsoRef.current || compareIsoDesc(m.created_at, lastMsgIsoRef.current) < 0)) {
           lastMsgIsoRef.current = m.created_at;
         }
-        setMsgs((p) => reconcileOptimisticMessage(p, m));
+        pendingMsgInserts.push(m);
+        scheduleRealtimeFlush(isActiveChatNumero(m.numero));
         if (m.direcao === "entrada" && m.numero !== activeRef.current) {
           try {
             if (
@@ -825,7 +842,8 @@ function ConversasPage() {
       (ev) => {
         const m = ev.new as Msg | null;
         if (!m) return;
-        setMsgs((p) => p.map((x) => (x.id === m.id ? { ...x, ...m } : x)));
+        pendingMsgUpdates.push(m);
+        scheduleRealtimeFlush(isActiveChatNumero(m.numero));
       },
       ["UPDATE"],
     );
@@ -855,18 +873,10 @@ function ConversasPage() {
 
     const unsubCards = subscribeCompanyTable(companyId, "crm_cards", (ev) => {
       if (ev.eventType === "DELETE") {
-        const oldId = (ev.old as any)?.id;
-        const oldNum = (ev.old as any)?.numero;
-        setCards((prev) => {
-          const next = { ...prev };
-          if (oldNum && next[oldNum]) delete next[oldNum];
-          else if (oldId) {
-            for (const [k, v] of Object.entries(next)) {
-              if (v.id === oldId) delete next[k];
-            }
-          }
-          return next;
-        });
+        const oldId = (ev.old as any)?.id as string | undefined;
+        const oldNum = (ev.old as any)?.numero as string | undefined;
+        pendingCardDeletes.push({ id: oldId, numero: oldNum });
+        scheduleRealtimeFlush(isActiveChatNumero(oldNum));
         return;
       }
       const row = ev.new as LeadCard | null;
@@ -874,14 +884,12 @@ function ConversasPage() {
       if (row.ultima_em && (!lastCardIsoRef.current || compareIsoDesc(row.ultima_em, lastCardIsoRef.current) < 0)) {
         lastCardIsoRef.current = row.ultima_em;
       }
-      setCards((prev) => ({
-        ...prev,
-        [row.numero]: { ...(prev[row.numero] ?? {}), ...row },
-      }));
+      pendingCardUpserts.push(row);
+      scheduleRealtimeFlush(isActiveChatNumero(row.numero));
     });
 
     // NO-REINTRODUCIR: No añadir Presence de "escribiendo..." (presence:chat:*) ni .channel() sueltos.
-    // Polling adaptativo incremental ligado al estado real del Hub (25s sano / 12s degradado + jitter ±15%)
+    // Polling adaptativo incremental ligado al estado real del Hub (60s sano / 12s degradado + jitter ±15%)
     // Ver docs/PROHIBICIONES_AGENTES.md.
     const clearPoll = () => {
       if (pollTimer) {
@@ -895,7 +903,7 @@ function ConversasPage() {
       if (!activeSub) return;
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       const healthy = getCompanyHubStatus(companyId) === "SUBSCRIBED";
-      const baseMs = healthy ? 25_000 : 12_000;
+      const baseMs = healthy ? 60_000 : 12_000;
       pollTimer = setTimeout(() => {
         if (!activeSub) return;
         if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
@@ -946,6 +954,10 @@ function ConversasPage() {
     return () => {
       activeSub = false;
       clearPoll();
+      if (batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
       unsubAgent();
       unsubInstances();
       unsubMsgsInsert();
@@ -1659,6 +1671,12 @@ function ConversasPage() {
     return Array.from(map.values());
   }, [msgs, cards, grupos, filter]);
 
+  const stagesById = useMemo(() => {
+    const map = new Map<string, StageWithTipo>();
+    for (const s of stages) map.set(s.id, s);
+    return map;
+  }, [stages]);
+
   const conversations = useMemo(() => {
     let list = conversationIndex;
     if (search) {
@@ -1697,7 +1715,7 @@ function ConversasPage() {
       }
 
       if (pipelineFilter) {
-        const cardPipelineId = card?.pipeline_id ?? (card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.pipeline_id : null);
+        const cardPipelineId = card?.pipeline_id ?? (card?.stage_id ? stagesById.get(card.stage_id)?.pipeline_id : null);
         if (cardPipelineId !== pipelineFilter) return false;
       }
 
@@ -1718,7 +1736,7 @@ function ConversasPage() {
       }
 
       const iaAtiva = !(pauses[c.numero] ?? false);
-      const tipo = card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.tipo : null;
+      const tipo = card?.stage_id ? stagesById.get(card.stage_id)?.tipo : null;
       const resolvida = tipo === "ganho" || tipo === "perda";
       switch (filter) {
         case "nao_lidas": return (unread[c.numero] ?? 0) > 0 || (card as any)?.ultima_direcao === "entrada";
@@ -1746,7 +1764,7 @@ function ConversasPage() {
     unread,
     cards,
     pauses,
-    stages,
+    stagesById,
     userId,
     groupPrefs.groups,
     operationalMode,
@@ -1754,7 +1772,10 @@ function ConversasPage() {
   ]);
 
   const feedLimit = search ? searchLimit : conversationFeedLimit;
-  const visibleConversations = conversations.slice(0, feedLimit);
+  const visibleConversations = useMemo(
+    () => conversations.slice(0, feedLimit),
+    [conversations, feedLimit],
+  );
 
   // Carga inicial paginada desde Postgres al cambiar de filtro (incluyendo "Esperando Respuesta" histórica)
   useEffect(() => {
@@ -1900,12 +1921,23 @@ function ConversasPage() {
   }, [search, conversations.length, visibleConversations.length, inboxHasMore, loadMoreInboxConversations]);
 
 
+  const prevThreadRef = useRef<Msg[]>([]);
   const thread = useMemo(() => {
-    if (!active) return [];
+    if (!active) {
+      prevThreadRef.current = [];
+      return prevThreadRef.current;
+    }
     const activeComp = isGrupo(active) ? active : numeroComparable(active);
-    return [...msgs]
+    const next = [...msgs]
       .filter((m) => m.numero === active || (!isGrupo(m.numero) && activeComp && numeroComparable(m.numero) === activeComp))
       .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
+    // Preserva referência se mensagens que chegaram pertencem a OUTRO chat (0 re-renders no hilo ativo)
+    const prev = prevThreadRef.current;
+    if (prev.length === next.length && next.every((m, idx) => m === prev[idx])) {
+      return prev;
+    }
+    prevThreadRef.current = next;
+    return next;
   }, [msgs, active]);
 
   const lastThreadHeadRef = useRef<{ active: string | null; msgId: string | null }>({ active: null, msgId: null });
@@ -2037,6 +2069,46 @@ function ConversasPage() {
     }
     return map;
   }, [msgs, quotedCache]);
+
+  // Mapa isolado apenas com as citações referenciadas pelo thread ativo:
+  // evita re-renderizar ChatThreadBody quando chegam mensagens em OUTRAS conversas.
+  const prevThreadQuotedRef = useRef<Map<string, Msg>>(new Map());
+  const threadQuotedById = useMemo(() => {
+    const next = new Map<string, Msg>();
+    for (const m of thread) {
+      next.set(m.id, m);
+      if (m.whatsapp_message_id) next.set(m.whatsapp_message_id, m);
+      if (m.reply_to_id) {
+        const q = msgsByIdMap.get(m.reply_to_id);
+        if (q) next.set(m.reply_to_id, q);
+      }
+      const rp = (m as any).raw_payload?.data;
+      const ctxRaw =
+        rp?.context ||
+        rp?.contextInfo ||
+        rp?.message?.extendedTextMessage?.contextInfo ||
+        rp?.message?.contextInfo;
+      const rawWamid: string | null =
+        ctxRaw?.id || ctxRaw?.stanzaId || ctxRaw?.stanza_id || ctxRaw?.quoted_message_id || null;
+      if (rawWamid) {
+        const q = msgsByIdMap.get(rawWamid);
+        if (q) next.set(rawWamid, q);
+      }
+    }
+    const prev = prevThreadQuotedRef.current;
+    if (prev.size === next.size) {
+      let same = true;
+      for (const [k, v] of next) {
+        if (prev.get(k) !== v) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return prev;
+    }
+    prevThreadQuotedRef.current = next;
+    return next;
+  }, [thread, msgsByIdMap]);
 
   // Si un mensaje responde a uno muy antiguo fuera de los 3000 cargados, lo recuperamos bajo demanda para mostrar texto y miniatura
   useEffect(() => {
@@ -2197,8 +2269,10 @@ function ConversasPage() {
   }, [active, inChatSearchOpen]);
 
   
-  const activeGroup = active ? grupos.find((g) => g.jid === active) : undefined;
-  const activeConv = conversations.find((c) => c.numero === active) ?? (active ? { numero: active, nome: activeGroup?.nome ?? cards[active]?.nome ?? null, last: thread[thread.length - 1], fallbackMsgs: thread, lastNonFailedInstanceId: null, lastNonFailedInstanceAt: -1 } : null);
+  const activeGroup = useMemo(
+    () => (active ? grupos.find((g) => g.jid === active) : undefined),
+    [active, grupos],
+  );
   const activeCard = useMemo(() => {
     if (!active) return undefined;
     if (cards[active]) return cards[active];
@@ -2207,6 +2281,19 @@ function ConversasPage() {
     if (!comp) return undefined;
     return Object.values(cards).find((c) => numeroComparable(c.numero) === comp);
   }, [active, cards]);
+  const activeConv = useMemo(() => {
+    if (!active) return null;
+    const found = conversations.find((c) => c.numero === active);
+    if (found) return found;
+    return {
+      numero: active,
+      nome: activeGroup?.nome ?? activeCard?.nome ?? null,
+      last: thread[thread.length - 1],
+      fallbackMsgs: thread,
+      lastNonFailedInstanceId: null,
+      lastNonFailedInstanceAt: -1,
+    };
+  }, [active, conversations, activeGroup?.nome, activeCard?.nome, thread]);
   // Grupos são abertos para toda a equipe: ninguém precisa assumir para responder.
   const activeIsGrupo = !!active && isGrupo(active);
 
@@ -2346,7 +2433,7 @@ function ConversasPage() {
     }
     return false;
   }, [active, activeIsGrupo, overrideInstanceId, threadOriginInstance, activeChannel, instances, allowedGroupInstanceIds]);
-  const activeStage = activeCard?.stage_id ? stages.find((s) => s.id === activeCard.stage_id) : null;
+  const activeStage = activeCard?.stage_id ? (stagesById.get(activeCard.stage_id) ?? null) : null;
   // Empresa usa agente de IA? (alguma etapa em modo IA/auto com IA)
   const usaIa = useMemo(() => stages.some((s) => s.modo_atendimento === "ia"), [stages]);
   const activeTipo = activeStage?.tipo;
@@ -2392,7 +2479,7 @@ function ConversasPage() {
     for (const it of all) {
       const card = cards[it.numero];
       const iaAtiva = !(pauses[it.numero] ?? false);
-      const tipo = card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.tipo : null;
+      const tipo = card?.stage_id ? stagesById.get(card.stage_id)?.tipo : null;
       const resolvida = tipo === "ganho" || tipo === "perda";
       // Grupos têm aba própria: não entram no contador de "Não lidas".
       if (isGrupo(it.numero)) continue;
@@ -2432,7 +2519,7 @@ function ConversasPage() {
     unread,
     cards,
     pauses,
-    stages,
+    stagesById,
     userId,
     serverWaitingCount,
     serverFolderCounts,
@@ -2468,17 +2555,21 @@ function ConversasPage() {
     return counts;
   }, [conversationIndex, cards, sectorFilter, serverChannelCounts]);
 
-  const channelOptions = INBOX_CHANNELS.map((channel) => ({
-    channel,
-    Icon: channel ? CANAL_CHAT[channel].Icon : Inbox,
-    label:
-      channel === "instagram"
-        ? "Instagram"
-        : channel
-          ? CANAL_CHAT[channel].label
-          : t("chat.quick_all", undefined, "Todas"),
-    count: channelCounts[channel ?? "todos"],
-  }));
+  const channelOptions = useMemo(
+    () =>
+      INBOX_CHANNELS.map((channel) => ({
+        channel,
+        Icon: channel ? CANAL_CHAT[channel].Icon : Inbox,
+        label:
+          channel === "instagram"
+            ? "Instagram"
+            : channel
+              ? CANAL_CHAT[channel].label
+              : t("chat.quick_all", undefined, "Todas"),
+        count: channelCounts[channel ?? "todos"],
+      })),
+    [channelCounts, t],
+  );
 
   const filteredStages = useMemo(() => {
     if (!pipelineFilter) return stages;
@@ -2492,7 +2583,7 @@ function ConversasPage() {
       if (isGrupo(c.numero)) continue;
       const card = cards[c.numero];
       if (pipelineFilter) {
-        const cardPipelineId = card?.pipeline_id ?? (card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.pipeline_id : null);
+        const cardPipelineId = card?.pipeline_id ?? (card?.stage_id ? stagesById.get(card.stage_id)?.pipeline_id : null);
         if (cardPipelineId !== pipelineFilter) continue;
       }
       if (card?.stage_id) {
@@ -2502,23 +2593,26 @@ function ConversasPage() {
       }
     }
     return { counts, noStage };
-  }, [conversationIndex, cards, stages, pipelineFilter]);
+  }, [conversationIndex, cards, stagesById, pipelineFilter]);
 
   const pipelineCounts = useMemo(() => {
     const pcounts: Record<string, number> = {};
     for (const c of conversationIndex) {
       if (isGrupo(c.numero)) continue;
       const card = cards[c.numero];
-      const pId = card?.pipeline_id ?? (card?.stage_id ? stages.find((s) => s.id === card.stage_id)?.pipeline_id : null);
+      const pId = card?.pipeline_id ?? (card?.stage_id ? stagesById.get(card.stage_id)?.pipeline_id : null);
       if (pId) {
         pcounts[pId] = (pcounts[pId] ?? 0) + 1;
       }
     }
     return pcounts;
-  }, [conversationIndex, cards, stages]);
+  }, [conversationIndex, cards, stagesById]);
 
-  const currentStageObj = stageFilter && stageFilter !== "_none" ? stages.find((s) => s.id === stageFilter) : null;
-  const currentPipelineObj = pipelineFilter ? pipelines.find((p) => p.id === pipelineFilter) : null;
+  const currentStageObj = stageFilter && stageFilter !== "_none" ? (stagesById.get(stageFilter) ?? null) : null;
+  const currentPipelineObj = useMemo(
+    () => (pipelineFilter ? (pipelines.find((p) => p.id === pipelineFilter) ?? null) : null),
+    [pipelineFilter, pipelines],
+  );
 
   const activeFilterSubtitle = useMemo(() => {
     const parts: string[] = [getFilterLabel(filter)];
@@ -2534,19 +2628,13 @@ function ConversasPage() {
       parts.push(CANAL_CHAT[channelFilter].label);
     }
     return parts.join(" • ");
-  }, [filter, currentPipelineObj, stageFilter, currentStageObj, channelFilter, t]);
+  }, [filter, getFilterLabel, currentPipelineObj, stageFilter, currentStageObj, channelFilter, t]);
 
 
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
-      const t = ev.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || (t as any).isContentEditable);
-      if (ev.key === "/" && t === composerRef.current && (composerRef.current?.value ?? "") === "") {
-        ev.preventDefault();
-        setShowTemplatePicker(true);
-        return;
-      }
-      if (ev.key === "Escape") setShowTemplatePicker(false);
+      const targetEl = ev.target as HTMLElement | null;
+      const typing = targetEl && (targetEl.tagName === "INPUT" || targetEl.tagName === "TEXTAREA" || (targetEl as any).isContentEditable);
       if (typing) return;
       if (ev.key === "j" || ev.key === "k") {
         ev.preventDefault();
@@ -2554,16 +2642,9 @@ function ConversasPage() {
         const next = ev.key === "j" ? Math.min(conversations.length - 1, idx + 1) : Math.max(0, idx - 1);
         const target = conversations[next];
         if (target) setActive(target.numero);
-      } else if (ev.key === "r" && active) {
-        ev.preventDefault();
-        composerRef.current?.focus();
       } else if (ev.key === "e" && active) {
         ev.preventDefault();
         void toggleIa(false);
-      } else if (ev.key === "/") {
-        ev.preventDefault();
-        composerRef.current?.focus();
-        setShowTemplatePicker(true);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -2674,7 +2755,6 @@ function ConversasPage() {
         toast.error(t("chat.noTakeAssignedPermission", "No tienes permiso para tomar chats asignados a otro compañero."));
         return;
       }
-      setTakeConfirmReason("");
       setTakeConfirmOpen(true);
       return;
     }
@@ -2857,23 +2937,27 @@ function ConversasPage() {
     }
   }
 
-  async function finalizarComRelatorio(manterDono: boolean) {
-    if (!active || !relatorio.solicitacao.trim()) return toast.error(t("chat.reportMissingReq", "Indica la solicitud del cliente."));
-    setRelatorioLoading(true);
+  async function finalizarComRelatorio(manterDono: boolean, relatorioData?: RelatorioState): Promise<boolean> {
+    if (!active || !relatorioData?.solicitacao.trim()) {
+      toast.error(t("chat.reportMissingReq", "Indica la solicitud del cliente."));
+      return false;
+    }
     try {
       await salvarRelatorioFn({ data: {
-        numero: active, contatoNome: activeConv?.nome, solicitacao: relatorio.solicitacao,
-        resolucao: relatorio.resolucao, situacao: relatorio.situacao,
-        pendenteCom: relatorio.pendenteCom || null, aiSugerido: relatorio.aiSugerido,
+        numero: active, contatoNome: activeConv?.nome, solicitacao: relatorioData.solicitacao,
+        resolucao: relatorioData.resolucao, situacao: relatorioData.situacao,
+        pendenteCom: relatorioData.pendenteCom || null, aiSugerido: relatorioData.aiSugerido,
       } });
       await finalizar(manterDono);
-      setRelatorio({ solicitacao: "", resolucao: "", situacao: "pendente", pendenteCom: "", aiSugerido: false });
-    } catch (e: any) { toast.error(e?.message ?? t("chat.reportSaveError", "No se pudo guardar el registro.")); }
-    finally { setRelatorioLoading(false); }
+      return true;
+    } catch (e: any) {
+      toast.error(e?.message ?? t("chat.reportSaveError", "No se pudo guardar el registro."));
+      return false;
+    }
   }
 
   async function sendMsg(text?: string) {
-    const txt = (text ?? composer).trim();
+    const txt = (text ?? "").trim();
     if (!txt || !active || !companyId) return;
     if (!activeIsGrupo && isLineDisconnected && !activeSendInstance) {
       toast.error(tr(
@@ -2898,7 +2982,6 @@ function ConversasPage() {
       instance_id: targetInstId,
     };
     setMsgs((p) => insertMessageSorted(p, optimistic));
-    setComposer("");
     setReplyTo(null);
     try {
       if (isGrupo(targetNumero)) {
@@ -2916,7 +2999,6 @@ function ConversasPage() {
         if (!result.ok) {
           setMsgs((p) => p.filter((m) => m.id !== tmpId));
           if (activeRef.current === targetNumero) {
-            setComposer((cur) => (cur ? cur : txt));
             setReplyTo(currentReply);
           }
           toast.error(result.error ?? tr("No se pudo enviar el mensaje.", "A mensagem não foi enviada.", "Message could not be sent."));
@@ -2926,7 +3008,6 @@ function ConversasPage() {
     } catch (e: any) {
       setMsgs((p) => p.filter((m) => m.id !== tmpId));
       if (activeRef.current === targetNumero) {
-        setComposer((cur) => (cur ? cur : txt));
         setReplyTo(currentReply);
       }
       toast.error(e?.message ?? tr("Error al enviar el mensaje.", "Falha ao enviar", "Failed to send message."));
@@ -3145,16 +3226,10 @@ function ConversasPage() {
     }
   }
 
-  const composerLastIncomingAt = useMemo(() => {
-    const activeInstId = activeSendInstance?.id ?? null;
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      const m = msgs[i];
-      if (m.direcao === "entrada" && (!activeInstId || !m.instance_id || m.instance_id === activeInstId)) {
-        return m.created_at;
-      }
-    }
-    return null;
-  }, [msgs, activeSendInstance?.id]);
+  const composerLastIncomingAt = useMemo(
+    () => findLatestIncomingMessageAt(thread, activeSendInstance?.id ?? null),
+    [thread, activeSendInstance?.id],
+  );
 
   const composerScheduleTarget = useMemo(
     () => ({
@@ -3164,6 +3239,13 @@ function ConversasPage() {
     }),
     [active, activeCard?.nome, activeConv?.nome, activeCard?.id],
   );
+
+  const activeOwnerNome = useMemo(
+    () => (activeCard?.owner_id ? (membersById[activeCard.owner_id] || "Humano") : "Humano"),
+    [activeCard?.owner_id, membersById],
+  );
+
+  const hasMoreOlderActive = active ? hasMoreOlder[active] : undefined;
 
   const handleComposerDraftChange = useCallback((hasDraft: boolean) => {
     composerHasDraftRef.current = hasDraft;
@@ -3176,6 +3258,207 @@ function ConversasPage() {
   const handleSelectInstance = useCallback((id: string | null) => {
     setOverrideInstanceId(id);
   }, []);
+
+  // Referencia de acciones siempre fresca + wrappers con identidad 100% estable
+  // para que React.memo en los 6 paneles y filas no se invalide por arrows inline.
+  const actionsRef = useRef({
+    handleSyncMeta,
+    runAction,
+    handleSelectContactResult,
+    handleSelectMessageResult,
+    toggleIa,
+    assumir,
+    responderConvite,
+    loadOlderMessages,
+    retryFailedMessage,
+    reloadQuickReplies,
+    sendMsg,
+    refreshRecent,
+    addLocalMedia,
+    removeLocalMsg,
+    handleNotifyDisconnectedAdmin,
+    refreshLeadData,
+    syncGruposFn,
+    criarGrupoFn,
+    listarGruposFn,
+    saveGlobalGroupPrefsFn,
+    resumirFn,
+    sentimentoFn,
+    groupPrefs,
+    companyId,
+    active,
+    language,
+    t,
+    tr,
+  });
+  actionsRef.current = {
+    handleSyncMeta,
+    runAction,
+    handleSelectContactResult,
+    handleSelectMessageResult,
+    toggleIa,
+    assumir,
+    responderConvite,
+    loadOlderMessages,
+    retryFailedMessage,
+    reloadQuickReplies,
+    sendMsg,
+    refreshRecent,
+    addLocalMedia,
+    removeLocalMsg,
+    handleNotifyDisconnectedAdmin,
+    refreshLeadData,
+    syncGruposFn,
+    criarGrupoFn,
+    listarGruposFn,
+    saveGlobalGroupPrefsFn,
+    resumirFn,
+    sentimentoFn,
+    groupPrefs,
+    companyId,
+    active,
+    language,
+    t,
+    tr,
+  };
+
+  const onSyncMetaStable = useCallback(() => void actionsRef.current.handleSyncMeta(), []);
+  const onRunActionStable = useCallback((numero: string, action: string) => void actionsRef.current.runAction(numero, action), []);
+  const onSelectContactResultStable = useCallback((c: ContactSearchResult) => actionsRef.current.handleSelectContactResult(c), []);
+  const onSelectMessageResultStable = useCallback((m: MessageSearchResult) => void actionsRef.current.handleSelectMessageResult(m), []);
+  const onSyncGruposStable = useCallback(async () => {
+    setSyncingGrupos(true);
+    try {
+      const res = await actionsRef.current.syncGruposFn();
+      setGrupos(res.groups ?? []);
+      toast.success(
+        actionsRef.current.t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
+      );
+    } catch (e: any) {
+      toast.error(e?.message ?? actionsRef.current.t("connection.groups_sync_error", undefined, "Erro ao sincronizar grupos"));
+    } finally {
+      setSyncingGrupos(false);
+    }
+  }, []);
+  const onCreateGroupStable = useCallback(
+    (payload: { nome: string; participantes: string[]; descricao?: string }) => actionsRef.current.criarGrupoFn({ data: payload }),
+    [],
+  );
+  const onRefreshGroupsAsyncStable = useCallback(async () => {
+    const list = await actionsRef.current.listarGruposFn().catch(() => []);
+    setGrupos(Array.isArray(list) ? list : []);
+  }, []);
+  const onRefreshGroupsVoidStable = useCallback(() => {
+    void actionsRef.current.listarGruposFn()
+      .then((g: any) => setGrupos(Array.isArray(g) ? g : []))
+      .catch(() => {});
+  }, []);
+  const onToggleGroupSilenceStable = useCallback(async () => {
+    setTogglingGroupSilence(true);
+    try {
+      const next = await actionsRef.current.saveGlobalGroupPrefsFn({
+        data: { silenceGroupNotifications: !actionsRef.current.groupPrefs.silenceGroupNotifications },
+      });
+      setCachedGroupPreferences(actionsRef.current.companyId, next);
+      toast.success(
+        next.silenceGroupNotifications
+          ? "Notificaciones de grupos silenciadas."
+          : "Notificaciones de grupos activadas.",
+      );
+    } catch (e: any) {
+      toast.error(e?.message ?? "No se pudo guardar.");
+    } finally {
+      setTogglingGroupSilence(false);
+    }
+  }, []);
+  const onToggleIaStable = useCallback((v: boolean) => void actionsRef.current.toggleIa(v), []);
+  const onAssumirStable = useCallback(() => void actionsRef.current.assumir(), []);
+  const onPauseIaStable = useCallback(() => void actionsRef.current.toggleIa(false), []);
+  const onOpenFinalizarStable = useCallback(() => setFinalizarDialogOpen(true), []);
+  const onOpenEncaminharStable = useCallback(() => setEncaminharOpen(true), []);
+  const onOpenGroupSettingsStable = useCallback(() => setShowDetails(true), []);
+  const onEncaminharDoneStable = useCallback((r: { department_id?: string | null; stage_id?: string | null; owner_id?: string | null }) => {
+    const cur = activeRef.current;
+    if (!cur) return;
+    setCards((prev) => ({
+      ...prev,
+      [cur]: {
+        ...(prev[cur] as any),
+        department_id: r.department_id,
+        stage_id: r.stage_id ?? (prev[cur] as any)?.stage_id,
+        owner_id: r.owner_id,
+      },
+    }));
+    if (r.owner_id) setPauses((p) => ({ ...p, [cur]: true }));
+  }, []);
+  const onRunResumoStable = useCallback(async () => {
+    const targetNumero = activeRef.current;
+    if (!targetNumero) return;
+    setResumoOpen(true);
+    setResumoLoading(true);
+    setResumoTexto("");
+    try {
+      const r: any = await actionsRef.current.resumirFn({ data: { numero: targetNumero, language: actionsRef.current.language } });
+      if (activeRef.current !== targetNumero) return;
+      if (r?.ok) setResumoTexto(r.resumo);
+      else toast.warning(r?.erro ?? actionsRef.current.tr("No se pudo generar el resumen.", "Não foi possível resumir.", "Could not summarize."));
+      if (r?.ok === false) setResumoOpen(false);
+    } catch (e: any) {
+      if (activeRef.current !== targetNumero) return;
+      toast.error(e?.message ?? actionsRef.current.tr("Error al resumir", "Erro ao resumir", "Error summarizing"));
+      setResumoOpen(false);
+    } finally {
+      setResumoLoading(false);
+    }
+  }, []);
+  const onRunSentimentoStable = useCallback(async () => {
+    const targetNumero = activeRef.current;
+    if (!targetNumero) return;
+    setSentOpen(true);
+    setSentLoading(true);
+    setSentRes(null);
+    try {
+      const r: any = await actionsRef.current.sentimentoFn({ data: { numero: targetNumero, language: actionsRef.current.language } });
+      if (activeRef.current !== targetNumero) return;
+      if (r?.ok) setSentRes(r);
+      else {
+        toast.warning(r?.erro ?? actionsRef.current.tr("No se pudo analizar el sentimiento.", "Não foi possível analisar.", "Could not analyze."));
+        setSentOpen(false);
+      }
+    } catch (e: any) {
+      if (activeRef.current !== targetNumero) return;
+      toast.error(e?.message ?? actionsRef.current.tr("Error al analizar", "Erro ao analisar", "Error analyzing"));
+      setSentOpen(false);
+    } finally {
+      setSentLoading(false);
+    }
+  }, []);
+  const onResponderConviteStable = useCallback((aceitar: boolean) => void actionsRef.current.responderConvite(aceitar), []);
+  const onLoadOlderStable = useCallback(() => void actionsRef.current.loadOlderMessages(), []);
+  const onRetryFailedMessageStable = useCallback((m: Msg) => void actionsRef.current.retryFailedMessage(m), []);
+  const onReloadQuickRepliesStable = useCallback(() => void actionsRef.current.reloadQuickReplies(), []);
+  const onSendTextStable = useCallback((txt: string) => void actionsRef.current.sendMsg(txt), []);
+  const onRefreshRecentStable = useCallback(() => {
+    const cid = companyIdRef.current;
+    if (cid) void actionsRef.current.refreshRecent(cid);
+  }, []);
+  const onLocalMediaStable = useCallback((url: string, tipo: string, mime?: string | null) => actionsRef.current.addLocalMedia(url, tipo, mime), []);
+  const onLocalMediaFailStable = useCallback((id: string) => actionsRef.current.removeLocalMsg(id), []);
+  const onNotifyAdminStable = useCallback(() => void actionsRef.current.handleNotifyDisconnectedAdmin(), []);
+  const onLeftGroupStable = useCallback((leftJid: string) => {
+    setGrupos((prev) => prev.filter((x) => x.jid !== leftJid));
+    setActive((cur) => (cur === leftJid ? null : cur));
+    setShowDetails(false);
+  }, []);
+  const onOpenPrivateStable = useCallback((numero: string, nome: string | null) => {
+    setActive(numero);
+    const cid = companyIdRef.current;
+    setCards((current) =>
+      current[numero] ? current : { ...current, [numero]: { numero, nome, company_id: cid } as any },
+    );
+    setShowDetails(false);
+  }, []);
+  const onRefreshLeadDataStable = useCallback((cid: string) => void actionsRef.current.refreshLeadData(cid), []);
 
   return (
     <div className="inbox-workspace cc-inbox w-full h-full">
@@ -3256,7 +3539,7 @@ function ConversasPage() {
           instances={instances}
           wppStatus={wppStatus}
           syncingMeta={syncingMeta}
-          onSyncMeta={handleSyncMeta}
+          onSyncMeta={onSyncMetaStable}
           applySearch={applySearch}
           search={search}
           tabCounts={tabCounts}
@@ -3265,55 +3548,14 @@ function ConversasPage() {
           currentPipelineObj={currentPipelineObj}
           currentStageObj={currentStageObj}
           syncingGrupos={syncingGrupos}
-          onSyncGrupos={async () => {
-            setSyncingGrupos(true);
-            try {
-              const res = await syncGruposFn();
-              setGrupos(res.groups ?? []);
-              toast.success(
-                t("connection.groups_synced", { count: String(res.synced) }, `${res.synced} grupo(s) sincronizado(s).`),
-              );
-            } catch (e: any) {
-              toast.error(e?.message ?? t("connection.groups_sync_error", undefined, "Erro ao sincronizar grupos"));
-            } finally {
-              setSyncingGrupos(false);
-            }
-          }}
+          onSyncGrupos={onSyncGruposStable}
           createGroupOpen={createGroupOpen}
           setCreateGroupOpen={setCreateGroupOpen}
-          newGroupName={newGroupName}
-          setNewGroupName={setNewGroupName}
-          newGroupNumbers={newGroupNumbers}
-          setNewGroupNumbers={setNewGroupNumbers}
-          newGroupDesc={newGroupDesc}
-          setNewGroupDesc={setNewGroupDesc}
-          creatingGroup={creatingGroup}
-          setCreatingGroup={setCreatingGroup}
-          onCreateGroup={(payload) => criarGrupoFn({ data: payload })}
-          onRefreshGroups={async () => {
-            const list = await listarGruposFn().catch(() => []);
-            setGrupos(Array.isArray(list) ? list : []);
-          }}
+          onCreateGroup={onCreateGroupStable}
+          onRefreshGroups={onRefreshGroupsAsyncStable}
           groupPrefs={groupPrefs}
           togglingGroupSilence={togglingGroupSilence}
-          onToggleGroupSilence={async () => {
-            setTogglingGroupSilence(true);
-            try {
-              const next = await saveGlobalGroupPrefsFn({
-                data: { silenceGroupNotifications: !groupPrefs.silenceGroupNotifications },
-              });
-              setCachedGroupPreferences(companyId, next);
-              toast.success(
-                next.silenceGroupNotifications
-                  ? "Notificaciones de grupos silenciadas."
-                  : "Notificaciones de grupos activadas.",
-              );
-            } catch (e: any) {
-              toast.error(e?.message ?? "No se pudo guardar.");
-            } finally {
-              setTogglingGroupSilence(false);
-            }
-          }}
+          onToggleGroupSilence={onToggleGroupSilenceStable}
           conversations={conversations}
           visibleConversations={visibleConversations}
           inboxHasMore={inboxHasMore}
@@ -3326,16 +3568,16 @@ function ConversasPage() {
           usaIa={usaIa}
           cards={cards}
           onMarkUnread={markUnread}
-          onRunAction={runAction}
+          onRunAction={onRunActionStable}
           onConfirmAction={confirmInboxAction}
           searching={searching}
           globalContactResults={globalContactResults}
-          onSelectContactResult={handleSelectContactResult}
+          onSelectContactResult={onSelectContactResultStable}
           globalMessageResults={globalMessageResults}
           hasMoreSearchMessages={hasMoreSearchMessages}
           loadingMoreSearch={loadingMoreSearch}
           searchMoreSentinelRef={searchMoreSentinelRef}
-          onSelectMessageResult={handleSelectMessageResult}
+          onSelectMessageResult={onSelectMessageResultStable}
         />
 
         {/* ============ CENTER — THREAD ============ */}
@@ -3375,76 +3617,24 @@ function ConversasPage() {
                 iaRespondeAqui={iaRespondeAqui}
                 iaDaEtapa={iaDaEtapa}
                 iaAtivaAqui={iaAtivaAqui}
-                onToggleIa={(v) => void toggleIa(v)}
+                onToggleIa={onToggleIaStable}
                 takingChat={takingChat}
-                onAssumir={() => void assumir()}
-                onOpenFinalizar={() => setFinalizarDialogOpen(true)}
+                onAssumir={onAssumirStable}
+                onOpenFinalizar={onOpenFinalizarStable}
                 showDetails={showDetails}
                 setShowDetails={setShowDetails}
                 canTransfer={canTransfer}
                 encaminharOpen={encaminharOpen}
                 setEncaminharOpen={setEncaminharOpen}
-                onEncaminharDone={(r) => {
-                  if (!active) return;
-                  setCards((prev) => ({
-                    ...prev,
-                    [active]: {
-                      ...(prev[active] as any),
-                      department_id: r.department_id,
-                      stage_id: r.stage_id ?? (prev[active] as any)?.stage_id,
-                      owner_id: r.owner_id,
-                    },
-                  }));
-                  if (r.owner_id) setPauses((p) => ({ ...p, [active]: true }));
-                }}
+                onEncaminharDone={onEncaminharDoneStable}
                 resumoAtivo={resumoAtivo}
                 resumoLoading={resumoLoading}
-                onRunResumo={async () => {
-                  if (!active) return;
-                  const targetNumero = active;
-                  setResumoOpen(true);
-                  setResumoLoading(true);
-                  setResumoTexto("");
-                  try {
-                    const r: any = await resumirFn({ data: { numero: targetNumero, language } });
-                    if (activeRef.current !== targetNumero) return;
-                    if (r?.ok) setResumoTexto(r.resumo);
-                    else toast.warning(r?.erro ?? tr("No se pudo generar el resumen.", "Não foi possível resumir.", "Could not summarize."));
-                    if (r?.ok === false) setResumoOpen(false);
-                  } catch (e: any) {
-                    if (activeRef.current !== targetNumero) return;
-                    toast.error(e?.message ?? tr("Error al resumir", "Erro ao resumir", "Error summarizing"));
-                    setResumoOpen(false);
-                  } finally {
-                    setResumoLoading(false);
-                  }
-                }}
+                onRunResumo={onRunResumoStable}
                 sentimentoAtivo={sentimentoAtivo}
                 sentLoading={sentLoading}
-                onRunSentimento={async () => {
-                  if (!active) return;
-                  const targetNumero = active;
-                  setSentOpen(true);
-                  setSentLoading(true);
-                  setSentRes(null);
-                  try {
-                    const r: any = await sentimentoFn({ data: { numero: targetNumero, language } });
-                    if (activeRef.current !== targetNumero) return;
-                    if (r?.ok) setSentRes(r);
-                    else {
-                      toast.warning(r?.erro ?? tr("No se pudo analizar el sentimiento.", "Não foi possível analisar.", "Could not analyze."));
-                      setSentOpen(false);
-                    }
-                  } catch (e: any) {
-                    if (activeRef.current !== targetNumero) return;
-                    toast.error(e?.message ?? tr("Error al analizar", "Erro ao analisar", "Error analyzing"));
-                    setSentOpen(false);
-                  } finally {
-                    setSentLoading(false);
-                  }
-                }}
+                onRunSentimento={onRunSentimentoStable}
                 convitePendente={Boolean(convitePendente)}
-                onResponderConvite={(aceitar) => void responderConvite(aceitar)}
+                onResponderConvite={onResponderConviteStable}
                 inChatSearchOpen={inChatSearchOpen}
                 setInChatSearchOpen={setInChatSearchOpen}
                 inChatQuery={inChatQuery}
@@ -3470,15 +3660,15 @@ function ConversasPage() {
                 agentConfig={agentConfig}
                 thread={thread}
                 timelineItems={timelineItems}
-                msgsByIdMap={msgsByIdMap}
+                msgsByIdMap={threadQuotedById}
                 membersById={membersById}
                 loadingOlder={loadingOlder}
-                hasMoreOlder={hasMoreOlder}
-                onLoadOlder={() => void loadOlderMessages()}
-                onDeleteInternalNote={(id) => void handleDeleteInternalNote(id)}
+                hasMoreOlder={hasMoreOlderActive}
+                onLoadOlder={onLoadOlderStable}
+                onDeleteInternalNote={handleDeleteInternalNote}
                 onReplyMsg={handleReplyMsg}
                 onJumpToMessage={jumpToQuotedMessage}
-                onRetryFailedMessage={retryFailedMessage}
+                onRetryFailedMessage={onRetryFailedMessageStable}
                 onConfirmAction={confirmInboxAction}
                 inChatSearchOpen={inChatSearchOpen}
                 inChatQuery={inChatQuery}
@@ -3497,32 +3687,32 @@ function ConversasPage() {
                 channel={activeChannel}
                 templates={templates}
                 quickReplies={quickReplies}
-                onQuickRepliesChanged={() => void reloadQuickReplies()}
+                onQuickRepliesChanged={onReloadQuickRepliesStable}
                 sending={sending}
-                onSendText={(txt) => void sendMsg(txt)}
+                onSendText={onSendTextStable}
                 members={members}
                 onSendInternalNote={handleSendInternalNote}
-                onRefreshRecent={companyId ? () => void refreshRecent(companyId) : undefined}
+                onRefreshRecent={companyId ? onRefreshRecentStable : undefined}
                 companyId={companyId ?? ""}
                 iaAtiva={activeIsGrupo ? false : iaRespondeAqui}
                 groupReadOnly={activeIsGrupo && Boolean(groupPrefs.groups[active]?.readOnly)}
-                onOpenGroupSettings={activeIsGrupo ? () => setShowDetails(true) : undefined}
+                onOpenGroupSettings={activeIsGrupo ? onOpenGroupSettingsStable : undefined}
                 canTakeAssigned={canTakeAssigned}
                 takingChat={takingChat}
                 loadingCard={loadingActiveCard}
-                onAssumir={() => void assumir()}
-                onPauseIa={() => void toggleIa(false)}
-                onEncaminhar={activeIsGrupo ? undefined : canTransfer ? () => setEncaminharOpen(true) : undefined}
+                onAssumir={onAssumirStable}
+                onPauseIa={onPauseIaStable}
+                onEncaminhar={activeIsGrupo ? undefined : canTransfer ? onOpenEncaminharStable : undefined}
                 ownerId={activeIsGrupo ? (userId ?? null) : activeCard?.owner_id ?? null}
                 currentUserId={userId ?? null}
-                ownerNome={members.find((m) => m.user_id === activeCard?.owner_id)?.nome || "Humano"}
+                ownerNome={activeOwnerNome}
                 replyTo={effectiveReplyTo}
                 onCancelReply={handleCancelReply}
                 agentTraits={agentConfig?.avatar_traits}
                 agentAvatarUrl={agentConfig?.avatar_url}
                 scheduleTarget={composerScheduleTarget}
-                onLocalMedia={addLocalMedia}
-                onLocalMediaFail={removeLocalMsg}
+                onLocalMedia={onLocalMediaStable}
+                onLocalMediaFail={onLocalMediaFailStable}
                 instances={instances}
                 activeSendInstance={activeSendInstance}
                 stickyInstance={stickyInstance}
@@ -3530,7 +3720,7 @@ function ConversasPage() {
                 isLineDisconnected={isLineDisconnected}
                 otherConnectedWa={otherConnectedWa}
                 canManageConnection={canManageConnection}
-                onNotifyAdmin={handleNotifyDisconnectedAdmin}
+                onNotifyAdmin={onNotifyAdminStable}
                 onSelectInstance={handleSelectInstance}
                 lastIncomingAt={composerLastIncomingAt}
               />
@@ -3552,31 +3742,15 @@ function ConversasPage() {
           stages={stages}
           members={members}
           operationalMode={operationalMode}
-          sheetDrag={sheetDrag}
-          sheetDragging={sheetDragging}
-          onSheetPointerDown={onSheetPointerDown}
-          onSheetPointerMove={onSheetPointerMove}
-          onSheetPointerUp={onSheetPointerUp}
-          onRefreshGroups={() => {
-            void listarGruposFn()
-              .then((g: any) => setGrupos(Array.isArray(g) ? g : []))
-              .catch(() => {});
-          }}
-          onLeftGroup={(leftJid) => {
-            setGrupos((prev) => prev.filter((x) => x.jid !== leftJid));
-            if (active === leftJid) setActive(null);
-            setShowDetails(false);
-          }}
-          onOpenPrivate={(numero, nome) => {
-            setActive(numero);
-            setCards((current) =>
-              current[numero] ? current : { ...current, [numero]: { numero, nome, company_id: companyId } as any },
-            );
-            setShowDetails(false);
-          }}
-          onRefreshLeadData={(cid) => void refreshLeadData(cid)}
+          onRefreshGroups={onRefreshGroupsVoidStable}
+          onLeftGroup={onLeftGroupStable}
+          onOpenPrivate={onOpenPrivateStable}
+          onRefreshLeadData={onRefreshLeadDataStable}
         />
       </div>
+
+      {/* Sempre montado para abrir imagens/vídeos/PDFs no primeiro clique */}
+      <MediaLightbox />
 
       {(Boolean(drawerCard) ||
         newConvOpen ||
@@ -3595,7 +3769,7 @@ function ConversasPage() {
             stages={stages}
             members={members}
             operationalMode={operationalMode}
-            onRefreshLeadData={(cid) => void refreshLeadData(cid)}
+            onRefreshLeadData={onRefreshLeadDataStable}
             newConvOpen={newConvOpen}
             setNewConvOpen={setNewConvOpen}
             contactPickerOpen={contactPickerOpen}
@@ -3608,12 +3782,8 @@ function ConversasPage() {
             }}
             finalizarDialogOpen={finalizarDialogOpen}
             setFinalizarDialogOpen={setFinalizarDialogOpen}
-            relatorio={relatorio}
-            setRelatorio={setRelatorio}
-            relatorioLoading={relatorioLoading}
-            setRelatorioLoading={setRelatorioLoading}
             onSuggestRelatorio={(numero) => sugerirRelatorioFn({ data: { numero, language } })}
-            onFinalizar={(keepOwner) => (operationalMode ? finalizarComRelatorio(keepOwner) : finalizar(keepOwner))}
+            onFinalizar={(keepOwner, relatorioData) => (operationalMode ? finalizarComRelatorio(keepOwner, relatorioData) : finalizar(keepOwner))}
             resumoOpen={resumoOpen}
             setResumoOpen={setResumoOpen}
             resumoLoading={resumoLoading}
@@ -3624,8 +3794,6 @@ function ConversasPage() {
             sentRes={sentRes}
             takeConfirmOpen={takeConfirmOpen}
             setTakeConfirmOpen={setTakeConfirmOpen}
-            takeConfirmReason={takeConfirmReason}
-            setTakeConfirmReason={setTakeConfirmReason}
             takingChat={takingChat}
             setTakingChat={setTakingChat}
             onConfirmTakeChat={(reason) => assumir({ reason, skipConfirm: true })}

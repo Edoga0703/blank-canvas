@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  applyCardUpdatesBatch,
+  applyMessageUpdatesBatch,
   compareIsoDesc,
+  findLatestIncomingMessageAt,
   insertMessageSorted,
   pruneMessagesMemory,
   reconcileOptimisticMessage,
@@ -131,5 +134,64 @@ describe("conversas-helpers", () => {
     const keep10 = pruneMessagesMemory(msgs, "584121234586", 20, 5, 25);
     expect(keep10.didPrune).toBe(true);
     expect(keep10.pruned.filter((m) => m.numero === "584149999999")).toHaveLength(5);
+  });
+
+  it("applyMessageUpdatesBatch avoids re-renders on ghost/no-op UPDATEs and batches INSERT+UPDATE cleanly", () => {
+    type ExtMsg = BasicChatMsg & { status_envio?: string | null };
+    const initial: ExtMsg[] = [
+      { id: "m2", numero: "58412", direcao: "saida", texto: "Dos", created_at: "2026-12-26T10:02:00.000Z", status_envio: "enviado" },
+      { id: "m1", numero: "58412", direcao: "entrada", texto: "Uno", created_at: "2026-12-26T10:01:00.000Z", status_envio: null },
+    ];
+
+    // Ghost UPDATE for a message not in memory -> exact same array reference (0 re-renders)
+    const ghost = applyMessageUpdatesBatch(initial, [], [{ id: "m-unknown", status_envio: "lido" }]);
+    expect(ghost).toBe(initial);
+
+    // No-op UPDATE with identical field value -> exact same array reference
+    const noop = applyMessageUpdatesBatch(initial, [], [{ id: "m2", status_envio: "enviado" }]);
+    expect(noop).toBe(initial);
+
+    // Real batch: 1 INSERT + 1 status UPDATE applied in a single pass
+    const m3: ExtMsg = { id: "m3", numero: "58499", direcao: "entrada", texto: "Tres", created_at: "2026-12-26T10:03:00.000Z" };
+    const updated = applyMessageUpdatesBatch(initial, [m3], [{ id: "m2", status_envio: "lido" }]);
+    expect(updated).not.toBe(initial);
+    expect(updated.map((x) => x.id)).toEqual(["m3", "m2", "m1"]);
+    expect(updated.find((x) => x.id === "m2")?.status_envio).toBe("lido");
+  });
+
+  it("applyCardUpdatesBatch preserves reference on no-op updates and applies upserts/deletes cleanly", () => {
+    const prev: Record<string, { id: string; numero: string; nome: string; stage_id?: string | null }> = {
+      "58412": { id: "c1", numero: "58412", nome: "Ana", stage_id: "s1" },
+      "58414": { id: "c2", numero: "58414", nome: "Luis", stage_id: "s1" },
+    };
+
+    // Identical fields -> exact same reference
+    const noop = applyCardUpdatesBatch(prev, [{ id: "c1", numero: "58412", nome: "Ana", stage_id: "s1" }], []);
+    expect(noop).toBe(prev);
+
+    // Real change + delete
+    const next = applyCardUpdatesBatch(
+      prev,
+      [{ id: "c1", numero: "58412", nome: "Ana Maria", stage_id: "s2" }],
+      [{ id: "c2" }],
+    );
+    expect(next).not.toBe(prev);
+    expect(next["58412"]?.nome).toBe("Ana Maria");
+    expect(next["58414"]).toBeUndefined();
+  });
+
+  it("findLatestIncomingMessageAt returns newest incoming timestamp of active ASC thread respecting instance", () => {
+    const threadAsc = [
+      { direcao: "entrada", created_at: "2026-12-20T08:00:00.000Z", instance_id: "inst-1" },
+      { direcao: "saida", created_at: "2026-12-20T08:05:00.000Z", instance_id: "inst-1" },
+      { direcao: "entrada", created_at: "2026-12-26T15:00:00.000Z", instance_id: "inst-1" },
+      { direcao: "entrada", created_at: "2026-12-26T16:00:00.000Z", instance_id: "inst-2" },
+      { direcao: "saida", created_at: "2026-12-26T16:05:00.000Z", instance_id: "inst-2" },
+    ];
+
+    expect(findLatestIncomingMessageAt(threadAsc, "inst-1")).toBe("2026-12-26T15:00:00.000Z");
+    expect(findLatestIncomingMessageAt(threadAsc, "inst-2")).toBe("2026-12-26T16:00:00.000Z");
+    expect(findLatestIncomingMessageAt(threadAsc, null)).toBe("2026-12-26T16:00:00.000Z");
+    expect(findLatestIncomingMessageAt([], "inst-1")).toBeNull();
   });
 });

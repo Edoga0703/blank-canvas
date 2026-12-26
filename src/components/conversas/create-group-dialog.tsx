@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -8,14 +9,6 @@ import { useLanguage } from "@/lib/i18n/context";
 export interface CreateGroupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  newGroupName: string;
-  setNewGroupName: (v: string) => void;
-  newGroupNumbers: string;
-  setNewGroupNumbers: (v: string) => void;
-  newGroupDesc: string;
-  setNewGroupDesc: (v: string) => void;
-  creatingGroup: boolean;
-  setCreatingGroup: (v: boolean) => void;
   onCreateGroup: (payload: { nome: string; participantes: string[]; descricao?: string }) => Promise<{ jid?: string } | null | undefined>;
   onRefreshGroups: () => Promise<void>;
   onSelectActive: (jid: string) => void;
@@ -24,19 +17,15 @@ export interface CreateGroupDialogProps {
 export function CreateGroupDialog({
   open,
   onOpenChange,
-  newGroupName,
-  setNewGroupName,
-  newGroupNumbers,
-  setNewGroupNumbers,
-  newGroupDesc,
-  setNewGroupDesc,
-  creatingGroup,
-  setCreatingGroup,
   onCreateGroup,
   onRefreshGroups,
   onSelectActive,
 }: CreateGroupDialogProps) {
   const { t } = useLanguage();
+  const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupNumbers, setNewGroupNumbers] = useState("");
+  const [newGroupDesc, setNewGroupDesc] = useState("");
+  const [creatingGroup, setCreatingGroup] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

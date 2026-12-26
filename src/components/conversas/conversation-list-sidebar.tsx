@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense } from "react";
+import { lazy, memo, Suspense, useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Ban,
@@ -155,14 +155,6 @@ export interface ConversationListSidebarProps {
   onSyncGrupos: () => Promise<void>;
   createGroupOpen: boolean;
   setCreateGroupOpen: (v: boolean) => void;
-  newGroupName: string;
-  setNewGroupName: (v: string) => void;
-  newGroupNumbers: string;
-  setNewGroupNumbers: (v: string) => void;
-  newGroupDesc: string;
-  setNewGroupDesc: (v: string) => void;
-  creatingGroup: boolean;
-  setCreatingGroup: (v: boolean) => void;
   onCreateGroup: (payload: { nome: string; participantes: string[]; descricao?: string }) => Promise<{ jid?: string } | null | undefined>;
   onRefreshGroups: () => Promise<void>;
   groupPrefs: { silenceGroupNotifications: boolean; groups: Record<string, { hidden?: boolean; readOnly?: boolean; muted?: boolean }> };
@@ -250,14 +242,6 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
   onSyncGrupos,
   createGroupOpen,
   setCreateGroupOpen,
-  newGroupName,
-  setNewGroupName,
-  newGroupNumbers,
-  setNewGroupNumbers,
-  newGroupDesc,
-  setNewGroupDesc,
-  creatingGroup,
-  setCreatingGroup,
   onCreateGroup,
   onRefreshGroups,
   groupPrefs,
@@ -288,262 +272,37 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
 }: ConversationListSidebarProps) {
   const { t, tr } = useLanguage();
 
-  const renderConversationRow = (c: ConversationRowItem) => {
-    const conversaEhGrupo = isGrupo(c.numero);
-    const grupo = conversaEhGrupo ? grupos.find((g) => g.jid === c.numero) : undefined;
-    const on = c.numero === active;
-    const u = unread[c.numero] ?? 0;
-    const iaAtiva = !(pauses[c.numero] ?? false);
-    const card = cards[c.numero];
-    const conversationSector =
-      operationalManager && card?.department_id
-        ? sectors.find((sector) => sector.id === card.department_id)
-        : undefined;
-    const stage = card?.stage_id ? stages.find((s) => s.id === card.stage_id) : null;
-    const isMine = card?.owner_id === userId;
-    const transferidaPelaIa = usaIa && !iaAtiva && !card?.owner_id;
-    const precisaAtender = !on && u > 0;
-    const rowInst = c.lastNonFailedInstanceId
-      ? instances.find((inst) => inst.id === c.lastNonFailedInstanceId)
-      : undefined;
-    const rowInstOffline = Boolean(
-      rowInst && ((rowInst.status !== "connected" && rowInst.status !== "open") || rowInst.paused),
-    );
+  const stagesById = useMemo(() => {
+    const map = new Map<string, StageWithTipo>();
+    for (const s of stages) map.set(s.id, s);
+    return map;
+  }, [stages]);
 
-    return (
-      <li key={c.numero}>
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => setActive(c.numero)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setActive(c.numero);
-            }
-          }}
-          aria-current={on ? "true" : undefined}
-          className={`cc-contact relative w-full text-left flex gap-3 px-4 py-3 border-b border-border/70 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
-            on
-              ? "bg-accent/80"
-              : precisaAtender
-                ? "bg-card hover:bg-muted"
-                : "hover:bg-[color:var(--panel-2)]"
-          }`}
-        >
-          {on && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[color:var(--brand)]" />}
-          <div className="cc-avatar relative size-[42px] shrink-0 self-start group">
-            <InitialsAvatar
-              name={grupo?.nome || c.nome || c.numero}
-              size={42}
-              src={grupo?.foto_url ?? card?.foto_url ?? undefined}
-            />
-            {!conversaEhGrupo && iaAtiva && (
-              <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-[color:var(--brand)] text-white">
-                <Bot className="size-2.5" />
-              </span>
-            )}
-            <ChannelBadge canal={getChannel(card, c.last, c.fallbackMsgs)} parentSize={42} />
-          </div>
-          <div className="min-w-0 flex-1 flex flex-col gap-1 relative group/item">
-            <div className="flex items-baseline justify-between gap-2">
-              <span
-                className={`flex min-w-0 items-center gap-1.5 truncate text-[14.5px] ${
-                  precisaAtender ? "font-bold text-foreground" : "font-semibold"
-                }`}
-              >
-                {conversationSector && (
-                  <span
-                    className="size-2 shrink-0 rounded-full ring-2 ring-background"
-                    style={{ backgroundColor: conversationSector.cor || "var(--brand)" }}
-                    title={conversationSector.nome}
-                  />
-                )}
-                <span className="truncate">
-                  {grupo?.nome || c.nome || (conversaEhGrupo ? "Grupo do WhatsApp" : c.numero)}
-                </span>
-                {conversaEhGrupo && shouldMuteGroupNotification(companyId, c.numero) && (
-                  <span title="Notificaciones silenciadas" className="shrink-0">
-                    <BellOff className="size-3 text-amber-600" />
-                  </span>
-                )}
-                {conversaEhGrupo && groupPrefs.groups[c.numero]?.readOnly && (
-                  <span title="Solo lectura" className="shrink-0">
-                    <Lock className="size-3 text-muted-foreground" />
-                  </span>
-                )}
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0 justify-end">
-                {u > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-primary text-primary-foreground text-[10.5px] font-bold grid place-items-center shrink-0">
-                    {u > 99 ? "99+" : u}
-                  </span>
-                )}
-                <span
-                  className={`text-[10.5px] whitespace-nowrap ${
-                    precisaAtender ? "text-[color:var(--brand-strong)] font-semibold" : "text-muted-foreground"
-                  }`}
-                >
-                  {formatListTimestamp(c.last.created_at)}
-                </span>
-                <div className="flex items-center opacity-60 lg:opacity-0 lg:group-hover/item:opacity-100 transition-opacity">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={(e) => e.stopPropagation()}
-                        className="size-5 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground transition-colors"
-                        aria-label={t("chat.options", undefined, "Opciones")}
-                      >
-                        <ChevronDown className="size-3.5" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" sideOffset={8} className="w-40 rounded-xl shadow-lg border-[color:var(--hairline)]">
-                      <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onMarkUnread(c.numero);
-                        }}
-                      >
-                        <MessageSquareText className="size-3.5 mr-2" />{" "}
-                        {t("chat.mark_unread", undefined, "Marcar como no leída")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRunAction(c.numero, (card as any)?.archived_at ? "desarquivar" : "arquivar");
-                        }}
-                      >
-                        <Package className="size-3.5 mr-2" />{" "}
-                        {(card as any)?.archived_at
-                          ? tr("Desarchivar", "Desarquivar", "Unarchive")
-                          : t("chat.archive", undefined, tr("Archivar", "Arquivar", "Archive"))}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRunAction(c.numero, pauses[c.numero] ? "desbloquear" : "bloquear");
-                        }}
-                      >
-                        <Ban className="size-3.5 mr-2" />{" "}
-                        {pauses[c.numero]
-                          ? t("chat.unblock", undefined, tr("Desbloquear", "Desbloquear", "Unblock"))
-                          : t("chat.block", undefined, tr("Bloquear", "Bloquear", "Block"))}
-                      </DropdownMenuItem>
-                      {canDeleteChats && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="text-red-500 focus:text-red-500 focus:bg-red-50"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void onConfirmAction({
-                                title: t("chat.remove_from_system", undefined, "Quitar del sistema"),
-                                description: t(
-                                  "chat.confirm_remove_local",
-                                  { name: c.nome || c.numero },
-                                  `¿Quitar la conversación de "${c.nome || c.numero}" solo en el sistema Capiconversa?`,
-                                ),
-                                confirmLabel: t("chat.remove_from_system", undefined, "Quitar del sistema"),
-                                destructive: true,
-                              }).then((ok) => {
-                                if (ok) onRunAction(c.numero, "excluir_local");
-                              });
-                            }}
-                          >
-                            <Trash2 className="size-3.5 mr-2" /> {t("chat.remove_from_system", undefined, "Quitar del sistema")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="text-red-500 focus:text-red-500 focus:bg-red-50 font-semibold"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void onConfirmAction({
-                                title: t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp"),
-                                description: t(
-                                  "chat.confirm_delete_wa",
-                                  { name: c.nome || c.numero },
-                                  `ATENCIÓN: Acción IRREVERSIBLE.\n\n¿Eliminar la conversación de "${c.nome || c.numero}" en WhatsApp (teléfono) y en el sistema?`,
-                                ),
-                                confirmLabel: t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp"),
-                                destructive: true,
-                              }).then((ok) => {
-                                if (ok) onRunAction(c.numero, "excluir");
-                              });
-                            }}
-                          >
-                            <Trash className="size-3.5 mr-2" /> {t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp")}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-            </div>
+  const sectorsById = useMemo(() => {
+    const map = new Map<string, SectorOption>();
+    for (const s of sectors) map.set(s.id, s);
+    return map;
+  }, [sectors]);
 
-            <p
-              className={`text-[13px] truncate flex items-center gap-1 ${
-                precisaAtender ? "text-foreground/90 font-medium" : "text-muted-foreground"
-              }`}
-            >
-              {c.last.direcao === "saida" && <span className="font-semibold">{t("chat.you", undefined, "Tú:")} </span>}
-              {c.last.midia_tipo === "image" ? (
-                <>
-                  <ImageIcon className="size-3 shrink-0" />
-                  <span>{t("chat.media_image", undefined, "Imagen")}</span>
-                </>
-              ) : c.last.midia_tipo === "audio" ? (
-                <>
-                  <MicIcon className="size-3 shrink-0" />
-                  <span>{t("chat.media_audio", undefined, "Audio")}</span>
-                </>
-              ) : c.last.midia_tipo === "video" ? (
-                <>
-                  <VideoIcon className="size-3 shrink-0" />
-                  <span>{t("chat.media_video", undefined, "Video")}</span>
-                </>
-              ) : c.last.midia_tipo === "document" ? (
-                <>
-                  <FileText className="size-3 shrink-0" />
-                  <span>{t("chat.media_document", undefined, "Documento")}</span>
-                </>
-              ) : (
-                <span className="truncate">{cleanDisplayText(c.last.texto) || "…"}</span>
-              )}
-            </p>
+  const instancesById = useMemo(() => {
+    const map = new Map<string, InstanceItem>();
+    for (const inst of instances) map.set(inst.id, inst);
+    return map;
+  }, [instances]);
 
-            <div className="flex items-center flex-wrap gap-1 mt-0.5">
-              {!conversaEhGrupo && transferidaPelaIa && !on && (
-                <span className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-md bg-[color:var(--brand)] text-white text-[10.5px] font-bold">
-                  ⚡ {t("chat.ai_qualified_action", undefined, "Calificado por IA · atender")}
-                </span>
-              )}
-              {!conversaEhGrupo && isMine && (
-                <MiniChip tone="brand">
-                  <UserRound className="size-3" />
-                  {t("chat.you_badge", undefined, "Tú")}
-                </MiniChip>
-              )}
-              {conversaEhGrupo ? null : !pausesLoaded ? null : iaAtiva ? (
-                <MiniChip tone="ai">
-                  <Bot className="size-3" /> IA
-                </MiniChip>
-              ) : card?.owner_id ? (
-                <MiniChip tone="human">
-                  {members.find((m) => m.user_id === card.owner_id)?.nome ||
-                    t("chat.attendant", undefined, "Atendente")}
-                </MiniChip>
-              ) : (
-                <MiniChip tone="human">{t("chat.human", undefined, "Humano")}</MiniChip>
-              )}
-              {!conversaEhGrupo && stage && <StageChip nome={stage.nome} cor={stage.cor} />}
-              {!conversaEhGrupo && rowInstOffline && <MiniChip tone="warn">Offline</MiniChip>}
-            </div>
-          </div>
-        </div>
-      </li>
-    );
-  };
+  const gruposByJid = useMemo(() => {
+    const map = new Map<string, GrupoItem>();
+    for (const g of grupos) map.set(g.jid, g);
+    return map;
+  }, [grupos]);
+
+  const membersById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members) {
+      if (m.user_id && m.nome) map.set(m.user_id, m.nome);
+    }
+    return map;
+  }, [members]);
 
   const hasMoreInboxList = search
     ? conversations.length > visibleConversations.length
@@ -551,7 +310,47 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
 
   const conversationRows = (
     <>
-      {visibleConversations.map(renderConversationRow)}
+      {visibleConversations.map((c) => {
+        const conversaEhGrupo = isGrupo(c.numero);
+        const grupo = conversaEhGrupo ? gruposByJid.get(c.numero) : undefined;
+        const card = cards[c.numero];
+        const stage = card?.stage_id ? (stagesById.get(card.stage_id) ?? null) : null;
+        const sector = operationalManager && card?.department_id ? sectorsById.get(card.department_id) : undefined;
+        const rowInst = c.lastNonFailedInstanceId ? instancesById.get(c.lastNonFailedInstanceId) : undefined;
+        const rowInstOffline = Boolean(
+          rowInst && ((rowInst.status !== "connected" && rowInst.status !== "open") || rowInst.paused),
+        );
+        const ownerName = card?.owner_id ? (membersById.get(card.owner_id) ?? null) : null;
+        const isPaused = Boolean(pauses[c.numero]);
+        const isGroupMuted = conversaEhGrupo ? shouldMuteGroupNotification(companyId, c.numero) : false;
+        const isGroupReadOnly = conversaEhGrupo ? Boolean(groupPrefs.groups[c.numero]?.readOnly) : false;
+
+        return (
+          <ConversationRow
+            key={c.numero}
+            c={c}
+            isActive={c.numero === active}
+            unreadCount={unread[c.numero] ?? 0}
+            isPaused={isPaused}
+            pausesLoaded={pausesLoaded}
+            usaIa={usaIa}
+            card={card}
+            grupo={grupo}
+            stage={stage}
+            sector={sector}
+            ownerName={ownerName}
+            rowInstOffline={rowInstOffline}
+            isGroupMuted={isGroupMuted}
+            isGroupReadOnly={isGroupReadOnly}
+            userId={userId}
+            canDeleteChats={canDeleteChats}
+            onSelect={setActive}
+            onMarkUnread={onMarkUnread}
+            onRunAction={onRunAction}
+            onConfirmAction={onConfirmAction}
+          />
+        );
+      })}
       {hasMoreInboxList && (
         <li ref={inboxMoreSentinelRef} className="p-3 text-center">
           <div className="inline-flex items-center justify-center gap-2 text-xs text-muted-foreground py-1">
@@ -987,17 +786,9 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
           <CreateGroupDialog
             open={createGroupOpen}
             onOpenChange={setCreateGroupOpen}
-            newGroupName={newGroupName}
-            setNewGroupName={setNewGroupName}
-            newGroupNumbers={newGroupNumbers}
-            setNewGroupNumbers={setNewGroupNumbers}
-            newGroupDesc={newGroupDesc}
-            setNewGroupDesc={setNewGroupDesc}
-            creatingGroup={creatingGroup}
-            setCreatingGroup={setCreatingGroup}
             onCreateGroup={onCreateGroup}
             onRefreshGroups={onRefreshGroups}
-            onSelectActive={(jid) => setActive(jid)}
+            onSelectActive={setActive}
           />
         </Suspense>
       )}
@@ -1180,5 +971,296 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
         </ul>
       )}
     </aside>
+  );
+});
+
+const ROW_CV_STYLE: React.CSSProperties = {
+  contentVisibility: "auto",
+  containIntrinsicSize: "0 76px",
+};
+
+interface ConversationRowProps {
+  c: ConversationRowItem;
+  isActive: boolean;
+  unreadCount: number;
+  isPaused: boolean;
+  pausesLoaded: boolean;
+  usaIa: boolean;
+  card?: LeadCard;
+  grupo?: GrupoItem;
+  stage: StageWithTipo | null;
+  sector?: SectorOption;
+  ownerName: string | null;
+  rowInstOffline: boolean;
+  isGroupMuted: boolean;
+  isGroupReadOnly: boolean;
+  userId: string;
+  canDeleteChats: boolean;
+  onSelect: (numero: string | null) => void;
+  onMarkUnread: (numero: string) => void;
+  onRunAction: (numero: string, action: string) => void;
+  onConfirmAction: (opts: { title: string; description: string; confirmLabel?: string; destructive?: boolean }) => Promise<boolean>;
+}
+
+const ConversationRow = memo(function ConversationRow({
+  c,
+  isActive: on,
+  unreadCount: u,
+  isPaused,
+  pausesLoaded,
+  usaIa,
+  card,
+  grupo,
+  stage,
+  sector: conversationSector,
+  ownerName,
+  rowInstOffline,
+  isGroupMuted,
+  isGroupReadOnly,
+  userId,
+  canDeleteChats,
+  onSelect,
+  onMarkUnread,
+  onRunAction,
+  onConfirmAction,
+}: ConversationRowProps) {
+  const { t, tr } = useLanguage();
+  const conversaEhGrupo = isGrupo(c.numero);
+  const iaAtiva = !isPaused;
+  const isMine = card?.owner_id === userId;
+  const transferidaPelaIa = usaIa && !iaAtiva && !card?.owner_id;
+  const precisaAtender = !on && u > 0;
+
+  return (
+    <li style={ROW_CV_STYLE}>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(c.numero)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(c.numero);
+          }
+        }}
+        aria-current={on ? "true" : undefined}
+        className={`cc-contact relative w-full text-left flex gap-3 px-4 py-3 border-b border-border/70 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
+          on
+            ? "bg-accent/80"
+            : precisaAtender
+              ? "bg-card hover:bg-muted"
+              : "hover:bg-[color:var(--panel-2)]"
+        }`}
+      >
+        {on && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[color:var(--brand)]" />}
+        <div className="cc-avatar relative size-[42px] shrink-0 self-start group">
+          <InitialsAvatar
+            name={grupo?.nome || c.nome || c.numero}
+            size={42}
+            src={grupo?.foto_url ?? card?.foto_url ?? undefined}
+          />
+          {!conversaEhGrupo && iaAtiva && (
+            <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full border-2 border-background bg-[color:var(--brand)] text-white">
+              <Bot className="size-2.5" />
+            </span>
+          )}
+          <ChannelBadge canal={getChannel(card, c.last, c.fallbackMsgs)} parentSize={42} />
+        </div>
+        <div className="min-w-0 flex-1 flex flex-col gap-1 relative group/item">
+          <div className="flex items-baseline justify-between gap-2">
+            <span
+              className={`flex min-w-0 items-center gap-1.5 truncate text-[14.5px] ${
+                precisaAtender ? "font-bold text-foreground" : "font-semibold"
+              }`}
+            >
+              {conversationSector && (
+                <span
+                  className="size-2 shrink-0 rounded-full ring-2 ring-background"
+                  style={{ backgroundColor: conversationSector.cor || "var(--brand)" }}
+                  title={conversationSector.nome}
+                />
+              )}
+              <span className="truncate">
+                {grupo?.nome || c.nome || (conversaEhGrupo ? "Grupo do WhatsApp" : c.numero)}
+              </span>
+              {conversaEhGrupo && isGroupMuted && (
+                <span title="Notificaciones silenciadas" className="shrink-0">
+                  <BellOff className="size-3 text-amber-600" />
+                </span>
+              )}
+              {conversaEhGrupo && isGroupReadOnly && (
+                <span title="Solo lectura" className="shrink-0">
+                  <Lock className="size-3 text-muted-foreground" />
+                </span>
+              )}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0 justify-end">
+              {u > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-primary text-primary-foreground text-[10.5px] font-bold grid place-items-center shrink-0">
+                  {u > 99 ? "99+" : u}
+                </span>
+              )}
+              <span
+                className={`text-[10.5px] whitespace-nowrap ${
+                  precisaAtender ? "text-[color:var(--brand-strong)] font-semibold" : "text-muted-foreground"
+                }`}
+              >
+                {formatListTimestamp(c.last.created_at)}
+              </span>
+              <div className="flex items-center opacity-60 lg:opacity-0 lg:group-hover/item:opacity-100 transition-opacity">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      className="size-5 flex items-center justify-center rounded-full hover:bg-muted text-muted-foreground transition-colors"
+                      aria-label={t("chat.options", undefined, "Opciones")}
+                    >
+                      <ChevronDown className="size-3.5" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" sideOffset={8} className="w-40 rounded-xl shadow-lg border-[color:var(--hairline)]">
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onMarkUnread(c.numero);
+                      }}
+                    >
+                      <MessageSquareText className="size-3.5 mr-2" />{" "}
+                      {t("chat.mark_unread", undefined, "Marcar como no leída")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRunAction(c.numero, (card as any)?.archived_at ? "desarquivar" : "arquivar");
+                      }}
+                    >
+                      <Package className="size-3.5 mr-2" />{" "}
+                      {(card as any)?.archived_at
+                        ? tr("Desarchivar", "Desarquivar", "Unarchive")
+                        : t("chat.archive", undefined, tr("Archivar", "Arquivar", "Archive"))}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRunAction(c.numero, isPaused ? "desbloquear" : "bloquear");
+                      }}
+                    >
+                      <Ban className="size-3.5 mr-2" />{" "}
+                      {isPaused
+                        ? t("chat.unblock", undefined, tr("Desbloquear", "Desbloquear", "Unblock"))
+                        : t("chat.block", undefined, tr("Bloquear", "Bloquear", "Block"))}
+                    </DropdownMenuItem>
+                    {canDeleteChats && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className="text-red-500 focus:text-red-500 focus:bg-red-50"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void onConfirmAction({
+                              title: t("chat.remove_from_system", undefined, "Quitar del sistema"),
+                              description: t(
+                                "chat.confirm_remove_local",
+                                { name: c.nome || c.numero },
+                                `¿Quitar la conversación de "${c.nome || c.numero}" solo en el sistema Capiconversa?`,
+                              ),
+                              confirmLabel: t("chat.remove_from_system", undefined, "Quitar del sistema"),
+                              destructive: true,
+                            }).then((ok) => {
+                              if (ok) onRunAction(c.numero, "excluir_local");
+                            });
+                          }}
+                        >
+                          <Trash2 className="size-3.5 mr-2" /> {t("chat.remove_from_system", undefined, "Quitar del sistema")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-red-500 focus:text-red-500 focus:bg-red-50 font-semibold"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void onConfirmAction({
+                              title: t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp"),
+                              description: t(
+                                "chat.confirm_delete_wa",
+                                { name: c.nome || c.numero },
+                                `ATENCIÓN: Acción IRREVERSIBLE.\n\n¿Eliminar la conversación de "${c.nome || c.numero}" en WhatsApp (teléfono) y en el sistema?`,
+                              ),
+                              confirmLabel: t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp"),
+                              destructive: true,
+                            }).then((ok) => {
+                              if (ok) onRunAction(c.numero, "excluir");
+                            });
+                          }}
+                        >
+                          <Trash className="size-3.5 mr-2" /> {t("chat.delete_on_whatsapp", undefined, "Eliminar en WhatsApp")}
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+          </div>
+
+          <p
+            className={`text-[13px] truncate flex items-center gap-1 ${
+              precisaAtender ? "text-foreground/90 font-medium" : "text-muted-foreground"
+            }`}
+          >
+            {c.last.direcao === "saida" && <span className="font-semibold">{t("chat.you", undefined, "Tú:")} </span>}
+            {c.last.midia_tipo === "image" ? (
+              <>
+                <ImageIcon className="size-3 shrink-0" />
+                <span>{t("chat.media_image", undefined, "Imagen")}</span>
+              </>
+            ) : c.last.midia_tipo === "audio" ? (
+              <>
+                <MicIcon className="size-3 shrink-0" />
+                <span>{t("chat.media_audio", undefined, "Audio")}</span>
+              </>
+            ) : c.last.midia_tipo === "video" ? (
+              <>
+                <VideoIcon className="size-3 shrink-0" />
+                <span>{t("chat.media_video", undefined, "Video")}</span>
+              </>
+            ) : c.last.midia_tipo === "document" ? (
+              <>
+                <FileText className="size-3 shrink-0" />
+                <span>{t("chat.media_document", undefined, "Documento")}</span>
+              </>
+            ) : (
+              <span className="truncate">{cleanDisplayText(c.last.texto) || "…"}</span>
+            )}
+          </p>
+
+          <div className="flex items-center flex-wrap gap-1 mt-0.5">
+            {!conversaEhGrupo && transferidaPelaIa && !on && (
+              <span className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-md bg-[color:var(--brand)] text-white text-[10.5px] font-bold">
+                ⚡ {t("chat.ai_qualified_action", undefined, "Calificado por IA · atender")}
+              </span>
+            )}
+            {!conversaEhGrupo && isMine && (
+              <MiniChip tone="brand">
+                <UserRound className="size-3" />
+                {t("chat.you_badge", undefined, "Tú")}
+              </MiniChip>
+            )}
+            {conversaEhGrupo ? null : !pausesLoaded ? null : iaAtiva ? (
+              <MiniChip tone="ai">
+                <Bot className="size-3" /> IA
+              </MiniChip>
+            ) : card?.owner_id ? (
+              <MiniChip tone="human">
+                {ownerName || t("chat.attendant", undefined, "Agente")}
+              </MiniChip>
+            ) : (
+              <MiniChip tone="human">{t("chat.human", undefined, "Humano")}</MiniChip>
+            )}
+            {!conversaEhGrupo && stage && <StageChip nome={stage.nome} cor={stage.cor} />}
+            {!conversaEhGrupo && rowInstOffline && <MiniChip tone="warn">Offline</MiniChip>}
+          </div>
+        </div>
+      </div>
+    </li>
   );
 });

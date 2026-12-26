@@ -170,3 +170,121 @@ export function pruneMessagesMemory<T extends { numero: string; created_at: stri
     didPrune: pruned.length < list.length,
   };
 }
+
+/**
+ * Aplica em lote eventos INSERT e UPDATE recebidos via Realtime sobre a lista de mensagens.
+ * - Ignora UPDATEs cujo `id` não está carregado em memória (evita re-renders fantasmas em recibos).
+ * - Ignora UPDATEs sem mudança real de valores (shallow compare por chave).
+ * - Preserva a referência exata do array `list` quando nada mudou (0 re-renders).
+ */
+export function applyMessageUpdatesBatch<T extends BasicChatMsg>(
+  list: T[],
+  inserts: T[],
+  updates: Array<Partial<T> & { id: string }>,
+): T[] {
+  let next = list;
+
+  for (const ins of inserts) {
+    next = reconcileOptimisticMessage(next, ins);
+  }
+
+  if (updates.length === 0) return next;
+
+  let cloned = next !== list;
+  const idxById = new Map<string, number>();
+  for (let i = 0; i < next.length; i++) {
+    idxById.set(next[i].id, i);
+  }
+
+  for (const upd of updates) {
+    const idx = idxById.get(upd.id);
+    if (idx === undefined) continue;
+    const cur = next[idx];
+    let changed = false;
+    for (const k of Object.keys(upd) as Array<keyof T>) {
+      if (upd[k] !== undefined && cur[k] !== upd[k]) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) continue;
+    if (!cloned) {
+      next = next.slice();
+      cloned = true;
+    }
+    next[idx] = { ...cur, ...upd };
+  }
+
+  return next;
+}
+
+/**
+ * Aplica em lote eventos UPSERT e DELETE de `crm_cards` recebidos via Realtime.
+ * - Evita clonar o mapa inteiro quando um UPDATE não altera nenhum campo já armazenado.
+ * - Preserva a referência exata de `prev` quando nada mudou (0 re-renders).
+ */
+export function applyCardUpdatesBatch<T extends Record<string, any>>(
+  prev: Record<string, T>,
+  upserts: T[],
+  deletes: Array<{ id?: string | null; numero?: string | null }>,
+): Record<string, T> {
+  if (upserts.length === 0 && deletes.length === 0) return prev;
+  let next: Record<string, T> | null = null;
+  const getTarget = () => {
+    if (!next) next = { ...prev };
+    return next;
+  };
+
+  for (const del of deletes) {
+    const current = next ?? prev;
+    if (del.numero && current[del.numero]) {
+      delete getTarget()[del.numero];
+    } else if (del.id) {
+      for (const [k, v] of Object.entries(current)) {
+        if (v?.id === del.id) {
+          delete getTarget()[k];
+        }
+      }
+    }
+  }
+
+  for (const row of upserts) {
+    const key = row?.numero;
+    if (!key) continue;
+    const current = next ?? prev;
+    const old = current[key];
+    if (old) {
+      let changed = false;
+      for (const k of Object.keys(row)) {
+        if (old[k] !== row[k]) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) continue;
+    }
+    getTarget()[key] = old ? { ...old, ...row } : row;
+  }
+
+  return next ?? prev;
+}
+
+/**
+ * Retorna o `created_at` da mensagem de entrada MAIS RECENTE do thread ativo
+ * (ordenado cronologicamente ASC), respeitando a instância de envio quando aplicável.
+ * Corrige o cálculo da janela de 24h do WhatsApp Cloud API.
+ */
+export function findLatestIncomingMessageAt<
+  T extends { direcao: string; created_at: string; instance_id?: string | null },
+>(threadAsc: T[], activeInstanceId: string | null): string | null {
+  for (let i = threadAsc.length - 1; i >= 0; i--) {
+    const m = threadAsc[i];
+    if (
+      m.direcao === "entrada" &&
+      (!activeInstanceId || !m.instance_id || m.instance_id === activeInstanceId)
+    ) {
+      return m.created_at;
+    }
+  }
+  return null;
+}

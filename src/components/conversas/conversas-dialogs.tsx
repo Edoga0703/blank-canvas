@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Gauge, Hand, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/sonner";
-import { MediaLightbox } from "@/components/chat/media-lightbox";
 import { LeadDrawer, type LeadCard, type Member } from "@/components/crm/lead-drawer";
 import {
   ContactPickerDialog,
@@ -28,6 +28,14 @@ export interface RelatorioState {
   pendenteCom: string;
   aiSugerido: boolean;
 }
+
+const EMPTY_RELATORIO: RelatorioState = {
+  solicitacao: "",
+  resolucao: "",
+  situacao: "pendente",
+  pendenteCom: "",
+  aiSugerido: false,
+};
 
 export interface ConversasDialogsProps {
   companyId?: string;
@@ -46,12 +54,8 @@ export interface ConversasDialogsProps {
   onStartConversation: (numero: string, nome?: string | null) => void;
   finalizarDialogOpen: boolean;
   setFinalizarDialogOpen: (v: boolean) => void;
-  relatorio: RelatorioState;
-  setRelatorio: React.Dispatch<React.SetStateAction<RelatorioState>>;
-  relatorioLoading: boolean;
-  setRelatorioLoading: (v: boolean) => void;
   onSuggestRelatorio: (numero: string) => Promise<Partial<RelatorioState>>;
-  onFinalizar: (keepOwner: boolean) => Promise<unknown>;
+  onFinalizar: (keepOwner: boolean, relatorio?: RelatorioState) => Promise<boolean | void>;
   resumoOpen: boolean;
   setResumoOpen: (v: boolean) => void;
   resumoLoading: boolean;
@@ -62,8 +66,6 @@ export interface ConversasDialogsProps {
   sentRes: any;
   takeConfirmOpen: boolean;
   setTakeConfirmOpen: (v: boolean) => void;
-  takeConfirmReason: string;
-  setTakeConfirmReason: (v: string) => void;
   takingChat: boolean;
   setTakingChat: (v: boolean) => void;
   onConfirmTakeChat: (reason?: string) => Promise<void>;
@@ -86,10 +88,6 @@ export function ConversasDialogs({
   onStartConversation,
   finalizarDialogOpen,
   setFinalizarDialogOpen,
-  relatorio,
-  setRelatorio,
-  relatorioLoading,
-  setRelatorioLoading,
   onSuggestRelatorio,
   onFinalizar,
   resumoOpen,
@@ -102,17 +100,34 @@ export function ConversasDialogs({
   sentRes,
   takeConfirmOpen,
   setTakeConfirmOpen,
-  takeConfirmReason,
-  setTakeConfirmReason,
   takingChat,
   setTakingChat,
   onConfirmTakeChat,
 }: ConversasDialogsProps) {
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
+  // Estados de formulario aislados aqui para no re-renderizar ConversasPage al escribir
+  const [relatorio, setRelatorio] = useState<RelatorioState>(EMPTY_RELATORIO);
+  const [relatorioLoading, setRelatorioLoading] = useState(false);
+  const [takeConfirmReason, setTakeConfirmReason] = useState("");
+
+  useEffect(() => {
+    if (takeConfirmOpen) setTakeConfirmReason("");
+  }, [takeConfirmOpen]);
+
+  const handleFinalizarClick = async (keepOwner: boolean) => {
+    setRelatorioLoading(true);
+    try {
+      const ok = await onFinalizar(keepOwner, operationalMode ? relatorio : undefined);
+      if (ok !== false && operationalMode) {
+        setRelatorio(EMPTY_RELATORIO);
+      }
+    } finally {
+      setRelatorioLoading(false);
+    }
+  };
 
   return (
     <>
-      <MediaLightbox />
 
       {companyId && (
         <LeadDrawer
@@ -234,7 +249,7 @@ export function ConversasDialogs({
                 variant="outline"
                 className="justify-start h-auto py-3 px-4 border-emerald-100 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
                 disabled={relatorioLoading}
-                onClick={() => void onFinalizar(true)}
+                onClick={() => void handleFinalizarClick(true)}
               >
                 <div className="text-left">
                   <div className="font-semibold text-sm">
@@ -249,7 +264,7 @@ export function ConversasDialogs({
                 variant="outline"
                 className="justify-start h-auto py-3 px-4 border-blue-100 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200"
                 disabled={relatorioLoading}
-                onClick={() => void onFinalizar(false)}
+                onClick={() => void handleFinalizarClick(false)}
               >
                 <div className="text-left">
                   <div className="font-semibold text-sm">
@@ -269,12 +284,12 @@ export function ConversasDialogs({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="size-4" /> Resumo da conversa
+              <Sparkles className="size-4" /> {tr("Resumen de la conversación", "Resumo da conversa", "Conversation summary")}
             </DialogTitle>
           </DialogHeader>
           {resumoLoading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-              <RefreshCw className="size-4 animate-spin" /> Analisando a conversa…
+              <RefreshCw className="size-4 animate-spin" /> {tr("Analizando la conversación…", "Analisando a conversa…", "Analyzing conversation…")}
             </div>
           ) : (
             <div className="text-sm whitespace-pre-wrap leading-relaxed">{resumoTexto}</div>
@@ -286,12 +301,12 @@ export function ConversasDialogs({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Gauge className="size-4" /> Sentimento do cliente
+              <Gauge className="size-4" /> {tr("Sentimiento del cliente", "Sentimento do cliente", "Customer sentiment")}
             </DialogTitle>
           </DialogHeader>
           {sentLoading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-              <RefreshCw className="size-4 animate-spin" /> Analisando a conversa…
+              <RefreshCw className="size-4 animate-spin" /> {tr("Analizando la conversación…", "Analisando a conversa…", "Analyzing conversation…")}
             </div>
           ) : sentRes ? (
             <div className="space-y-3">
@@ -306,15 +321,15 @@ export function ConversasDialogs({
                   }
                 >
                   {sentRes.humor === "positivo"
-                    ? "Satisfeito"
+                    ? tr("Satisfecho", "Satisfeito", "Satisfied")
                     : sentRes.humor === "negativo"
-                      ? "Insatisfeito"
-                      : "Neutro"}
+                      ? tr("Insatisfecho", "Insatisfeito", "Dissatisfied")
+                      : tr("Neutral", "Neutro", "Neutral")}
                 </Badge>
-                <span className="text-xs text-muted-foreground">Nota {sentRes.nota}/10</span>
+                <span className="text-xs text-muted-foreground">{tr("Nota", "Nota", "Score")} {sentRes.nota}/10</span>
                 {sentRes.risco && (
                   <Badge variant="destructive" className="text-[11px]">
-                    Risco de perda
+                    {tr("Riesgo de pérdida", "Risco de perda", "Churn risk")}
                   </Badge>
                 )}
               </div>

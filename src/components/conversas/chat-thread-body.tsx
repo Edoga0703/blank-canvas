@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import { stripAiMediaAnalysis } from "@/lib/utils";
 import { useLanguage } from "@/lib/i18n/context";
@@ -43,7 +43,7 @@ export interface ChatThreadBodyProps {
   msgsByIdMap: Map<string, Msg>;
   membersById: Record<string, string>;
   loadingOlder: boolean;
-  hasMoreOlder: Record<string, boolean>;
+  hasMoreOlder?: boolean;
   onLoadOlder: () => void;
   onDeleteInternalNote: (id: string) => void;
   onReplyMsg: (m: Msg) => void;
@@ -55,6 +55,15 @@ export interface ChatThreadBodyProps {
   flashingMessageId: string | null;
   canDeleteChats: boolean;
 }
+
+type QuotedSnippet = {
+  sender: string;
+  text: string;
+  id?: string | null;
+  wamid?: string | null;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+};
 
 export const ChatThreadBody = memo(function ChatThreadBody({
   threadRef,
@@ -87,19 +96,87 @@ export const ChatThreadBody = memo(function ChatThreadBody({
   canDeleteChats,
 }: ChatThreadBodyProps) {
   const { t, tr } = useLanguage();
-  const hasUnofficialInstance = instances.some(
-    (i) =>
-      (i.provider === "dapi" || (i as any).provider_type === "dapi") &&
-      (i.status === "connected" || i.status === "open") &&
-      !i.paused,
+  const hasUnofficialInstance = useMemo(
+    () =>
+      instances.some(
+        (i) =>
+          (i.provider === "dapi" || (i as any).provider_type === "dapi") &&
+          (i.status === "connected" || i.status === "open") &&
+          !i.paused,
+      ),
+    [instances],
   );
+
+  // Precalcula quotedSnippet por mensaje con referencias estables para que React.memo(Bubble) funcione
+  const quotedSnippetsByMsgId = useMemo(() => {
+    const map = new Map<string, QuotedSnippet | null>();
+    const activeIsGroup = isGrupo(active);
+    const contactFallback = activeCard?.nome || activeConv?.nome;
+    for (const m of thread) {
+      const rp = (m as any).raw_payload?.data;
+      const ctxRaw =
+        rp?.context ||
+        rp?.contextInfo ||
+        rp?.message?.extendedTextMessage?.contextInfo ||
+        rp?.message?.contextInfo;
+      const rawQuotedWamid: string | null =
+        ctxRaw?.id || ctxRaw?.stanzaId || ctxRaw?.stanza_id || ctxRaw?.quoted_message_id || null;
+      const quotedMsg =
+        (m.reply_to_id ? msgsByIdMap.get(m.reply_to_id) : undefined) ??
+        (rawQuotedWamid ? msgsByIdMap.get(rawQuotedWamid) : undefined) ??
+        null;
+      if (quotedMsg) {
+        map.set(m.id, {
+          sender:
+            quotedMsg.direcao === "saida"
+              ? quotedMsg.autor === "ia"
+                ? t("chat.agent_ai", undefined, "Agente IA")
+                : quotedMsg.remetente_nome ||
+                  (quotedMsg.user_id ? membersById[quotedMsg.user_id] : null) ||
+                  t("chat.you_badge", undefined, "Tú")
+              : activeIsGroup
+                ? (quotedMsg.contato_nome ?? t("chat.contact", undefined, "Contacto"))
+                : contactFallback ||
+                  quotedMsg.contato_nome ||
+                  t("chat.contact", undefined, "Contacto"),
+          text:
+            stripAiMediaAnalysis(quotedMsg.texto) ||
+            (quotedMsg.midia_tipo ? `[${quotedMsg.midia_tipo}]` : ""),
+          id: quotedMsg.id,
+          wamid: quotedMsg.whatsapp_message_id ?? rawQuotedWamid,
+          mediaUrl: quotedMsg.midia_url ?? null,
+          mediaType: quotedMsg.midia_tipo ?? null,
+        });
+      } else {
+        const quotedTxt =
+          ctxRaw?.quotedMessage?.conversation ||
+          ctxRaw?.quotedMessage?.extendedTextMessage?.text ||
+          ctxRaw?.quoted_content ||
+          ctxRaw?.body ||
+          null;
+        if (quotedTxt || rawQuotedWamid) {
+          map.set(m.id, {
+            sender: t("chat.quoted_message", undefined, "Mensaje citado"),
+            text: quotedTxt
+              ? stripAiMediaAnalysis(quotedTxt)
+              : t("chat.quoted_message", undefined, "Mensaje citado"),
+            id: null,
+            wamid: rawQuotedWamid,
+          });
+        } else {
+          map.set(m.id, null);
+        }
+      }
+    }
+    return map;
+  }, [thread, msgsByIdMap, active, activeCard?.nome, activeConv?.nome, membersById, t]);
 
   return (
     <div
       ref={threadRef}
       onScroll={(e) => {
         const el = e.currentTarget;
-        if (el.scrollTop < 80 && hasMoreOlder[active ?? ""] && !loadingOlder) {
+        if (el.scrollTop < 80 && hasMoreOlder && !loadingOlder) {
           onLoadOlder();
         }
       }}
@@ -111,7 +188,7 @@ export const ChatThreadBody = memo(function ChatThreadBody({
           <span>{tr("Cargando mensajes anteriores...", "Carregando mensagens anteriores...", "Loading earlier messages...")}</span>
         </div>
       )}
-      {!loadingOlder && hasMoreOlder[active ?? ""] === false && thread.length > 0 && (
+      {!loadingOlder && hasMoreOlder === false && thread.length > 0 && (
         <div className="text-center py-2 text-[11px] text-muted-foreground italic">
           {t("chat.conversation_start", undefined, "Inicio de la conversación")}
         </div>
@@ -136,67 +213,14 @@ export const ChatThreadBody = memo(function ChatThreadBody({
               key={`note-${item.note.id}`}
               note={item.note}
               canDelete={item.note.author_id === userId}
-              onDelete={(id) => onDeleteInternalNote(id)}
+              onDelete={onDeleteInternalNote}
             />
           );
         }
 
         const m = item.msg;
         const i = item.msgIdx;
-        const rp = (m as any).raw_payload?.data;
-        const ctxRaw =
-          rp?.context ||
-          rp?.contextInfo ||
-          rp?.message?.extendedTextMessage?.contextInfo ||
-          rp?.message?.contextInfo;
-        const rawQuotedWamid: string | null =
-          ctxRaw?.id || ctxRaw?.stanzaId || ctxRaw?.stanza_id || ctxRaw?.quoted_message_id || null;
-        const quotedMsg =
-          (m.reply_to_id ? msgsByIdMap.get(m.reply_to_id) : undefined) ??
-          (rawQuotedWamid ? msgsByIdMap.get(rawQuotedWamid) : undefined) ??
-          null;
-        const quotedSnippet = quotedMsg
-          ? {
-              sender:
-                quotedMsg.direcao === "saida"
-                  ? quotedMsg.autor === "ia"
-                    ? t("chat.agent_ai", undefined, "Agente IA")
-                    : quotedMsg.remetente_nome ||
-                      (quotedMsg.user_id ? membersById[quotedMsg.user_id] : null) ||
-                      t("chat.you_badge", undefined, "Tú")
-                  : isGrupo(active)
-                    ? (quotedMsg.contato_nome ?? t("chat.contact", undefined, "Contacto"))
-                    : activeCard?.nome ||
-                      activeConv?.nome ||
-                      quotedMsg.contato_nome ||
-                      t("chat.contact", undefined, "Contacto"),
-              text:
-                stripAiMediaAnalysis(quotedMsg.texto) ||
-                (quotedMsg.midia_tipo ? `[${quotedMsg.midia_tipo}]` : ""),
-              id: quotedMsg.id,
-              wamid: quotedMsg.whatsapp_message_id ?? rawQuotedWamid,
-              mediaUrl: quotedMsg.midia_url ?? null,
-              mediaType: quotedMsg.midia_tipo ?? null,
-            }
-          : (() => {
-              const quotedTxt =
-                ctxRaw?.quotedMessage?.conversation ||
-                ctxRaw?.quotedMessage?.extendedTextMessage?.text ||
-                ctxRaw?.quoted_content ||
-                ctxRaw?.body ||
-                null;
-              if (quotedTxt || rawQuotedWamid) {
-                return {
-                  sender: t("chat.quoted_message", undefined, "Mensagem citada"),
-                  text: quotedTxt
-                    ? stripAiMediaAnalysis(quotedTxt)
-                    : t("chat.quoted_message", undefined, "Mensagem citada"),
-                  id: null,
-                  wamid: rawQuotedWamid,
-                };
-              }
-              return null;
-            })();
+        const quotedSnippet = quotedSnippetsByMsgId.get(m.id) ?? null;
 
         const prev = thread[i - 1];
         const showSep = !prev || !isSameDay(prev.created_at, m.created_at);
