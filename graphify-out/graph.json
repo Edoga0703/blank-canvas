@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-26T14:02:04.137502+00:00",
+  "generated_at": "2026-12-26T22:18:19.895454+00:00",
   "files": [
     {
       "path": "package.json",
-      "bytes": 4161
+      "bytes": 3752
     },
     {
       "path": "tsconfig.json",
@@ -35,7 +35,7 @@
     },
     {
       "path": "package-lock.json",
-      "bytes": 528513
+      "bytes": 465226
     },
     {
       "path": "reference.html",
@@ -360,6 +360,10 @@
     {
       "path": "docs/sql/20261127070000_grant_agent_v2_tables_and_rpcs.sql",
       "bytes": 560
+    },
+    {
+      "path": "docs/sql/20261226130000_dashboard_won_cards_revenue.sql",
+      "bytes": 17512
     },
     {
       "path": "docs/sql/20261224200000_perf_rls_initplan_and_indexes.sql",
@@ -1195,7 +1199,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 87941
+      "bytes": 87935
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1258,6 +1262,10 @@
       "bytes": 35092
     },
     {
+      "path": "src/lib/contacts-filter.ts",
+      "bytes": 1748
+    },
+    {
       "path": "src/lib/plan-admin.functions.ts",
       "bytes": 3874
     },
@@ -1315,7 +1323,7 @@
     },
     {
       "path": "src/lib/ai-secretary.server.ts",
-      "bytes": 34387
+      "bytes": 34412
     },
     {
       "path": "src/lib/comercial-export.ts",
@@ -1431,7 +1439,7 @@
     },
     {
       "path": "src/lib/dapi.server.ts",
-      "bytes": 67378
+      "bytes": 65468
     },
     {
       "path": "src/lib/audio-remux.server.ts",
@@ -1480,6 +1488,10 @@
     {
       "path": "src/lib/alert-sounds.ts",
       "bytes": 1874
+    },
+    {
+      "path": "src/lib/campaign-hsm.ts",
+      "bytes": 8974
     },
     {
       "path": "src/lib/integrations.functions.ts",
@@ -1531,7 +1543,7 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 27344
+      "bytes": 27321
     },
     {
       "path": "src/lib/agent-async-jobs.server.ts",
@@ -1587,7 +1599,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.server.ts",
-      "bytes": 36374
+      "bytes": 36764
     },
     {
       "path": "src/lib/comercial-range.ts",
@@ -1611,7 +1623,7 @@
     },
     {
       "path": "src/lib/ai-pool.server.ts",
-      "bytes": 10744
+      "bytes": 14490
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1879,7 +1891,7 @@
     },
     {
       "path": "src/lib/master.functions.ts",
-      "bytes": 70657
+      "bytes": 70778
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -1891,7 +1903,7 @@
     },
     {
       "path": "src/lib/ai-admin.server.ts",
-      "bytes": 21367
+      "bytes": 21823
     },
     {
       "path": "src/lib/kanban-engine.server.ts",
@@ -2171,7 +2183,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 279215
+      "bytes": 279350
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2350,6 +2362,10 @@
       "bytes": 2063
     },
     {
+      "path": "src/lib/__tests__/ai-credits-deduction.test.ts",
+      "bytes": 4207
+    },
+    {
       "path": "src/lib/__tests__/location-format.test.ts",
       "bytes": 2299
     },
@@ -2358,12 +2374,20 @@
       "bytes": 1601
     },
     {
+      "path": "src/lib/__tests__/chat-media-headers.test.ts",
+      "bytes": 2570
+    },
+    {
       "path": "src/lib/__tests__/lead-name.test.ts",
       "bytes": 1334
     },
     {
       "path": "src/lib/__tests__/cron-auth.test.ts",
       "bytes": 1871
+    },
+    {
+      "path": "src/lib/__tests__/dapi-send-media.test.ts",
+      "bytes": 6350
     },
     {
       "path": "src/lib/__tests__/company-realtime-hub.test.ts",
@@ -2386,12 +2410,20 @@
       "bytes": 5228
     },
     {
+      "path": "src/lib/__tests__/ai-pool-cache.test.ts",
+      "bytes": 2476
+    },
+    {
       "path": "src/lib/__tests__/tenant-cache-reset.test.ts",
       "bytes": 1438
     },
     {
       "path": "src/lib/__tests__/use-unread-conversations.test.ts",
       "bytes": 4401
+    },
+    {
+      "path": "src/lib/__tests__/contacts-filter.test.ts",
+      "bytes": 1803
     },
     {
       "path": "src/lib/__tests__/whatsapp-helpers.test.ts",
@@ -2404,6 +2436,10 @@
     {
       "path": "src/lib/__tests__/permissions.test.ts",
       "bytes": 1861
+    },
+    {
+      "path": "src/lib/__tests__/campaign-hsm.test.ts",
+      "bytes": 4321
     },
     {
       "path": "src/lib/telegram/contracts.ts",
@@ -2583,7 +2619,7 @@
     },
     {
       "path": "src/routes/app/dashboard.tsx",
-      "bytes": 1011
+      "bytes": 1307
     },
     {
       "path": "src/routes/app/conversas.tsx",
@@ -2631,7 +2667,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 44560
+      "bytes": 46299
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -2775,7 +2811,7 @@
     },
     {
       "path": "src/routes/api/public/meta-webhook.ts",
-      "bytes": 60308
+      "bytes": 60443
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
@@ -2803,7 +2839,7 @@
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
-      "bytes": 9932
+      "bytes": 10117
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
@@ -2811,7 +2847,7 @@
     },
     {
       "path": "src/routes/api/public/lead-capture.ts",
-      "bytes": 11089
+      "bytes": 11166
     },
     {
       "path": "src/routes/api/public/meta-deauthorize.ts",
@@ -2819,7 +2855,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 84506
+      "bytes": 84571
     },
     {
       "path": "src/routes/api/public/track-click.ts",
@@ -2827,7 +2863,7 @@
     },
     {
       "path": "src/routes/api/public/chat-media.ts",
-      "bytes": 38096
+      "bytes": 36587
     },
     {
       "path": "src/routes/api/public/meta-data-deletion.ts",
@@ -2855,7 +2891,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/$token.ts",
-      "bytes": 9813
+      "bytes": 10086
     },
     {
       "path": "src/routes/api/public/hooks/cleanup-telemetry.ts",
@@ -2883,7 +2919,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
-      "bytes": 23614
+      "bytes": 23721
     },
     {
       "path": "src/routes/api/public/hooks/maintenance-cleanup.ts",
@@ -3139,7 +3175,7 @@
     },
     {
       "path": "src/components/dashboard-v2/DashboardGrid.tsx",
-      "bytes": 22468
+      "bytes": 22961
     },
     {
       "path": "src/components/dashboard-v2/team-widgets.tsx",
@@ -3167,7 +3203,7 @@
     },
     {
       "path": "src/components/dashboard-v2/widgets-registry.tsx",
-      "bytes": 38975
+      "bytes": 38963
     },
     {
       "path": "src/components/dashboard-v2/ops-widgets.tsx",
@@ -3359,7 +3395,7 @@
     },
     {
       "path": "src/components/chat/whatsapp-audio.tsx",
-      "bytes": 6749
+      "bytes": 9863
     },
     {
       "path": "src/components/chat/send-location-dialog.tsx",
@@ -3663,7 +3699,7 @@
     },
     {
       "path": "src/components/conversas/chat-bubbles.tsx",
-      "bytes": 36632
+      "bytes": 39669
     },
     {
       "path": "src/components/conversas/conversas-dialogs.tsx",
@@ -4144,6 +4180,10 @@
     {
       "path": "supabase/migrations/20261022190000_storage_buckets_and_cron_parity.sql",
       "bytes": 2342
+    },
+    {
+      "path": "supabase/migrations/20261226130000_dashboard_won_cards_revenue.sql",
+      "bytes": 17512
     },
     {
       "path": "supabase/migrations/20261224200000_perf_rls_initplan_and_indexes.sql",
@@ -6473,10 +6513,6 @@
     },
     {
       "source": "src/lib/ai-engine.server.ts",
-      "target": "@/lib/credits.server"
-    },
-    {
-      "source": "src/lib/ai-engine.server.ts",
       "target": "./crm-stage-meta"
     },
     {
@@ -6982,6 +7018,10 @@
     {
       "source": "src/lib/meta.server.ts",
       "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/contacts-filter.ts",
+      "target": "@/lib/br-phone"
     },
     {
       "source": "src/lib/plan-admin.functions.ts",
@@ -7498,10 +7538,6 @@
     {
       "source": "src/lib/ai-secretary.server.ts",
       "target": "@/lib/lovable-ai.server"
-    },
-    {
-      "source": "src/lib/ai-secretary.server.ts",
-      "target": "@/lib/credits.server"
     },
     {
       "source": "src/lib/ai-secretary.server.ts",
@@ -9244,14 +9280,6 @@
       "target": "./ai-limiter.server"
     },
     {
-      "source": "src/lib/lovable-ai.server.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
-      "source": "src/lib/lovable-ai.server.ts",
-      "target": "@/integrations/supabase/client.server"
-    },
-    {
       "source": "src/lib/agent-async-jobs.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
@@ -10050,6 +10078,14 @@
     {
       "source": "src/lib/ai-pool.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-pool.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-pool.server.ts",
+      "target": "./credits.server"
     },
     {
       "source": "src/lib/tracking.functions.ts",
@@ -11897,6 +11933,10 @@
     },
     {
       "source": "src/lib/master.functions.ts",
+      "target": "@/lib/ai-pool.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
       "target": "@/lib/lovable-ai.server"
     },
     {
@@ -12041,11 +12081,27 @@
     },
     {
       "source": "src/lib/ai-admin.server.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./ai-pool.server"
+    },
+    {
+      "source": "src/lib/ai-admin.server.ts",
+      "target": "./ai-pool.server"
     },
     {
       "source": "src/lib/ai-admin.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-admin.server.ts",
+      "target": "./ai-pool.server"
+    },
+    {
+      "source": "src/lib/ai-admin.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-admin.server.ts",
+      "target": "./ai-pool.server"
     },
     {
       "source": "src/lib/ai-admin.server.ts",
@@ -14396,6 +14452,14 @@
       "target": "../supabase-paging.server"
     },
     {
+      "source": "src/lib/__tests__/ai-credits-deduction.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/ai-credits-deduction.test.ts",
+      "target": "../ai-pool.server"
+    },
+    {
       "source": "src/lib/__tests__/location-format.test.ts",
       "target": "vitest"
     },
@@ -14412,6 +14476,14 @@
       "target": "../br-phone"
     },
     {
+      "source": "src/lib/__tests__/chat-media-headers.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/chat-media-headers.test.ts",
+      "target": "@/routes/api/public/chat-media"
+    },
+    {
       "source": "src/lib/__tests__/lead-name.test.ts",
       "target": "vitest"
     },
@@ -14426,6 +14498,14 @@
     {
       "source": "src/lib/__tests__/cron-auth.test.ts",
       "target": "../cron-auth.server"
+    },
+    {
+      "source": "src/lib/__tests__/dapi-send-media.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/dapi-send-media.test.ts",
+      "target": "../dapi.server"
     },
     {
       "source": "src/lib/__tests__/company-realtime-hub.test.ts",
@@ -14472,6 +14552,14 @@
       "target": "@/lib/telemetry-retention.server"
     },
     {
+      "source": "src/lib/__tests__/ai-pool-cache.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/ai-pool-cache.test.ts",
+      "target": "../ai-pool.server"
+    },
+    {
       "source": "src/lib/__tests__/tenant-cache-reset.test.ts",
       "target": "vitest"
     },
@@ -14486,6 +14574,14 @@
     {
       "source": "src/lib/__tests__/use-unread-conversations.test.ts",
       "target": "../../hooks/use-unread-conversations"
+    },
+    {
+      "source": "src/lib/__tests__/contacts-filter.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/contacts-filter.test.ts",
+      "target": "../contacts-filter"
     },
     {
       "source": "src/lib/__tests__/whatsapp-helpers.test.ts",
@@ -14510,6 +14606,14 @@
     {
       "source": "src/lib/__tests__/permissions.test.ts",
       "target": "../permissions"
+    },
+    {
+      "source": "src/lib/__tests__/campaign-hsm.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/campaign-hsm.test.ts",
+      "target": "../campaign-hsm"
     },
     {
       "source": "src/lib/telegram/mtproto-client.server.ts",
@@ -15500,6 +15604,10 @@
       "target": "@/components/announcement-manager"
     },
     {
+      "source": "src/routes/app/dashboard.tsx",
+      "target": "@/lib/permissions"
+    },
+    {
       "source": "src/routes/app/conversas.tsx",
       "target": "@tanstack/react-router"
     },
@@ -16441,7 +16549,7 @@
     },
     {
       "source": "src/routes/app/contatos.tsx",
-      "target": "@/lib/br-phone"
+      "target": "@/lib/contacts-filter"
     },
     {
       "source": "src/routes/app/contatos.tsx",
@@ -19408,6 +19516,22 @@
       "target": "@/lib/supabase-paging.server"
     },
     {
+      "source": "src/routes/api/public/hooks/process-campaigns.ts",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
+      "source": "src/routes/api/public/hooks/process-campaigns.ts",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
+      "source": "src/routes/api/public/hooks/process-campaigns.ts",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
+      "source": "src/routes/api/public/hooks/process-campaigns.ts",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
       "source": "src/routes/api/public/hooks/maintenance-cleanup.ts",
       "target": "@tanstack/react-router"
     },
@@ -21686,6 +21810,10 @@
     {
       "source": "src/components/dashboard-v2/DashboardGrid.tsx",
       "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/dashboard-v2/DashboardGrid.tsx",
+      "target": "@/hooks/use-unread-conversations"
     },
     {
       "source": "src/components/dashboard-v2/team-widgets.tsx",
