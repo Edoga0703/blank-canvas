@@ -847,8 +847,25 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
       }
 
       if (matches) {
-        // Reentrada
+        // Reentrada y cooldown por contacto
         const subjectId = payload.cardId || payload.phone || payload.externalConversationId || payload.senderId || payload.commentId;
+        const cooldownMinutes = Number((graph.settings as any)?.cooldownMinutes || 0);
+        if (cooldownMinutes > 0 && subjectId) {
+          const cutoffIso = new Date(Date.now() - cooldownMinutes * 60_000).toISOString();
+          const { data: recentExec } = await (supabaseAdmin as any)
+            .from("automation_executions")
+            .select("id, event_id")
+            .eq("company_id", companyId)
+            .eq("workflow_id", wf.id)
+            .eq("subject_id", String(subjectId))
+            .neq("status", "cancelled")
+            .gte("created_at", cutoffIso)
+            .limit(1)
+            .maybeSingle();
+
+          if (recentExec && recentExec.event_id !== event.id) continue;
+        }
+
         if (graph.settings?.reentry === "deny_while_active" && subjectId) {
           const { data: activeExec } = await (supabaseAdmin as any)
             .from("automation_executions")

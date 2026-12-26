@@ -716,6 +716,92 @@ export function validateAndParseCollectedInput(
 // 3. ACCIONES DE MENSAJERÍA Y CRM (ACTIONS)
 // ============================================================================
 
+/**
+ * Formatea opciones interactivas a texto enriquecido universal para canales o
+ * combinaciones que no soportan botones nativos (preservando URLs, teléfonos y códigos).
+ */
+export function formatInteractiveFallbackText(params: {
+  title?: string;
+  body: string;
+  footer?: string;
+  options: Array<{
+    id: string;
+    label: string;
+    type?: string;
+    url?: string;
+    phone?: string;
+    copy_code?: string;
+  }>;
+}): string {
+  const { title, body, footer, options } = params;
+  let quickIdx = 0;
+  const lines = (options || []).map((o) => {
+    const t = o.type || "quick_reply";
+    if (t === "url" && o.url) return `🔗 ${o.label}: ${o.url}`;
+    if (t === "call" && o.phone) return `📞 ${o.label}: ${o.phone}`;
+    if (t === "copy" && o.copy_code) return `📋 ${o.label}: ${o.copy_code}`;
+    quickIdx += 1;
+    return `${quickIdx}. ${o.label}`;
+  });
+  return `${title ? `*${title}*\n\n` : ""}${body}${lines.length ? `\n\n${lines.join("\n")}` : ""}${footer ? `\n\n_${footer}_` : ""}`;
+}
+
+/**
+ * Persiste mensajes enviados por automatizaciones en `public.mensagens` con `autor = "automacao"`
+ * para que aparezcan en el inbox de Conversaciones y el agente humano tenga contexto completo.
+ * Tolerante a colisiones 23505 (cuando un webhook echo inserta primero el mismo whatsapp_message_id).
+ */
+async function persistAutomationOutboundMessage(params: {
+  ctx: AutomationExecutionContext;
+  instanceRow: any;
+  destination: string;
+  text: string;
+  externalMessageId?: string | null;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  mediaName?: string | null;
+}): Promise<void> {
+  try {
+    const { ctx, instanceRow, destination, text, externalMessageId, mediaUrl, mediaType, mediaName } = params;
+    const rawDest = String(destination || "").trim();
+    if (!rawDest) return;
+    const isGroup = rawDest.includes("@g.us");
+    const numero = isGroup ? rawDest : rawDest.replace(/@s\.whatsapp\.net$/i, "");
+
+    const payload: Record<string, any> = {
+      company_id: ctx.companyId,
+      user_id: ctx.context?.card?.owner_id || null,
+      numero,
+      ...(isGroup ? { grupo_jid: rawDest } : {}),
+      contato_nome: ctx.context?.card?.nome || null,
+      direcao: "saida",
+      autor: "automacao",
+      remetente_nome: "Flujo",
+      instance_id: instanceRow?.id ?? null,
+      provider: instanceRow?.provider ?? null,
+      texto: String(text || "").slice(0, 8000),
+      whatsapp_message_id: externalMessageId || null,
+      midia_url: mediaUrl || null,
+      midia_tipo: mediaType || null,
+      midia_nome: mediaName || null,
+      status_envio: "enviado",
+      raw_payload: {
+        source: "automation",
+        workflow_id: ctx.workflowId,
+        execution_id: ctx.executionId,
+        node_id: ctx.nodeId,
+      },
+    };
+
+    const { error } = await (supabaseAdmin as any).from("mensagens").insert(payload);
+    if (error && error.code !== "23505") {
+      console.warn("[persistAutomationOutboundMessage] Aviso guardando mensaje en inbox:", error.message || error);
+    }
+  } catch (err: any) {
+    console.warn("[persistAutomationOutboundMessage] Aviso:", err?.message || err);
+  }
+}
+
 registerNode({
   type: "messaging.send_text",
   version: 1,
@@ -735,12 +821,21 @@ registerNode({
 
     const { waSendText } = await import("@/lib/wa-dispatch.server");
     const result = await waSendText(target.instanceRow, target.destination, interpolated);
+    const messageId = (result as any)?.id || (result as any)?.key?.id || null;
+
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: interpolated,
+      externalMessageId: messageId,
+    });
 
     return {
       kind: "next",
       port: "next",
       output: {
-        messageId: (result as any)?.id || (result as any)?.key?.id || null,
+        messageId,
         instanceId: target.instanceRow.id,
       },
     };
@@ -791,11 +886,33 @@ registerNode({
       });
     }
 
+    const messageId = (result as any)?.id || (result as any)?.key?.id || null;
+    const mediaLabel =
+      caption ||
+      (config.mediaType === "audio"
+        ? "🎤 Audio"
+        : config.mediaType === "video"
+          ? "🎥 Video"
+          : config.mediaType === "document"
+            ? `📄 ${config.fileName || "Documento"}`
+            : "🖼️ Imagen");
+
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: mediaLabel,
+      externalMessageId: messageId,
+      mediaUrl: resolvedMediaUrl,
+      mediaType: config.mediaType,
+      mediaName: config.fileName || null,
+    });
+
     return {
       kind: "next",
       port: "next",
       output: {
-        messageId: (result as any)?.id || (result as any)?.key?.id || null,
+        messageId,
         mediaType: config.mediaType,
         instanceId: target.instanceRow.id,
       },
@@ -856,14 +973,52 @@ registerNode({
       copy_code: o.copy_code ? interpolateVariables(o.copy_code, ctx.context) : undefined,
     }));
 
-    // Tentativa de botões nativos NativeFlow quando WhatsApp D-API (não oficial Meta) e <= 4 opções
+    const formattedFallback = formatInteractiveFallbackText({ title, body, footer, options });
     let sentNative = false;
+    let messageId: string | null = null;
     const rawProv = String(target.instanceRow.provider || target.instanceRow.provider_type || "dapi").toLowerCase();
     const isUnofficialDapi = rawProv === "dapi";
-    if (target.isWhatsApp && isUnofficialDapi && options.length <= 4 && target.instanceRow.instance_name) {
+    const isOfficialMeta = rawProv === "oficial_meta";
+
+    // 1. WhatsApp Oficial (Meta Cloud API): botones nativos (<=3 quick_reply), lista interactiva (4-5) o cta_url
+    if (
+      target.isWhatsApp &&
+      isOfficialMeta &&
+      target.instanceRow.phone_number_id &&
+      target.instanceRow.instance_token
+    ) {
+      try {
+        const { assertMetaResponseWindow } = await import("@/lib/meta-response-window.server");
+        await assertMetaResponseWindow(supabaseAdmin, {
+          companyId: ctx.companyId,
+          provider: "oficial_meta",
+          contactId: target.destination,
+        });
+        const { metaWaSendInteractive } = await import("@/lib/meta-whatsapp.server");
+        const metaRes = await metaWaSendInteractive({
+          phoneNumberId: target.instanceRow.phone_number_id,
+          token: target.instanceRow.instance_token,
+          to: target.destination,
+          title: title || undefined,
+          body,
+          footer: footer || undefined,
+          imageUrl: imageUrl || undefined,
+          options,
+        });
+        messageId = (metaRes as any)?.id || (metaRes as any)?.messageId || null;
+        sentNative = true;
+      } catch (err: any) {
+        if (err?.message !== "UNSUPPORTED_META_INTERACTIVE_MIX") {
+          console.warn("[messaging.send_interactive] Falha no envio Meta Cloud interativo, usando menu formatado:", err?.message);
+        }
+      }
+    }
+
+    // 2. WhatsApp D-API (no oficial): botones NativeFlow hasta 4 opciones
+    if (!sentNative && target.isWhatsApp && isUnofficialDapi && options.length <= 4 && target.instanceRow.instance_name) {
       try {
         const { dapiSendButtons } = await import("@/lib/dapi.server");
-        await dapiSendButtons(
+        const dapiRes: any = await dapiSendButtons(
           target.instanceRow.instance_name,
           target.destination,
           {
@@ -882,28 +1037,40 @@ registerNode({
           },
           target.instanceRow.instance_token
         );
+        messageId = dapiRes?.id || dapiRes?.key?.id || null;
         sentNative = true;
       } catch (err: any) {
         console.warn("[messaging.send_interactive] Falha no envio de botões nativos, usando menu formatado:", err?.message);
       }
     }
 
+    // 3. Fallback enriquecido universal (conserva enlaces URL, teléfonos y códigos copiables)
     if (!sentNative) {
-      // Menu numerado limpo e universal para todos os canais (WhatsApp, IG, Messenger, Telegram)
-      const formattedMenu = `${title ? `*${title}*\n\n` : ""}${body}\n\n${options.map((o: any, i: number) => `${i + 1}. ${o.label}`).join("\n")}${footer ? `\n\n_${footer}_` : ""}`;
       const { waSendText } = await import("@/lib/wa-dispatch.server");
-      await waSendText(target.instanceRow, target.destination, formattedMenu);
+      const textRes: any = await waSendText(target.instanceRow, target.destination, formattedFallback);
+      messageId = textRes?.id || textRes?.key?.id || null;
     }
+
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: formattedFallback,
+      externalMessageId: messageId,
+      mediaUrl: imageUrl || null,
+      mediaType: imageUrl ? "image" : null,
+    });
 
     const hasQuickReply = options.some((o: any) => (o.type || "quick_reply") === "quick_reply");
     if (!hasQuickReply) {
-      return { kind: "next", port: "next" };
+      return { kind: "next", port: "next", output: { messageId, sentNative } };
     }
 
     return {
       kind: "wait",
       resumeAt: new Date(Date.now() + config.timeoutMinutes * 60_000).toISOString(),
       waitKey: `interactive_${ctx.nodeId}`,
+      output: { messageId, sentNative },
     };
   },
 });
@@ -933,7 +1100,16 @@ registerNode({
     const prompt = interpolateVariables(config.promptText, ctx.context);
 
     const { waSendText } = await import("@/lib/wa-dispatch.server");
-    await waSendText(target.instanceRow, target.destination, prompt);
+    const result = await waSendText(target.instanceRow, target.destination, prompt);
+    const messageId = (result as any)?.id || (result as any)?.key?.id || null;
+
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: prompt,
+      externalMessageId: messageId,
+    });
 
     return {
       kind: "wait",
@@ -1015,14 +1191,260 @@ registerNode({
       language: config.languageCode,
       components: components.length > 0 ? components : undefined,
     });
+    const messageId = (result as any)?.id || (result as any)?.key?.id || null;
+
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: `📋 Plantilla HSM: ${config.templateName}${interpolatedParams.length ? ` (${interpolatedParams.join(" | ")})` : ""}`,
+      externalMessageId: messageId,
+    });
 
     return {
       kind: "next",
       port: "next",
       output: {
-        messageId: (result as any)?.id || (result as any)?.key?.id || null,
+        messageId,
         templateName: config.templateName,
         instanceId: target.instanceRow.id,
+      },
+    };
+  },
+});
+
+// 2.5: messaging.send_catalog_product (Nodo Comercial)
+registerNode({
+  type: "messaging.send_catalog_product",
+  version: 1,
+  category: "action",
+  name: "Enviar Producto del Catálogo",
+  description: "Envía la ficha comercial (imagen, nombre, precio y descripción) de un producto o servicio del catálogo.",
+  icon: "ShoppingBag",
+  outputPorts: ["next"],
+  configSchema: z.object({
+    productId: z.string().min(1, "Selecciona un producto del catálogo"),
+    includePrice: z.boolean().default(true),
+    includeDescription: z.boolean().default(true),
+    includeImage: z.boolean().default(true),
+    customFooter: z.string().optional().default(""),
+    connectionPolicy: z.enum(["same_as_trigger", "specific"]).default("same_as_trigger"),
+    specificInstanceId: z.string().optional().nullable(),
+  }),
+  async execute(ctx, config) {
+    const target = await resolveMessagingTarget(ctx, config);
+    const { data: product } = await (supabaseAdmin as any)
+      .from("produto")
+      .select("id, nome, descricao, preco, foto_url, fotos, ativo")
+      .eq("company_id", ctx.companyId)
+      .eq("id", config.productId)
+      .maybeSingle();
+
+    if (!product) {
+      throw new Error(`PERMANENT_ERROR: Producto del catálogo (${config.productId}) no encontrado.`);
+    }
+
+    const parts: string[] = [`*${product.nome}*`];
+    if (config.includePrice && product.preco !== null && product.preco !== undefined && Number.isFinite(Number(product.preco))) {
+      parts.push(`💰 ${Number(product.preco).toFixed(2)}`);
+    }
+    if (config.includeDescription && product.descricao) {
+      parts.push(String(product.descricao).trim());
+    }
+    if (config.customFooter && config.customFooter.trim()) {
+      parts.push(interpolateVariables(config.customFooter.trim(), ctx.context));
+    }
+
+    const messageText = parts.join("\n\n");
+    const firstPhoto =
+      product.foto_url ||
+      (Array.isArray(product.fotos) && product.fotos.length > 0 ? String(product.fotos[0]) : "");
+
+    let result: any = null;
+    let sentImageUrl: string | null = null;
+
+    if (config.includeImage && firstPhoto) {
+      const { waSendMedia } = await import("@/lib/wa-dispatch.server");
+      result = await waSendMedia(target.instanceRow, target.destination, {
+        url: firstPhoto,
+        type: "image",
+        caption: messageText,
+      });
+      sentImageUrl = firstPhoto;
+    } else {
+      const { waSendText } = await import("@/lib/wa-dispatch.server");
+      result = await waSendText(target.instanceRow, target.destination, messageText);
+    }
+
+    const messageId = result?.id || result?.key?.id || null;
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: messageText,
+      externalMessageId: messageId,
+      mediaUrl: sentImageUrl,
+      mediaType: sentImageUrl ? "image" : null,
+    });
+
+    return {
+      kind: "next",
+      port: "next",
+      output: {
+        messageId,
+        productId: product.id,
+        productName: product.nome,
+        instanceId: target.instanceRow.id,
+      },
+    };
+  },
+});
+
+// 2.6: messaging.send_quick_reply (Nodo Comercial)
+registerNode({
+  type: "messaging.send_quick_reply",
+  version: 1,
+  category: "action",
+  name: "Enviar Respuesta Rápida",
+  description: "Reutiliza una respuesta rápida guardada (con texto o adjunto) e interpola variables del lead.",
+  icon: "Zap",
+  outputPorts: ["next"],
+  configSchema: z.object({
+    quickReplyId: z.string().min(1, "Selecciona una respuesta rápida"),
+    connectionPolicy: z.enum(["same_as_trigger", "specific"]).default("same_as_trigger"),
+    specificInstanceId: z.string().optional().nullable(),
+  }),
+  async execute(ctx, config) {
+    const target = await resolveMessagingTarget(ctx, config);
+    const { data: qr } = await (supabaseAdmin as any)
+      .from("quick_reply")
+      .select("id, titulo, atalho, texto, tipo, media_url, media_mime, media_nome")
+      .eq("company_id", ctx.companyId)
+      .eq("id", config.quickReplyId)
+      .maybeSingle();
+
+    if (!qr) {
+      throw new Error(`PERMANENT_ERROR: Respuesta rápida (${config.quickReplyId}) no encontrada.`);
+    }
+
+    const text = qr.texto ? interpolateVariables(String(qr.texto), ctx.context) : "";
+    const mediaUrl = qr.media_url ? String(qr.media_url).trim() : "";
+    let result: any = null;
+    let resolvedMediaType: "image" | "video" | "audio" | "document" | null = null;
+
+    if (mediaUrl) {
+      const rawType = String(qr.tipo || "").toLowerCase();
+      const mime = String(qr.media_mime || "").toLowerCase();
+      if (rawType === "audio" || mime.startsWith("audio/")) resolvedMediaType = "audio";
+      else if (rawType === "video" || mime.startsWith("video/")) resolvedMediaType = "video";
+      else if (rawType === "image" || rawType === "imagem" || mime.startsWith("image/")) resolvedMediaType = "image";
+      else resolvedMediaType = "document";
+
+      const { waSendMedia, waSendAudio } = await import("@/lib/wa-dispatch.server");
+      if (resolvedMediaType === "audio") {
+        result = await waSendAudio(target.instanceRow, target.destination, mediaUrl);
+      } else {
+        result = await waSendMedia(target.instanceRow, target.destination, {
+          url: mediaUrl,
+          type: resolvedMediaType,
+          caption: text || undefined,
+          fileName: qr.media_nome || undefined,
+        });
+      }
+    } else if (text) {
+      const { waSendText } = await import("@/lib/wa-dispatch.server");
+      result = await waSendText(target.instanceRow, target.destination, text);
+    } else {
+      throw new Error("PERMANENT_ERROR: La respuesta rápida seleccionada no tiene texto ni archivo multimedia.");
+    }
+
+    const messageId = result?.id || result?.key?.id || null;
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow: target.instanceRow,
+      destination: target.destination,
+      text: text || qr.titulo || "Respuesta rápida",
+      externalMessageId: messageId,
+      mediaUrl: mediaUrl || null,
+      mediaType: resolvedMediaType,
+      mediaName: qr.media_nome || null,
+    });
+
+    return {
+      kind: "next",
+      port: "next",
+      output: {
+        messageId,
+        quickReplyId: qr.id,
+        shortcut: qr.atalho || null,
+        instanceId: target.instanceRow.id,
+      },
+    };
+  },
+});
+
+// 2.7: messaging.toggle_ai_agent (Pausar / Reanudar IA sin terminar el flujo)
+registerNode({
+  type: "messaging.toggle_ai_agent",
+  version: 1,
+  category: "action",
+  name: "Pausar / Reanudar Agente IA",
+  description: "Pausa o reactiva el Agente IA para este contacto sin detener el resto del flujo.",
+  icon: "Bot",
+  outputPorts: ["next"],
+  configSchema: z.object({
+    mode: z.enum(["pause", "resume"]).default("pause"),
+    reason: z.string().optional().default(""),
+  }),
+  async execute(ctx, config) {
+    const conversationId =
+      ctx.externalConversationId ||
+      ctx.context.card?.numero ||
+      ctx.context.trigger?.phone ||
+      null;
+
+    if (conversationId) {
+      const nowIso = new Date().toISOString();
+      const shouldPause = config.mode === "pause";
+
+      try {
+        await (supabaseAdmin as any).from("contact_pause").upsert(
+          {
+            company_id: ctx.companyId,
+            numero: String(conversationId),
+            pausado: shouldPause,
+            pausado_por: shouldPause ? "workflow_toggle_ai_pause" : "workflow_toggle_ai_resume",
+            pausado_em: shouldPause ? nowIso : null,
+            updated_at: nowIso,
+          },
+          { onConflict: "company_id,numero" },
+        );
+      } catch (err: any) {
+        console.warn("[messaging.toggle_ai_agent] Error actualizando contact_pause:", err?.message || err);
+      }
+
+      if (shouldPause) {
+        await handoffToHuman({
+          companyId: ctx.companyId,
+          externalConversationId: String(conversationId),
+          instanceId: ctx.sourceInstanceId || null,
+          reason: config.reason || "IA pausada por nodo de flujo",
+        }).catch(() => {});
+      } else {
+        await handoffToAi({
+          companyId: ctx.companyId,
+          externalConversationId: String(conversationId),
+          instanceId: ctx.sourceInstanceId || null,
+        }).catch(() => {});
+      }
+    }
+
+    return {
+      kind: "next",
+      port: "next",
+      output: {
+        mode: config.mode,
+        conversationId,
       },
     };
   },
@@ -1378,6 +1800,8 @@ registerNode({
   outputPorts: ["next"],
   configSchema: z.object({
     text: z.string().min(1, "O texto da mensagem é obrigatório"),
+    connectionPolicy: z.enum(["same_as_trigger", "specific"]).default("same_as_trigger"),
+    specificInstanceId: z.string().optional().nullable(),
   }),
   async execute(ctx, config) {
     const interpolated = interpolateVariables(config.text, ctx.context);
@@ -1392,16 +1816,45 @@ registerNode({
 
     await assertRecipientNotSuppressed(ctx.companyId, destination);
 
-    // Buscar a conexão de Telegram Business da empresa
-    const { data: instanceRow } = await (supabaseAdmin as any)
-      .from("whatsapp_instances")
-      .select("id, company_id, instance_name, instance_token, provider, status, paused")
-      .eq("company_id", ctx.companyId)
-      .ilike("provider", "%telegram%")
-      .in("status", ["connected", "ativo", "open", "ready"])
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const preferredId =
+      config.connectionPolicy === "specific" && config.specificInstanceId
+        ? config.specificInstanceId
+        : ctx.sourceInstanceId || null;
+
+    let instanceRow: any = null;
+    if (preferredId) {
+      const isUuid = UUID_REGEX.test(String(preferredId));
+      let prefQuery = (supabaseAdmin as any)
+        .from("whatsapp_instances")
+        .select("id, company_id, instance_name, instance_token, provider, status, paused")
+        .eq("company_id", ctx.companyId)
+        .ilike("provider", "%telegram%");
+      prefQuery = isUuid ? prefQuery.eq("id", preferredId) : prefQuery.eq("instance_name", preferredId);
+      const { data: prefRow } = await prefQuery.maybeSingle();
+      if (prefRow) {
+        const st = String(prefRow.status || "").toLowerCase();
+        if (prefRow.paused) {
+          throw new Error(`A conexão de Telegram ${prefRow.instance_name} está pausada.`);
+        }
+        if (["connected", "ativo", "open", "ready"].includes(st)) {
+          instanceRow = prefRow;
+        }
+      }
+    }
+
+    if (!instanceRow) {
+      // Fallback: buscar la conexión de Telegram Business activa más reciente de la empresa
+      const { data: fallbackRow } = await (supabaseAdmin as any)
+        .from("whatsapp_instances")
+        .select("id, company_id, instance_name, instance_token, provider, status, paused")
+        .eq("company_id", ctx.companyId)
+        .ilike("provider", "%telegram%")
+        .in("status", ["connected", "ativo", "open", "ready"])
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      instanceRow = fallbackRow;
+    }
 
     if (!instanceRow) {
       throw new Error("Nenhuma conexão de Telegram Business ativa encontrada para enviar a resposta.");
@@ -1413,12 +1866,21 @@ registerNode({
 
     const { waSendText } = await import("@/lib/wa-dispatch.server");
     const result = await waSendText(instanceRow, destination, interpolated);
+    const messageId = (result as any)?.id || (result as any)?.key?.id || null;
+
+    await persistAutomationOutboundMessage({
+      ctx,
+      instanceRow,
+      destination,
+      text: interpolated,
+      externalMessageId: messageId,
+    });
 
     return {
       kind: "next",
       port: "next",
       output: {
-        messageId: (result as any)?.id || (result as any)?.key?.id || null,
+        messageId,
         instanceId: instanceRow.id,
       },
     };

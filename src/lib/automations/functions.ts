@@ -150,6 +150,7 @@ export const getWorkflowFn = createServerFn({ method: "GET" })
           stopOnContactReply: false,
           stopOnStageIds: [],
           timezone: "America/Sao_Paulo",
+          cooldownMinutes: 0,
         },
       };
     }
@@ -357,6 +358,7 @@ export const createWorkflowFn = createServerFn({ method: "POST" })
             stopOnContactReply: true,
             stopOnStageIds: [],
             timezone: "America/Sao_Paulo",
+            cooldownMinutes: 0,
           },
         };
 
@@ -906,7 +908,15 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertAutomationEditor(companyId, context.userId, context.supabase);
 
-    const [{ data: instances }, { data: stages }, { data: pipelines }, { data: owners }, { data: departments }] = await Promise.all([
+    const [
+      { data: instances },
+      { data: stages },
+      { data: pipelines },
+      { data: owners },
+      { data: departments },
+      { data: products },
+      { data: quickReplies },
+    ] = await Promise.all([
       (supabaseAdmin as any)
         .from("whatsapp_instances")
         .select("id, instance_name, display_name, provider, status")
@@ -933,6 +943,19 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
         .eq("company_id", companyId)
         .eq("ativo", true)
         .order("nome", { ascending: true }),
+      (supabaseAdmin as any)
+        .from("produto")
+        .select("id, nome, preco, foto_url, categoria")
+        .eq("company_id", companyId)
+        .eq("ativo", true)
+        .order("ordem", { ascending: true })
+        .limit(200),
+      (supabaseAdmin as any)
+        .from("quick_reply")
+        .select("id, titulo, atalho, texto, tipo, media_url")
+        .eq("company_id", companyId)
+        .order("ordem", { ascending: true })
+        .limit(200),
     ]);
 
     const ownerIds = (owners || []).map((o: any) => o.user_id).filter(Boolean);
@@ -955,6 +978,21 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
         id: d.id,
         nome: d.nome,
         cor: d.cor || null,
+      })),
+      products: (products || []).map((p: any) => ({
+        id: p.id,
+        nome: p.nome,
+        preco: p.preco ?? null,
+        foto_url: p.foto_url || null,
+        categoria: p.categoria || null,
+      })),
+      quickReplies: (quickReplies || []).map((q: any) => ({
+        id: q.id,
+        titulo: q.titulo || q.atalho || "Respuesta",
+        atalho: q.atalho || null,
+        texto: q.texto || "",
+        tipo: q.tipo || "text",
+        media_url: q.media_url || null,
       })),
       owners: (owners || []).map((o: any) => {
         const profile = profileMap.get(o.user_id);
@@ -1224,28 +1262,39 @@ export const getWorkflowNodeStatsFn = createServerFn({ method: "GET" })
     const stats: Record<string, { succeeded: number; waiting: number; failed: number }> = {};
 
     const chunkSize = 200;
+    const chunks: string[][] = [];
     for (let i = 0; i < execIds.length; i += chunkSize) {
-      const chunk = execIds.slice(i, i + chunkSize);
-      const steps = await fetchPagedRows<any>(
-        () =>
-          (supabaseAdmin as any)
-            .from("automation_step_runs")
-            .select("node_id, status")
-            .eq("company_id", companyId)
-            .in("execution_id", chunk)
-            .order("id", { ascending: true }),
-        { maxRows: 50_000, pageSize: 1000 },
-      ).catch(() => null);
+      chunks.push(execIds.slice(i, i + chunkSize));
+    }
 
-      if (!steps) continue;
+    const batchConcurrency = 4;
+    for (let b = 0; b < chunks.length; b += batchConcurrency) {
+      const batch = chunks.slice(b, b + batchConcurrency);
+      const batchResults = await Promise.all(
+        batch.map((chunk) =>
+          fetchPagedRows<any>(
+            () =>
+              (supabaseAdmin as any)
+                .from("automation_step_runs")
+                .select("node_id, status")
+                .eq("company_id", companyId)
+                .in("execution_id", chunk)
+                .order("id", { ascending: true }),
+            { maxRows: 50_000, pageSize: 1000 },
+          ).catch(() => null),
+        ),
+      );
 
-      for (const s of steps) {
-        const nid = s.node_id;
-        if (!nid) continue;
-        if (!stats[nid]) stats[nid] = { succeeded: 0, waiting: 0, failed: 0 };
-        if (s.status === "succeeded") stats[nid].succeeded++;
-        else if (s.status === "waiting") stats[nid].waiting++;
-        else if (s.status === "failed") stats[nid].failed++;
+      for (const steps of batchResults) {
+        if (!steps) continue;
+        for (const s of steps) {
+          const nid = s.node_id;
+          if (!nid) continue;
+          if (!stats[nid]) stats[nid] = { succeeded: 0, waiting: 0, failed: 0 };
+          if (s.status === "succeeded") stats[nid].succeeded++;
+          else if (s.status === "waiting") stats[nid].waiting++;
+          else if (s.status === "failed") stats[nid].failed++;
+        }
       }
     }
 
@@ -1731,7 +1780,7 @@ export const listCommentAutomationsFn = createServerFn({ method: "GET" })
     await assertAutomationEditor(companyId, context.userId, context.supabase);
     const admin = supabaseAdmin as any;
 
-    const [{ data: workflows }, { data: versions }, { data: instances }, { data: pipelines }, { data: stages }] =
+    const [{ data: workflows }, { data: instances }, { data: pipelines }, { data: stages }] =
       await Promise.all([
         admin
           .from("automation_workflows")
@@ -1739,11 +1788,6 @@ export const listCommentAutomationsFn = createServerFn({ method: "GET" })
           .eq("company_id", companyId)
           .neq("status", "archived")
           .order("updated_at", { ascending: false }),
-        admin
-          .from("automation_workflow_versions")
-          .select("id,workflow_id,version_number,graph")
-          .eq("company_id", companyId)
-          .order("version_number", { ascending: false }),
         admin
           .from("whatsapp_instances")
           .select("id,instance_name,display_name,provider,status")
@@ -1762,9 +1806,35 @@ export const listCommentAutomationsFn = createServerFn({ method: "GET" })
           .order("ordem", { ascending: true }),
       ]);
 
+    const wfList = workflows ?? [];
+    const activeVersionIds = Array.from(
+      new Set(wfList.map((w: any) => w.active_version_id).filter(Boolean)),
+    );
+    const draftOnlyWfIds = wfList
+      .filter((w: any) => !w.active_version_id)
+      .map((w: any) => w.id);
+
+    const [activeVerRes, draftVerRes] = await Promise.all([
+      activeVersionIds.length > 0
+        ? admin
+            .from("automation_workflow_versions")
+            .select("id,workflow_id,version_number,graph")
+            .eq("company_id", companyId)
+            .in("id", activeVersionIds)
+        : Promise.resolve({ data: [] }),
+      draftOnlyWfIds.length > 0
+        ? admin
+            .from("automation_workflow_versions")
+            .select("id,workflow_id,version_number,graph")
+            .eq("company_id", companyId)
+            .in("workflow_id", draftOnlyWfIds)
+            .order("version_number", { ascending: false })
+        : Promise.resolve({ data: [] }),
+    ]);
+
     const versionById = new Map<string, any>();
     const latestVersionByWf = new Map<string, any>();
-    for (const v of versions ?? []) {
+    for (const v of [...(activeVerRes.data ?? []), ...(draftVerRes.data ?? [])]) {
       if (v.id) versionById.set(v.id, v);
       if (v.workflow_id && !latestVersionByWf.has(v.workflow_id)) {
         latestVersionByWf.set(v.workflow_id, v);

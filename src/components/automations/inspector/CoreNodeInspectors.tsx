@@ -16,6 +16,7 @@ import {
   listApprovedHsmTemplatesFn,
 } from "@/lib/automations/functions";
 import {
+  Bot,
   Check,
   Clock,
   FileCheck2,
@@ -26,10 +27,12 @@ import {
   MessageSquareQuote,
   Plus,
   Send,
+  ShoppingBag,
   TrendingUp,
   Upload,
   UserPlus,
   X,
+  Zap,
 } from "lucide-react";
 
 export interface CoreNodeInspectorsProps {
@@ -39,6 +42,8 @@ export interface CoreNodeInspectorsProps {
     stages: any[];
     pipelines: any[];
     owners?: any[];
+    products?: Array<{ id: string; nome: string; preco?: number | null; foto_url?: string | null; categoria?: string | null }>;
+    quickReplies?: Array<{ id: string; titulo: string; atalho?: string | null; texto?: string; tipo?: string; media_url?: string | null }>;
   };
   approvedHsmTemplates: Array<{
     id: string;
@@ -755,20 +760,31 @@ export function CoreNodeInspectors({
   }
 
   if (type === "telegram.send_business_reply") {
+    const telegramInstances = auxData.instances.filter((inst) =>
+      String(inst.provider || "").toLowerCase().includes("telegram")
+    );
     return (
-      <div className="space-y-1.5">
-        <Label>{tr("Texto de la Respuesta Oficial *", "Texto da Resposta Oficial *", "Official Reply Text *")}</Label>
-        <Textarea
-          rows={4}
-          placeholder={tr("¡Hola {{lead_name}}! ¿Cómo podemos ayudarte hoy?", "Olá {{lead_name}}! Como podemos te ajudar hoje?", "Hi {{lead_name}}! How can we help you today?")}
-          value={(cfg.text as string) || ""}
-          onChange={(e) => updateNodeConfig(node.id, "text", e.target.value)}
-        />
-        <VariableChips
-          onInsert={(v) => {
-            const cur = (cfg.text as string) || "";
-            updateNodeConfig(node.id, "text", cur + (cur ? " " : "") + v);
-          }}
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <Label>{tr("Texto de la Respuesta Oficial *", "Texto da Resposta Oficial *", "Official Reply Text *")}</Label>
+          <Textarea
+            rows={4}
+            placeholder={tr("¡Hola {{lead_name}}! ¿Cómo podemos ayudarte hoy?", "Olá {{lead_name}}! Como podemos te ajudar hoje?", "Hi {{lead_name}}! How can we help you today?")}
+            value={(cfg.text as string) || ""}
+            onChange={(e) => updateNodeConfig(node.id, "text", e.target.value)}
+          />
+          <VariableChips
+            onInsert={(v) => {
+              const cur = (cfg.text as string) || "";
+              updateNodeConfig(node.id, "text", cur + (cur ? " " : "") + v);
+            }}
+          />
+        </div>
+        <ConnectionPolicyFields
+          nodeId={node.id}
+          cfg={cfg}
+          instances={telegramInstances.length > 0 ? telegramInstances : auxData.instances}
+          updateNodeConfig={updateNodeConfig}
         />
       </div>
     );
@@ -2095,6 +2111,190 @@ export function CoreNodeInspectors({
               "Event is sent directly to Meta servers matched to the lead's phone and email with an idempotent key."
             )}
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "messaging.send_catalog_product") {
+    const products = auxData.products || [];
+    const selectedProduct = products.find((p) => p.id === cfg.productId);
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label className="text-xs flex items-center gap-1.5">
+            <ShoppingBag className="size-3.5 text-emerald-600" />
+            {tr("Producto / Servicio del Catálogo *", "Produto / Serviço do Catálogo *", "Catalog Product / Service *")}
+          </Label>
+          <Select
+            value={(cfg.productId as string) || ""}
+            onValueChange={(val) => updateNodeConfig(node.id, "productId", val)}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder={tr("Selecciona un producto...", "Selecione um produto...", "Select a product...")} />
+            </SelectTrigger>
+            <SelectContent>
+              {products.length === 0 ? (
+                <SelectItem value="__empty__" disabled>
+                  {tr("No hay productos activos en el catálogo", "Nenhum produto ativo no catálogo", "No active products in catalog")}
+                </SelectItem>
+              ) : (
+                products.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.nome}{p.preco !== null && p.preco !== undefined ? ` (${currencySymbol}${Number(p.preco).toFixed(2)})` : ""}
+                  </SelectItem>
+                ))
+              )}
+            </SelectContent>
+          </Select>
+          {selectedProduct && (
+            <div className="rounded-lg border bg-muted/30 p-2 text-[11px] flex items-center gap-2">
+              {selectedProduct.foto_url && (
+                <img src={selectedProduct.foto_url} alt={selectedProduct.nome} className="size-9 rounded object-cover shrink-0 border" />
+              )}
+              <div className="min-w-0">
+                <p className="font-semibold truncate">{selectedProduct.nome}</p>
+                {selectedProduct.preco !== null && selectedProduct.preco !== undefined && (
+                  <p className="text-muted-foreground">{currencySymbol}{Number(selectedProduct.preco).toFixed(2)}</p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">{tr("Incluir imagen del producto", "Incluir imagem do produto", "Include product image")}</Label>
+            <Switch
+              checked={cfg.includeImage !== false}
+              onCheckedChange={(v) => updateNodeConfig(node.id, "includeImage", v)}
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">{tr("Incluir precio", "Incluir preço", "Include price")}</Label>
+            <Switch
+              checked={cfg.includePrice !== false}
+              onCheckedChange={(v) => updateNodeConfig(node.id, "includePrice", v)}
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">{tr("Incluir descripción", "Incluir descrição", "Include description")}</Label>
+            <Switch
+              checked={cfg.includeDescription !== false}
+              onCheckedChange={(v) => updateNodeConfig(node.id, "includeDescription", v)}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs">{tr("Texto de cierre / CTA (opcional)", "Texto de fechamento / CTA (opcional)", "Closing text / CTA (optional)")}</Label>
+          <Textarea
+            rows={2}
+            placeholder={tr("Ej: ¿Te gustaría pedir este producto, {{lead_name}}?", "Ex: Gostaria de pedir este produto, {{lead_name}}?", "e.g. Would you like to order this item, {{lead_name}}?")}
+            value={(cfg.customFooter as string) || ""}
+            onChange={(e) => updateNodeConfig(node.id, "customFooter", e.target.value)}
+          />
+          <VariableChips
+            onInsert={(v) => updateNodeConfig(node.id, "customFooter", ((cfg.customFooter as string) || "") + v)}
+          />
+        </div>
+
+        <ConnectionPolicyFields nodeId={node.id} cfg={cfg} instances={auxData.instances} updateNodeConfig={updateNodeConfig} />
+      </div>
+    );
+  }
+
+  if (type === "messaging.send_quick_reply") {
+    const quickReplies = auxData.quickReplies || [];
+    const selectedQr = quickReplies.find((q) => q.id === cfg.quickReplyId);
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label className="text-xs flex items-center gap-1.5">
+            <Zap className="size-3.5 text-amber-500" />
+            {tr("Respuesta Rápida *", "Resposta Rápida *", "Quick Reply *")}
+          </Label>
+          <Select
+            value={(cfg.quickReplyId as string) || ""}
+            onValueChange={(val) => updateNodeConfig(node.id, "quickReplyId", val)}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder={tr("Selecciona una respuesta rápida...", "Selecione uma resposta rápida...", "Select a quick reply...")} />
+            </SelectTrigger>
+            <SelectContent>
+              {quickReplies.length === 0 ? (
+                <SelectItem value="__empty__" disabled>
+                  {tr("No hay respuestas rápidas creadas", "Nenhuma resposta rápida criada", "No quick replies created")}
+                </SelectItem>
+              ) : (
+                quickReplies.map((q) => (
+                  <SelectItem key={q.id} value={q.id}>
+                    {q.atalho ? `/${q.atalho} — ` : ""}{q.titulo}
+                  </SelectItem>
+                ))
+              )}
+            </SelectContent>
+          </Select>
+          {selectedQr && (
+            <div className="rounded-lg border bg-muted/30 p-2.5 text-[11px] space-y-1">
+              <p className="font-semibold text-foreground">{selectedQr.titulo}</p>
+              {selectedQr.texto && (
+                <p className="text-muted-foreground whitespace-pre-wrap line-clamp-4">{selectedQr.texto}</p>
+              )}
+              {selectedQr.media_url && (
+                <p className="text-[10px] text-emerald-600 font-medium">
+                  📎 {tr("Incluye archivo adjunto", "Inclui arquivo anexo", "Includes attachment")} ({selectedQr.tipo || "media"})
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <ConnectionPolicyFields nodeId={node.id} cfg={cfg} instances={auxData.instances} updateNodeConfig={updateNodeConfig} />
+      </div>
+    );
+  }
+
+  if (type === "messaging.toggle_ai_agent") {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label className="text-xs flex items-center gap-1.5">
+            <Bot className="size-3.5 text-indigo-600" />
+            {tr("Acción sobre el Agente IA", "Ação sobre o Agente IA", "AI Agent Action")}
+          </Label>
+          <Select
+            value={(cfg.mode as string) || "pause"}
+            onValueChange={(val) => updateNodeConfig(node.id, "mode", val)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="pause">
+                {tr("Pausar Agente IA para este contacto", "Pausar Agente IA para este contato", "Pause AI Agent for this contact")}
+              </SelectItem>
+              <SelectItem value="resume">
+                {tr("Reanudar Agente IA para este contacto", "Retomar Agente IA para este contato", "Resume AI Agent for this contact")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-[10px] text-muted-foreground">
+            {tr(
+              "A diferencia de 'Transferir a equipo', este nodo permite que el flujo continúe ejecutando los pasos siguientes.",
+              "Diferente de 'Transferir para humano', este nó permite que o fluxo continue executando os próximos passos.",
+              "Unlike 'Route to human', this node lets the workflow continue running subsequent steps."
+            )}
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label className="text-xs">{tr("Motivo / Nota interna (opcional)", "Motivo / Nota interna (opcional)", "Reason / Internal note (optional)")}</Label>
+          <Input
+            value={(cfg.reason as string) || ""}
+            onChange={(e) => updateNodeConfig(node.id, "reason", e.target.value)}
+            placeholder={tr("Ej: Cliente en proceso de pago manual", "Ex: Cliente em processo de pagamento manual", "e.g. Customer in manual checkout")}
+          />
         </div>
       </div>
     );

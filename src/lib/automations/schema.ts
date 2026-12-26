@@ -32,6 +32,7 @@ export const WorkflowSettingsSchema = z.object({
   stopOnContactReply: z.boolean().default(false),
   stopOnStageIds: z.array(z.string()).default([]),
   timezone: z.string().default("America/Sao_Paulo"),
+  cooldownMinutes: z.number().int().min(0).max(43200).default(0),
 });
 
 export const WorkflowGraphSchema = z.object({
@@ -46,6 +47,7 @@ export const WorkflowGraphSchema = z.object({
     stopOnContactReply: false,
     stopOnStageIds: [],
     timezone: "America/Sao_Paulo",
+    cooldownMinutes: 0,
   }),
 });
 

@@ -185,6 +185,7 @@ function AutomacaoCanvasInner() {
     stopOnContactReply: boolean;
     stopOnStageIds: string[];
     timezone: string;
+    cooldownMinutes: number;
   }>({
     reentry: "deny_while_active",
     maxRuntimeSeconds: 604800,
@@ -193,6 +194,7 @@ function AutomacaoCanvasInner() {
     stopOnContactReply: false,
     stopOnStageIds: [],
     timezone: "America/Sao_Paulo",
+    cooldownMinutes: 0,
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -202,12 +204,16 @@ function AutomacaoCanvasInner() {
     pipelines: any[];
     owners?: any[];
     departments?: any[];
+    products?: any[];
+    quickReplies?: any[];
   }>({
     instances: [],
     stages: [],
     pipelines: [],
     owners: [],
     departments: [],
+    products: [],
+    quickReplies: [],
   });
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -1598,6 +1604,30 @@ function AutomacaoCanvasInner() {
                   }}
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{tr("Cooldown por contacto (minutos)", "Cooldown por contato (minutos)", "Per-contact cooldown (minutes)")}</Label>
+              <Input
+                type="number"
+                min={0}
+                max={43200}
+                value={workflowSettings.cooldownMinutes || 0}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setWorkflowSettings((prev) => ({
+                    ...prev,
+                    cooldownMinutes: Math.min(43200, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+                  }));
+                }}
+              />
+              <p className="text-[10px] text-muted-foreground">
+                {tr(
+                  "0 = sin enfriamiento. Evita que el mismo contacto vuelva a disparar este flujo antes de que pase ese tiempo (ej. 1440 = 24h).",
+                  "0 = sem cooldown. Evita que o mesmo contato dispare este fluxo novamente antes desse tempo (ex: 1440 = 24h).",
+                  "0 = no cooldown. Prevents the same contact from re-triggering this workflow until the window elapses (e.g. 1440 = 24h)."
+                )}
+              </p>
             </div>
 
             <div className="pt-2 border-t space-y-3">

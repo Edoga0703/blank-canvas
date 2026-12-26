@@ -158,7 +158,61 @@ export async function checkSynchronousWorkflowMatch(
     if (v.id && v.graph) versionMap.set(v.id, v.graph as WorkflowGraph);
   }
 
-  // 3. Evaluar cada flujo buscando coincidencia con triggers de mensajería entrante
+  // 3. Pre-cargar ejecuciones activas y cooldowns en lote (elimina N+1 en alta escala)
+  const activeWorkflowIdsForConv = new Set<string>();
+  const latestExecByWorkflow = new Map<string, number>();
+
+  if (externalConversationId) {
+    const denyWfIds: string[] = [];
+    const cooldownWfIds: string[] = [];
+    let maxCooldownMinutes = 0;
+
+    for (const wf of workflows) {
+      const g = versionMap.get(wf.active_version_id);
+      if (!g) continue;
+      if (g.settings?.reentry === "deny_while_active") denyWfIds.push(wf.id);
+      const cd = Number((g.settings as any)?.cooldownMinutes || 0);
+      if (cd > 0) {
+        cooldownWfIds.push(wf.id);
+        if (cd > maxCooldownMinutes) maxCooldownMinutes = cd;
+      }
+    }
+
+    const [activeRes, cooldownRes] = await Promise.all([
+      denyWfIds.length > 0
+        ? admin
+            .from("automation_executions")
+            .select("workflow_id")
+            .eq("company_id", companyId)
+            .in("workflow_id", denyWfIds)
+            .eq("external_conversation_id", externalConversationId)
+            .in("status", ["queued", "running", "waiting"])
+        : Promise.resolve({ data: [] }),
+      cooldownWfIds.length > 0 && maxCooldownMinutes > 0
+        ? admin
+            .from("automation_executions")
+            .select("workflow_id, created_at")
+            .eq("company_id", companyId)
+            .in("workflow_id", cooldownWfIds)
+            .eq("external_conversation_id", externalConversationId)
+            .neq("status", "cancelled")
+            .gte("created_at", new Date(Date.now() - maxCooldownMinutes * 60_000).toISOString())
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    for (const row of activeRes?.data || []) {
+      if (row.workflow_id) activeWorkflowIdsForConv.add(row.workflow_id);
+    }
+    for (const row of cooldownRes?.data || []) {
+      const ts = row.created_at ? Date.parse(row.created_at) : 0;
+      if (row.workflow_id && ts && !latestExecByWorkflow.has(row.workflow_id)) {
+        latestExecByWorkflow.set(row.workflow_id, ts);
+      }
+    }
+  }
+
+  // 4. Evaluar cada flujo buscando coincidencia con triggers de mensajería entrante
   for (const wf of workflows) {
     const graph = versionMap.get(wf.active_version_id);
     if (!graph || !graph.nodes) continue;
@@ -169,6 +223,40 @@ export async function checkSynchronousWorkflowMatch(
         (channel === "telegram" && n.type === "telegram.business_message_received")
     );
     if (triggerNodes.length === 0) continue;
+
+    // Arbitraje selectivo: solo silenciar la IA si el flujo contiene nodos activos de respuesta o ruteo
+    const hasActiveMessagingNode = graph.nodes.some(
+      (n) =>
+        n.type === "messaging.send_text" ||
+        n.type === "messaging.send_media" ||
+        n.type === "messaging.send_interactive" ||
+        n.type === "messaging.send_catalog_product" ||
+        n.type === "messaging.send_quick_reply" ||
+        n.type === "messaging.toggle_ai_agent" ||
+        n.type === "messaging.collect_input" ||
+        n.type === "messaging.route_to_human" ||
+        n.type === "messaging.wait_for_reply" ||
+        n.type === "messaging.send_template" ||
+        n.type === "telegram.send_business_reply" ||
+        n.type === "telegram.route_to_human" ||
+        n.type === "ai.classify_and_route" ||
+        n.type === "meta.send_private_reply"
+    );
+    if (!hasActiveMessagingNode) continue;
+
+    // Si el flujo tiene deny_while_active y ya existe una ejecución en curso/waiting, NO silenciar la IA
+    if (graph.settings?.reentry === "deny_while_active" && activeWorkflowIdsForConv.has(wf.id)) {
+      continue;
+    }
+
+    // Si el flujo está en cooldown para este contacto, NO disparará → NO silenciar la IA
+    const cdMins = Number((graph.settings as any)?.cooldownMinutes || 0);
+    if (cdMins > 0) {
+      const lastTs = latestExecByWorkflow.get(wf.id) || 0;
+      if (lastTs > 0 && Date.now() - lastTs < cdMins * 60_000) {
+        continue;
+      }
+    }
 
     for (const triggerNode of triggerNodes) {
       const cfg = (triggerNode.config || {}) as any;
@@ -200,42 +288,6 @@ export async function checkSynchronousWorkflowMatch(
         kwOk = matchesKeywords(text, cfg.keywords);
       }
       if (!kwOk) continue;
-
-      // Si el flujo tiene deny_while_active y ya existe una ejecución en curso/waiting para este contacto,
-      // NO disparará de nuevo → no debemos silenciar a la IA injustamente (evita agujero negro durante delays de 24h)
-      if (graph.settings?.reentry === "deny_while_active" && externalConversationId) {
-        const { data: activeExec } = await admin
-          .from("automation_executions")
-          .select("id")
-          .eq("company_id", companyId)
-          .eq("workflow_id", wf.id)
-          .eq("external_conversation_id", externalConversationId)
-          .in("status", ["queued", "running", "waiting"])
-          .limit(1)
-          .maybeSingle();
-        if (activeExec?.id) continue;
-      }
-
-      // Arbitraje selectivo: solo silenciar la IA si el flujo contiene nodos activos de respuesta o ruteo
-      // (evita que un flujo pasivo que solo aplica tags, mueve etapas o realiza auditoría CRM apague al Agente IA).
-      const hasActiveMessagingNode = graph.nodes.some(
-        (n) =>
-          n.type === "messaging.send_text" ||
-          n.type === "messaging.send_media" ||
-          n.type === "messaging.send_interactive" ||
-          n.type === "messaging.collect_input" ||
-          n.type === "messaging.route_to_human" ||
-          n.type === "messaging.wait_for_reply" ||
-          n.type === "messaging.send_template" ||
-          n.type === "telegram.send_business_reply" ||
-          n.type === "telegram.route_to_human" ||
-          n.type === "ai.classify_and_route" ||
-          n.type === "meta.send_private_reply"
-      );
-
-      if (!hasActiveMessagingNode) {
-        continue;
-      }
 
       // Si todas las condiciones coinciden y el flujo tiene acciones de respuesta activas:
       return {

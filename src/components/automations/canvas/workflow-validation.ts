@@ -142,6 +142,20 @@ export function validateCanvasWorkflow(
       );
     }
 
+    if (type === "messaging.send_catalog_product" && !String(cfg.productId || "").trim()) {
+      addNodeError(
+        n.id,
+        msg(lang, "Selecciona un producto del catálogo.", "Selecione um produto do catálogo.", "Select a catalog product.")
+      );
+    }
+
+    if (type === "messaging.send_quick_reply" && !String(cfg.quickReplyId || "").trim()) {
+      addNodeError(
+        n.id,
+        msg(lang, "Selecciona una respuesta rápida.", "Selecione uma resposta rápida.", "Select a quick reply.")
+      );
+    }
+
     if (type === "messaging.send_interactive") {
       if (!String(cfg.bodyText || "").trim()) {
         addNodeError(
@@ -187,7 +201,12 @@ export function validateCanvasWorkflow(
     }
 
     if (
-      (type === "messaging.send_text" || type === "messaging.send_media" || type === "messaging.send_template") &&
+      (type === "messaging.send_text" ||
+        type === "messaging.send_media" ||
+        type === "messaging.send_template" ||
+        type === "messaging.send_catalog_product" ||
+        type === "messaging.send_quick_reply" ||
+        type === "telegram.send_business_reply") &&
       cfg.connectionPolicy === "specific" &&
       !String(cfg.specificInstanceId || "").trim()
     ) {

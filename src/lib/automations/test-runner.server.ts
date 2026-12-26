@@ -346,6 +346,31 @@ export function simulateWorkflowInteractive(params: {
       portTaken = overridePort || "next";
       allowSingleEdgeFallback = true;
       summary = text;
+    } else if (current.type === "messaging.send_catalog_product") {
+      const footer = cfg.customFooter ? `\n${interpolate(cfg.customFooter, ctx)}` : "";
+      const text = `[Catálogo: ${cfg.productId || "sin producto"}]${footer}`;
+      messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "text", text, nodeId: current.id });
+      portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
+      summary = text.slice(0, 60);
+    } else if (current.type === "messaging.send_quick_reply") {
+      const text = `[Respuesta Rápida: ${cfg.quickReplyId || "sin seleccionar"}]`;
+      messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "text", text, nodeId: current.id });
+      portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
+      summary = text;
+    } else if (current.type === "messaging.toggle_ai_agent") {
+      const modeLabel = cfg.mode === "resume" ? "Reanudar Agente IA" : "Pausar Agente IA";
+      messages.push({
+        id: `sys-${msgSeq++}`,
+        direction: "system",
+        kind: "action",
+        text: `${modeLabel}${cfg.reason ? `: ${cfg.reason}` : ""}`,
+        nodeId: current.id,
+      });
+      portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
+      summary = modeLabel;
     } else if (current.type === "messaging.wait_for_reply") {
       portTaken = overridePort || "reply";
       messages.push({

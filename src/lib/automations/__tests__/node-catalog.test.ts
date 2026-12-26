@@ -18,11 +18,11 @@ const NEWLY_EXPOSED_12 = [
 ];
 
 describe("node-catalog.ts (V22B)", () => {
-  it("contains exactly 45 unique active nodes", () => {
+  it("contains exactly 48 unique active nodes", () => {
     const types = AUTOMATION_NODE_CATALOG.map((item) => item.type);
     const unique = new Set(types);
-    expect(AUTOMATION_NODE_CATALOG.length).toBe(45);
-    expect(unique.size).toBe(45);
+    expect(AUTOMATION_NODE_CATALOG.length).toBe(48);
+    expect(unique.size).toBe(48);
   });
 
   it("excludes legacy duplicate crm.move_card_stage", () => {
