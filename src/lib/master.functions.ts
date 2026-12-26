@@ -1087,6 +1087,8 @@ export const saveGlobalAiConfig = createServerFn({ method: "POST" })
       });
 
     if (error) throw error;
+    const { invalidateGlobalAiConfigCache } = await import("@/lib/ai-pool.server");
+    invalidateGlobalAiConfigCache();
     return {
       ok: true,
       ai_provider: nextValue.ai_provider,

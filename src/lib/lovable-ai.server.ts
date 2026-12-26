@@ -4,6 +4,7 @@
 import {
   acquirePoolSlotWithWait,
   cooldownPoolKey,
+  getGlobalAiConfigCached,
   recordAiUsageEvent,
   releasePoolSlot,
   startPoolLeaseHeartbeat,
@@ -21,6 +22,9 @@ export interface AiTelemetryContext {
   agentId?: string | null;
   feature?: string;
   priority?: 1 | 2 | 3;
+  creditsCharged?: number;
+  creditRef?: string | null;
+  skipCreditDebit?: boolean;
 }
 
 export interface AiProviderConfig {
@@ -170,18 +174,14 @@ export async function lovableAiChat(
     agentId: telemetryArg?.agentId ?? cfg.telemetry?.agentId ?? null,
     feature,
     priority: effectivePriority,
+    creditsCharged: telemetryArg?.creditsCharged ?? cfg.telemetry?.creditsCharged,
+    creditRef: telemetryArg?.creditRef ?? cfg.telemetry?.creditRef ?? null,
+    skipCreditDebit: telemetryArg?.skipCreditDebit ?? cfg.telemetry?.skipCreditDebit,
   };
 
   const msgs = sanitizeMessages(messages);
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: globalSettings } = await (supabaseAdmin as any)
-    .from("master_settings")
-    .select("value")
-    .eq("key", "global_ai_config")
-    .maybeSingle();
-
-  const gVal = (globalSettings?.value as any) || {};
+  const gVal = await getGlobalAiConfigCached();
   const globalProvider = (gVal.ai_provider || process.env.GLOBAL_AI_PROVIDER || "").toLowerCase();
   const globalModel = gVal.ai_model || process.env.GLOBAL_AI_MODEL;
   const globalOpenAiKey = gVal.openai_api_key || process.env.OPENAI_API_KEY;
@@ -219,6 +219,9 @@ export async function lovableAiChat(
       outputTokens: res.outputTokens,
       latencyMs: Date.now() - startedAt,
       status: "ok",
+      creditsCharged: telemetry.creditsCharged,
+      creditRef: telemetry.creditRef,
+      skipCreditDebit: telemetry.skipCreditDebit,
     });
 
   const recordFail = (
@@ -756,14 +759,7 @@ async function anthropicChat(key: string, model: string, messages: ChatMsg[]): P
 }
 
 export async function lovableAiImage(prompt: string): Promise<string> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: globalSettings } = await (supabaseAdmin as any)
-    .from("master_settings")
-    .select("value")
-    .eq("key", "global_ai_config")
-    .maybeSingle();
-
-  const gVal = (globalSettings?.value as any) || {};
+  const gVal = await getGlobalAiConfigCached();
   const openAiKey = gVal.openai_api_key || process.env.OPENAI_API_KEY;
 
   if (openAiKey && !openAiKey.startsWith("dk-")) {

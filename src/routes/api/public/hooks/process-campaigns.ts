@@ -34,7 +34,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
           const dueNowIso = new Date().toISOString();
           const { data: due } = await supabaseAdmin
             .from("campaign")
-            .select("*")
+            .select("id,company_id,created_by,whatsapp_instance_id,mensagem,midia_url_v2,midia_tipo,midia_nome,simular_digitacao,timezone,janela_dias,janela_hora_ini,janela_hora_fim,limite_diario,enviados_hoje,enviados_hoje_data,aquecimento_ativo,aquecimento_dia_inicio,pular_ativos_dias,intervalo_min_seg,intervalo_max_seg,total_enviados,total_falhas,pausa_apos_envios,pausa_duracao_min")
             .eq("status", "enviando")
             .or(`proximo_envio_em.is.null,proximo_envio_em.lte.${dueNowIso}`)
             .limit(10);
@@ -256,52 +256,20 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               }
             }
 
-            let hsmTpl: { nome: string; idioma: string | null; corpo: string | null } | null = null;
-            if (inst.provider === "dapi_official" || inst.provider === "oficial_meta") {
+            let hsmMatch: import("@/lib/campaign-hsm").HsmMatchResult | null = null;
+            const isOfficialChannel = inst.provider === "dapi_official" || inst.provider === "oficial_meta";
+            if (isOfficialChannel) {
               const rawMsg = String(c.mensagem || "");
-              const trimmedLower = rawMsg.trim().toLowerCase();
-              const applyInstFilter = (q: any) => (inst.id ? q.eq("instance_id", inst.id) : q);
-              if (trimmedLower) {
-                const { data: byName, error: nameErr } = await applyInstFilter(
-                  supabaseAdmin
-                    .from("message_hsm_template")
-                    .select("nome, idioma, corpo")
-                    .eq("company_id", c.company_id)
-                    .eq("status", "aprovado")
-                    .eq("nome", trimmedLower),
-                )
-                  .limit(1)
-                  .maybeSingle();
-                if (nameErr) console.warn("[process-campaigns] hsm lookup by nome error:", nameErr.message);
-                hsmTpl = (byName as any) ?? null;
-              }
-              if (!hsmTpl && rawMsg) {
-                const { data: byBody, error: bodyErr } = await applyInstFilter(
-                  supabaseAdmin
-                    .from("message_hsm_template")
-                    .select("nome, idioma, corpo")
-                    .eq("company_id", c.company_id)
-                    .eq("status", "aprovado")
-                    .eq("corpo", rawMsg),
-                )
-                  .limit(1)
-                  .maybeSingle();
-                if (bodyErr) console.warn("[process-campaigns] hsm lookup by corpo error:", bodyErr.message);
-                hsmTpl = (byBody as any) ?? null;
-
-                if (!hsmTpl && rawMsg.trim() && rawMsg.trim() !== rawMsg) {
-                  const { data: byBodyTrim } = await applyInstFilter(
-                    supabaseAdmin
-                      .from("message_hsm_template")
-                      .select("nome, idioma, corpo")
-                      .eq("company_id", c.company_id)
-                      .eq("status", "aprovado")
-                      .eq("corpo", rawMsg.trim()),
-                  )
-                    .limit(1)
-                    .maybeSingle();
-                  hsmTpl = (byBodyTrim as any) ?? null;
-                }
+              const { matchApprovedHsmTemplate } = await import("@/lib/campaign-hsm");
+              const { data: approvedTpls, error: hsmListErr } = await supabaseAdmin
+                .from("message_hsm_template")
+                .select("nome, idioma, corpo, instance_id, header_tipo, header_conteudo, variaveis")
+                .eq("company_id", c.company_id)
+                .eq("status", "aprovado");
+              if (hsmListErr) {
+                console.warn("[process-campaigns] hsm lookup error:", hsmListErr.message);
+              } else {
+                hsmMatch = matchApprovedHsmTemplate(rawMsg, (approvedTpls ?? []) as any[], inst.id ?? null);
               }
             }
 
@@ -368,11 +336,16 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
 
                 // 11) Envio (HSM Template para API Oficial; mídia opcional; senão texto)
                 let sendResp: any = null;
-                if ((inst.provider === "dapi_official" || inst.provider === "oficial_meta") && hsmTpl?.nome) {
-                  const hasVars = /\{\{\s*1\s*\}\}/.test(hsmTpl.corpo || "");
-                  const components = hasVars
-                    ? [{ type: "body", parameters: [{ type: "text", text: t.contato_nome || "Cliente" }] }]
-                    : [];
+                if (isOfficialChannel && hsmMatch?.template?.nome) {
+                  const { buildCampaignHsmComponents } = await import("@/lib/campaign-hsm");
+                  const components = buildCampaignHsmComponents({
+                    template: hsmMatch.template,
+                    capturedValues: hsmMatch.capturedValues,
+                    contactName: t.contato_nome,
+                    contactPhone: numero,
+                    mediaUrl: c.midia_url_v2,
+                    mediaType: c.midia_tipo,
+                  });
                   const fallbackHsmLang =
                     tz.startsWith("America/Sao_Paulo") ||
                     tz.startsWith("America/Fortaleza") ||
@@ -383,10 +356,27 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                       ? "pt_BR"
                       : "es";
                   sendResp = await waSendTemplate(inst, numero, {
-                    name: hsmTpl.nome,
-                    language: hsmTpl.idioma || fallbackHsmLang,
+                    name: hsmMatch.template.nome,
+                    language: hsmMatch.template.idioma || fallbackHsmLang,
                     components,
                   });
+                } else if (isOfficialChannel) {
+                  const { looksLikeUnmatchedHsmIntent } = await import("@/lib/campaign-hsm");
+                  if (looksLikeUnmatchedHsmIntent(String(c.mensagem || ""))) {
+                    throw new Error(
+                      "Plantilla HSM aprobada no encontrada para esta conexión oficial. Selecciona una plantilla aprobada en Meta.",
+                    );
+                  }
+                  if (c.midia_url_v2 && c.midia_tipo) {
+                    sendResp = await waSendMedia(inst, numero, {
+                      url: c.midia_url_v2,
+                      type: c.midia_tipo,
+                      caption: texto,
+                      fileName: c.midia_nome ?? undefined,
+                    });
+                  } else {
+                    sendResp = await waSendText(inst, numero, texto);
+                  }
                 } else if (c.midia_url_v2 && c.midia_tipo) {
                   sendResp = await waSendMedia(inst, numero, {
                     url: c.midia_url_v2,

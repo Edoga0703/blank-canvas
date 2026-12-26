@@ -22,7 +22,12 @@ import {
 import { Label } from "@/components/ui/label";
 import { createContact } from "@/lib/plan.functions";
 import { addBlock, removeBlock, listBlocklist } from "@/lib/campaigns.functions";
-import { normalizePhone } from "@/lib/br-phone";
+import {
+  buildBlockedNumeroCandidates,
+  combinePostgrestOrClauses,
+  contactBlockKey,
+  formatPostgrestInList,
+} from "@/lib/contacts-filter";
 import { backfillLeadPhotos } from "@/lib/lead-photos.functions";
 import { assertAndLogContactsExport } from "@/lib/team.functions";
 import { hasPermission } from "@/lib/permissions";
@@ -43,17 +48,8 @@ type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 25;
 
-// E3 (Edith): chave do blockMap com a MESMA normalização do preview de
-// campanhas (normalizeBr em campaigns.functions.ts = normalizePhone de
-// br-phone). Antes a chave era o numero cru dos dois lados, então formatos
-// distintos (+55/espaços/9º dígito) não marcavam um bloqueado real no
-// badge, no filtro nem na exportação. Sem telefone (manual:/grupo) => ""
-// e nunca casa com o mapa.
-function blockKey(numero: string | null | undefined): string {
-  const raw = String(numero ?? "").trim();
-  if (!raw || raw.startsWith("manual:") || raw.includes("@")) return "";
-  return normalizePhone(raw);
-}
+// Clave canónica de bloqueo compartida con contacts-filter.ts
+const blockKey = contactBlockKey;
 
 function ContatosPage() {
   const { t, formatCurrency, formatDate, formatNumber, currencySymbol, localeCode, tr } = useLanguage();
@@ -78,6 +74,8 @@ function ContatosPage() {
   const [stages, setStages] = useState<Stage[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [blockMap, setBlockMap] = useState<Map<string, { id: string; tipo: "optout" | "blocklist" }>>(new Map());
+  const [blockedRawNumbers, setBlockedRawNumbers] = useState<string[]>([]);
+  const [metaLoaded, setMetaLoaded] = useState(false);
   const [blockedCount, setBlockedCount] = useState(0);
 
   const [search, setSearch] = useState("");
@@ -105,99 +103,137 @@ function ContatosPage() {
 
   const loadMeta = useCallback(async () => {
     if (!companyId) return;
-    const [{ data: st }, { data: cu }, bl] = await Promise.all([
-      supabase.from("crm_stage").select("id,nome,cor,ordem,tipo").eq("company_id", companyId).order("ordem", { ascending: true }),
-      supabase.from("company_user").select("user_id").eq("company_id", companyId).eq("ativo", true),
-      listBlocklistFn(),
-    ]);
-    const memberRows = (cu ?? []) as { user_id: string }[];
-    const memberIds = memberRows.map((m) => m.user_id);
-    const [{ data: teamProfiles }, { data: profiles }] = memberIds.length
-      ? await Promise.all([
-          supabase.from("team_profiles").select("user_id,nome").in("user_id", memberIds),
-          supabase.from("profiles").select("user_id,nome,email").in("user_id", memberIds),
-        ])
-      : [{ data: [] }, { data: [] }];
-    const profileById = new Map<string, any>();
-    for (const tp of teamProfiles ?? []) {
-      if (!tp.user_id) continue;
-      profileById.set(tp.user_id, { user_id: tp.user_id, nome: tp.nome ?? null, email: null });
+    try {
+      const [{ data: st }, { data: cu }, bl] = await Promise.all([
+        supabase.from("crm_stage").select("id,nome,cor,ordem,tipo").eq("company_id", companyId).order("ordem", { ascending: true }),
+        supabase.from("company_user").select("user_id").eq("company_id", companyId).eq("ativo", true),
+        listBlocklistFn().catch(() => ({ blocklist: [], optouts: [] })),
+      ]);
+      const memberRows = (cu ?? []) as { user_id: string }[];
+      const memberIds = memberRows.map((m) => m.user_id);
+      const [{ data: teamProfiles }, { data: profiles }] = memberIds.length
+        ? await Promise.all([
+            supabase.from("team_profiles").select("user_id,nome").in("user_id", memberIds),
+            supabase.from("profiles").select("user_id,nome,email").in("user_id", memberIds),
+          ])
+        : [{ data: [] }, { data: [] }];
+      const profileById = new Map<string, any>();
+      for (const tp of teamProfiles ?? []) {
+        if (!tp.user_id) continue;
+        profileById.set(tp.user_id, { user_id: tp.user_id, nome: tp.nome ?? null, email: null });
+      }
+      for (const p of profiles ?? []) {
+        const prev = profileById.get(p.user_id);
+        profileById.set(p.user_id, { user_id: p.user_id, nome: p.nome ?? prev?.nome ?? null, email: p.email ?? null });
+      }
+      setStages((st ?? []) as any);
+      setMembers(memberRows.map((m) => ({
+        user_id: m.user_id,
+        email: profileById.get(m.user_id)?.email ?? null,
+        nome: profileById.get(m.user_id)?.nome ?? null,
+      })));
+      const m = new Map<string, { id: string; tipo: "optout" | "blocklist" }>();
+      // Primeira ocorrência vence (listBlocklist vem created_at desc) e
+      // blocklist tem precedência sobre opt-out, como antes; variantes do
+      // mesmo número agora colapsam numa chave só (KPI = únicos reais).
+      for (const b of (bl.blocklist ?? []) as any[]) {
+        const key = blockKey(b.numero);
+        if (key && !m.has(key)) m.set(key, { id: b.id, tipo: "blocklist" });
+      }
+      for (const o of (bl.optouts ?? []) as any[]) {
+        const key = blockKey(o.numero);
+        if (key && !m.has(key)) m.set(key, { id: o.id, tipo: "optout" });
+      }
+      const rawBlockEntries = [
+        ...((bl.blocklist ?? []) as any[]),
+        ...((bl.optouts ?? []) as any[]),
+      ];
+      setBlockMap(m);
+      setBlockedRawNumbers(buildBlockedNumeroCandidates(rawBlockEntries));
+      setBlockedCount(m.size);
+    } catch (err: any) {
+      console.warn("[contatos] Falha ao carregar metadados:", err?.message || err);
+    } finally {
+      setMetaLoaded(true);
     }
-    for (const p of profiles ?? []) {
-      const prev = profileById.get(p.user_id);
-      profileById.set(p.user_id, { user_id: p.user_id, nome: p.nome ?? prev?.nome ?? null, email: p.email ?? null });
-    }
-    setStages((st ?? []) as any);
-    setMembers(memberRows.map((m) => ({
-      user_id: m.user_id,
-      email: profileById.get(m.user_id)?.email ?? null,
-      nome: profileById.get(m.user_id)?.nome ?? null,
-    })));
-    const m = new Map<string, { id: string; tipo: "optout" | "blocklist" }>();
-    // Primeira ocorrência vence (listBlocklist vem created_at desc) e
-    // blocklist tem precedência sobre opt-out, como antes; variantes do
-    // mesmo número agora colapsam numa chave só (KPI = únicos reais).
-    for (const b of (bl.blocklist ?? []) as any[]) {
-      const key = blockKey(b.numero);
-      if (key && !m.has(key)) m.set(key, { id: b.id, tipo: "blocklist" });
-    }
-    for (const o of (bl.optouts ?? []) as any[]) {
-      const key = blockKey(o.numero);
-      if (key && !m.has(key)) m.set(key, { id: o.id, tipo: "optout" });
-    }
-    setBlockMap(m);
-    setBlockedCount(m.size);
   }, [companyId, listBlocklistFn]);
 
   const loadPage = useCallback(async () => {
-    if (!companyId) return;
+    if (!companyId || !metaLoaded) return;
     setLoading(true);
     try {
       const CONTACT_LIST_COLS =
         "id,company_id,numero,nome,foto_url,origem,canal_chat,stage_id,pipeline_id,owner_id,department_id,tags,valor,email,status,ultima_em,ultima_mensagem,observacao,proxima_acao,tipo_contato,transfer_para_user_id,transfer_de_user_id,transfer_status,created_at";
-      let q = supabase.from("crm_cards").select(CONTACT_LIST_COLS, { count: "exact" }).eq("company_id", companyId);
+      const cutoff30d = new Date(Date.now() - 30 * 86400_000).toISOString();
+      const blockedSqlSlice = blockedRawNumbers.slice(0, 200);
 
-      if (statusFilter === "internos") {
-        q = q.eq("tipo_contato", "interno");
-      } else if (statusFilter === "ativos") {
-        // Activos (30d): coincide con el KPI "Activos (30d)" y excluye contactos internos
-        const cutoff30d = new Date(Date.now() - 30 * 86400_000).toISOString();
-        q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`).gte("ultima_em", cutoff30d);
-      } else if (statusFilter === "bloqueados") {
-        // Bloqueados enfocados en leads; "Todos" incluye la base entera.
-        q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`);
-      }
-
-
-
-      if (stageId !== "todos") q = q.eq("stage_id", stageId);
-      if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
-      const safeQ = debounced.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
-      if (safeQ) q = q.or(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
-      q = q.order(sortKey, { ascending: sortDir === "asc", nullsFirst: false });
-      const from = page * PAGE_SIZE;
-      q = q.range(from, from + PAGE_SIZE - 1);
-      const { data, count, error } = await q;
-      if (error) {
-        console.error("[contatos] Falha ao carregar crm_cards:", error.message);
+      if (statusFilter === "bloqueados" && blockedRawNumbers.length === 0) {
         setCards([]);
         setTotal(0);
       } else {
-        setCards((data ?? []) as any);
-        setTotal(count ?? 0);
+        let q = supabase
+          .from("crm_cards")
+          .select(CONTACT_LIST_COLS, { count: "exact" })
+          .eq("company_id", companyId)
+          .is("archived_at", null);
+
+        const orClauses: string[] = [];
+
+        if (statusFilter === "internos") {
+          q = q.eq("tipo_contato", "interno");
+        } else if (statusFilter === "ativos") {
+          // Activos (30d): coincide con el KPI "Activos (30d)", excluye internos y bloqueados en SQL antes de paginar
+          orClauses.push("tipo_contato.is.null,tipo_contato.neq.interno");
+          q = q.gte("ultima_em", cutoff30d);
+          if (blockedSqlSlice.length > 0) {
+            q = q.not("numero", "in", formatPostgrestInList(blockedSqlSlice));
+          }
+        } else if (statusFilter === "bloqueados") {
+          // Bloqueados filtrados en SQL antes de .range() para evitar páginas vacías
+          orClauses.push("tipo_contato.is.null,tipo_contato.neq.interno");
+          q = q.in("numero", blockedSqlSlice);
+        }
+
+        if (stageId !== "todos") q = q.eq("stage_id", stageId);
+        if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
+        const safeQ = debounced.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
+        if (safeQ) orClauses.push(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
+
+        const combinedOr = combinePostgrestOrClauses(orClauses);
+        if (combinedOr) q = q.or(combinedOr);
+
+        q = q.order(sortKey, { ascending: sortDir === "asc", nullsFirst: false });
+        const from = page * PAGE_SIZE;
+        q = q.range(from, from + PAGE_SIZE - 1);
+        const { data, count, error } = await q;
+        if (error) {
+          console.error("[contatos] Falha ao carregar crm_cards:", error.message);
+          setCards([]);
+          setTotal(0);
+        } else {
+          setCards((data ?? []) as any);
+          setTotal(count ?? 0);
+        }
       }
 
-      // KPI: active = updated in last 30d
-      const cutoff = new Date(Date.now() - 30 * 86400_000).toISOString();
-      let activeQuery = supabase.from("crm_cards").select("id", { count: "exact", head: true })
-        .eq("company_id", companyId).gte("ultima_em", cutoff);
+      // KPI Activos (30d): excluye archivados, internos y bloqueados (coherente con el filtro Activos)
+      let activeQuery = supabase
+        .from("crm_cards")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", companyId)
+        .is("archived_at", null)
+        .or("tipo_contato.is.null,tipo_contato.neq.interno")
+        .gte("ultima_em", cutoff30d);
+      if (blockedSqlSlice.length > 0) {
+        activeQuery = activeQuery.not("numero", "in", formatPostgrestInList(blockedSqlSlice));
+      }
 
       const { count: act } = await activeQuery;
       setTotalActive(act ?? 0);
     } finally {
       setLoading(false);
     }
-  }, [companyId, stageId, ownerId, debounced, statusFilter, sortKey, sortDir, page]);
+  }, [companyId, metaLoaded, blockedRawNumbers, stageId, ownerId, debounced, statusFilter, sortKey, sortDir, page]);
 
   useEffect(() => { void loadMeta(); }, [loadMeta]);
   useEffect(() => { void loadPage(); }, [loadPage]);
@@ -221,7 +257,9 @@ function ContatosPage() {
 
 
   const filteredCards = useMemo(() => {
-    if (statusFilter === "todos") return cards;
+    // El filtrado principal ya corre en SQL antes de .range(); mantenemos este filtro ligero
+    // solo como red de seguridad para empresas con >200 variantes bloqueadas.
+    if (statusFilter === "todos" || statusFilter === "internos") return cards;
     if (statusFilter === "bloqueados") return cards.filter((c) => blockMap.has(blockKey(c.numero)));
     return cards.filter((c) => !blockMap.has(blockKey(c.numero)));
   }, [cards, statusFilter, blockMap]);
@@ -262,16 +300,36 @@ function ContatosPage() {
   /** Baixa todos os contatos que atendem aos filtros atuais (sem paginação). */
   async function fetchAllForExport(): Promise<any[]> {
     if (!companyId) return [];
+    if (statusFilter === "bloqueados" && blockedRawNumbers.length === 0) return [];
     const out: any[] = [];
     const CHUNK = 1000;
+    const cutoff30d = new Date(Date.now() - 30 * 86400_000).toISOString();
+    const blockedSqlSlice = blockedRawNumbers.slice(0, 200);
     for (let i = 0; i < 50; i++) {
-      let q = supabase.from("crm_cards").select("nome,numero,email,valor,ultima_em,stage_id,owner_id,tipo_contato,campos_extras,tags").eq("company_id", companyId);
-      if (statusFilter === "internos") q = q.eq("tipo_contato", "interno");
-      else if (statusFilter === "ativos" || statusFilter === "bloqueados") q = q.or(`tipo_contato.is.null,tipo_contato.neq.interno`);
+      let q = supabase
+        .from("crm_cards")
+        .select("nome,numero,email,valor,ultima_em,stage_id,owner_id,tipo_contato,campos_extras,tags")
+        .eq("company_id", companyId)
+        .is("archived_at", null);
+      const orClauses: string[] = [];
+      if (statusFilter === "internos") {
+        q = q.eq("tipo_contato", "interno");
+      } else if (statusFilter === "ativos") {
+        orClauses.push("tipo_contato.is.null,tipo_contato.neq.interno");
+        q = q.gte("ultima_em", cutoff30d);
+        if (blockedSqlSlice.length > 0) {
+          q = q.not("numero", "in", formatPostgrestInList(blockedSqlSlice));
+        }
+      } else if (statusFilter === "bloqueados") {
+        orClauses.push("tipo_contato.is.null,tipo_contato.neq.interno");
+        q = q.in("numero", blockedSqlSlice);
+      }
       if (stageId !== "todos") q = q.eq("stage_id", stageId);
       if (ownerId !== "todos") q = ownerId === "sem" ? q.is("owner_id", null) : q.eq("owner_id", ownerId);
       const safeQ = debounced.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
-      if (safeQ) q = q.or(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
+      if (safeQ) orClauses.push(`nome.ilike.%${safeQ}%,numero.ilike.%${safeQ}%`);
+      const combinedOr = combinePostgrestOrClauses(orClauses);
+      if (combinedOr) q = q.or(combinedOr);
       const { data, error } = await q
         .order("ultima_em", { ascending: false, nullsFirst: false })
         .order("id", { ascending: true })
@@ -453,18 +511,7 @@ function ContatosPage() {
     ? <ChevronsUpDown className="size-3 opacity-40" />
     : sortDir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />;
 
-  const displayTotal = useMemo(() => {
-    if (statusFilter === "bloqueados") {
-      if (debounced.trim() || stageId !== "todos" || ownerId !== "todos") {
-        return filteredCards.length;
-      }
-      return blockedCount;
-    }
-    if (statusFilter === "ativos" && (debounced.trim() || stageId !== "todos" || ownerId !== "todos") && total <= PAGE_SIZE) {
-      return filteredCards.length;
-    }
-    return total;
-  }, [statusFilter, debounced, stageId, ownerId, filteredCards.length, blockedCount, total]);
+  const displayTotal = total;
 
   const totalPages = Math.max(1, Math.ceil(displayTotal / PAGE_SIZE));
   const activeFilters = (stageId !== "todos" ? 1 : 0) + (ownerId !== "todos" ? 1 : 0) + (statusFilter !== "todos" ? 1 : 0);

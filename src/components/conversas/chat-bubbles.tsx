@@ -85,6 +85,8 @@ export const Bubble = memo(function Bubble({
   const templateData = parseTemplateData(m);
   const media = m.midia_tipo && m.midia_url ? { tipo: m.midia_tipo, url: m.midia_url, nome: m.midia_nome, mime: m.midia_mime } : null;
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
+  const [downFeedbackOpen, setDownFeedbackOpen] = useState(false);
+  const [downFeedbackNote, setDownFeedbackNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [forwardOpen, setForwardOpen] = useState(false);
@@ -124,15 +126,11 @@ export const Bubble = memo(function Bubble({
     }
   }
 
-  async function rate(rating: "up" | "down") {
+  async function rate(rating: "up" | "down", customNote?: string | null) {
     if (busy || feedback || !companyId) return;
     setBusy(true);
     try {
-      let nota: string | null = null;
-      if (rating === "down") {
-        const r = window.prompt(tr("¿Qué estuvo mal? (opcional)", "O que estava errado? (opcional)", "What was wrong? (optional)"));
-        nota = r?.trim() || null;
-      }
+      const nota = rating === "down" ? (customNote?.trim() || null) : null;
       const { error } = await supabase.from("agent_feedback").insert({
         company_id: companyId, rating, nota,
         mensagem_texto: m.texto || "", mensagem_id: m.id, numero: m.numero,
@@ -142,6 +140,8 @@ export const Bubble = memo(function Bubble({
         return;
       }
       setFeedback(rating);
+      setDownFeedbackOpen(false);
+      setDownFeedbackNote("");
       toast.success(
         rating === "up"
           ? tr("¡Gracias! La IA mantendrá este estándar.", "Obrigado! A IA vai manter esse padrão.", "Thanks! The AI will keep this pattern.")
@@ -531,14 +531,76 @@ export const Bubble = memo(function Bubble({
             </div>
             {isOut && ia && (
               <span className="flex items-center gap-1">
-                <button type="button" onClick={() => rate("up")} disabled={busy || !!feedback}
-                  className={`hover:opacity-100 transition ${feedback === "up" ? "opacity-100" : "opacity-60"}`} title="Boa resposta">
+                <button
+                  type="button"
+                  onClick={() => void rate("up")}
+                  disabled={busy || !!feedback}
+                  className={`hover:opacity-100 transition ${feedback === "up" ? "opacity-100" : "opacity-60"}`}
+                  title={tr("Buena respuesta", "Boa resposta", "Good response")}
+                >
                   <ThumbsUp className="size-3" />
                 </button>
-                <button type="button" onClick={() => rate("down")} disabled={busy || !!feedback}
-                  className={`hover:opacity-100 transition ${feedback === "down" ? "opacity-100" : "opacity-60"}`} title="Resposta ruim">
-                  <ThumbsDown className="size-3" />
-                </button>
+                <Popover open={downFeedbackOpen} onOpenChange={setDownFeedbackOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={busy || !!feedback}
+                      className={`hover:opacity-100 transition ${feedback === "down" ? "opacity-100" : "opacity-60"}`}
+                      title={tr("Respuesta mejorable", "Resposta ruim", "Poor response")}
+                    >
+                      <ThumbsDown className="size-3" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    side="top"
+                    className="w-64 p-2.5 space-y-2"
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        setDownFeedbackOpen(false);
+                      }
+                    }}
+                  >
+                    <div className="text-[11px] font-medium text-foreground">
+                      {tr("¿Qué estuvo mal? (opcional)", "O que estava errado? (opcional)", "What was wrong? (optional)")}
+                    </div>
+                    <input
+                      type="text"
+                      value={downFeedbackNote}
+                      onChange={(e) => setDownFeedbackNote(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void rate("down", downFeedbackNote);
+                        } else if (e.key === "Escape") {
+                          e.stopPropagation();
+                          setDownFeedbackOpen(false);
+                        }
+                      }}
+                      placeholder={tr("Ej: tono, precio incorrecto…", "Ex: tom, preço incorreto…", "e.g. tone, wrong price…")}
+                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground outline-none focus:ring-1 focus:ring-primary"
+                      maxLength={300}
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDownFeedbackOpen(false)}
+                        className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted"
+                      >
+                        {tr("Cancelar", "Cancelar", "Cancel")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void rate("down", downFeedbackNote)}
+                        className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                      >
+                        {tr("Enviar", "Enviar", "Send")}
+                      </button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </span>
             )}
           </div>

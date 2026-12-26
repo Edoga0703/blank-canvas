@@ -137,7 +137,21 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
             .select("id")
             .eq("company_id", cid)
             .eq("numero", numero)
+            .order("updated_at", { ascending: false })
+            .limit(1)
             .maybeSingle();
+
+          const bumpInboundWebhookHits = async () => {
+            const { error: hitErr } = await (supabaseAdmin as any).rpc("increment_inbound_webhook_hits", {
+              p_webhook_id: hook.id,
+            });
+            if (hitErr) {
+              await (supabaseAdmin as any)
+                .from("inbound_webhook")
+                .update({ total_recebidos: (hook.total_recebidos ?? 0) + 1 })
+                .eq("id", hook.id);
+            }
+          };
 
           if (existing) {
             await (supabaseAdmin as any).from("crm_cards")
@@ -146,9 +160,7 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
             await (supabaseAdmin as any).from("lead_evento").insert({
               company_id: cid, card_id: existing.id, tipo: "captura", descricao: `Retorno via webhook "${hook.nome}"`,
             });
-            await (supabaseAdmin as any).from("inbound_webhook")
-              .update({ total_recebidos: (hook.total_recebidos ?? 0) + 1 })
-              .eq("id", hook.id);
+            await bumpInboundWebhookHits();
             return cors(Response.json({ ok: true, card_id: existing.id, created: false }));
           }
 
@@ -204,10 +216,7 @@ export const Route = createFileRoute("/api/public/hooks/$token")({
           await (supabaseAdmin as any).from("lead_evento").insert({
             company_id: cid, card_id: inserted.id, tipo: "captura", descricao: `Lead via webhook "${hook.nome}"`,
           });
-          await (supabaseAdmin as any)
-            .from("inbound_webhook")
-            .update({ total_recebidos: (hook.total_recebidos ?? 0) + 1 })
-            .eq("id", hook.id);
+          await bumpInboundWebhookHits();
 
           try {
             const { processKanbanReguaForNumero } = await import("@/lib/kanban-engine.server");

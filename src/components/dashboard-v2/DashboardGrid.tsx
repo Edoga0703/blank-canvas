@@ -13,6 +13,7 @@ import { WidgetPicker } from "./WidgetPicker";
 import { WidgetSettingsDialog } from "./WidgetSettingsDialog";
 import { PeriodFilterButton } from "./PeriodFilterButton";
 import { useLanguage } from "@/lib/i18n/context";
+import { useUnreadConversations } from "@/hooks/use-unread-conversations";
 
 
 interface WidgetState {
@@ -72,6 +73,8 @@ function findFirstSlot(items: WidgetState[], size: CellSize, cols: number): { x:
 interface Props {
   workspaceId: string | null;
   operationalMode?: boolean;
+  userId?: string | null;
+  onlyOwnerId?: string | null;
 }
 
 const OPERATIONAL_STATE: Omit<WidgetState, "id">[] = [
@@ -84,7 +87,7 @@ const OPERATIONAL_STATE: Omit<WidgetState, "id">[] = [
   { widgetId: "ops_fila_lista", chart: "bar", x: 4, y: 1, size: 2 },
 ];
 
-export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
+export function DashboardGrid({ workspaceId, operationalMode = false, userId = null, onlyOwnerId = null }: Props) {
   const { t, tr } = useLanguage();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(6);
@@ -98,7 +101,13 @@ export function DashboardGrid({ workspaceId, operationalMode = false }: Props) {
   const [pickerCell, setPickerCell] = useState<{ x: number; y: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
-  const metrics = useDashboardMetrics(workspaceId, range);
+  const rawMetrics = useDashboardMetrics(workspaceId, range);
+  // Comparte exactamente el mismo store Realtime en memoria que el badge del sidebar (0 queries extra)
+  const liveUnreadCount = useUnreadConversations(workspaceId, { onlyOwnerId, userId });
+  const metrics = useMemo(
+    () => ({ ...rawMetrics, unreadMessages: liveUnreadCount }),
+    [rawMetrics, liveUnreadCount],
+  );
 
   // responsive cols + cell size
   const layoutRows = useMemo(() => {

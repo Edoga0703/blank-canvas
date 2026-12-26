@@ -891,7 +891,7 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                   midia_tipo: mediaType || null,
                   status_envio: "recebido",
                 })
-                .select("*")
+                .select("id")
                 .maybeSingle();
 
               if (insertErr) {
@@ -996,7 +996,7 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 try {
                   const { data: clickSession } = await (supabaseAdmin as any)
                     .from("lead_click_session")
-                    .select("*")
+                    .select("fbclid,gclid,utm_source,utm_medium,utm_campaign,utm_term,utm_content,referrer,first_page,fbc,fbp,client_ip,client_user_agent,created_at")
                     .eq("company_id", inst.company_id)
                     .eq("code", protocolCode)
                     .maybeSingle();

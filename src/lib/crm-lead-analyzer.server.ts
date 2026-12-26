@@ -132,7 +132,7 @@ export async function analyzeLeadInternal(
 
   const { data: card, error: cardError } = await supabaseAdmin
     .from("crm_cards")
-    .select("*")
+    .select("id,company_id,user_id,numero,nome,email,cpf_cnpj,empresa,origem,canal_chat,canal_entrada,stage_id,pipeline_id,owner_id,tags,valor,item_id,item_nome,observacao,ultima_em,ultima_mensagem,campos_extras")
     .eq("id", cardId)
     .eq("company_id", companyId)
     .maybeSingle();
@@ -179,7 +179,7 @@ export async function analyzeLeadInternal(
     pipelineId
       ? supabaseAdmin
           .from("crm_pipeline")
-          .select("*")
+          .select("id,nome,agent_id,crm_master_prompt")
           .eq("id", pipelineId)
           .eq("company_id", companyId)
           .maybeSingle()
@@ -187,7 +187,7 @@ export async function analyzeLeadInternal(
     pipelineId
       ? supabaseAdmin
           .from("crm_stage")
-          .select("*")
+          .select("id,nome,tipo,ordem,modo_atendimento,criterio_ia,bloqueada_para_ia,mensagem_prompt")
           .eq("company_id", companyId)
           .eq("pipeline_id", pipelineId)
           .order("ordem", { ascending: true })
@@ -199,7 +199,7 @@ export async function analyzeLeadInternal(
   if (finalStages.length === 0) {
     const { data: anyStages } = await supabaseAdmin
       .from("crm_stage")
-      .select("*")
+      .select("id,nome,tipo,ordem,modo_atendimento,criterio_ia,bloqueada_para_ia,mensagem_prompt")
       .eq("company_id", companyId)
       .order("ordem", { ascending: true });
     finalStages = anyStages || [];

@@ -664,16 +664,15 @@ export const WIDGETS_V2: WidgetMeta[] = [
   },
   {
     id: "kpi_unread",
-    title: "Esperando respuesta",
-    description: "Conversas aguardando resposta.",
+    title: "No leídos",
+    description: "Conversaciones sin leer (sincronizado con el badge lateral).",
     category: "Conversas",
     icon: MessageSquare,
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Esperando respuesta" labelKey="dashboard.awaiting_reply" numericValue={metrics.unreadMessages} delta={<RangeText id="dashboard.awaiting_reply" fallback="esperando respuesta" />} range={range} color="amber" Icon={MessageSquare} />
+      <KpiBig label="No leídos" labelKey="dashboard.unread" numericValue={metrics.unreadMessages} delta={<RangeText id="dashboard.unread_sub" fallback="sin leer" />} range={range} color="amber" Icon={MessageSquare} />
     ),
-
   },
   {
     id: "kpi_followups",

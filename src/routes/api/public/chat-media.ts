@@ -83,6 +83,70 @@ function verifyMediaToken(
 
 const ACTIVE_MIME_RE = /(?:^|[;\s])(?:text\/html|application\/xhtml\+xml|image\/svg\+xml|application\/xml|text\/xml|text\/javascript|application\/javascript|application\/x-javascript)/i;
 
+export function buildChatMediaHeaders(opts: {
+  rawMime?: string | null;
+  fallbackMime?: string | null;
+  sourceHint?: string | null;
+  downloadName?: string | null;
+  contentLength?: string | number | null;
+  contentRange?: string | null;
+}): Headers {
+  let contentType = (opts.rawMime || "").trim() || (opts.fallbackMime || "").trim() || "application/octet-stream";
+  const baseMime = contentType.split(";")[0].trim().toLowerCase();
+  const fallbackClean = (opts.fallbackMime || "").trim();
+  const hintLower = `${opts.sourceHint || ""} ${opts.downloadName || ""}`.toLowerCase();
+
+  if (baseMime === "application/octet-stream" && fallbackClean && fallbackClean.toLowerCase() !== "application/octet-stream") {
+    contentType = fallbackClean;
+  }
+  const normalizedBase = contentType.split(";")[0].trim().toLowerCase();
+  if (normalizedBase === "application/octet-stream") {
+    if (hintLower.includes(".ogg")) {
+      contentType = "audio/ogg; codecs=opus";
+    } else if (hintLower.includes(".webp") || fallbackClean.toLowerCase() === "image/webp") {
+      contentType = "image/webp";
+    } else if (hintLower.includes(".pdf") || fallbackClean.toLowerCase().startsWith("application/pdf")) {
+      contentType = "application/pdf";
+    }
+  }
+
+  const isActiveMime = ACTIVE_MIME_RE.test(contentType);
+  const safeContentType = isActiveMime ? "application/octet-stream" : contentType;
+  const isPdfMime = safeContentType.toLowerCase().startsWith("application/pdf");
+
+  const headers = new Headers();
+  headers.set("Content-Type", safeContentType);
+  headers.set("X-Content-Type-Options", "nosniff");
+  // Chromium/PDFium requiere estilos/scripts internos para renderizar PDFs en <iframe>;
+  // `default-src 'none'` o `sandbox` deja la página en blanco. `frame-ancestors 'self'`
+  // permite el visor nativo solo en el mismo origen y bloquea embedding de terceros.
+  headers.set(
+    "Content-Security-Policy",
+    isPdfMime ? "frame-ancestors 'self'" : "default-src 'none'; sandbox",
+  );
+  headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("Cache-Control", "private, max-age=3600");
+  headers.set("Vary", "Cookie");
+
+  if (opts.contentLength !== undefined && opts.contentLength !== null && String(opts.contentLength) !== "") {
+    headers.set("Content-Length", String(opts.contentLength));
+  }
+  if (opts.contentRange) {
+    headers.set("Content-Range", opts.contentRange);
+  }
+
+  if (opts.downloadName) {
+    headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(opts.downloadName)}"`);
+  } else if (isActiveMime) {
+    headers.set("Content-Disposition", "attachment");
+  } else {
+    headers.set("Content-Disposition", "inline");
+  }
+
+  return headers;
+}
+
 function buildUpstreamMediaResponse(
   upstream: Response,
   sourceHint: string,
@@ -91,46 +155,14 @@ function buildUpstreamMediaResponse(
   bodyOverride?: Uint8Array | ArrayBuffer | null,
   headOnly = false,
 ): Response {
-  let contentType = upstream.headers.get("content-type") || fallbackMime || "application/octet-stream";
-  if (contentType === "application/octet-stream" && fallbackMime && fallbackMime !== "application/octet-stream") {
-    contentType = fallbackMime;
-  }
-  if (sourceHint.includes(".ogg") && (!contentType || contentType === "application/octet-stream")) {
-    contentType = "audio/ogg; codecs=opus";
-  }
-  if ((sourceHint.includes(".webp") || fallbackMime === "image/webp") && (!contentType || contentType === "application/octet-stream")) {
-    contentType = "image/webp";
-  }
-  const isActiveMime = ACTIVE_MIME_RE.test(contentType);
-  const safeContentType = isActiveMime ? "application/octet-stream" : contentType;
-
-  const isPdfMime = safeContentType.toLowerCase().startsWith("application/pdf");
-  const headers = new Headers();
-  headers.set("Content-Type", safeContentType);
-  headers.set("X-Content-Type-Options", "nosniff");
-  // Chrome bloquea el visor integrado de PDF dentro de <iframe> si la respuesta lleva CSP `sandbox`.
-  headers.set(
-    "Content-Security-Policy",
-    isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
-  );
-  headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-  headers.set("Accept-Ranges", "bytes");
-  headers.set("Cache-Control", "private, max-age=3600");
-  headers.set("Vary", "Cookie");
-
-  const contentLength = upstream.headers.get("content-length");
-  if (contentLength) headers.set("Content-Length", contentLength);
-
-  const contentRange = upstream.headers.get("content-range");
-  if (contentRange) headers.set("Content-Range", contentRange);
-
-  if (downloadName) {
-    headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
-  } else if (isActiveMime) {
-    headers.set("Content-Disposition", "attachment");
-  } else {
-    headers.set("Content-Disposition", "inline");
-  }
+  const headers = buildChatMediaHeaders({
+    rawMime: upstream.headers.get("content-type"),
+    fallbackMime,
+    sourceHint,
+    downloadName,
+    contentLength: bodyOverride ? bodyOverride.byteLength : upstream.headers.get("content-length"),
+    contentRange: upstream.headers.get("content-range"),
+  });
 
   if (headOnly) {
     try {
@@ -142,7 +174,6 @@ function buildUpstreamMediaResponse(
   }
 
   if (bodyOverride) {
-    headers.set("Content-Length", String(bodyOverride.byteLength));
     return new Response(bodyOverride as BodyInit, { status: upstream.status, headers });
   }
 
@@ -203,30 +234,13 @@ function respondBase64Data(
   const rawBase64 = dataUri.slice(commaIdx + 1);
   const mimeMatch = meta.match(/data:([^;]+)/);
   const mime = mimeMatch ? mimeMatch[1] : (fallbackMime || "application/octet-stream");
-  const isActiveMime = ACTIVE_MIME_RE.test(mime);
-  const safeMime = isActiveMime ? "application/octet-stream" : mime;
   const buf = Buffer.from(rawBase64, "base64");
-
-  const isPdfMime = safeMime.toLowerCase().startsWith("application/pdf");
-  const headers = new Headers();
-  headers.set("Content-Type", safeMime);
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set(
-    "Content-Security-Policy",
-    isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
-  );
-  headers.set("Content-Length", String(buf.length));
-  headers.set("Accept-Ranges", "bytes");
-  headers.set("Cache-Control", "private, max-age=3600");
-  headers.set("Vary", "Cookie");
-
-  if (downloadName) {
-    headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadName)}"`);
-  } else if (isActiveMime) {
-    headers.set("Content-Disposition", "attachment");
-  } else {
-    headers.set("Content-Disposition", "inline");
-  }
+  const headers = buildChatMediaHeaders({
+    rawMime: mime,
+    fallbackMime,
+    downloadName,
+    contentLength: buf.length,
+  });
 
   return new Response(headOnly ? null : buf, {
     status: 200,
@@ -638,28 +652,12 @@ async function handleChatMedia(request: Request, method: "GET" | "HEAD"): Promis
                   console.warn("[chat-media] R2 store error:", e);
                 }
 
-                const isActiveMime = ACTIVE_MIME_RE.test(mime);
-                const safeMime = isActiveMime ? "application/octet-stream" : mime;
-                const isPdfMime = safeMime.toLowerCase().startsWith("application/pdf");
-                const headers = new Headers();
-                headers.set("Content-Type", safeMime);
-                headers.set("X-Content-Type-Options", "nosniff");
-                headers.set(
-                  "Content-Security-Policy",
-                  isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
-                );
-                headers.set("Content-Length", String(buf.length));
-                headers.set("Accept-Ranges", "bytes");
-                headers.set("Cache-Control", "private, max-age=3600");
-                headers.set("Vary", "Cookie");
-
-                if (isDownload) {
-                  headers.set("Content-Disposition", `attachment; filename="${encodeURIComponent(downloadFileName)}"`);
-                } else if (isActiveMime) {
-                  headers.set("Content-Disposition", "attachment");
-                } else {
-                  headers.set("Content-Disposition", "inline");
-                }
+                const headers = buildChatMediaHeaders({
+                  rawMime: mime,
+                  sourceHint: downloadFileName,
+                  downloadName: isDownload ? downloadFileName : null,
+                  contentLength: buf.length,
+                });
 
                 return new Response(method === "HEAD" ? null : buf, {
                   status: 200,
@@ -749,28 +747,12 @@ async function handleChatMedia(request: Request, method: "GET" | "HEAD"): Promis
                   console.warn("[chat-media] oficial_meta R2 store error:", e);
                 }
 
-                const isActiveMime = ACTIVE_MIME_RE.test(mime);
-                const safeMime = isActiveMime ? "application/octet-stream" : mime;
-                const isPdfMime = safeMime.toLowerCase().startsWith("application/pdf");
-                const headers = new Headers();
-                headers.set("Content-Type", safeMime);
-                headers.set("X-Content-Type-Options", "nosniff");
-                headers.set(
-                  "Content-Security-Policy",
-                  isPdfMime ? "default-src 'none'; object-src 'self'" : "default-src 'none'; sandbox",
-                );
-                headers.set("Content-Length", String(buf.length));
-                headers.set("Accept-Ranges", "bytes");
-                headers.set("Cache-Control", "private, max-age=3600");
-                headers.set("Vary", "Cookie");
-                headers.set(
-                  "Content-Disposition",
-                  isDownload
-                    ? `attachment; filename="${encodeURIComponent(downloadFileName)}"`
-                    : isActiveMime
-                      ? "attachment"
-                      : "inline",
-                );
+                const headers = buildChatMediaHeaders({
+                  rawMime: mime,
+                  sourceHint: downloadFileName,
+                  downloadName: isDownload ? downloadFileName : null,
+                  contentLength: buf.length,
+                });
                 return new Response(method === "HEAD" ? null : buf, { status: 200, headers });
               }
             }

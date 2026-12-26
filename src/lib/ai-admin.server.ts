@@ -168,6 +168,8 @@ export async function saveAiPoolKeyServer(input: {
       .select("id")
       .single();
     if (error) throw new Error(error.message);
+    const { invalidateAiProviderKeysCache } = await import("./ai-pool.server");
+    invalidateAiProviderKeysCache();
     return { ok: true, id: data.id as string };
   }
 
@@ -189,6 +191,8 @@ export async function saveAiPoolKeyServer(input: {
     .select("id")
     .single();
   if (error) throw new Error(error.message);
+  const { invalidateAiProviderKeysCache } = await import("./ai-pool.server");
+  invalidateAiProviderKeysCache();
   return { ok: true, id: data.id as string };
 }
 
@@ -196,6 +200,8 @@ export async function deleteAiPoolKeyServer(id: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { error } = await (supabaseAdmin as any).from("ai_provider_keys").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  const { invalidateAiProviderKeysCache } = await import("./ai-pool.server");
+  invalidateAiProviderKeysCache();
   return { ok: true };
 }
 
@@ -206,6 +212,8 @@ export async function resetAiPoolKeyCooldownServer(id: string) {
     .update({ cooldown_until: null, last_error: null, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) throw new Error(error.message);
+  const { invalidateAiProviderKeysCache } = await import("./ai-pool.server");
+  invalidateAiProviderKeysCache();
   return { ok: true };
 }
 

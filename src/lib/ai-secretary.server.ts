@@ -1,6 +1,5 @@
 import { waSendText, type WaInstance, type WaProvider } from "@/lib/wa-dispatch.server";
 import { lovableAiChat } from "@/lib/lovable-ai.server";
-import { debitAiCredits } from "@/lib/credits.server";
 import { executeVerifiedTool } from "@/lib/agent-tools.server";
 import { moveCardToStage } from "@/lib/crm-engine.server";
 import { phoneVariants } from "@/lib/br-phone";
@@ -974,9 +973,9 @@ REGLAS ESTRICTAS:
     });
   } catch (err) { console.warn("[ai-secretary] suppressed error:", err); }
 
-  if (llmUsed) {
-    await debitAiCredits(admin, companyId, 1, "ai_secretary", agent?.id ?? undefined);
-  }
+  // Nota: el débito atómico de 1 crédito (motivo: ai_secretary) se ejecuta automáticamente
+  // dentro de recordAiUsageEvent cuando lovableAiChat concluye con éxito.
+  void llmUsed;
 
   return { handled: true, mode: "executive_llm", reply: finalReply };
 }

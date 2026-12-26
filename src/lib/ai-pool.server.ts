@@ -26,6 +26,8 @@ export interface RecordAiUsageParams {
   outputTokens?: number;
   audioSeconds?: number;
   creditsCharged?: number;
+  creditRef?: string | null;
+  skipCreditDebit?: boolean;
   costUsdMicros?: number;
   latencyMs?: number;
   status?: "ok" | "rate_limited" | "error";
@@ -86,15 +88,110 @@ export function estimateCostUsdMicros(
   return Math.round(total);
 }
 
+const AI_META_CACHE_TTL_MS = 15_000;
+
+interface CachedGlobalAiConfig {
+  value: Record<string, any>;
+  expiresAt: number;
+}
+
+interface ProviderKeyMeta {
+  id: string;
+  active: boolean;
+  cooldown_until: string | null;
+}
+
+interface CachedProviderKeys {
+  rows: ProviderKeyMeta[];
+  expiresAt: number;
+}
+
+let globalAiConfigCache: CachedGlobalAiConfig | null = null;
+let globalAiConfigInflight: Promise<Record<string, any>> | null = null;
+const providerKeysCache = new Map<string, CachedProviderKeys>();
+const providerKeysInflight = new Map<string, Promise<ProviderKeyMeta[]>>();
+
+export function invalidateGlobalAiConfigCache(): void {
+  globalAiConfigCache = null;
+}
+
+export function invalidateAiProviderKeysCache(provider?: string | null): void {
+  if (provider) {
+    providerKeysCache.delete(provider.toLowerCase());
+  } else {
+    providerKeysCache.clear();
+  }
+}
+
+/**
+ * Lee `master_settings.global_ai_config` con caché TTL 15s y single-flight
+ * para evitar golpear PostgreSQL en cada turno de IA bajo alta concurrencia.
+ */
+export async function getGlobalAiConfigCached(ttlMs = AI_META_CACHE_TTL_MS): Promise<Record<string, any>> {
+  const now = Date.now();
+  if (globalAiConfigCache && globalAiConfigCache.expiresAt > now) {
+    return globalAiConfigCache.value;
+  }
+  if (globalAiConfigInflight) {
+    return globalAiConfigInflight;
+  }
+  globalAiConfigInflight = (async () => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data } = await (supabaseAdmin as any)
+        .from("master_settings")
+        .select("value")
+        .eq("key", "global_ai_config")
+        .maybeSingle();
+      const val = (data?.value && typeof data.value === "object" ? data.value : {}) as Record<string, any>;
+      globalAiConfigCache = { value: val, expiresAt: Date.now() + ttlMs };
+      return val;
+    } catch {
+      return globalAiConfigCache?.value ?? {};
+    } finally {
+      globalAiConfigInflight = null;
+    }
+  })();
+  return globalAiConfigInflight;
+}
+
+export async function getAiProviderKeysMetaCached(
+  provider: string,
+  ttlMs = AI_META_CACHE_TTL_MS,
+): Promise<ProviderKeyMeta[]> {
+  const normProvider = String(provider || "").toLowerCase();
+  const now = Date.now();
+  const cached = providerKeysCache.get(normProvider);
+  if (cached && cached.expiresAt > now) {
+    return cached.rows;
+  }
+  const inflight = providerKeysInflight.get(normProvider);
+  if (inflight) {
+    return inflight;
+  }
+  const promise = (async () => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: keysMeta } = await (supabaseAdmin as any)
+        .from("ai_provider_keys")
+        .select("id, active, cooldown_until")
+        .eq("provider", normProvider);
+      const rows = (Array.isArray(keysMeta) ? keysMeta : []) as ProviderKeyMeta[];
+      providerKeysCache.set(normProvider, { rows, expiresAt: Date.now() + ttlMs });
+      return rows;
+    } catch {
+      return cached?.rows ?? [];
+    } finally {
+      providerKeysInflight.delete(normProvider);
+    }
+  })();
+  providerKeysInflight.set(normProvider, promise);
+  return promise;
+}
+
 async function resolveLegacyKey(provider: string): Promise<string | null> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await (supabaseAdmin as any)
-      .from("master_settings")
-      .select("value")
-      .eq("key", "global_ai_config")
-      .maybeSingle();
-    const val = (data?.value as any) || {};
+    const val = await getGlobalAiConfigCached();
     if (provider === "drael") {
       const openKey = String(val.openai_api_key || "").trim();
       const k =
@@ -145,15 +242,11 @@ export async function acquirePoolSlotWithWait(
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-  // Checar quantas chaves existem no pool para decidir entre wait vs fallback legado
+  // Checar quantas chaves existem no pool (caché TTL 15s) para decidir entre wait vs fallback legado
   let totalKeysForProvider = 0;
   let eligibleActiveKeys = 0;
   try {
-    const { data: keysMeta } = await (supabaseAdmin as any)
-      .from("ai_provider_keys")
-      .select("id, active, cooldown_until")
-      .eq("provider", provider);
-    const list = Array.isArray(keysMeta) ? keysMeta : [];
+    const list = await getAiProviderKeysMetaCached(provider);
     totalKeysForProvider = list.length;
     const nowMs = Date.now();
     eligibleActiveKeys = list.filter((k: any) => {
@@ -266,6 +359,7 @@ export async function cooldownPoolKey(
 ): Promise<void> {
   if (!keyId) return;
   try {
+    invalidateAiProviderKeysCache();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await (supabaseAdmin as any).rpc("cooldown_ai_pool_key", {
       p_key_id: keyId,
@@ -300,25 +394,41 @@ export async function recordAiUsageEvent(params: RecordAiUsageParams): Promise<v
           ? 1
           : 0;
 
-    await (supabaseAdmin as any).from("ai_usage_events").insert({
-      company_id: params.companyId || null,
-      user_id: params.userId || null,
-      agent_id: params.agentId || null,
-      provider: params.provider,
-      model: params.model || "unknown",
-      key_id: params.keyId || null,
-      key_alias: params.keyAlias || null,
-      feature: params.feature || "chat_agent",
-      input_tokens: inputTokens,
-      output_tokens: outputTokens,
-      audio_seconds: audioSeconds,
-      credits_charged: creditsCharged,
-      cost_usd_micros: costUsdMicros,
-      latency_ms: latencyMs,
-      status,
-      error_message: params.errorMessage ? String(params.errorMessage).slice(0, 500) : null,
-    });
+    try {
+      await (supabaseAdmin as any).from("ai_usage_events").insert({
+        company_id: params.companyId || null,
+        user_id: params.userId || null,
+        agent_id: params.agentId || null,
+        provider: params.provider,
+        model: params.model || "unknown",
+        key_id: params.keyId || null,
+        key_alias: params.keyAlias || null,
+        feature: params.feature || "chat_agent",
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
+        audio_seconds: audioSeconds,
+        credits_charged: creditsCharged,
+        cost_usd_micros: costUsdMicros,
+        latency_ms: latencyMs,
+        status,
+        error_message: params.errorMessage ? String(params.errorMessage).slice(0, 500) : null,
+      });
+    } catch (telemetryErr: any) {
+      console.warn("[ai-pool] Falha ao registrar ai_usage_events:", telemetryErr?.message || telemetryErr);
+    }
+
+    if (status === "ok" && params.companyId && creditsCharged > 0 && !params.skipCreditDebit) {
+      try {
+        const { debitAiCredits } = await import("./credits.server");
+        const rawFeature = String(params.feature || "").trim();
+        const motivo = rawFeature === "chat_agent" ? "ai_message" : rawFeature || "ai_usage";
+        const ref = params.creditRef ?? params.agentId ?? params.userId ?? undefined;
+        await debitAiCredits(supabaseAdmin, params.companyId, creditsCharged, motivo, ref || undefined);
+      } catch (debitErr: any) {
+        console.warn("[ai-pool] Falha ao debitar créditos de IA:", debitErr?.message || debitErr);
+      }
+    }
   } catch {
-    // Telemetria nunca pode interromper a resposta de IA
+    // Telemetria/débito nunca pode interromper a resposta de IA
   }
 }

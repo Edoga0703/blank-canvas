@@ -1140,6 +1140,7 @@ export async function processAiResponse(
           userId: card?.owner_id || card?.user_id || null,
           agentId: cfg.id || null,
           feature: "chat_agent",
+          creditRef: number,
         },
       }
     );
@@ -1242,6 +1243,8 @@ export async function processAiResponse(
                   userId: card?.owner_id || card?.user_id || null,
                   agentId: cfg.id || null,
                   feature: "chat_agent_tool_followup",
+                  creditsCharged: 0,
+                  creditRef: number,
                 },
               },
             );
@@ -1881,13 +1884,9 @@ export async function processAiResponse(
         }
       }
 
-      // Débito de 1 crédito de IA por resposta enviada (alimenta o monitoramento).
-      try {
-        const { debitAiCredits } = await import("@/lib/credits.server");
-        await debitAiCredits(supabaseAdmin, companyId, 1, "ai_message", number);
-      } catch (e: any) {
-        console.warn("[ai-engine] Falha ao debitar crédito:", e?.message);
-      }
+      // Nota: el débito atómico de 1 crédito (debit_ai_credits_atomic) ahora se ejecuta
+      // centralmente en recordAiUsageEvent al completarse la llamada principal chat_agent,
+      // evitando doble cobro y cubriendo todos los módulos de IA.
     }
 
     // Módulo Olist removido (legado sem uso)

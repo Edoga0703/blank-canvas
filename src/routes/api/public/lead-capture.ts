@@ -182,6 +182,8 @@ export const Route = createFileRoute("/api/public/lead-capture")({
             .select("id")
             .eq("company_id", tok.company_id)
             .eq("numero", numero)
+            .order("updated_at", { ascending: false })
+            .limit(1)
             .maybeSingle();
 
           if (existing) {

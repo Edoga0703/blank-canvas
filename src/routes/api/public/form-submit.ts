@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/public/form-submit")({
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { data: form } = await (supabaseAdmin as any)
             .from("lead_form")
-            .select("*")
+            .select("id,company_id,nome,slug,campos,owner_id,owner_mode,pipeline_id,stage_id,tags,valor_padrao,mensagem_sucesso,pos_envio,redirect_url,wa_auto_enviar,wa_mensagem,submits,distribution_queue_id")
             .eq("id", body.form_id)
             .eq("ativo", true)
             .maybeSingle();

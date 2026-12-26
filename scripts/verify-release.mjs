@@ -94,6 +94,7 @@ const migrationPairs = [
   "20261224210000_perf_rls_initplan_remaining_and_storage.sql",
   "20261224235500_r5_perf_and_archive.sql",
   "20261225024500_inbox_folder_and_channel_counts_rpc.sql",
+  "20261226130000_dashboard_won_cards_revenue.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];
@@ -657,7 +658,7 @@ try {
       if (/\b(?:presence:chat:|support-typing:)/.test(line)) {
         antiRegViolations.push(`[presence-typing] ${rel}:${i + 1}`);
       }
-      if (/\bwindow\.(?:confirm|alert)\s*\(/.test(line)) {
+      if (/\bwindow\.(?:confirm|alert|prompt)\s*\(/.test(line)) {
         antiRegViolations.push(`[dialogo-nativo] ${rel}:${i + 1}`);
       }
       if (/\.channel\s*\(/.test(line) && !channelAllowlist.has(rel)) {

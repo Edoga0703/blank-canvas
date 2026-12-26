@@ -435,6 +435,8 @@ async function syncHistoricalContactName(params: {
       .select("id, nome")
       .eq("company_id", params.companyId)
       .eq("numero", cleanPhone)
+      .order("updated_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (card?.id) {
