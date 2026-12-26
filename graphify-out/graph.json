@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T23:00:20.129651+00:00",
+  "generated_at": "2026-12-26T23:40:28.713691+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1275,7 +1275,7 @@
     },
     {
       "path": "src/lib/conversas-helpers.ts",
-      "bytes": 5838
+      "bytes": 9265
     },
     {
       "path": "src/lib/sentimento.functions.ts",
@@ -2403,7 +2403,7 @@
     },
     {
       "path": "src/lib/__tests__/conversas-helpers.test.ts",
-      "bytes": 5229
+      "bytes": 8573
     },
     {
       "path": "src/lib/__tests__/cleanup-telemetry.test.ts",
@@ -2623,7 +2623,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 147839
+      "bytes": 152613
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -3695,11 +3695,11 @@
     },
     {
       "path": "src/components/conversas/chat-thread-body.tsx",
-      "bytes": 8500
+      "bytes": 8978
     },
     {
       "path": "src/components/conversas/chat-details-sidebar.tsx",
-      "bytes": 6259
+      "bytes": 6961
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
@@ -3707,7 +3707,7 @@
     },
     {
       "path": "src/components/conversas/create-group-dialog.tsx",
-      "bytes": 5040
+      "bytes": 4895
     },
     {
       "path": "src/components/conversas/chat-dialogs.tsx",
@@ -3723,7 +3723,7 @@
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 50756
+      "bytes": 52448
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
@@ -3739,7 +3739,7 @@
     },
     {
       "path": "src/components/conversas/conversas-dialogs.tsx",
-      "bytes": 15571
+      "bytes": 16533
     },
     {
       "path": "src/components/plugins/ia-resumo-panel.tsx",
@@ -15805,6 +15805,14 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/conversas/conversas-dialogs"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
+      "target": "@/components/chat/media-lightbox"
+    },
+    {
+      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/meta-content.functions"
     },
     {
@@ -25873,6 +25881,10 @@
     },
     {
       "source": "src/components/conversas/create-group-dialog.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/create-group-dialog.tsx",
       "target": "lucide-react"
     },
     {
@@ -26225,6 +26237,10 @@
     },
     {
       "source": "src/components/conversas/conversas-dialogs.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/conversas-dialogs.tsx",
       "target": "lucide-react"
     },
     {
@@ -26246,10 +26262,6 @@
     {
       "source": "src/components/conversas/conversas-dialogs.tsx",
       "target": "@/components/ui/sonner"
-    },
-    {
-      "source": "src/components/conversas/conversas-dialogs.tsx",
-      "target": "@/components/chat/media-lightbox"
     },
     {
       "source": "src/components/conversas/conversas-dialogs.tsx",
