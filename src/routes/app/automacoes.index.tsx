@@ -129,8 +129,6 @@ export function AutomacoesPage() {
   const [quickRuleOpen, setQuickRuleOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [editingWorkflow, setEditingWorkflow] = useState<any | null>(null);
-  const [lockedModalOpen, setLockedModalOpen] = useState(false);
-  const [lockedWorkflowId, setLockedWorkflowId] = useState<string | null>(null);
 
   // Template Modal State
   const [selectedTemplate, setSelectedTemplate] = useState<any | null>(null);
@@ -268,8 +266,10 @@ export function AutomacoesPage() {
 
   async function handleOpenEditRule(wf: any) {
     if (wf.ui_mode === "canvas") {
-      setLockedWorkflowId(wf.id);
-      setLockedModalOpen(true);
+      navigate({
+        to: "/app/automacoes/$workflowId",
+        params: { workflowId: wf.id },
+      });
       return;
     }
     try {
@@ -282,7 +282,7 @@ export function AutomacoesPage() {
       });
       setQuickRuleOpen(true);
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao carregar detalhes do fluxo");
+      toast.error(e?.message || tr("Error al cargar los detalles del flujo", "Erro ao carregar detalhes do fluxo", "Failed to load workflow details"));
     }
   }
 
@@ -596,71 +596,31 @@ export function AutomacoesPage() {
         )}
       </div>
 
-      {/* Modal Bloqueio Regra Rápida -> Canvas */}
-      <Dialog open={lockedModalOpen} onOpenChange={setLockedModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <div className="size-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-2">
-              <AlertTriangle className="size-5" />
-            </div>
-            <DialogTitle>
-              {t("automations.quick_rule_locked_title", undefined, "Fluxo no Modo Canvas Avançado")}
-            </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground pt-1">
-              {t(
-                "automations.quick_rule_locked_desc",
-                undefined,
-                "Este fluxo foi personalizado diretamente no editor visual avançado. Para não sobrescrever configurações complexas, edite-o diretamente no Canvas."
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setLockedModalOpen(false)}>
-              {t("common.close", undefined, "Fechar")}
-            </Button>
-            {lockedWorkflowId && (
-              <Button
-                onClick={() => {
-                  setLockedModalOpen(false);
-                  navigate({
-                    to: "/app/automacoes/$workflowId",
-                    params: { workflowId: lockedWorkflowId },
-                  });
-                }}
-                className="bg-[var(--brand)] text-white"
-              >
-                {t("automations.open_canvas", undefined, "Abrir no Canvas")}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* Modal Criação Manual Canvas */}
       <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{t("automations.new_flow", undefined, "Novo Fluxo de Automação")}</DialogTitle>
+            <DialogTitle>{t("automations.new_flow", undefined, tr("Nuevo Flujo de Automatización", "Novo Fluxo de Automação", "New Automation Workflow"))}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="wf-name">
-                {t("automations.rule_name", undefined, "Nome do Fluxo")} *
+                {t("automations.rule_name", undefined, tr("Nombre del Flujo", "Nome do Fluxo", "Workflow Name"))} *
               </Label>
               <Input
                 id="wf-name"
-                placeholder="Ex: Qualificação de Leads de Anúncios"
+                placeholder={tr("Ej: Calificación de Leads de Anuncios", "Ex: Qualificação de Leads de Anúncios", "e.g. Ad Lead Qualification")}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="wf-desc">
-                {t("common.description", undefined, "Descrição (opcional)")}
+                {t("common.description", undefined, tr("Descripción (opcional)", "Descrição (opcional)", "Description (optional)"))}
               </Label>
               <Textarea
                 id="wf-desc"
-                placeholder="Descreva o objetivo desta sequência automática..."
+                placeholder={tr("Describe el objetivo de esta secuencia automática...", "Descreva o objetivo desta sequência automática...", "Describe the goal of this automated sequence...")}
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 rows={3}
@@ -673,7 +633,7 @@ export function AutomacoesPage() {
             </Button>
             <Button onClick={handleCreateManual} disabled={creating} className="bg-[var(--brand)] text-white">
               {creating ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
-              {t("automations.create_first", undefined, "Criar e Abrir Canvas")}
+              {t("automations.create_first", undefined, tr("Crear y Abrir Canvas", "Criar e Abrir Canvas", "Create & Open Canvas"))}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -696,6 +656,7 @@ export function AutomacoesPage() {
       {/* Modal de Configuração de Plantilla (WorkflowTemplatesGallery) */}
       {selectedTemplate && (
         <TemplateConfigModal
+          key={selectedTemplate.id}
           open={templateModalOpen}
           onOpenChange={setTemplateModalOpen}
           template={selectedTemplate}
@@ -833,7 +794,7 @@ function WorkflowTemplatesGallery({ connections, onSelectTemplate }: WorkflowTem
       channelLabel: "CRM & WhatsApp",
       color: "from-amber-500/10 via-orange-500/10 to-amber-600/10 border-amber-200/60 dark:border-amber-900/40",
       badgeColor: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200",
-      badge: "Fechamento",
+      badge: tr("Cierre", "Fechamento", "Closing"),
     },
   ];
 
@@ -911,21 +872,70 @@ interface QuickRulesModalProps {
   editingWorkflow?: any | null;
 }
 
+function deriveChannelsForInstance(inst?: any): string[] {
+  if (!inst) return ["whatsapp", "instagram_dm", "facebook_messenger", "telegram"];
+  const p = String(inst.provider || "").toLowerCase();
+  if (p === "meta_instagram" || p === "instagram") return ["instagram_dm"];
+  if (p === "meta_messenger" || p === "messenger" || p === "facebook") return ["facebook_messenger"];
+  if (p === "telegram") return ["telegram"];
+  return ["whatsapp"];
+}
+
+function detectMediaTypeFromFile(fileName?: string, mimeType?: string): "image" | "document" | "video" | "audio" {
+  const mime = String(mimeType || "").toLowerCase();
+  const name = String(fileName || "").toLowerCase();
+  if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)(\?|$)/.test(name)) return "image";
+  if (mime.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)(\?|$)/.test(name)) return "video";
+  if (mime.startsWith("audio/") || /\.(mp3|ogg|wav|m4a|opus|aac)(\?|$)/.test(name)) return "audio";
+  return "document";
+}
+
 function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWorkflow }: QuickRulesModalProps) {
   const { t, tr } = useLanguage();
   const navigate = useNavigate();
   const createWorkflow = useServerFn(createWorkflowFn);
   const publishWorkflow = useServerFn(publishWorkflowFn);
+  const saveDraft = useServerFn(saveWorkflowDraftFn);
   const listMetaPosts = useServerFn(listMetaPostsForInstanceFn);
   const uploadMedia = useServerFn(uploadAutomationMediaFn);
 
-  // Modo da Regra Rápida (3 Modos Sprint 2)
+  const defaultDmText = tr(
+    "¡Hola {{lead_name}}! Aquí tienes el material que solicitaste: https://",
+    "Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://",
+    "Hi {{lead_name}}! Here is the material you requested: https://"
+  );
+  const defaultVariants = [
+    tr("¡Te envié un mensaje por privado! Revisa tu bandeja 🚀", "Te enviei uma mensagem no direct! Dá uma olhada 🚀", "I just sent you a DM! Check your inbox 🚀"),
+    tr("¡Acabo de responderte por mensaje privado! 📩", "Acabei de te responder por privado! 📩", "Just replied to you via DM! 📩"),
+    tr("¡Listo! Revisa tus mensajes privados ✨", "Prontinho! Dá uma olhada no seu direct ✨", "All set! Check your direct messages ✨"),
+  ];
+  const defaultWmOptions = (): Array<{
+    id: string;
+    label: string;
+    actionType: "text" | "ai" | "human";
+    replyText?: string;
+  }> => [
+    {
+      id: "opt_1",
+      label: tr("Precios y planes", "Preços e planos", "Pricing & plans"),
+      actionType: "text",
+      replyText: tr(
+        "Nuestros planes comienzan desde $97/mes con soporte incluido.",
+        "Nossos planos começam a partir de $97/mês com suporte incluso.",
+        "Our plans start at $97/mo with support included."
+      ),
+    },
+    { id: "opt_2", label: tr("Hablar con un asesor", "Falar com atendente", "Talk to an agent"), actionType: "human", replyText: "" },
+    { id: "opt_3", label: tr("Resolver dudas con IA", "Tirar dúvidas com IA", "Ask AI assistant"), actionType: "ai", replyText: "" },
+  ];
+
+  // Modo de Regla Rápida (3 Modos)
   const [ruleMode, setRuleMode] = useState<"comment_to_dm" | "keyword_reply" | "welcome_menu">("comment_to_dm");
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
   const [ruleName, setRuleName] = useState("");
 
-  // Estado para busca visual de posts Meta
+  // Estado para búsqueda visual de posts Meta
   const [loadingMetaPosts, setLoadingMetaPosts] = useState(false);
   const [metaPostsList, setMetaPostsList] = useState<any[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -937,20 +947,16 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
   const [keywordsInput, setKeywordsInput] = useState("");
   const [ignoreNestedReplies, setIgnoreNestedReplies] = useState(true);
   const [oncePerUserPerPost, setOncePerUserPerPost] = useState(true);
-  const [dmText, setDmText] = useState(tr("¡Hola {{lead_name}}! Aquí tienes el material que solicitaste: https://", "Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://", "Hi {{lead_name}}! Here is the material you requested: https://"));
+  const [dmText, setDmText] = useState(defaultDmText);
   const [selectedPipelineId, setSelectedPipelineId] = useState("");
   const [selectedStageId, setSelectedStageId] = useState("");
   const [leadTag, setLeadTag] = useState("lead-comentario");
-  const [variants, setVariants] = useState<string[]>([
-    tr("¡Te envié un mensaje por privado! Revisa tu bandeja 🚀", "Te enviei uma mensagem no direct! Dá uma olhada 🚀", "I just sent you a DM! Check your inbox 🚀"),
-    tr("¡Acabo de responderte por mensaje privado! 📩", "Acabei de te responder por privado! 📩", "Just replied to you via DM! 📩"),
-    tr("¡Listo! Revisa tus mensajes privados ✨", "Prontinho! Dá uma olhada no seu direct ✨", "All set! Check your direct messages ✨"),
-  ]);
+  const [variants, setVariants] = useState<string[]>(defaultVariants);
   const [newVariantInput, setNewVariantInput] = useState("");
   const [minJitter, setMinJitter] = useState(5);
   const [maxJitter, setMaxJitter] = useState(25);
 
-  // MODO 2: Palavra-chave no WhatsApp / Direct
+  // MODO 2: Palabra clave en WhatsApp / Direct / Telegram
   const [kwChannels, setKwChannels] = useState<string[]>(["whatsapp"]);
   const [kwInstanceId, setKwInstanceId] = useState("");
   const [kwKeywords, setKwKeywords] = useState(tr("precio, valor, catálogo, info", "preco, valor, catalogo, proposta", "price, pricing, catalog, info"));
@@ -961,25 +967,17 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
   const [kwPipelineId, setKwPipelineId] = useState("");
   const [kwStageId, setKwStageId] = useState("");
 
-  // MODO 3: Menu Interativo de Boas-Vindas
+  // MODO 3: Menú Interactivo de Bienvenida
   const [wmChannels, setWmChannels] = useState<string[]>(["whatsapp"]);
   const [wmInstanceId, setWmInstanceId] = useState("");
   const [wmBodyText, setWmBodyText] = useState(tr("¡Hola! Bienvenido a nuestra atención. ¿Cómo podemos ayudarte hoy?", "Olá! Seja bem-vindo ao nosso atendimento. Como podemos te ajudar hoje?", "Hi! Welcome to our support. How can we help you today?"));
   const [wmFooterText, setWmFooterText] = useState(tr("Selecciona una opción escribiendo el número:", "Selecione uma opção digitando o número:", "Select an option by typing its number:"));
-  const [wmOptions, setWmOptions] = useState<Array<{
-    id: string;
-    label: string;
-    actionType: "text" | "ai" | "human";
-    replyText?: string;
-  }>>([
-    { id: "opt_1", label: tr("Consultar Precios y Planes", "Consultar Preços & Planos", "Check Prices & Plans"), actionType: "text", replyText: tr("Nuestros planes comienzan desde $97/mes con soporte incluido.", "Nossos planos começam a partir de $97/mês com suporte incluso.", "Our plans start at $97/mo with support included.") },
-    { id: "opt_2", label: tr("Hablar con un Asesor", "Falar com Atendente", "Talk to an Agent"), actionType: "human", replyText: "" },
-    { id: "opt_3", label: tr("Resolver Dudas con IA", "Tirar Dúvidas com IA", "Ask AI Assistant"), actionType: "ai", replyText: "" },
-  ]);
+  const [wmOptions, setWmOptions] = useState(defaultWmOptions);
 
-  // Pre-carregar e detectar modo ao editar
+  // Precargar y detectar modo al editar o reiniciar todo al crear
   useEffect(() => {
     if (editingWorkflow && open) {
+      setStep(1);
       setRuleName(editingWorkflow.name || "");
       const activeGraph = editingWorkflow.active_version?.graph || editingWorkflow.graph;
       if (activeGraph?.nodes) {
@@ -992,7 +990,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               (Array.isArray(triggerNode.config.instanceIds) && triggerNode.config.instanceIds[0]) ||
               triggerNode.config.instanceId ||
               "";
-            if (preselectedInstId) setSelectedInstanceId(preselectedInstId);
+            setSelectedInstanceId(preselectedInstId);
             if (triggerNode.config.postId) {
               setPostMode("specific");
               setSpecificPostId(triggerNode.config.postId);
@@ -1000,22 +998,16 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               setPostMode("all");
               setSpecificPostId("");
             }
-            if (Array.isArray(triggerNode.config.keywords)) {
-              setKeywordsInput(triggerNode.config.keywords.join(", "));
-            }
-            if (typeof triggerNode.config.ignoreNestedReplies === "boolean") {
-              setIgnoreNestedReplies(triggerNode.config.ignoreNestedReplies);
-            }
-            if (typeof triggerNode.config.oncePerUserPerPost === "boolean") {
-              setOncePerUserPerPost(triggerNode.config.oncePerUserPerPost);
-            }
+            setKeywordsInput(Array.isArray(triggerNode.config.keywords) ? triggerNode.config.keywords.join(", ") : "");
+            setIgnoreNestedReplies(triggerNode.config.ignoreNestedReplies !== false);
+            setOncePerUserPerPost(triggerNode.config.oncePerUserPerPost !== false);
           }
 
           const leadNode = activeGraph.nodes.find((n: any) => n.type === "crm.ensure_lead");
           if (leadNode?.config) {
-            if (leadNode.config.pipelineId) setSelectedPipelineId(leadNode.config.pipelineId);
-            if (leadNode.config.stageId) setSelectedStageId(leadNode.config.stageId);
-            if (leadNode.config.tag) setLeadTag(leadNode.config.tag);
+            setSelectedPipelineId(leadNode.config.pipelineId || "");
+            setSelectedStageId(leadNode.config.stageId || "");
+            setLeadTag(leadNode.config.tag || "");
           }
 
           const dmNode = activeGraph.nodes.find((n: any) => n.type === "meta.send_private_reply");
@@ -1038,13 +1030,16 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           setRuleMode("welcome_menu");
           const trig = activeGraph.nodes.find((n: any) => n.type === "messaging.inbound_received");
           if (trig?.config) {
-            if (trig.config.instanceIds?.[0]) setWmInstanceId(trig.config.instanceIds[0]);
-            if (Array.isArray(trig.config.channels)) setWmChannels(trig.config.channels);
+            const instId = trig.config.instanceIds?.[0] || "";
+            setWmInstanceId(instId);
+            if (Array.isArray(trig.config.channels) && trig.config.channels.length > 0) {
+              setWmChannels(trig.config.channels);
+            }
           }
           const inter = activeGraph.nodes.find((n: any) => n.type === "messaging.send_interactive");
           if (inter?.config) {
             if (inter.config.bodyText) setWmBodyText(inter.config.bodyText);
-            if (inter.config.footerText) setWmFooterText(inter.config.footerText);
+            setWmFooterText(inter.config.footerText || "");
             if (Array.isArray(inter.config.options)) {
               const optsWithActions = inter.config.options.map((opt: any) => {
                 const edge = (activeGraph.edges || []).find(
@@ -1061,7 +1056,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                 }
                 return {
                   id: opt.id,
-                  label: opt.label || "Opção",
+                  label: String(opt.label || tr("Opción", "Opção", "Option")).slice(0, 24),
                   actionType,
                   replyText,
                 };
@@ -1074,34 +1069,55 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           setRuleMode("keyword_reply");
           const trig = activeGraph.nodes.find((n: any) => n.type === "messaging.inbound_received");
           if (trig?.config) {
-            if (trig.config.instanceIds?.[0]) setKwInstanceId(trig.config.instanceIds[0]);
-            if (Array.isArray(trig.config.channels)) setKwChannels(trig.config.channels);
-            if (Array.isArray(trig.config.keywords)) setKwKeywords(trig.config.keywords.join(", "));
+            setKwInstanceId(trig.config.instanceIds?.[0] || "");
+            if (Array.isArray(trig.config.channels) && trig.config.channels.length > 0) {
+              setKwChannels(trig.config.channels);
+            }
+            setKwKeywords(Array.isArray(trig.config.keywords) ? trig.config.keywords.join(", ") : "");
           }
           const textNode = activeGraph.nodes.find((n: any) => n.type === "messaging.send_text");
-          if (textNode?.config?.text) setKwReplyText(textNode.config.text);
+          setKwReplyText(textNode?.config?.text || "");
           const mediaNode = activeGraph.nodes.find((n: any) => n.type === "messaging.send_media");
-          if (mediaNode?.config?.mediaUrl) {
-            setKwMediaUrl(mediaNode.config.mediaUrl);
-            if (mediaNode.config.mediaType) setKwMediaType(mediaNode.config.mediaType);
-          }
+          setKwMediaUrl(mediaNode?.config?.mediaUrl || "");
+          setKwMediaType((mediaNode?.config?.mediaType as any) || "image");
           const tagNode = activeGraph.nodes.find((n: any) => n.type === "crm.add_tag");
-          if (tagNode?.config?.tag) setKwTag(tagNode.config.tag);
+          setKwTag(tagNode?.config?.tag || "");
           const stageNode = activeGraph.nodes.find((n: any) => n.type === "crm.move_card_to_stage");
-          if (stageNode?.config?.stageId) setKwStageId(stageNode.config.stageId);
+          const savedStageId = stageNode?.config?.stageId || "";
+          setKwStageId(savedStageId);
+          if (savedStageId) {
+            const matchedStage = (connections.stages || []).find((s: any) => s.id === savedStageId);
+            setKwPipelineId(matchedStage?.pipeline_id || "");
+          } else {
+            setKwPipelineId("");
+          }
         }
       }
     } else if (!editingWorkflow && open) {
+      setRuleMode("comment_to_dm");
       setRuleName("");
       setPostMode("all");
       setSpecificPostId("");
+      setMetaPostsList([]);
       setKeywordsInput("");
       setIgnoreNestedReplies(true);
       setOncePerUserPerPost(true);
-      setDmText(tr("¡Hola {{lead_name}}! Aquí tienes el material que solicitaste: https://", "Olá {{lead_name}}! Aqui está o material que você solicitou no post: https://", "Hi {{lead_name}}! Here is the material you requested: https://"));
+      setDmText(defaultDmText);
+      setLeadTag("lead-comentario");
+      setVariants(defaultVariants);
+      setNewVariantInput("");
+      setMinJitter(5);
+      setMaxJitter(25);
       setKwKeywords(tr("precio, valor, catálogo, info", "preco, valor, catalogo, proposta", "price, pricing, catalog, info"));
       setKwReplyText(tr("¡Hola! Aquí tienes los detalles solicitados:", "Olá! Seguem os detalhes solicitados:", "Hi! Here are the details you requested:"));
       setKwMediaUrl("");
+      setKwMediaType("image");
+      setKwTag(tr("interesado", "interessado", "interested"));
+      setKwStageId("");
+      setKwPipelineId("");
+      setWmBodyText(tr("¡Hola! Bienvenido a nuestra atención. ¿Cómo podemos ayudarte hoy?", "Olá! Seja bem-vindo ao nosso atendimento. Como podemos te ajudar hoje?", "Hi! Welcome to our support. How can we help you today?"));
+      setWmFooterText(tr("Selecciona una opción escribiendo el número:", "Selecione uma opção digitando o número:", "Select an option by typing its number:"));
+      setWmOptions(defaultWmOptions());
       setStep(1);
     }
   }, [editingWorkflow, open]);
@@ -1130,25 +1146,29 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
     return (connections.stages || []).filter((s: any) => s.pipeline_id === pipeId);
   }, [connections.stages, selectedPipelineId, kwPipelineId, ruleMode]);
 
-  // Defaults iniciais
+  // Defaults iniciais (solo al crear, sin forzar etapa en keyword_reply)
   useEffect(() => {
     if (metaInstances.length > 0 && !selectedInstanceId) {
       setSelectedInstanceId(metaInstances[0].id);
     }
     if (allInstances.length > 0) {
-      if (!kwInstanceId) setKwInstanceId(allInstances[0].id);
-      if (!wmInstanceId) setWmInstanceId(allInstances[0].id);
+      if (!kwInstanceId) {
+        setKwInstanceId(allInstances[0].id);
+        setKwChannels(deriveChannelsForInstance(allInstances[0]));
+      }
+      if (!wmInstanceId) {
+        setWmInstanceId(allInstances[0].id);
+        setWmChannels(deriveChannelsForInstance(allInstances[0]));
+      }
     }
-    if (connections.pipelines.length > 0) {
-      if (!selectedPipelineId) setSelectedPipelineId(connections.pipelines[0].id);
-      if (!kwPipelineId) setKwPipelineId(connections.pipelines[0].id);
+    if (connections.pipelines.length > 0 && !selectedPipelineId) {
+      setSelectedPipelineId(connections.pipelines[0].id);
     }
   }, [metaInstances, allInstances, connections.pipelines]);
 
   useEffect(() => {
-    if (availableStages.length > 0) {
-      if (ruleMode === "comment_to_dm" && !selectedStageId) setSelectedStageId(availableStages[0].id);
-      if (ruleMode === "keyword_reply" && !kwStageId) setKwStageId(availableStages[0].id);
+    if (availableStages.length > 0 && ruleMode === "comment_to_dm" && !selectedStageId) {
+      setSelectedStageId(availableStages[0].id);
     }
   }, [availableStages, ruleMode]);
 
@@ -1160,16 +1180,16 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
 
   function handleRemoveVariant(idx: number) {
     if (variants.length <= 1) {
-      toast.error("Mantenha ao menos 1 variação de resposta");
+      toast.error(tr("Mantén al menos 1 variación de respuesta.", "Mantenha ao menos 1 variação de resposta.", "Keep at least 1 reply variation."));
       return;
     }
     setVariants(variants.filter((_, i) => i !== idx));
   }
 
-  // Compilação e Publicação
+  // Compilación y Publicación
   async function handleCompileAndPublish() {
     if (!ruleName.trim()) {
-      toast.error(t("automations.name_required", undefined, "Informe um nome para a regra"));
+      toast.error(t("automations.name_required", undefined, tr("Ingresa un nombre para la regla", "Informe um nome para a regra", "Enter a rule name")));
       setStep(1);
       return;
     }
@@ -1180,19 +1200,19 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
 
       if (ruleMode === "comment_to_dm") {
         if (!selectedStageId) {
-          toast.error(t("automations.select_stage", undefined, "Selecione uma etapa do CRM"));
+          toast.error(t("automations.select_stage", undefined, tr("Selecciona una etapa del CRM", "Selecione uma etapa do CRM", "Select a CRM stage")));
           setStep(2);
           setSubmitting(false);
           return;
         }
         if (!dmText.trim()) {
-          toast.error("Informe a mensagem do DM privado");
+          toast.error(tr("Ingresa el mensaje del DM privado.", "Informe a mensagem do DM privado.", "Enter the private DM message."));
           setStep(2);
           setSubmitting(false);
           return;
         }
         if (variants.length === 0 || !variants.some((v) => v.trim())) {
-          toast.error("Informe ao menos uma variação de resposta pública");
+          toast.error(tr("Ingresa al menos una variación de respuesta pública.", "Informe ao menos uma variação de resposta pública.", "Enter at least one public reply variation."));
           setStep(3);
           setSubmitting(false);
           return;
@@ -1214,7 +1234,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             {
               id: "node_trigger_comment",
               type: "meta.comment_received",
-              name: "Comentário no Instagram/Facebook",
+              name: tr("Comentario en Instagram/Facebook", "Comentário no Instagram/Facebook", "Instagram/Facebook Comment"),
               version: 1,
               position: { x: 250, y: 50 },
               config: {
@@ -1230,7 +1250,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             {
               id: "node_crm_ensure_lead",
               type: "crm.ensure_lead",
-              name: "Garantir Lead no CRM",
+              name: tr("Asegurar Lead en CRM", "Garantir Lead no CRM", "Ensure CRM Lead"),
               version: 1,
               position: { x: 250, y: 200 },
               config: {
@@ -1242,7 +1262,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             {
               id: "node_meta_send_dm",
               type: "meta.send_private_reply",
-              name: "Enviar Resposta Privada (DM Meta)",
+              name: tr("Enviar Respuesta Privada (DM Meta)", "Enviar Resposta Privada (DM Meta)", "Send Private Reply (Meta DM)"),
               version: 1,
               position: { x: 250, y: 350 },
               config: {
@@ -1252,7 +1272,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             {
               id: "node_meta_reply_public",
               type: "meta.reply_comment",
-              name: "Responder Comentário Público",
+              name: tr("Responder Comentario Público", "Responder Comentário Público", "Reply Public Comment"),
               version: 1,
               position: { x: 250, y: 500 },
               config: {
@@ -1295,27 +1315,37 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           },
         };
       } else if (ruleMode === "keyword_reply") {
-        if (!kwReplyText.trim()) {
-          toast.error("Informe a mensagem de resposta.");
-          setStep(2);
-          setSubmitting(false);
-          return;
-        }
-
         const keywords = kwKeywords
           .split(",")
           .map((k) => k.trim())
           .filter(Boolean);
 
+        if (keywords.length === 0) {
+          toast.error(tr("Ingresa al menos una palabra clave disparadora.", "Informe ao menos uma palavra-chave disparadora.", "Enter at least one trigger keyword."));
+          setStep(1);
+          setSubmitting(false);
+          return;
+        }
+
+        if (!kwReplyText.trim()) {
+          toast.error(tr("Ingresa el mensaje de respuesta.", "Informe a mensagem de resposta.", "Enter the reply message."));
+          setStep(2);
+          setSubmitting(false);
+          return;
+        }
+
+        const selectedKwInst = (connections.instances || []).find((i: any) => i.id === kwInstanceId);
+        const resolvedKwChannels = selectedKwInst ? deriveChannelsForInstance(selectedKwInst) : kwChannels;
+
         const nodes: any[] = [
           {
             id: "node_trigger_inbound",
             type: "messaging.inbound_received",
-            name: "Mensagem Recebida",
+            name: tr("Mensaje Recibido", "Mensagem Recebida", "Inbound Message"),
             version: 1,
             position: { x: 250, y: 50 },
             config: {
-              channels: kwChannels,
+              channels: resolvedKwChannels,
               connectionMode: kwInstanceId ? "selected" : "any",
               instanceIds: kwInstanceId ? [kwInstanceId] : [],
               keywords,
@@ -1324,7 +1354,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           {
             id: "node_send_text",
             type: "messaging.send_text",
-            name: "Enviar Mensagem de Texto",
+            name: tr("Enviar Mensaje de Texto", "Enviar Mensagem de Texto", "Send Text Message"),
             version: 1,
             position: { x: 250, y: 200 },
             config: {
@@ -1347,13 +1377,12 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
         let lastNodeId = "node_send_text";
         let currY = 350;
 
-        // Se houver mídia anexa
         if (kwMediaUrl.trim()) {
           const mediaNodeId = "node_send_media";
           nodes.push({
             id: mediaNodeId,
             type: "messaging.send_media",
-            name: "Enviar Mídia Anexa",
+            name: tr("Enviar Multimedia Adjunta", "Enviar Mídia Anexa", "Send Attached Media"),
             version: 1,
             position: { x: 250, y: currY },
             config: {
@@ -1373,7 +1402,6 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           currY += 150;
         }
 
-        // Se houver tag a adicionar
         if (kwTag.trim()) {
           const tagNodeId = "node_add_tag";
           nodes.push({
@@ -1397,13 +1425,12 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           currY += 150;
         }
 
-        // Se houver etapa de funil
-        if (kwStageId) {
+        if (kwStageId && kwStageId !== "__none__") {
           const stageNodeId = "node_move_stage";
           nodes.push({
             id: stageNodeId,
             type: "crm.move_card_to_stage",
-            name: "Mover Etapa CRM",
+            name: tr("Mover Etapa CRM", "Mover Etapa CRM", "Move CRM Stage"),
             version: 1,
             position: { x: 250, y: currY },
             config: {
@@ -1433,27 +1460,43 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
       } else {
         // MODO 3: welcome_menu
         if (!wmBodyText.trim()) {
-          toast.error("Informe a mensagem do menu.");
+          toast.error(tr("Ingresa el mensaje del menú.", "Informe a mensagem do menu.", "Enter the menu message."));
           setStep(2);
           setSubmitting(false);
           return;
         }
         if (wmOptions.length < 2) {
-          toast.error("Adicione ao menos 2 opções no menu interativo.");
+          toast.error(tr("Agrega al menos 2 opciones en el menú interactivo.", "Adicione ao menos 2 opções no menu interativo.", "Add at least 2 options to the interactive menu."));
+          setStep(2);
+          setSubmitting(false);
+          return;
+        }
+        const invalidOpt = wmOptions.find((o) => !o.label.trim() || o.label.trim().length > 24);
+        if (invalidOpt) {
+          toast.error(
+            tr(
+              "Cada opción del menú debe tener entre 1 y 24 caracteres.",
+              "Cada opção do menu deve ter entre 1 e 24 caracteres.",
+              "Each menu option must be between 1 and 24 characters."
+            )
+          );
           setStep(2);
           setSubmitting(false);
           return;
         }
 
+        const selectedWmInst = (connections.instances || []).find((i: any) => i.id === wmInstanceId);
+        const resolvedWmChannels = selectedWmInst ? deriveChannelsForInstance(selectedWmInst) : wmChannels;
+
         const nodes: any[] = [
           {
             id: "node_trigger_inbound",
             type: "messaging.inbound_received",
-            name: "Primeira Mensagem Recebida",
+            name: tr("Primer Mensaje Recibido", "Primeira Mensagem Recebida", "First Inbound Message"),
             version: 1,
             position: { x: 250, y: 50 },
             config: {
-              channels: wmChannels,
+              channels: resolvedWmChannels,
               connectionMode: wmInstanceId ? "selected" : "any",
               instanceIds: wmInstanceId ? [wmInstanceId] : [],
               keywords: [],
@@ -1462,14 +1505,18 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           {
             id: "node_menu_interactive",
             type: "messaging.send_interactive",
-            name: "Menu de Boas-Vindas",
+            name: tr("Menú de Bienvenida", "Menu de Boas-Vindas", "Welcome Menu"),
             version: 1,
             position: { x: 250, y: 200 },
             config: {
               bodyText: wmBodyText.trim(),
               footerText: wmFooterText.trim() || undefined,
-              options: wmOptions.map((opt) => ({ id: opt.id, label: opt.label.trim() })),
-              invalidReplyText: "Por favor, digite o número de uma das opções válidas.",
+              options: wmOptions.map((opt) => ({ id: opt.id, label: opt.label.trim().slice(0, 24) })),
+              invalidReplyText: tr(
+                "Por favor, escribe el número de una de las opciones válidas.",
+                "Por favor, digite o número de uma das opções válidas.",
+                "Please reply with the number of one of the valid options."
+              ),
               maxInvalidRetries: 2,
               timeoutMinutes: 60,
             },
@@ -1486,7 +1533,6 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           },
         ];
 
-        // Cria nós de ação para cada opção
         wmOptions.forEach((opt, idx) => {
           const actNodeId = `node_act_${opt.id}`;
           const posX = 100 + idx * 220;
@@ -1505,7 +1551,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             nodes.push({
               id: actNodeId,
               type: "messaging.route_to_human",
-              name: `Humano: ${opt.label}`,
+              name: `${tr("Humano", "Humano", "Human")}: ${opt.label}`,
               version: 1,
               position: { x: posX, y: posY },
               config: { queue: "default" },
@@ -1514,11 +1560,17 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             nodes.push({
               id: actNodeId,
               type: "messaging.send_text",
-              name: `Resposta: ${opt.label}`,
+              name: `${tr("Respuesta", "Resposta", "Reply")}: ${opt.label}`,
               version: 1,
               position: { x: posX, y: posY },
               config: {
-                text: opt.replyText?.trim() || `Você escolheu: ${opt.label}. Em breve te responderemos.`,
+                text:
+                  opt.replyText?.trim() ||
+                  tr(
+                    `Elegiste: ${opt.label}. En breve te responderemos.`,
+                    `Você escolheu: ${opt.label}. Em breve te responderemos.`,
+                    `You selected: ${opt.label}. We will reply shortly.`
+                  ),
                 connectionPolicy: "same_as_trigger",
               },
             });
@@ -1549,35 +1601,54 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
       let workflowIdToReturn = "";
       let savedAsDraftFallback = false;
       if (editingWorkflow?.id) {
-        await publishWorkflow({
-          data: {
-            workflowId: editingWorkflow.id,
-            graph: compiledGraph,
-            name: ruleName.trim(),
-            // F1: la lista ya trae updated_at; si falta, null = sin chequeo.
-            expectedUpdatedAt: editingWorkflow.updated_at ?? null,
-          },
-        });
-        toast.success(t("automations.update_success", undefined, "Regra rápida atualizada com sucesso!"));
+        if (editingWorkflow.status === "published") {
+          await publishWorkflow({
+            data: {
+              workflowId: editingWorkflow.id,
+              graph: compiledGraph,
+              name: ruleName.trim(),
+              expectedUpdatedAt: editingWorkflow.updated_at ?? null,
+            },
+          });
+          toast.success(t("automations.update_success", undefined, tr("¡Regla rápida actualizada!", "Regra rápida atualizada com sucesso!", "Quick rule updated!")));
+        } else {
+          // Respetar estado pausado/borrador sin reactivar silenciosamente
+          await saveDraft({
+            data: {
+              workflowId: editingWorkflow.id,
+              graph: compiledGraph,
+              name: ruleName.trim(),
+              switchUiModeToCanvas: false,
+              expectedUpdatedAt: editingWorkflow.updated_at ?? null,
+            },
+          });
+          toast.success(
+            tr(
+              "Cambios guardados. La regla permanece pausada hasta que la actives.",
+              "Alterações salvas. A regra continua pausada até você ativá-la.",
+              "Changes saved. The rule remains paused until you activate it."
+            )
+          );
+        }
         workflowIdToReturn = editingWorkflow.id;
       } else {
         try {
           const res = await createWorkflow({
             data: {
               name: ruleName.trim(),
-              description: `Regra Rápida (${ruleMode})`,
+              description: `${tr("Regla Rápida", "Regra Rápida", "Quick Rule")} (${ruleMode})`,
               initialGraph: compiledGraph,
               ui_mode: "quick_rule",
               publishImmediately: true,
             },
           });
-          toast.success(t("automations.create_success", undefined, "Regra rápida ativada com sucesso!"));
+          toast.success(t("automations.create_success", undefined, tr("¡Regla rápida activada con éxito!", "Regra rápida ativada com sucesso!", "Quick rule activated!")));
           workflowIdToReturn = res.id;
         } catch (pubErr: any) {
           const draftRes = await createWorkflow({
             data: {
               name: ruleName.trim(),
-              description: `Regra Rápida (${ruleMode})`,
+              description: `${tr("Regla Rápida", "Regra Rápida", "Quick Rule")} (${ruleMode})`,
               initialGraph: compiledGraph,
               ui_mode: "quick_rule",
               publishImmediately: false,
@@ -1601,7 +1672,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
         navigate({ to: "/app/automacoes/$workflowId", params: { workflowId: workflowIdToReturn } });
       }
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao salvar regra rápida");
+      toast.error(e?.message || tr("Error al guardar la regla rápida", "Erro ao salvar regra rápida", "Failed to save quick rule"));
     } finally {
       setSubmitting(false);
     }
@@ -1619,15 +1690,19 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
           </div>
           <DialogTitle className="text-xl">
             {editingWorkflow
-              ? t("automations.edit_quick_rule", undefined, "Editar Regra Rápida")
-              : "Criar Regra Rápida em 3 Passos"}
+              ? t("automations.edit_quick_rule", undefined, tr("Editar Regla Rápida", "Editar Regra Rápida", "Edit Quick Rule"))
+              : tr("Crear Regla Rápida en 3 Pasos", "Criar Regra Rápida em 3 Passos", "Create Quick Rule in 3 Steps")}
           </DialogTitle>
           <DialogDescription>
-            Configure automações profissionais sem complicação com passos guiados.
+            {tr(
+              "Configura automatizaciones profesionales sin complicaciones con pasos guiados.",
+              "Configure automações profissionais sem complicação com passos guiados.",
+              "Configure professional automations effortlessly with guided steps."
+            )}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Seletor de Modo de Regra Rápida (Aparece se for nova regra ou mostra o ativo) */}
+        {/* Seletor de Modo de Regra Rápida */}
         {!editingWorkflow ? (
           <div className="grid grid-cols-3 gap-2 p-1.5 bg-muted/60 rounded-xl text-xs">
             <button
@@ -1658,7 +1733,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               }`}
             >
               <MessageSquare className="size-4" />
-              <span>Palavra-Chave</span>
+              <span>{tr("Palabra Clave", "Palavra-Chave", "Keyword")}</span>
             </button>
             <button
               type="button"
@@ -1673,19 +1748,19 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               }`}
             >
               <ListChecks className="size-4" />
-              <span>Menu Boas-Vindas</span>
+              <span>{tr("Menú Bienvenida", "Menu Boas-Vindas", "Welcome Menu")}</span>
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 p-2 rounded-xl bg-purple-500/10 text-purple-700 text-xs font-semibold">
+          <div className="flex items-center gap-2 p-2 rounded-xl bg-purple-500/10 text-purple-700 dark:text-purple-300 text-xs font-semibold">
             <Sparkles className="size-4" />
             <span>
-              Tipo de Regra:{" "}
+              {tr("Tipo de Regla:", "Tipo de Regra:", "Rule Type:")}{" "}
               {ruleMode === "comment_to_dm"
                 ? "Comment-to-DM (Instagram / Facebook)"
                 : ruleMode === "welcome_menu"
-                  ? "Menu Interativo de Boas-Vindas"
-                  : "Auto-Resposta por Palavra-Chave"}
+                  ? tr("Menú Interactivo de Bienvenida", "Menu Interativo de Boas-Vindas", "Interactive Welcome Menu")
+                  : tr("Auto-Respuesta por Palabra Clave", "Auto-Resposta por Palavra-Chave", "Keyword Auto-Reply")}
             </span>
           </div>
         )}
@@ -1696,48 +1771,50 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             type="button"
             onClick={() => setStep(1)}
             className={`p-2 rounded-xl text-center transition-all ${
-              step === 1 ? "bg-purple-500/10 text-purple-700 font-bold border border-purple-300" : "text-muted-foreground hover:bg-muted"
+              step === 1 ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 font-bold border border-purple-300" : "text-muted-foreground hover:bg-muted"
             }`}
           >
-            1. Disparador
+            {tr("1. Disparador", "1. Disparador", "1. Trigger")}
           </button>
           <button
             type="button"
             onClick={() => setStep(2)}
             className={`p-2 rounded-xl text-center transition-all ${
-              step === 2 ? "bg-purple-500/10 text-purple-700 font-bold border border-purple-300" : "text-muted-foreground hover:bg-muted"
+              step === 2 ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 font-bold border border-purple-300" : "text-muted-foreground hover:bg-muted"
             }`}
           >
-            2. Resposta Principal
+            {tr("2. Respuesta Principal", "2. Resposta Principal", "2. Main Reply")}
           </button>
           <button
             type="button"
             onClick={() => setStep(3)}
             className={`p-2 rounded-xl text-center transition-all ${
-              step === 3 ? "bg-purple-500/10 text-purple-700 font-bold border border-purple-300" : "text-muted-foreground hover:bg-muted"
+              step === 3 ? "bg-purple-500/10 text-purple-700 dark:text-purple-300 font-bold border border-purple-300" : "text-muted-foreground hover:bg-muted"
             }`}
           >
-            {ruleMode === "comment_to_dm" ? "3. Resposta Pública" : ruleMode === "welcome_menu" ? "3. Ações por Opção" : "3. Tags & CRM"}
+            {ruleMode === "comment_to_dm"
+              ? tr("3. Respuesta Pública", "3. Resposta Pública", "3. Public Reply")
+              : ruleMode === "welcome_menu"
+                ? tr("3. Acciones por Opción", "3. Ações por Opção", "3. Option Actions")
+                : tr("3. Etiquetas y CRM", "3. Tags & CRM", "3. Tags & CRM")}
           </button>
         </div>
 
         {/* CONTEÚDO DOS PASSOS */}
         <div className="py-3 space-y-4">
-          {/* ============================================================== */}
-          {/* PASSO 1: DISPARADOR (Por Modo) */}
-          {/* ============================================================== */}
+          {/* PASSO 1 */}
           {step === 1 && (
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="qr-name">{t("automations.rule_name", undefined, "Nome da Regra")} *</Label>
+                <Label htmlFor="qr-name">{t("automations.rule_name", undefined, tr("Nombre de la Regla", "Nome da Regra", "Rule Name"))} *</Label>
                 <Input
                   id="qr-name"
                   placeholder={
                     ruleMode === "comment_to_dm"
-                      ? "Ex: Resposta Automática no Post de Lançamento"
+                      ? tr("Ej: Respuesta Automática en Post de Lanzamiento", "Ex: Resposta Automática no Post de Lançamento", "e.g. Launch Post Auto-Reply")
                       : ruleMode === "welcome_menu"
-                        ? "Ex: Menu Inicial de Atendimento no WhatsApp"
-                        : "Ex: Tabela de Preços no WhatsApp"
+                        ? tr("Ej: Menú Inicial de Atención en WhatsApp", "Ex: Menu Inicial de Atendimento no WhatsApp", "e.g. WhatsApp Welcome Menu")
+                        : tr("Ej: Lista de Precios en WhatsApp", "Ex: Tabela de Preços no WhatsApp", "e.g. WhatsApp Pricing List")
                   }
                   value={ruleName}
                   onChange={(e) => setRuleName(e.target.value)}
@@ -1748,18 +1825,18 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {ruleMode === "comment_to_dm" && (
                 <>
                   <div className="space-y-2">
-                    <Label>{t("automations.select_meta_account", undefined, "Conta de Meta (Instagram / Facebook)")}</Label>
+                    <Label>{t("automations.select_meta_account", undefined, tr("Cuenta de Meta (Instagram / Facebook)", "Conta de Meta (Instagram / Facebook)", "Meta Account (Instagram / Facebook)"))}</Label>
                     {metaInstances.length === 0 ? (
-                      <div className="p-3 bg-amber-500/10 border border-amber-300 rounded-xl text-xs text-amber-800 space-y-2">
+                      <div className="p-3 bg-amber-500/10 border border-amber-300 rounded-xl text-xs text-amber-800 dark:text-amber-300 space-y-2">
                         <p className="font-semibold flex items-center gap-1.5">
                           <AlertTriangle className="size-4" />
-                          {t("automations.channel_not_connected", undefined, "Nenhuma conta de Instagram/Facebook conectada.")}
+                          {t("automations.channel_not_connected", undefined, tr("Ninguna cuenta de Instagram/Facebook conectada.", "Nenhuma conta de Instagram/Facebook conectada.", "No Instagram/Facebook account connected."))}
                         </p>
                       </div>
                     ) : (
                       <Select value={selectedInstanceId} onValueChange={setSelectedInstanceId}>
                         <SelectTrigger>
-                          <SelectValue placeholder="Selecione a conta" />
+                          <SelectValue placeholder={tr("Selecciona la cuenta", "Selecione a conta", "Select account")} />
                         </SelectTrigger>
                         <SelectContent>
                           {metaInstances.map((inst: any) => (
@@ -1774,7 +1851,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <Label>{t("automations.post_target", undefined, "Publicação Alvo")}</Label>
+                      <Label>{t("automations.post_target", undefined, tr("Publicación Objetivo", "Publicação Alvo", "Target Post"))}</Label>
                       {postMode === "specific" && (
                         <Button
                           type="button"
@@ -1783,17 +1860,17 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                           disabled={loadingMetaPosts || !selectedInstanceId}
                           onClick={async () => {
                             if (!selectedInstanceId) {
-                              toast.error("Selecione uma conta Meta primeiro.");
+                              toast.error(tr("Selecciona una cuenta Meta primero.", "Selecione uma conta Meta primeiro.", "Select a Meta account first."));
                               return;
                             }
                             setLoadingMetaPosts(true);
                             try {
                               const res = await listMetaPosts({ data: { instanceId: selectedInstanceId, limit: 12 } });
                               setMetaPostsList(res.posts || []);
-                              if (!res.posts?.length) toast.info("Nenhuma publicação recente encontrada.");
-                              else toast.success(`${res.posts.length} posts carregados!`);
+                              if (!res.posts?.length) toast.info(tr("No se encontraron publicaciones recientes.", "Nenhuma publicação recente encontrada.", "No recent posts found."));
+                              else toast.success(tr(`${res.posts.length} publicaciones cargadas.`, `${res.posts.length} posts carregados!`, `${res.posts.length} posts loaded!`));
                             } catch (e: any) {
-                              toast.error(e?.message || "Erro ao carregar posts.");
+                              toast.error(e?.message || tr("Error al cargar publicaciones.", "Erro ao carregar posts.", "Failed to load posts."));
                             } finally {
                               setLoadingMetaPosts(false);
                             }
@@ -1801,7 +1878,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                           className="text-xs gap-1 h-7"
                         >
                           {loadingMetaPosts ? <Loader2 className="size-3 animate-spin" /> : <Image className="size-3" />}
-                          Carregar Posts Recentes
+                          {tr("Cargar Posts Recientes", "Carregar Posts Recentes", "Load Recent Posts")}
                         </Button>
                       )}
                     </div>
@@ -1817,7 +1894,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                             setSpecificPostId("");
                           }}
                         />
-                        {t("automations.all_posts", undefined, "Qualquer publicação")}
+                        {t("automations.all_posts", undefined, tr("Cualquier publicación", "Qualquer publicação", "Any post"))}
                       </label>
                       <label className="flex items-center gap-1.5 cursor-pointer">
                         <input
@@ -1826,14 +1903,14 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                           checked={postMode === "specific"}
                           onChange={() => setPostMode("specific")}
                         />
-                        {t("automations.specific_post", undefined, "Publicação específica")}
+                        {t("automations.specific_post", undefined, tr("Publicación específica", "Publicação específica", "Specific post"))}
                       </label>
                     </div>
 
                     {postMode === "specific" && (
                       <div className="space-y-2">
                         <Input
-                          placeholder="Cole o ID do post ou selecione na lista abaixo"
+                          placeholder={tr("Pega el ID del post o selecciónalo abajo", "Cole o ID do post ou selecione na lista abaixo", "Paste post ID or pick from the list below")}
                           value={specificPostId}
                           onChange={(e) => setSpecificPostId(e.target.value)}
                         />
@@ -1873,16 +1950,41 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qr-keywords">{t("automations.keywords_label", undefined, "Palavras-chave (opcional)")}</Label>
+                    <Label htmlFor="qr-keywords">{t("automations.keywords_label", undefined, tr("Palabras clave (opcional)", "Palavras-chave (opcional)", "Keywords (optional)"))}</Label>
                     <Input
                       id="qr-keywords"
-                      placeholder="Ex: preço, valor, link, info (separadas por vírgula)"
+                      placeholder={tr("Ej: precio, valor, link, info (separadas por coma)", "Ex: preço, valor, link, info (separadas por vírgula)", "e.g. price, link, info (comma-separated)")}
                       value={keywordsInput}
                       onChange={(e) => setKeywordsInput(e.target.value)}
                     />
                     <p className="text-[11px] text-muted-foreground">
-                      Deixe em branco para disparar com qualquer texto de comentário.
+                      {tr(
+                        "Déjalo vacío para disparar con cualquier comentario.",
+                        "Deixe em branco para disparar com qualquer texto de comentário.",
+                        "Leave blank to trigger on any comment text."
+                      )}
                     </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border bg-muted/20">
+                      <div className="space-y-0.5">
+                        <Label className="text-xs">{tr("Ignorar respuestas anidadas", "Ignorar respostas aninhadas", "Ignore nested replies")}</Label>
+                        <p className="text-[10px] text-muted-foreground">
+                          {tr("Solo comentarios principales del post", "Apenas comentários principais do post", "Only top-level post comments")}
+                        </p>
+                      </div>
+                      <Switch checked={ignoreNestedReplies} onCheckedChange={setIgnoreNestedReplies} />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border bg-muted/20">
+                      <div className="space-y-0.5">
+                        <Label className="text-xs">{tr("1 vez por usuario y post", "1 vez por usuário e post", "Once per user per post")}</Label>
+                        <p className="text-[10px] text-muted-foreground">
+                          {tr("Evita enviar DMs duplicados", "Evita enviar DMs duplicados", "Avoids sending duplicate DMs")}
+                        </p>
+                      </div>
+                      <Switch checked={oncePerUserPerPost} onCheckedChange={setOncePerUserPerPost} />
+                    </div>
                   </div>
                 </>
               )}
@@ -1891,10 +1993,17 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {ruleMode === "keyword_reply" && (
                 <>
                   <div className="space-y-2">
-                    <Label>Linha / Conexão de Envio</Label>
-                    <Select value={kwInstanceId} onValueChange={setKwInstanceId}>
+                    <Label>{tr("Línea / Conexión de Envío", "Linha / Conexão de Envio", "Sending Line / Connection")}</Label>
+                    <Select
+                      value={kwInstanceId}
+                      onValueChange={(val) => {
+                        setKwInstanceId(val);
+                        const inst = allInstances.find((i: any) => i.id === val);
+                        setKwChannels(deriveChannelsForInstance(inst));
+                      }}
+                    >
                       <SelectTrigger>
-                        <SelectValue placeholder="Selecione a conexão" />
+                        <SelectValue placeholder={tr("Selecciona la conexión", "Selecione a conexão", "Select connection")} />
                       </SelectTrigger>
                       <SelectContent>
                         {allInstances.map((inst: any) => (
@@ -1907,14 +2016,18 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Palavras-chave Disparadoras *</Label>
+                    <Label>{tr("Palabras Clave Disparadoras *", "Palavras-chave Disparadoras *", "Trigger Keywords *")}</Label>
                     <Input
-                      placeholder="Ex: preco, orcamento, comprar, catalogo, suporte"
+                      placeholder={tr("Ej: precio, presupuesto, comprar, catálogo, soporte", "Ex: preco, orcamento, comprar, catalogo, suporte", "e.g. price, quote, buy, catalog, support")}
                       value={kwKeywords}
                       onChange={(e) => setKwKeywords(e.target.value)}
                     />
                     <p className="text-[11px] text-muted-foreground">
-                      Separadas por vírgula. Se o contato digitar qualquer uma dessas palavras, a resposta será enviada.
+                      {tr(
+                        "Separadas por coma. Si el contacto escribe cualquiera de estas palabras, se enviará la respuesta.",
+                        "Separadas por vírgula. Se o contato digitar qualquer uma dessas palavras, a resposta será enviada.",
+                        "Comma-separated. If the contact types any of these words, the reply is sent."
+                      )}
                     </p>
                   </div>
                 </>
@@ -1924,10 +2037,17 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {ruleMode === "welcome_menu" && (
                 <>
                   <div className="space-y-2">
-                    <Label>Linha / Conexão do Menu</Label>
-                    <Select value={wmInstanceId} onValueChange={setWmInstanceId}>
+                    <Label>{tr("Línea / Conexión del Menú", "Linha / Conexão do Menu", "Menu Line / Connection")}</Label>
+                    <Select
+                      value={wmInstanceId}
+                      onValueChange={(val) => {
+                        setWmInstanceId(val);
+                        const inst = allInstances.find((i: any) => i.id === val);
+                        setWmChannels(deriveChannelsForInstance(inst));
+                      }}
+                    >
                       <SelectTrigger>
-                        <SelectValue placeholder="Selecione a conexão" />
+                        <SelectValue placeholder={tr("Selecciona la conexión", "Selecione a conexão", "Select connection")} />
                       </SelectTrigger>
                       <SelectContent>
                         {allInstances.map((inst: any) => (
@@ -1939,23 +2059,25 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                     </Select>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    O menu interativo será apresentado como boas-vindas na primeira mensagem do contato.
+                    {tr(
+                      "El menú interactivo se enviará como bienvenida en el primer mensaje del contacto.",
+                      "O menu interativo será apresentado como boas-vindas na primeira mensagem do contato.",
+                      "The interactive menu will be sent as a welcome on the contact's first message."
+                    )}
                   </p>
                 </>
               )}
             </div>
           )}
 
-          {/* ============================================================== */}
-          {/* PASSO 2: RESPOSTA PRINCIPAL (Por Modo) */}
-          {/* ============================================================== */}
+          {/* PASSO 2 */}
           {step === 2 && (
             <div className="space-y-4">
               {/* MODO 1: DM + Funil CRM */}
               {ruleMode === "comment_to_dm" && (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="qr-dm">{t("automations.dm_text_label", undefined, "Mensagem Privada a Enviar (DM)")} *</Label>
+                    <Label htmlFor="qr-dm">{t("automations.dm_text_label", undefined, tr("Mensaje Privado a Enviar (DM)", "Mensagem Privada a Enviar (DM)", "Private Message to Send (DM)"))} *</Label>
                     <Textarea
                       id="qr-dm"
                       rows={4}
@@ -1963,19 +2085,21 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                       onChange={(e) => setDmText(e.target.value)}
                     />
                     <span className="text-[11px] text-muted-foreground block">
-                      Variáveis disponíveis: <code className="bg-muted px-1 rounded">{"{{lead_name}}"}</code>, <code className="bg-muted px-1 rounded">{"{{sender_id}}"}</code>
+                      {tr("Variables disponibles:", "Variáveis disponíveis:", "Available variables:")}{" "}
+                      <code className="bg-muted px-1 rounded">{"{{lead_name}}"}</code>,{" "}
+                      <code className="bg-muted px-1 rounded">{"{{sender_id}}"}</code>
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
                     <div className="space-y-2">
-                      <Label>{t("automations.select_pipeline", undefined, "Funil de Vendas")} *</Label>
+                      <Label>{t("automations.select_pipeline", undefined, tr("Embudo de Ventas", "Funil de Vendas", "Sales Pipeline"))} *</Label>
                       <Select value={selectedPipelineId} onValueChange={(val) => {
                         setSelectedPipelineId(val);
                         setSelectedStageId("");
                       }}>
                         <SelectTrigger>
-                          <SelectValue placeholder="Selecione o funil" />
+                          <SelectValue placeholder={tr("Selecciona el embudo", "Selecione o funil", "Select pipeline")} />
                         </SelectTrigger>
                         <SelectContent>
                           {(connections.pipelines || []).map((pipe: any) => (
@@ -1988,10 +2112,10 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                     </div>
 
                     <div className="space-y-2">
-                      <Label>{t("automations.select_stage", undefined, "Etapa de Entrada no CRM")} *</Label>
+                      <Label>{t("automations.select_stage", undefined, tr("Etapa de Entrada en CRM", "Etapa de Entrada no CRM", "CRM Entry Stage"))} *</Label>
                       <Select value={selectedStageId} onValueChange={setSelectedStageId}>
                         <SelectTrigger>
-                          <SelectValue placeholder="Selecione a etapa" />
+                          <SelectValue placeholder={tr("Selecciona la etapa", "Selecione a etapa", "Select stage")} />
                         </SelectTrigger>
                         <SelectContent>
                           {availableStages.map((stage: any) => (
@@ -2005,12 +2129,12 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="qr-tag">Etiqueta do Lead (Tag CRM)</Label>
+                    <Label htmlFor="qr-tag">{tr("Etiqueta del Lead (Tag CRM)", "Etiqueta do Lead (Tag CRM)", "Lead Tag (CRM)")}</Label>
                     <Input
                       id="qr-tag"
                       value={leadTag}
                       onChange={(e) => setLeadTag(e.target.value)}
-                      placeholder="Ex: lead-comentario, promo-instagram"
+                      placeholder={tr("Ej: lead-comentario, promo-instagram", "Ex: lead-comentario, promo-instagram", "e.g. comment-lead, ig-promo")}
                     />
                   </div>
                 </>
@@ -2020,22 +2144,39 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {ruleMode === "keyword_reply" && (
                 <>
                   <div className="space-y-2">
-                    <Label>Texto da Resposta *</Label>
+                    <Label>{tr("Texto de la Respuesta *", "Texto da Resposta *", "Reply Text *")}</Label>
                     <Textarea
                       rows={4}
                       value={kwReplyText}
                       onChange={(e) => setKwReplyText(e.target.value)}
-                      placeholder="Digite a resposta que será enviada automaticamente..."
+                      placeholder={tr("Escribe la respuesta que se enviará automáticamente...", "Digite a resposta que será enviada automaticamente...", "Type the automatic reply message...")}
                     />
                   </div>
 
                   <div className="space-y-2 pt-2 border-t">
-                    <Label>Mídia Anexa (Opcional - Cloudflare R2 / URL)</Label>
+                    <div className="flex items-center justify-between gap-2">
+                      <Label>{tr("Archivo Adjunto (Opcional - R2 / URL)", "Mídia Anexa (Opcional - Cloudflare R2 / URL)", "Attached Media (Optional - R2 / URL)")}</Label>
+                      <Select value={kwMediaType} onValueChange={(v: any) => setKwMediaType(v)}>
+                        <SelectTrigger className="h-7 w-32 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="image">{tr("Imagen", "Imagem", "Image")}</SelectItem>
+                          <SelectItem value="document">{tr("Documento / PDF", "Documento / PDF", "Document / PDF")}</SelectItem>
+                          <SelectItem value="video">{tr("Video", "Vídeo", "Video")}</SelectItem>
+                          <SelectItem value="audio">{tr("Audio", "Áudio", "Audio")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="flex items-center gap-2">
                       <Input
-                        placeholder="https://... ou faça upload"
+                        placeholder={tr("https://... o sube un archivo", "https://... ou faça upload", "https://... or upload a file")}
                         value={kwMediaUrl}
-                        onChange={(e) => setKwMediaUrl(e.target.value)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setKwMediaUrl(v);
+                          if (v.trim()) setKwMediaType(detectMediaTypeFromFile(v));
+                        }}
                       />
                       <label className="cursor-pointer shrink-0">
                         <input
@@ -2046,7 +2187,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                             const file = e.target.files?.[0];
                             if (!file) return;
                             if (file.size > 15 * 1024 * 1024) {
-                              toast.error("O arquivo excede o limite máximo de 15 MB.");
+                              toast.error(tr("El archivo supera el límite máximo de 15 MB.", "O arquivo excede o limite máximo de 15 MB.", "File exceeds the 15 MB limit."));
                               return;
                             }
                             setUploadingMedia(true);
@@ -2063,9 +2204,10 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                                     },
                                   });
                                   setKwMediaUrl(res.url);
-                                  toast.success("Arquivo enviado com sucesso!");
+                                  setKwMediaType(detectMediaTypeFromFile(file.name, file.type));
+                                  toast.success(tr("¡Archivo subido con éxito!", "Arquivo enviado com sucesso!", "File uploaded successfully!"));
                                 } catch (err: any) {
-                                  toast.error(err?.message || "Erro no upload.");
+                                  toast.error(err?.message || tr("Error al subir el archivo.", "Erro no upload.", "Upload error."));
                                 } finally {
                                   setUploadingMedia(false);
                                 }
@@ -2073,14 +2215,14 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                               reader.readAsDataURL(file);
                             } catch {
                               setUploadingMedia(false);
-                              toast.error("Falha ao ler arquivo.");
+                              toast.error(tr("No se pudo leer el archivo.", "Falha ao ler arquivo.", "Failed to read file."));
                             }
                           }}
                         />
                         <Button type="button" variant="outline" size="sm" asChild disabled={uploadingMedia} className="gap-1 text-xs">
                           <span>
                             {uploadingMedia ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />}
-                            Upload
+                            {tr("Subir", "Upload", "Upload")}
                           </span>
                         </Button>
                       </label>
@@ -2093,28 +2235,28 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {ruleMode === "welcome_menu" && (
                 <>
                   <div className="space-y-2">
-                    <Label>Texto de Boas-Vindas / Pergunta Principal *</Label>
+                    <Label>{tr("Texto de Bienvenida / Pregunta Principal *", "Texto de Boas-Vindas / Pergunta Principal *", "Welcome Text / Main Question *")}</Label>
                     <Textarea
                       rows={3}
                       value={wmBodyText}
                       onChange={(e) => setWmBodyText(e.target.value)}
-                      placeholder="Olá! Como podemos te ajudar?"
+                      placeholder={tr("¡Hola! ¿Cómo podemos ayudarte?", "Olá! Como podemos te ajudar?", "Hi! How can we help you?")}
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Rodapé (Opcional)</Label>
+                    <Label>{tr("Pie de página (Opcional)", "Rodapé (Opcional)", "Footer (Optional)")}</Label>
                     <Input
                       value={wmFooterText}
                       onChange={(e) => setWmFooterText(e.target.value)}
-                      placeholder="Selecione uma opção digitando o número:"
+                      placeholder={tr("Selecciona una opción escribiendo el número:", "Selecione uma opção digitando o número:", "Select an option by typing its number:")}
                     />
                   </div>
 
                   <div className="space-y-2 pt-2 border-t">
                     <div className="flex items-center justify-between">
-                      <Label className="font-semibold">Opções do Menu (2 a 4)</Label>
-                      <span className="text-[10px] text-muted-foreground">{wmOptions.length} de 4</span>
+                      <Label className="font-semibold">{tr("Opciones del Menú (2 a 4)", "Opções do Menu (2 a 4)", "Menu Options (2 to 4)")}</Label>
+                      <span className="text-[10px] text-muted-foreground">{wmOptions.length} / 4 · máx. 24 car.</span>
                     </div>
 
                     <div className="space-y-2">
@@ -2125,14 +2267,18 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                           </span>
                           <Input
                             value={opt.label}
-                            placeholder={`Opção ${idx + 1}`}
+                            maxLength={24}
+                            placeholder={`${tr("Opción", "Opção", "Option")} ${idx + 1}`}
                             onChange={(e) => {
                               const updated = [...wmOptions];
-                              updated[idx] = { ...updated[idx], label: e.target.value };
+                              updated[idx] = { ...updated[idx], label: e.target.value.slice(0, 24) };
                               setWmOptions(updated);
                             }}
-                            className="h-8 text-xs"
+                            className="h-8 text-xs flex-1"
                           />
+                          <span className={`text-[10px] font-mono shrink-0 ${opt.label.length >= 24 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`}>
+                            {opt.label.length}/24
+                          </span>
                           {wmOptions.length > 2 && (
                             <Button
                               type="button"
@@ -2155,14 +2301,15 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                         size="sm"
                         onClick={() => {
                           const n = wmOptions.length + 1;
+                          const uid = `opt_${Date.now().toString(36).slice(-5)}`;
                           setWmOptions([
                             ...wmOptions,
-                            { id: `opt_${n}`, label: `Nova Opção ${n}`, actionType: "text", replyText: "" },
+                            { id: uid, label: `${tr("Opción", "Opção", "Option")} ${n}`, actionType: "text", replyText: "" },
                           ]);
                         }}
                         className="w-full text-xs gap-1 mt-1"
                       >
-                        <Plus className="size-3" /> Adicionar Opção ao Menu
+                        <Plus className="size-3" /> {tr("Agregar Opción al Menú", "Adicionar Opção ao Menu", "Add Menu Option")}
                       </Button>
                     )}
                   </div>
@@ -2171,9 +2318,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
             </div>
           )}
 
-          {/* ============================================================== */}
-          {/* PASSO 3: CONCLUSÃO / RAMOS (Por Modo) */}
-          {/* ============================================================== */}
+          {/* PASSO 3 */}
           {step === 3 && (
             <div className="space-y-4">
               {/* MODO 1: Variações de Comentário Público & Jitter */}
@@ -2181,8 +2326,8 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                 <>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <Label>{t("automations.public_reply_label", undefined, "Variações de Resposta Pública")}</Label>
-                      <span className="text-[11px] text-muted-foreground">Rotação aleatória</span>
+                      <Label>{t("automations.public_reply_label", undefined, tr("Variaciones de Respuesta Pública", "Variações de Resposta Pública", "Public Reply Variations"))}</Label>
+                      <span className="text-[11px] text-muted-foreground">{tr("Rotación aleatoria", "Rotação aleatória", "Random rotation")}</span>
                     </div>
 
                     <div className="space-y-2">
@@ -2211,7 +2356,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
 
                     <div className="flex gap-2 pt-1">
                       <Input
-                        placeholder="Nova variação..."
+                        placeholder={tr("Nueva variación...", "Nova variação...", "New variation...")}
                         value={newVariantInput}
                         onChange={(e) => setNewVariantInput(e.target.value)}
                         onKeyDown={(e) => {
@@ -2222,7 +2367,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                         }}
                       />
                       <Button type="button" variant="outline" onClick={handleAddVariant} className="shrink-0 gap-1 text-xs">
-                        <Plus className="size-3.5" /> Adicionar
+                        <Plus className="size-3.5" /> {tr("Agregar", "Adicionar", "Add")}
                       </Button>
                     </div>
                   </div>
@@ -2231,16 +2376,20 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                     <div className="space-y-1">
                       <Label className="text-xs font-semibold flex items-center gap-1.5">
                         <Clock className="size-3.5 text-purple-600" />
-                        {t("automations.jitter_label", undefined, "Retardo Humano Aleatório (Segundos)")}
+                        {t("automations.jitter_label", undefined, tr("Retardo Humano Aleatorio (Segundos)", "Retardo Humano Aleatório (Segundos)", "Random Human Delay (Seconds)"))}
                       </Label>
                       <p className="text-[11px] text-muted-foreground">
-                        Simula tempo real de digitação entre o envio do direct e a resposta pública.
+                        {tr(
+                          "Simula tiempo real de escritura entre el envío del DM y la respuesta pública.",
+                          "Simula tempo real de digitação entre o envio do direct e a resposta pública.",
+                          "Simulates realistic typing delay between the private DM and the public reply."
+                        )}
                       </p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <Label className="text-[11px]">Mínimo (seg)</Label>
+                        <Label className="text-[11px]">{tr("Mínimo (seg)", "Mínimo (seg)", "Minimum (sec)")}</Label>
                         <Input
                           type="number"
                           min={1}
@@ -2250,7 +2399,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px]">Máximo (seg)</Label>
+                        <Label className="text-[11px]">{tr("Máximo (seg)", "Máximo (seg)", "Maximum (sec)")}</Label>
                         <Input
                           type="number"
                           min={minJitter}
@@ -2268,9 +2417,9 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {ruleMode === "keyword_reply" && (
                 <>
                   <div className="space-y-2">
-                    <Label>Adicionar Tag CRM ao Contato (Opcional)</Label>
+                    <Label>{tr("Agregar Etiqueta CRM al Contacto (Opcional)", "Adicionar Tag CRM ao Contato (Opcional)", "Add CRM Tag to Contact (Optional)")}</Label>
                     <Input
-                      placeholder="Ex: interessado, pediu-preco"
+                      placeholder={tr("Ej: interesado, pidio-precio", "Ex: interessado, pediu-preco", "e.g. interested, asked-price")}
                       value={kwTag}
                       onChange={(e) => setKwTag(e.target.value)}
                     />
@@ -2278,15 +2427,20 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
                     <div className="space-y-2">
-                      <Label>Funil de Vendas (Opcional)</Label>
-                      <Select value={kwPipelineId} onValueChange={(val) => {
-                        setKwPipelineId(val);
-                        setKwStageId("");
-                      }}>
+                      <Label>{tr("Embudo de Ventas (Opcional)", "Funil de Vendas (Opcional)", "Sales Pipeline (Optional)")}</Label>
+                      <Select
+                        value={kwPipelineId || "__none__"}
+                        onValueChange={(val) => {
+                          const nextPipe = val === "__none__" ? "" : val;
+                          setKwPipelineId(nextPipe);
+                          setKwStageId("");
+                        }}
+                      >
                         <SelectTrigger>
-                          <SelectValue placeholder="Selecione o funil" />
+                          <SelectValue placeholder={tr("No mover etapa", "Não alterar etapa", "Do not move stage")} />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="__none__">{tr("No cambiar etapa", "Não alterar etapa", "Do not change stage")}</SelectItem>
                           {(connections.pipelines || []).map((pipe: any) => (
                             <SelectItem key={pipe.id} value={pipe.id}>
                               {pipe.nome}
@@ -2297,12 +2451,16 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Mover para Etapa (Opcional)</Label>
-                      <Select value={kwStageId} onValueChange={setKwStageId}>
+                      <Label>{tr("Mover a Etapa (Opcional)", "Mover para Etapa (Opcional)", "Move to Stage (Optional)")}</Label>
+                      <Select
+                        value={kwStageId || "__none__"}
+                        onValueChange={(val) => setKwStageId(val === "__none__" ? "" : val)}
+                      >
                         <SelectTrigger>
-                          <SelectValue placeholder="Selecione a etapa" />
+                          <SelectValue placeholder={tr("No cambiar etapa", "Não alterar etapa", "Do not change stage")} />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="__none__">{tr("No cambiar etapa", "Não alterar etapa", "Do not change stage")}</SelectItem>
                           {availableStages.map((stage: any) => (
                             <SelectItem key={stage.id} value={stage.id}>
                               {stage.nome}
@@ -2318,15 +2476,21 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               {/* MODO 3: Configurar Ação para Cada Opção */}
               {ruleMode === "welcome_menu" && (
                 <div className="space-y-3">
-                  <span className="text-xs font-semibold block">O que acontece quando o lead escolhe cada opção?</span>
+                  <span className="text-xs font-semibold block">
+                    {tr(
+                      "¿Qué sucede cuando el lead elige cada opción?",
+                      "O que acontece quando o lead escolhe cada opção?",
+                      "What happens when the lead chooses each option?"
+                    )}
+                  </span>
                   {wmOptions.map((opt, idx) => (
                     <div key={opt.id} className="p-3 bg-muted/40 rounded-xl border space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-xs flex items-center gap-2">
-                          <span className="size-4 rounded-full bg-purple-600 text-white text-[9px] flex items-center justify-center font-bold">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-xs flex items-center gap-2 min-w-0">
+                          <span className="size-4 rounded-full bg-purple-600 text-white text-[9px] flex items-center justify-center font-bold shrink-0">
                             {idx + 1}
                           </span>
-                          "{opt.label}"
+                          <span className="truncate">&quot;{opt.label}&quot;</span>
                         </span>
                         <Select
                           value={opt.actionType}
@@ -2336,13 +2500,13 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                             setWmOptions(updated);
                           }}
                         >
-                          <SelectTrigger className="h-7 text-xs w-48">
+                          <SelectTrigger className="h-7 text-xs w-48 shrink-0">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="text">Enviar Mensagem</SelectItem>
-                            <SelectItem value="ai">Transferir para IA</SelectItem>
-                            <SelectItem value="human">Transferir para Humano</SelectItem>
+                            <SelectItem value="text">{tr("Enviar Mensaje", "Enviar Mensagem", "Send Message")}</SelectItem>
+                            <SelectItem value="ai">{tr("Transferir a IA", "Transferir para IA", "Transfer to AI")}</SelectItem>
+                            <SelectItem value="human">{tr("Transferir a Humano", "Transferir para Humano", "Transfer to Human")}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -2350,7 +2514,11 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                       {opt.actionType === "text" && (
                         <Textarea
                           rows={2}
-                          placeholder={`Texto enviado se o lead escolher "${opt.label}"...`}
+                          placeholder={tr(
+                            `Texto enviado si el lead elige "${opt.label}"...`,
+                            `Texto enviado se o lead escolher "${opt.label}"...`,
+                            `Message sent if lead picks "${opt.label}"...`
+                          )}
                           value={opt.replyText || ""}
                           onChange={(e) => {
                             const updated = [...wmOptions];
@@ -2362,16 +2530,24 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
                       )}
 
                       {opt.actionType === "ai" && (
-                        <p className="text-[11px] text-purple-700 bg-purple-50 dark:bg-purple-950/40 p-2 rounded-lg flex items-center gap-1.5">
+                        <p className="text-[11px] text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 p-2 rounded-lg flex items-center gap-1.5">
                           <Bot className="size-3.5 shrink-0" />
-                          O Agente IA assumirá a conversa e responderá com base na base de conhecimento.
+                          {tr(
+                            "El Agente IA asumirá la conversación y responderá usando tu base de conocimiento.",
+                            "O Agente IA assumirá a conversa e responderá com base na base de conhecimento.",
+                            "The AI Agent will take over and answer using your knowledge base."
+                          )}
                         </p>
                       )}
 
                       {opt.actionType === "human" && (
-                        <p className="text-[11px] text-amber-700 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg flex items-center gap-1.5">
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2 rounded-lg flex items-center gap-1.5">
                           <UserCheck className="size-3.5 shrink-0" />
-                          A automação é pausada e a equipe de atendentes é notificada na central de conversas.
+                          {tr(
+                            "La automatización se pausa y el equipo de asesores recibe alerta en Conversaciones.",
+                            "A automação é pausada e a equipe de atendentes é notificada na central de conversas.",
+                            "Automation pauses and your support team is notified in Conversations."
+                          )}
                         </p>
                       )}
                     </div>
@@ -2391,11 +2567,11 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               onClick={() => setStep((step - 1) as any)}
               disabled={submitting}
             >
-              Voltar
+              {tr("Atrás", "Voltar", "Back")}
             </Button>
           ) : (
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={submitting}>
-              Cancelar
+              {tr("Cancelar", "Cancelar", "Cancel")}
             </Button>
           )}
 
@@ -2405,7 +2581,7 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               onClick={() => setStep((step + 1) as any)}
               className="bg-purple-600 text-white hover:bg-purple-700"
             >
-              Próximo Passo <ArrowRight className="size-4 ml-1" />
+              {tr("Siguiente Paso", "Próximo Passo", "Next Step")} <ArrowRight className="size-4 ml-1" />
             </Button>
           ) : (
             <Button
@@ -2415,7 +2591,9 @@ function QuickRulesModal({ open, onOpenChange, connections, onCreated, editingWo
               className="bg-purple-600 text-white hover:bg-purple-700"
             >
               {submitting ? <Loader2 className="size-4 animate-spin mr-2" /> : <CheckCircle2 className="size-4 mr-2" />}
-              {t("automations.save_and_activate", undefined, "Salvar e Ativar Regra")}
+              {editingWorkflow && editingWorkflow.status !== "published"
+                ? tr("Guardar Cambios", "Salvar Alterações", "Save Changes")
+                : t("automations.save_and_activate", undefined, tr("Guardar y Activar Regla", "Salvar e Ativar Regra", "Save & Activate Rule"))}
             </Button>
           )}
         </DialogFooter>
@@ -2479,30 +2657,37 @@ function TemplateConfigModal({
 
   useEffect(() => {
     setTitle(template.title);
+    setCustomText("");
+    setSelectedInstanceId(availableInstances[0]?.id || "");
+    setSelectedPipelineId(connections.pipelines[0]?.id || "");
+    setSelectedStageId("");
+  }, [template.id]);
+
+  useEffect(() => {
     if (availableInstances.length > 0 && !selectedInstanceId) {
       setSelectedInstanceId(availableInstances[0].id);
     }
     if (connections.pipelines.length > 0 && !selectedPipelineId) {
       setSelectedPipelineId(connections.pipelines[0].id);
     }
-  }, [template, availableInstances, connections.pipelines]);
+  }, [availableInstances, connections.pipelines, selectedInstanceId, selectedPipelineId]);
 
   useEffect(() => {
     if (availableStages.length > 0 && !selectedStageId) {
       setSelectedStageId(availableStages[0].id);
     }
-  }, [availableStages]);
+  }, [availableStages, selectedStageId]);
 
   const channelMissing = availableInstances.length === 0 && template.channelRequired !== "any";
 
   async function handleApplyTemplate() {
     if (channelMissing) {
-      toast.error(t("automations.channel_not_connected", undefined, "Conecte uma conta para este canal antes de publicar."));
+      toast.error(t("automations.channel_not_connected", undefined, tr("Conecta una cuenta para este canal antes de publicar.", "Conecte uma conta para este canal antes de publicar.", "Connect an account for this channel before publishing.")));
       return;
     }
     const needsStage = template.id !== "keyword_responder";
     if (needsStage && !selectedStageId) {
-      toast.error(t("automations.select_stage", undefined, "Selecione uma etapa do CRM"));
+      toast.error(t("automations.select_stage", undefined, tr("Selecciona una etapa del CRM", "Selecione uma etapa do CRM", "Select a CRM stage")));
       return;
     }
 
@@ -2522,7 +2707,7 @@ function TemplateConfigModal({
             {
               id: "trigger_comment",
               type: "meta.comment_received",
-              name: "Comentário no Instagram/Facebook",
+              name: tr("Comentario en Instagram/Facebook", "Comentário no Instagram/Facebook", "Instagram/Facebook Comment"),
               version: 1,
               position: { x: 250, y: 50 },
               config: {
@@ -2536,7 +2721,7 @@ function TemplateConfigModal({
             {
               id: "crm_ensure",
               type: "crm.ensure_lead",
-              name: "Garantir Lead no CRM",
+              name: tr("Asegurar Lead en CRM", "Garantir Lead no CRM", "Ensure CRM Lead"),
               version: 1,
               position: { x: 250, y: 200 },
               config: {
@@ -2548,25 +2733,31 @@ function TemplateConfigModal({
             {
               id: "meta_dm",
               type: "meta.send_private_reply",
-              name: "Enviar Resposta Privada (DM Meta)",
+              name: tr("Enviar Respuesta Privada (DM Meta)", "Enviar Resposta Privada (DM Meta)", "Send Private Reply (Meta DM)"),
               version: 1,
               position: { x: 250, y: 350 },
               config: {
-                message: customText || "Olá {{lead_name}}! Vi seu comentário e te mandei as informações por aqui.",
+                message:
+                  customText.trim() ||
+                  tr(
+                    "¡Hola {{lead_name}}! Vi tu comentario y te envié toda la información por aquí.",
+                    "Olá {{lead_name}}! Vi seu comentário e te mandei as informações por aqui.",
+                    "Hi {{lead_name}}! I saw your comment and sent the details right here."
+                  ),
               },
             },
             {
               id: "meta_reply",
               type: "meta.reply_comment",
-              name: "Responder Comentário Público",
+              name: tr("Responder Comentario Público", "Responder Comentário Público", "Reply Public Comment"),
               version: 1,
               position: { x: 250, y: 500 },
               config: {
-                message: "Te enviei os detalhes no seu direct! 🚀",
+                message: tr("¡Te envié los detalles por privado! 🚀", "Te enviei os detalhes no seu direct! 🚀", "I sent you the details via DM! 🚀"),
                 variants: [
-                  "Te enviei os detalhes no seu direct! 🚀",
-                  "Acabei de te chamar por mensagem privada! 📩",
-                  "Prontinho! Dá uma olhada no seu direct ✨",
+                  tr("¡Te envié los detalles por privado! 🚀", "Te enviei os detalhes no seu direct! 🚀", "I sent you the details via DM! 🚀"),
+                  tr("¡Acabo de escribirte por mensaje privado! 📩", "Acabei de te chamar por mensagem privada! 📩", "Just sent you a private message! 📩"),
+                  tr("¡Listo! Revisa tus mensajes privados ✨", "Prontinho! Dá uma olhada no seu direct ✨", "All set! Check your direct messages ✨"),
                 ],
                 minDelaySeconds: 5,
                 maxDelaySeconds: 25,
@@ -2582,41 +2773,49 @@ function TemplateConfigModal({
           settings: { reentry: "allow", maxRuntimeSeconds: 86400, maxSteps: 100, ui_mode: "quick_rule" },
         };
       } else if (template.id === "keyword_responder") {
+        const selectedInst = (connections.instances || []).find((i: any) => i.id === selectedInstanceId);
+        const channels = selectedInst ? deriveChannelsForInstance(selectedInst) : ["whatsapp", "instagram_dm", "facebook_messenger"];
         initialGraph = {
           schemaVersion: 1,
           nodes: [
             {
               id: "trigger_kw",
               type: "messaging.inbound_received",
-              name: "Mensagem Recebida (Palavra-Chave)",
+              name: tr("Mensaje Recibido (Palabra Clave)", "Mensagem Recebida (Palavra-Chave)", "Inbound Message (Keyword)"),
               version: 1,
               position: { x: 250, y: 80 },
               config: {
                 connectionMode: selectedInstanceId ? "selected" : "any",
                 instanceIds: selectedInstanceId ? [selectedInstanceId] : [],
-                keywords: ["preço", "preco", "catalogo", "catálogo", "valor", "info"],
-                channels: ["whatsapp", "instagram_dm", "facebook_messenger"],
+                keywords: tr("precio, catalogo, catálogo, valor, info", "preço, preco, catalogo, catálogo, valor, info", "price, pricing, catalog, info").split(",").map((s) => s.trim()),
+                channels,
                 conversationType: "direct",
               },
             },
             {
               id: "send_kw_reply",
               type: "messaging.send_text",
-              name: "Enviar Resposta Imediata",
+              name: tr("Enviar Respuesta Inmediata", "Enviar Resposta Imediata", "Send Immediate Reply"),
               version: 1,
               position: { x: 250, y: 240 },
               config: {
-                text: customText || "Olá! Segue nosso catálogo com valores e detalhes: https://",
+                text:
+                  customText.trim() ||
+                  tr(
+                    "¡Hola! Aquí tienes nuestro catálogo con valores y detalles: https://",
+                    "Olá! Segue nosso catálogo com valores e detalhes: https://",
+                    "Hi! Here is our catalog with pricing and details: https://"
+                  ),
                 connectionPolicy: "same_as_trigger",
               },
             },
             {
               id: "add_kw_tag",
               type: "crm.add_tag",
-              name: "Adicionar Tag de Interesse",
+              name: tr("Agregar Etiqueta de Interés", "Adicionar Tag de Interesse", "Add Interest Tag"),
               version: 1,
               position: { x: 250, y: 400 },
-              config: { tag: "interesse-catalogo" },
+              config: { tag: tr("interes-catalogo", "interesse-catalogo", "catalog-interest") },
             },
           ],
           edges: [
@@ -2626,37 +2825,45 @@ function TemplateConfigModal({
           settings: { reentry: "deny_while_active", maxRuntimeSeconds: 86400, maxSteps: 100, ui_mode: "canvas" },
         };
       } else if (template.id === "welcome_triage") {
+        const selectedInst = (connections.instances || []).find((i: any) => i.id === selectedInstanceId);
+        const channels = selectedInst ? deriveChannelsForInstance(selectedInst) : ["whatsapp", "instagram_dm", "facebook_messenger", "telegram"];
         initialGraph = {
           schemaVersion: 1,
           nodes: [
             {
               id: "trigger_inbound",
               type: "messaging.inbound_received",
-              name: "Mensagem Recebida",
+              name: tr("Mensaje Recibido", "Mensagem Recebida", "Inbound Message"),
               version: 1,
               position: { x: 250, y: 80 },
               config: {
                 connectionMode: selectedInstanceId ? "selected" : "any",
                 instanceIds: selectedInstanceId ? [selectedInstanceId] : [],
-                channels: ["whatsapp", "instagram_dm", "facebook_messenger", "telegram"],
+                channels,
                 conversationType: "direct",
               },
             },
             {
               id: "welcome_msg",
               type: "messaging.send_text",
-              name: "Boas-vindas",
+              name: tr("Bienvenida", "Boas-vindas", "Welcome"),
               version: 1,
               position: { x: 250, y: 220 },
               config: {
-                text: customText || "Olá! Seja bem-vindo à nossa empresa. Como podemos te ajudar hoje?",
+                text:
+                  customText.trim() ||
+                  tr(
+                    "¡Hola! Bienvenido a nuestra empresa. ¿Cómo podemos ayudarte hoy?",
+                    "Olá! Seja bem-vindo à nossa empresa. Como podemos te ajudar hoje?",
+                    "Hi! Welcome to our company. How can we help you today?"
+                  ),
                 connectionPolicy: "same_as_trigger",
               },
             },
             {
               id: "move_stage",
               type: "crm.move_card_to_stage",
-              name: "Mover para Triagem",
+              name: tr("Mover a Triaje", "Mover para Triagem", "Move to Triage"),
               version: 1,
               position: { x: 250, y: 360 },
               config: {
@@ -2667,7 +2874,7 @@ function TemplateConfigModal({
             {
               id: "handoff_ai",
               type: "messaging.handoff_to_ai",
-              name: "Derivar para IA",
+              name: tr("Derivar a IA", "Derivar para IA", "Handoff to AI"),
               version: 1,
               position: { x: 250, y: 500 },
               config: {},
@@ -2681,14 +2888,14 @@ function TemplateConfigModal({
           settings: { reentry: "deny_while_active", maxRuntimeSeconds: 86400, maxSteps: 100, ui_mode: "canvas" },
         };
       } else {
-        // followup_24h
+        // followup_24h — usa conexión específica si el usuario eligió una
         initialGraph = {
           schemaVersion: 1,
           nodes: [
             {
               id: "trigger_stage_changed",
               type: "crm.card_stage_changed",
-              name: "Lead Entrou em Proposta",
+              name: tr("Lead Entró en Propuesta", "Lead Entrou em Proposta", "Lead Entered Proposal"),
               version: 1,
               position: { x: 250, y: 80 },
               config: {
@@ -2699,7 +2906,7 @@ function TemplateConfigModal({
             {
               id: "wait_24h",
               type: "control.wait_duration",
-              name: "Aguardar 24 Horas",
+              name: tr("Esperar 24 Horas", "Aguardar 24 Horas", "Wait 24 Hours"),
               version: 1,
               position: { x: 250, y: 220 },
               config: {
@@ -2710,18 +2917,25 @@ function TemplateConfigModal({
             {
               id: "followup_msg",
               type: "messaging.send_text",
-              name: "Mensagem de Follow-up 24h",
+              name: tr("Mensaje de Follow-up 24h", "Mensagem de Follow-up 24h", "24h Follow-up Message"),
               version: 1,
               position: { x: 250, y: 360 },
               config: {
-                text: customText || "Olá {{lead_name}}! Tudo bem? Passando para saber se conseguiu avaliar nossa proposta comercial.",
-                connectionPolicy: "same_as_trigger",
+                text:
+                  customText.trim() ||
+                  tr(
+                    "¡Hola {{lead_name}}! ¿Todo bien? Paso por aquí para saber si pudiste revisar nuestra propuesta comercial.",
+                    "Olá {{lead_name}}! Tudo bem? Passando para saber se conseguiu avaliar nossa proposta comercial.",
+                    "Hi {{lead_name}}! Just checking in to see if you had a chance to review our proposal."
+                  ),
+                connectionPolicy: selectedInstanceId ? "specific" : "same_as_trigger",
+                ...(selectedInstanceId ? { specificInstanceId: selectedInstanceId } : {}),
               },
             },
             {
               id: "add_followup_tag",
               type: "crm.add_tag",
-              name: "Marcar Follow-up",
+              name: tr("Marcar Follow-up", "Marcar Follow-up", "Tag Follow-up"),
               version: 1,
               position: { x: 250, y: 500 },
               config: { tag: "followup-enviado" },
@@ -2732,7 +2946,7 @@ function TemplateConfigModal({
             { id: "e2", source: "wait_24h", sourcePort: "next", target: "followup_msg", targetPort: "input" },
             { id: "e3", source: "followup_msg", sourcePort: "next", target: "add_followup_tag", targetPort: "input" },
           ],
-          settings: { reentry: "deny_while_active", maxRuntimeSeconds: 86400 * 3, maxSteps: 100, ui_mode: "canvas" },
+          settings: { reentry: "deny_while_active", stopOnContactReply: true, maxRuntimeSeconds: 86400 * 3, maxSteps: 100, ui_mode: "canvas" },
         };
       }
 
@@ -2749,7 +2963,7 @@ function TemplateConfigModal({
           },
         });
         createdId = res.id;
-        toast.success(t("automations.create_success", undefined, "Modelo ativado com sucesso!"));
+        toast.success(t("automations.create_success", undefined, tr("¡Plantilla activada con éxito!", "Modelo ativado com sucesso!", "Template activated!")));
       } catch {
         const draftRes = await createWorkflow({
           data: {
@@ -2777,7 +2991,7 @@ function TemplateConfigModal({
         navigate({ to: "/app/automacoes/$workflowId", params: { workflowId: createdId } });
       }
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao configurar modelo");
+      toast.error(e?.message || tr("Error al configurar la plantilla", "Erro ao configurar modelo", "Failed to configure template"));
     } finally {
       setSubmitting(false);
     }
@@ -2799,26 +3013,26 @@ function TemplateConfigModal({
 
         <div className="space-y-4 py-2">
           {channelMissing && (
-            <div className="p-3 bg-rose-500/10 border border-rose-300 rounded-xl text-xs text-rose-800 space-y-1">
+            <div className="p-3 bg-rose-500/10 border border-rose-300 rounded-xl text-xs text-rose-800 dark:text-rose-300 space-y-1">
               <p className="font-semibold flex items-center gap-1.5">
                 <AlertTriangle className="size-4" />
-                {t("automations.channel_required", undefined, "Canal Necessário")}
+                {t("automations.channel_required", undefined, tr("Canal Requerido", "Canal Necessário", "Channel Required"))}
               </p>
-              <p>{t("automations.channel_not_connected", undefined, "Nenhuma conta conectada para este canal.")}</p>
+              <p>{t("automations.channel_not_connected", undefined, tr("Ninguna cuenta conectada para este canal.", "Nenhuma conta conectada para este canal.", "No account connected for this channel."))}</p>
             </div>
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="tpl-name">{t("automations.rule_name", undefined, "Nome do Fluxo")}</Label>
+            <Label htmlFor="tpl-name">{t("automations.rule_name", undefined, tr("Nombre del Flujo", "Nome do Fluxo", "Workflow Name"))}</Label>
             <Input id="tpl-name" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
 
           {availableInstances.length > 0 && (
             <div className="space-y-2">
-              <Label>{t("automations.select_channel", undefined, "Selecione a Conexão")}</Label>
+              <Label>{t("automations.select_channel", undefined, tr("Selecciona la Conexión", "Selecione a Conexão", "Select Connection"))}</Label>
               <Select value={selectedInstanceId} onValueChange={setSelectedInstanceId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecione a conexão" />
+                  <SelectValue placeholder={tr("Selecciona la conexión", "Selecione a conexão", "Select connection")} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableInstances.map((inst: any) => (
@@ -2834,13 +3048,13 @@ function TemplateConfigModal({
           {template.id !== "keyword_responder" && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>{t("automations.select_pipeline", undefined, "Funil de Vendas")}</Label>
+                <Label>{t("automations.select_pipeline", undefined, tr("Embudo de Ventas", "Funil de Vendas", "Sales Pipeline"))}</Label>
                 <Select value={selectedPipelineId} onValueChange={(v) => {
                   setSelectedPipelineId(v);
                   setSelectedStageId("");
                 }}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Funil" />
+                    <SelectValue placeholder={tr("Embudo", "Funil", "Pipeline")} />
                   </SelectTrigger>
                   <SelectContent>
                     {(connections.pipelines || []).map((pipe: any) => (
@@ -2853,10 +3067,10 @@ function TemplateConfigModal({
               </div>
 
               <div className="space-y-2">
-                <Label>{t("automations.select_stage", undefined, "Etapa no CRM")}</Label>
+                <Label>{t("automations.select_stage", undefined, tr("Etapa en CRM", "Etapa no CRM", "CRM Stage"))}</Label>
                 <Select value={selectedStageId} onValueChange={setSelectedStageId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Etapa" />
+                    <SelectValue placeholder={tr("Etapa", "Etapa", "Stage")} />
                   </SelectTrigger>
                   <SelectContent>
                     {availableStages.map((stage: any) => (
@@ -2871,11 +3085,11 @@ function TemplateConfigModal({
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="tpl-text">Texto da Mensagem Principal</Label>
+            <Label htmlFor="tpl-text">{tr("Texto del Mensaje Principal", "Texto da Mensagem Principal", "Main Message Text")}</Label>
             <Textarea
               id="tpl-text"
               rows={3}
-              placeholder="Digite a mensagem que será enviada automaticamente..."
+              placeholder={tr("Escribe el mensaje que se enviará automáticamente...", "Digite a mensagem que será enviada automaticamente...", "Type the automatic message...")}
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
             />
@@ -2892,7 +3106,7 @@ function TemplateConfigModal({
             className="bg-[var(--brand)] text-white hover:bg-[var(--brand)]/90"
           >
             {submitting ? <Loader2 className="size-4 animate-spin mr-2" /> : <Check className="size-4 mr-2" />}
-            {t("automations.publish_template", undefined, "Publicar Automação")}
+            {t("automations.publish_template", undefined, tr("Publicar Automatización", "Publicar Automação", "Publish Automation"))}
           </Button>
         </DialogFooter>
       </DialogContent>

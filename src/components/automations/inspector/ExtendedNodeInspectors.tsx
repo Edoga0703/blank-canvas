@@ -29,6 +29,8 @@ export const EXTENDED_INSPECTOR_TYPES = new Set<string>([
   "condition.router",
   "control.business_hours",
   "control.split_ab",
+  "control.end",
+  "messaging.handoff_to_ai",
   "crm.update_field",
   "crm.round_robin_assign",
   "internal.notify",
@@ -39,6 +41,7 @@ interface ExtendedNodeInspectorsProps {
   node: { id: string; data: { type: string; config?: Record<string, any> } };
   lang: AutomationLang;
   updateNodeConfig: (nodeId: string, patch: Record<string, any>) => void;
+  onPortRemoved?: (nodeId: string, portId: string) => void;
   webhookEndpoints?: Array<{ node_id: string; token: string; active: boolean }>;
   secrets?: AutomationSecretSummary[];
   onOpenSecrets?: () => void;
@@ -60,6 +63,7 @@ export function ExtendedNodeInspectors({
   node,
   lang,
   updateNodeConfig,
+  onPortRemoved,
   webhookEndpoints = [],
   secrets = [],
   onOpenSecrets,
@@ -245,7 +249,7 @@ export function ExtendedNodeInspectors({
       id: string;
       label: string;
       logic: "AND" | "OR";
-      rules: Array<{ variable: string; operator: string; value: string }>;
+      rules: Array<{ variable?: string; field?: string; operator: string; value: string }>;
     }> = Array.isArray(cfg.branches) && cfg.branches.length > 0
       ? cfg.branches
       : [
@@ -253,7 +257,7 @@ export function ExtendedNodeInspectors({
             id: "branch_1",
             label: tr(lang, "Rota 1", "Ruta 1", "Branch 1"),
             logic: "AND",
-            rules: [{ variable: "trigger.text", operator: "contains", value: "" }],
+            rules: [{ variable: "trigger.text", field: "trigger.text", operator: "contains", value: "" }],
           },
         ];
 
@@ -261,6 +265,8 @@ export function ExtendedNodeInspectors({
       set({ branches: next });
       setTimeout(() => updateNodeInternals(node.id), 0);
     };
+
+    const NO_VALUE_OPS = new Set(["is_empty", "is_not_empty", "not_empty"]);
 
     return (
       <div className="space-y-3">
@@ -298,81 +304,146 @@ export function ExtendedNodeInspectors({
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 text-destructive shrink-0"
-                  onClick={() => saveBranches(branches.filter((_, idx) => idx !== bi))}
+                  onClick={() => {
+                    onPortRemoved?.(node.id, br.id);
+                    saveBranches(branches.filter((_, idx) => idx !== bi));
+                  }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
             </div>
 
-            {(br.rules || []).map((rule, ri) => (
-              <div key={ri} className="grid grid-cols-1 gap-1.5 pl-2 border-l-2 border-amber-500/30">
-                <Input
-                  value={rule.variable || ""}
-                  onChange={(e) => {
-                    const next = branches.map((x, idx) =>
-                      idx === bi
-                        ? {
-                            ...x,
-                            rules: x.rules.map((r, rIdx) =>
-                              rIdx === ri ? { ...r, variable: e.target.value } : r
-                            ),
-                          }
-                        : x
-                    );
-                    saveBranches(next);
-                  }}
-                  placeholder="trigger.text"
-                  className="h-7 text-[11px] font-mono"
-                />
-                <div className="flex gap-1">
-                  <Select
-                    value={rule.operator || "contains"}
-                    onValueChange={(v) => {
-                      const next = branches.map((x, idx) =>
-                        idx === bi
-                          ? {
-                              ...x,
-                              rules: x.rules.map((r, rIdx) =>
-                                rIdx === ri ? { ...r, operator: v } : r
-                              ),
-                            }
-                          : x
-                      );
-                      saveBranches(next);
-                    }}
-                  >
-                    <SelectTrigger className="h-7 text-[10px] w-28">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="contains">{tr(lang, "contém", "contiene", "contains")}</SelectItem>
-                      <SelectItem value="equals">{tr(lang, "igual a", "igual a", "equals")}</SelectItem>
-                      <SelectItem value="starts_with">{tr(lang, "começa com", "empieza con", "starts with")}</SelectItem>
-                      <SelectItem value="not_empty">{tr(lang, "não vazio", "no vacío", "not empty")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    value={rule.value || ""}
-                    onChange={(e) => {
-                      const next = branches.map((x, idx) =>
-                        idx === bi
-                          ? {
-                              ...x,
-                              rules: x.rules.map((r, rIdx) =>
-                                rIdx === ri ? { ...r, value: e.target.value } : r
-                              ),
-                            }
-                          : x
-                      );
-                      saveBranches(next);
-                    }}
-                    placeholder={tr(lang, "Valor", "Valor", "Value")}
-                    className="h-7 text-[11px] flex-1"
-                  />
+            {(br.rules || []).map((rule, ri) => {
+              const ruleVar = rule.variable || rule.field || "";
+              const op = rule.operator === "not_empty" ? "is_not_empty" : (rule.operator || "contains");
+              return (
+                <div key={ri} className="grid grid-cols-1 gap-1.5 pl-2 border-l-2 border-amber-500/30">
+                  <div className="flex items-center gap-1">
+                    <Input
+                      value={ruleVar}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const next = branches.map((x, idx) =>
+                          idx === bi
+                            ? {
+                                ...x,
+                                rules: x.rules.map((r, rIdx) =>
+                                  rIdx === ri ? { ...r, variable: val, field: val } : r
+                                ),
+                              }
+                            : x
+                        );
+                        saveBranches(next);
+                      }}
+                      placeholder="trigger.text"
+                      className="h-7 text-[11px] font-mono flex-1"
+                    />
+                    {(br.rules || []).length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
+                        onClick={() => {
+                          const next = branches.map((x, idx) =>
+                            idx === bi
+                              ? { ...x, rules: x.rules.filter((_, rIdx) => rIdx !== ri) }
+                              : x
+                          );
+                          saveBranches(next);
+                        }}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex gap-1">
+                    <Select
+                      value={op}
+                      onValueChange={(v) => {
+                        const next = branches.map((x, idx) =>
+                          idx === bi
+                            ? {
+                                ...x,
+                                rules: x.rules.map((r, rIdx) =>
+                                  rIdx === ri ? { ...r, operator: v } : r
+                                ),
+                              }
+                            : x
+                        );
+                        saveBranches(next);
+                      }}
+                    >
+                      <SelectTrigger className="h-7 text-[10px] w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="contains">{tr(lang, "contém", "contiene", "contains")}</SelectItem>
+                        <SelectItem value="not_contains">{tr(lang, "não contém", "no contiene", "does not contain")}</SelectItem>
+                        <SelectItem value="equals">{tr(lang, "igual a", "igual a", "equals")}</SelectItem>
+                        <SelectItem value="not_equals">{tr(lang, "diferente de", "distinto de", "not equals")}</SelectItem>
+                        <SelectItem value="starts_with">{tr(lang, "começa com", "empieza con", "starts with")}</SelectItem>
+                        <SelectItem value="ends_with">{tr(lang, "termina com", "termina con", "ends with")}</SelectItem>
+                        <SelectItem value="is_not_empty">{tr(lang, "não vazio", "no vacío", "not empty")}</SelectItem>
+                        <SelectItem value="is_empty">{tr(lang, "vazio", "vacío", "is empty")}</SelectItem>
+                        <SelectItem value="has_tag">{tr(lang, "tem tag", "tiene etiqueta", "has tag")}</SelectItem>
+                        <SelectItem value="not_has_tag">{tr(lang, "sem tag", "no tiene etiqueta", "lacks tag")}</SelectItem>
+                        <SelectItem value="gt">{tr(lang, "maior que", "mayor que", "greater than")}</SelectItem>
+                        <SelectItem value="lt">{tr(lang, "menor que", "menor que", "less than")}</SelectItem>
+                        <SelectItem value="regex">Regex</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {!NO_VALUE_OPS.has(op) && (
+                      <Input
+                        value={rule.value || ""}
+                        onChange={(e) => {
+                          const next = branches.map((x, idx) =>
+                            idx === bi
+                              ? {
+                                  ...x,
+                                  rules: x.rules.map((r, rIdx) =>
+                                    rIdx === ri ? { ...r, value: e.target.value } : r
+                                  ),
+                                }
+                              : x
+                          );
+                          saveBranches(next);
+                        }}
+                        placeholder={tr(lang, "Valor", "Valor", "Value")}
+                        className="h-7 text-[11px] flex-1"
+                      />
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
+
+            {(br.rules || []).length < 5 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  const next = branches.map((x, idx) =>
+                    idx === bi
+                      ? {
+                          ...x,
+                          rules: [
+                            ...(x.rules || []),
+                            { variable: "trigger.text", field: "trigger.text", operator: "contains", value: "" },
+                          ],
+                        }
+                      : x
+                  );
+                  saveBranches(next);
+                }}
+              >
+                <Plus className="h-3 w-3 mr-1" />
+                {tr(lang, "Adicionar regra", "Agregar regla", "Add rule")}
+              </Button>
+            )}
           </div>
         ))}
 
@@ -383,14 +454,14 @@ export function ExtendedNodeInspectors({
             size="sm"
             className="w-full h-7 text-xs"
             onClick={() => {
-              const id = `branch_${branches.length + 1}`;
+              const id = `branch_${Date.now().toString(36).slice(-5)}`;
               saveBranches([
                 ...branches,
                 {
                   id,
                   label: tr(lang, `Rota ${branches.length + 1}`, `Ruta ${branches.length + 1}`, `Branch ${branches.length + 1}`),
                   logic: "AND",
-                  rules: [{ variable: "trigger.text", operator: "contains", value: "" }],
+                  rules: [{ variable: "trigger.text", field: "trigger.text", operator: "contains", value: "" }],
                 },
               ]);
             }}
@@ -411,7 +482,19 @@ export function ExtendedNodeInspectors({
       <div className="space-y-3">
         <div className="space-y-1">
           <Label className="text-xs">{tr(lang, "Modo", "Modo", "Mode")}</Label>
-          <Select value={cfg.mode || "branch"} onValueChange={(v) => set({ mode: v })}>
+          <Select
+            value={cfg.mode || "branch"}
+            onValueChange={(v) => {
+              if (v === "wait_until_open") {
+                onPortRemoved?.(node.id, "open");
+                onPortRemoved?.(node.id, "closed");
+              } else {
+                onPortRemoved?.(node.id, "next");
+              }
+              set({ mode: v });
+              setTimeout(() => updateNodeInternals(node.id), 0);
+            }}
+          >
             <SelectTrigger className="h-8 text-xs">
               <SelectValue />
             </SelectTrigger>
@@ -556,7 +639,10 @@ export function ExtendedNodeInspectors({
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 text-destructive shrink-0"
-                  onClick={() => saveVariants(variants.filter((_, i) => i !== idx))}
+                  onClick={() => {
+                    onPortRemoved?.(node.id, v.id);
+                    saveVariants(variants.filter((_, i) => i !== idx));
+                  }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
@@ -579,7 +665,11 @@ export function ExtendedNodeInspectors({
               onClick={() =>
                 saveVariants([
                   ...variants,
-                  { id: `variant_${String.fromCharCode(97 + variants.length)}`, label: `Variante ${String.fromCharCode(65 + variants.length)}`, weight: 10 },
+                  {
+                    id: `variant_${Date.now().toString(36).slice(-5)}`,
+                    label: `Variante ${String.fromCharCode(65 + variants.length)}`,
+                    weight: 10,
+                  },
                 ])
               }
             >
@@ -874,6 +964,61 @@ export function ExtendedNodeInspectors({
             onCheckedChange={(v) => set({ continueOnError: v })}
           />
         </div>
+      </div>
+    );
+  }
+
+  if (type === "messaging.handoff_to_ai") {
+    return (
+      <div className="space-y-3">
+        <div className="text-[11px] bg-indigo-500/10 border border-indigo-500/20 rounded-md p-2.5 text-indigo-800 dark:text-indigo-200 space-y-1">
+          <p className="font-semibold">
+            {tr(lang, "Transferência para Agente IA", "Transferencia al Agente IA", "Handoff to AI Agent")}
+          </p>
+          <p className="opacity-90">
+            {tr(
+              lang,
+              "Libera o controle do fluxo, remove pausas humanas anteriores e aciona o Agente IA da empresa para responder imediatamente.",
+              "Libera el control del flujo, quita pausas humanas previas y activa al Agente IA de la empresa para responder de inmediato.",
+              "Releases workflow lock, clears previous human pauses, and triggers the company AI Agent to reply immediately."
+            )}
+          </p>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">
+            {tr(lang, "Instrução extra para a IA (opcional)", "Instrucción adicional para la IA (opcional)", "Additional AI instruction (optional)")}
+          </Label>
+          <Textarea
+            value={cfg.promptOverride || ""}
+            onChange={(e) => set({ promptOverride: e.target.value })}
+            rows={3}
+            placeholder={tr(
+              lang,
+              "Ex.: O cliente veio do menu de preços; envie valores atualizados e pergunte qual plano prefere.",
+              "Ej.: El cliente viene del menú de precios; envíale valores actualizados y pregúntale qué plan prefiere.",
+              "e.g. Contact came from pricing menu; share updated pricing and ask which plan they prefer."
+            )}
+            className="text-xs"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (type === "control.end") {
+    return (
+      <div className="text-[11px] bg-muted/40 border rounded-md p-2.5 text-muted-foreground space-y-1">
+        <p className="font-semibold text-foreground">
+          {tr(lang, "Encerramento explícito", "Finalización explícita", "Explicit end")}
+        </p>
+        <p>
+          {tr(
+            lang,
+            "Encerra a execução atual com sucesso e libera a conversa para outros fluxos ou para a IA.",
+            "Finaliza la ejecución actual con éxito y libera la conversación para otros flujos o para la IA.",
+            "Completes the current execution and releases the conversation for other workflows or AI."
+          )}
+        </p>
       </div>
     );
   }

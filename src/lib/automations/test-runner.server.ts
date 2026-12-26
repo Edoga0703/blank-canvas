@@ -26,6 +26,7 @@ export interface SimulatedMessage {
 
 export interface SimulatedStep {
   nodeId: string;
+  nodeName: string;
   nodeType: string;
   portTaken: string | null;
   summary: string;
@@ -34,6 +35,7 @@ export interface SimulatedStep {
 
 export interface InteractiveSimulationResult {
   visitedNodeIds: string[];
+  visitedEdgeIds: string[];
   steps: SimulatedStep[];
   messages: SimulatedMessage[];
 }
@@ -64,31 +66,63 @@ function interpolate(template: string, ctx: Record<string, any>): string {
   });
 }
 
+function normalizeSimOperator(op?: string): string {
+  const raw = String(op || "contains").trim().toLowerCase();
+  if (raw === "not_empty" || raw === "exists") return "is_not_empty";
+  if (raw === "empty") return "is_empty";
+  if (raw === "eq" || raw === "==") return "equals";
+  if (raw === "neq" || raw === "!=") return "not_equals";
+  if (raw === "greater_than" || raw === ">") return "gt";
+  if (raw === "less_than" || raw === "<") return "lt";
+  if (raw === ">=") return "gte";
+  if (raw === "<=") return "lte";
+  return raw;
+}
+
 function evalRule(
   rule: { variable?: string; field?: string; operator?: string; value?: any },
   ctx: Record<string, any>
 ): boolean {
-  const varName = rule.variable || rule.field || "";
-  const op = rule.operator || "contains";
-  const expected = String(rule.value ?? "");
-  const actual = varName ? getByPath(ctx, varName) : ctx.trigger?.text;
+  const varName = String(rule.variable || rule.field || "").trim();
+  const op = normalizeSimOperator(rule.operator);
+  const expected = String(rule.value ?? "").trim();
+  const expectedLower = expected.toLowerCase();
+  const rawVar = varName.replace(/^\{\{\s*|\s*\}\}$/g, "");
+  const actual = rawVar ? getByPath(ctx, rawVar) : ctx.trigger?.text;
+  const actualStr = actual === undefined || actual === null ? "" : String(actual).trim();
+  const actualLower = actualStr.toLowerCase();
 
-  if (op === "has_tag") {
+  if (op === "has_tag" || op === "not_has_tag") {
     const tags: string[] = Array.isArray(ctx.card?.tags) ? ctx.card.tags : [];
-    const target = expected.toLowerCase();
-    return tags.some((t) => String(t).toLowerCase() === target);
+    const has = expectedLower.length > 0 && tags.some((t) => String(t).trim().toLowerCase() === expectedLower);
+    return op === "has_tag" ? has : !has;
   }
-  if (op === "not_empty") {
-    return actual !== undefined && actual !== null && String(actual).trim().length > 0;
+  if (op === "is_empty") return actualStr.length === 0;
+  if (op === "is_not_empty") return actualStr.length > 0;
+  if (op === "equals") return actualLower === expectedLower;
+  if (op === "not_equals") return actualLower !== expectedLower;
+  if (op === "starts_with") return expectedLower.length > 0 && actualLower.startsWith(expectedLower);
+  if (op === "ends_with") return expectedLower.length > 0 && actualLower.endsWith(expectedLower);
+  if (op === "not_contains") return expectedLower.length > 0 ? !actualLower.includes(expectedLower) : true;
+  if (op === "gt" || op === "lt" || op === "gte" || op === "lte") {
+    const aNum = Number(actualStr.replace(",", "."));
+    const bNum = Number(expected.replace(",", "."));
+    if (!Number.isFinite(aNum) || !Number.isFinite(bNum)) return false;
+    if (op === "gt") return aNum > bNum;
+    if (op === "lt") return aNum < bNum;
+    if (op === "gte") return aNum >= bNum;
+    return aNum <= bNum;
   }
-  if (op === "equals") {
-    return String(actual ?? "").trim().toLowerCase() === expected.trim().toLowerCase();
+  if (op === "regex") {
+    if (!expected || expected.length > 200) return false;
+    try {
+      return new RegExp(expected, "i").test(actualStr);
+    } catch {
+      return false;
+    }
   }
-  if (op === "starts_with") {
-    return String(actual ?? "").toLowerCase().startsWith(expected.toLowerCase());
-  }
-  // default: contains
-  return String(actual ?? "").toLowerCase().includes(expected.toLowerCase());
+  // default: contains (valor vacío nunca hace match, igual al motor real)
+  return expectedLower.length > 0 && actualLower.includes(expectedLower);
 }
 
 function evalRuleGroup(
@@ -96,7 +130,7 @@ function evalRuleGroup(
   rules: Array<any> | undefined,
   ctx: Record<string, any>
 ): boolean {
-  if (!Array.isArray(rules) || rules.length === 0) return true;
+  if (!Array.isArray(rules) || rules.length === 0) return false;
   if (String(logic || "AND").toUpperCase() === "OR") {
     return rules.some((r) => evalRule(r, ctx));
   }
@@ -125,17 +159,23 @@ export function simulateWorkflowInteractive(params: {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
   const ctx: Record<string, any> = {
-    trigger: { text: sampleText, channel },
+    trigger: { text: sampleText, channel, senderId: "584120000000" },
+    lastReply: { text: sampleText },
     card: {
       id: "sim-card-001",
       nome: leadName,
       tags,
       numero: "584120000000",
+      email: "lead@ejemplo.com",
+      valor: 150,
     },
     lead_name: leadName,
+    collected: {},
+    extracted: {},
   };
 
   const visitedNodeIds: string[] = [];
+  const visitedEdgeIds: string[] = [];
   const steps: SimulatedStep[] = [];
   const messages: SimulatedMessage[] = [
     {
@@ -147,9 +187,17 @@ export function simulateWorkflowInteractive(params: {
     },
   ];
 
-  // Buscar nodo inicial (primer trigger)
+  // Buscar nodo inicial compatible con el canal (priorizando triggers de ese canal)
+  const triggerNodes = nodes.filter((n) => getCatalogItem(n.type)?.category === "trigger");
   let current: any =
-    nodes.find((n) => getCatalogItem(n.type)?.category === "trigger") ||
+    triggerNodes.find((n) => {
+      if (channel === "telegram") return n.type.startsWith("telegram.") || n.type === "messaging.inbound_received";
+      if (channel === "instagram_dm" || channel === "facebook_messenger") {
+        return n.type === "messaging.inbound_received" || n.type === "meta.comment_received";
+      }
+      return n.type === "messaging.inbound_received";
+    }) ||
+    triggerNodes[0] ||
     nodes[0] ||
     null;
 
@@ -171,14 +219,28 @@ export function simulateWorkflowInteractive(params: {
 
     const overridePort = branchOverrides[current.id];
     let portTaken: string | null = null;
-    let summary = current.name || current.type;
+    const nodeName = String(current.name || getCatalogItem(current.type)?.label?.es || current.type);
+    let summary = nodeName;
+    let isTerminal = false;
+    let allowSingleEdgeFallback = false;
 
     if (current.type === "control.end") {
-      steps.push({ nodeId: current.id, nodeType: current.type, portTaken: null, summary: "Fin del flujo", availablePorts: [] });
+      steps.push({ nodeId: current.id, nodeName, nodeType: current.type, portTaken: null, summary: "Fin del flujo", availablePorts: [] });
+      messages.push({ id: `sys-${msgSeq++}`, direction: "system", kind: "action", text: "Fin del flujo", nodeId: current.id });
       break;
     }
 
-    if (current.type === "condition.if_else") {
+    if (current.type === "messaging.route_to_human" || current.type === "telegram.route_to_human") {
+      isTerminal = true;
+      summary = "Transferido a asesor humano (terminal)";
+      messages.push({
+        id: `sys-${msgSeq++}`,
+        direction: "system",
+        kind: "action",
+        text: `Transferido a equipo humano${cfg.reason ? `: ${cfg.reason}` : ""}`,
+        nodeId: current.id,
+      });
+    } else if (current.type === "condition.if_else") {
       const normalizedRules = Array.isArray(cfg.rules) && cfg.rules.length > 0
         ? cfg.rules
         : (cfg.variable || cfg.field || cfg.operator || cfg.value !== undefined)
@@ -197,9 +259,35 @@ export function simulateWorkflowInteractive(params: {
         portTaken = matched ? String(matched.id) : defaultPort;
       }
       summary = `Router → ${portTaken}`;
+    } else if (current.type === "control.wait_duration") {
+      const amount = Number(cfg.amount || 1);
+      const unit = String(cfg.unit || "minutes");
+      portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
+      summary = `Esperar ${amount} ${unit}`;
+      messages.push({
+        id: `sys-${msgSeq++}`,
+        direction: "system",
+        kind: "action",
+        text: `Espera programada: ${amount} ${unit}`,
+        nodeId: current.id,
+      });
     } else if (current.type === "control.business_hours") {
-      portTaken = overridePort || "open";
-      summary = `Horario comercial → ${portTaken}`;
+      if (cfg.mode === "wait_until_open") {
+        portTaken = overridePort || "next";
+        allowSingleEdgeFallback = true;
+        summary = "Horario comercial → esperar apertura";
+        messages.push({
+          id: `sys-${msgSeq++}`,
+          direction: "system",
+          kind: "action",
+          text: "Pausa hasta próximo horario comercial",
+          nodeId: current.id,
+        });
+      } else {
+        portTaken = overridePort || "open";
+        summary = `Horario comercial → ${portTaken}`;
+      }
     } else if (current.type === "control.split_ab") {
       const variants = Array.isArray(cfg.variants) ? cfg.variants : [];
       portTaken =
@@ -210,6 +298,7 @@ export function simulateWorkflowInteractive(params: {
       const text = interpolate(cfg.text || "", ctx);
       messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "text", text, nodeId: current.id });
       portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
       summary = text.slice(0, 60);
     } else if (current.type === "messaging.send_media") {
       const text = interpolate(cfg.caption || "", ctx);
@@ -222,6 +311,7 @@ export function simulateWorkflowInteractive(params: {
         nodeId: current.id,
       });
       portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
       summary = `Media (${cfg.mediaType || "file"})`;
     } else if (current.type === "messaging.send_interactive") {
       const text = interpolate(cfg.bodyText || cfg.body || "", ctx);
@@ -232,8 +322,9 @@ export function simulateWorkflowInteractive(params: {
           : [];
       const buttons = rawButtons.map((b: any, i: number) => ({
         id: String(b.id || `opt_${i + 1}`),
-        label: String(b.label || b.title || `Opción ${i + 1}`),
+        label: interpolate(String(b.label || b.title || `Opción ${i + 1}`), ctx),
       }));
+      const hasQuickReply = rawButtons.some((b: any) => !b?.type || b.type === "quick_reply");
       messages.push({
         id: `out-${msgSeq++}`,
         direction: "out",
@@ -242,12 +333,18 @@ export function simulateWorkflowInteractive(params: {
         buttons,
         nodeId: current.id,
       });
-      portTaken = overridePort || buttons[0]?.id || "next";
+      if (!hasQuickReply) {
+        portTaken = overridePort || "next";
+        allowSingleEdgeFallback = true;
+      } else {
+        portTaken = overridePort || buttons[0]?.id || "fallback";
+      }
       summary = `Interactivo → ${portTaken}`;
     } else if (current.type === "messaging.send_template") {
       const text = `[HSM: ${cfg.templateName || "template"}]`;
       messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "template", text, nodeId: current.id });
       portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
       summary = text;
     } else if (current.type === "messaging.wait_for_reply") {
       portTaken = overridePort || "reply";
@@ -271,33 +368,52 @@ export function simulateWorkflowInteractive(params: {
       const intents = Array.isArray(cfg.intents) ? cfg.intents : [];
       portTaken = overridePort || (intents[0]?.id ? String(intents[0].id) : "fallback");
       summary = `IA Clasificar → ${portTaken}`;
+    } else if (current.type === "meta.send_private_reply" || current.type === "meta.reply_comment") {
+      const text = interpolate(cfg.message || (Array.isArray(cfg.variants) ? cfg.variants[0] : "") || "", ctx);
+      messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "text", text, nodeId: current.id });
+      portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
+      summary = text.slice(0, 60) || nodeName;
+    } else if (current.type === "telegram.send_business_reply" || current.type === "telegram.publish_to_channel") {
+      const text = interpolate(cfg.text || "", ctx);
+      messages.push({ id: `out-${msgSeq++}`, direction: "out", kind: "text", text, nodeId: current.id });
+      portTaken = overridePort || "next";
+      allowSingleEdgeFallback = true;
+      summary = text.slice(0, 60) || nodeName;
     } else if (getCatalogItem(current.type)?.category === "action") {
       messages.push({
         id: `sys-${msgSeq++}`,
         direction: "system",
         kind: "action",
-        text: `Acción simulada: ${current.name || current.type}`,
+        text: `Acción: ${nodeName}`,
         nodeId: current.id,
       });
       portTaken = overridePort || "next";
-      summary = `Acción: ${current.type}`;
+      allowSingleEdgeFallback = true;
+      summary = `Acción: ${nodeName}`;
     } else {
       portTaken = overridePort || availablePorts[0] || "next";
+      allowSingleEdgeFallback = true;
     }
 
     steps.push({
       nodeId: current.id,
+      nodeName,
       nodeType: current.type,
       portTaken,
       summary,
       availablePorts,
     });
 
+    if (isTerminal || !portTaken) break;
+
+    // Coincidencia exacta de puerto; solo caer a outEdges[0] en nodos secuenciales simples ("next")
     const nextEdge =
       outEdges.find((e) => String(e.sourcePort || "next") === portTaken) ||
-      (availablePorts.length === 1 ? outEdges[0] : undefined);
+      (allowSingleEdgeFallback && availablePorts.length === 1 ? outEdges[0] : undefined);
+    if (nextEdge?.id) visitedEdgeIds.push(nextEdge.id);
     current = nextEdge ? nodeMap.get(nextEdge.target) || null : null;
   }
 
-  return { visitedNodeIds, steps, messages };
+  return { visitedNodeIds, visitedEdgeIds, steps, messages };
 }

@@ -6,6 +6,7 @@ import {
   simulateWorkflowInteractive,
 } from "../test-runner.server";
 import type { WorkflowGraph } from "../schema";
+import { validateCanvasWorkflow } from "../../../components/automations/canvas/workflow-validation";
 
 describe("test-runner.server (V23A)", () => {
   it("normalizes valid phones and rejects short ones", () => {
@@ -139,5 +140,85 @@ describe("test-runner.server (V23A)", () => {
     expect(res.messages.some((m) => m.kind === "media" && m.mediaUrl === "https://capiconversa.com/demo.png")).toBe(true);
     expect(res.messages.some((m) => m.kind === "interactive" && m.text === "¿Qué buscas?" && m.buttons?.[0]?.id === "opt_1")).toBe(true);
     expect(res.messages.some((m) => m.text === "¿Cuál es tu correo?")).toBe(true);
+    expect(res.visitedEdgeIds).toEqual(["e1", "e2", "e3", "e4"]);
+  });
+
+  it("handles contains empty string, exact branching without wrong fallback, route_to_human terminal and business_hours wait_until_open", () => {
+    const graph: WorkflowGraph = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "t1", type: "messaging.inbound_received", version: 1, name: "Trigger", position: { x: 0, y: 0 }, config: {} },
+        {
+          id: "c1",
+          type: "condition.if_else",
+          version: 1,
+          name: "Empty contains",
+          position: { x: 100, y: 0 },
+          config: { field: "event.text", operator: "contains", value: "" },
+        },
+        { id: "should_not_run", type: "messaging.send_text", version: 1, name: "Wrong", position: { x: 200, y: -50 }, config: { text: "BAD" } },
+        {
+          id: "bh1",
+          type: "control.business_hours",
+          version: 1,
+          name: "Horario",
+          position: { x: 200, y: 50 },
+          config: { mode: "wait_until_open" },
+        },
+        { id: "h1", type: "messaging.route_to_human", version: 1, name: "Humano", position: { x: 300, y: 50 }, config: { note: "Atender" } },
+        { id: "after_human", type: "messaging.send_text", version: 1, name: "After", position: { x: 400, y: 50 }, config: { text: "NEVER" } },
+      ],
+      edges: [
+        { id: "e1", source: "t1", sourcePort: "next", target: "c1", targetPort: "input" },
+        { id: "e2", source: "c1", sourcePort: "true", target: "should_not_run", targetPort: "input" },
+        { id: "e3", source: "c1", sourcePort: "false", target: "bh1", targetPort: "input" },
+        { id: "e4", source: "bh1", sourcePort: "next", target: "h1", targetPort: "input" },
+        { id: "e5", source: "h1", sourcePort: "next", target: "after_human", targetPort: "input" },
+      ],
+      settings: {} as any,
+    };
+
+    const res = simulateWorkflowInteractive({ graph, sampleText: "hola", channel: "whatsapp" });
+    expect(res.visitedNodeIds).toEqual(["t1", "c1", "bh1", "h1"]);
+    expect(res.visitedNodeIds).not.toContain("should_not_run");
+    expect(res.visitedNodeIds).not.toContain("after_human");
+    expect(res.visitedEdgeIds).toEqual(["e1", "e3", "e4"]);
+  });
+
+  it("validateCanvasWorkflow catches missing trigger, empty send_text, specific connection without instance, and oversized interactive label", () => {
+    const report = validateCanvasWorkflow(
+      [
+        {
+          id: "n1",
+          type: "actionNode",
+          position: { x: 0, y: 0 },
+          data: {
+            type: "messaging.send_text",
+            label: "Texto vacío",
+            config: { text: "   ", connectionPolicy: "specific" },
+          },
+        } as any,
+        {
+          id: "n2",
+          type: "actionNode",
+          position: { x: 100, y: 0 },
+          data: {
+            type: "messaging.send_interactive",
+            label: "Botones",
+            config: {
+              bodyText: "Elige",
+              options: [{ id: "opt_1", label: "Este texto excede los veinticuatro caracteres" }],
+            },
+          },
+        } as any,
+      ],
+      [],
+      "es"
+    );
+
+    expect(report.valid).toBe(false);
+    expect(report.globalErrors.length).toBeGreaterThanOrEqual(1);
+    expect((report.nodeErrors.n1 || []).length).toBeGreaterThanOrEqual(2);
+    expect((report.nodeErrors.n2 || []).length).toBeGreaterThanOrEqual(1);
   });
 });

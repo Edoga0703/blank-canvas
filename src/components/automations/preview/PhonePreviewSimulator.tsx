@@ -41,8 +41,9 @@ interface PhonePreviewSimulatorProps {
   workflowId: string;
   graph: any;
   lang: AutomationLang;
-  availableInstances?: Array<{ id: string; name?: string; nome?: string; status?: string }>;
+  availableInstances?: Array<{ id: string; name?: string; nome?: string; display_name?: string; instance_name?: string; status?: string }>;
   onVisitedNodesChange?: (nodeIds: string[]) => void;
+  onVisitedEdgesChange?: (edgeIds: string[]) => void;
 }
 
 export function PhonePreviewSimulator({
@@ -51,6 +52,7 @@ export function PhonePreviewSimulator({
   lang,
   availableInstances = [],
   onVisitedNodesChange,
+  onVisitedEdgesChange,
 }: PhonePreviewSimulatorProps) {
   const runSim = useServerFn(runInteractiveSimulationFn);
   const listNumbers = useServerFn(listTestNumbersFn);
@@ -59,16 +61,20 @@ export function PhonePreviewSimulator({
   const runLiveTest = useServerFn(runLiveTestOnAuthorizedNumberFn);
 
   const [channel, setChannel] = useState<ChannelKey>("whatsapp");
-  const [sampleText, setSampleText] = useState("Hola, quiero información");
+  const [sampleText, setSampleText] = useState(
+    tr(lang, "Olá, quero mais informações", "Hola, quiero información", "Hi, I would like more info")
+  );
   const [leadName, setLeadName] = useState("Ana Pérez");
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [branchOverrides, setBranchOverrides] = useState<Record<string, string>>({});
   const [simResult, setSimResult] = useState<{
     visitedNodeIds: string[];
-    steps: Array<{ nodeId: string; nodeType: string; portTaken: string | null; summary: string; availablePorts: string[] }>;
+    visitedEdgeIds?: string[];
+    steps: Array<{ nodeId: string; nodeName?: string; nodeType: string; portTaken: string | null; summary: string; availablePorts: string[] }>;
     messages: Array<{ id: string; direction: "in" | "out" | "system"; kind: string; text: string; mediaUrl?: string; buttons?: Array<{ id: string; label: string }>; nodeId: string }>;
   } | null>(null);
+  const [traceOpen, setTraceOpen] = useState(false);
   const [running, setRunning] = useState(false);
 
   // Live test section
@@ -98,13 +104,14 @@ export function PhonePreviewSimulator({
         });
         setSimResult(res);
         onVisitedNodesChange?.(res.visitedNodeIds || []);
+        onVisitedEdgesChange?.(res.visitedEdgeIds || []);
       } catch (err: any) {
         toast.error(err?.message || tr(lang, "Erro ao simular", "Error simulando", "Simulation error"));
       } finally {
         setRunning(false);
       }
     },
-    [branchOverrides, channel, graph, lang, leadName, onVisitedNodesChange, runSim, sampleText, tags]
+    [branchOverrides, channel, graph, lang, leadName, onVisitedEdgesChange, onVisitedNodesChange, runSim, sampleText, tags]
   );
 
   const refreshNumbers = useCallback(async () => {
@@ -182,6 +189,7 @@ export function PhonePreviewSimulator({
       });
       setSimResult(res.simulation);
       onVisitedNodesChange?.(res.simulation.visitedNodeIds || []);
+      onVisitedEdgesChange?.(res.simulation.visitedEdgeIds || []);
       setUsedLastHour(hourlyLimit - res.remainingThisHour);
       toast.success(
         tr(
@@ -220,11 +228,12 @@ export function PhonePreviewSimulator({
   return (
     <div className="space-y-4 text-xs">
       {/* Channel selector */}
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
         {(
           [
             { id: "whatsapp", label: "WhatsApp" },
             { id: "instagram_dm", label: "Instagram" },
+            { id: "facebook_messenger", label: "Messenger" },
             { id: "telegram", label: "Telegram" },
           ] as const
         ).map((c) => (
@@ -409,6 +418,61 @@ export function PhonePreviewSimulator({
         </div>
       )}
 
+      {/* Step-by-step execution trace (unified Dry-Run trace) */}
+      {simResult && simResult.steps.length > 0 && (
+        <div className="border rounded-lg overflow-hidden">
+          <div className="px-3 py-2 flex items-center justify-between bg-muted/30">
+            <button
+              type="button"
+              onClick={() => setTraceOpen((o) => !o)}
+              className="flex items-center gap-1.5 text-xs font-medium text-left flex-1"
+            >
+              <span>
+                {tr(
+                  lang,
+                  `Rastro de passos (${simResult.steps.length})`,
+                  `Traza de pasos (${simResult.steps.length})`,
+                  `Step trace (${simResult.steps.length})`
+                )}
+              </span>
+              {traceOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSimResult(null);
+                setBranchOverrides({});
+                onVisitedNodesChange?.([]);
+                onVisitedEdgesChange?.([]);
+              }}
+              className="text-[10px] text-muted-foreground hover:text-foreground underline"
+            >
+              {tr(lang, "Limpar", "Limpiar", "Clear")}
+            </button>
+          </div>
+          {traceOpen && (
+            <div className="p-2.5 space-y-1.5 max-h-52 overflow-y-auto divide-y">
+              {simResult.steps.map((s, idx) => (
+                <div key={`${s.nodeId}-${idx}`} className="pt-1.5 first:pt-0 text-[11px] space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="size-4 rounded-full bg-amber-500 text-white text-[9px] flex items-center justify-center font-bold shrink-0">
+                      {idx + 1}
+                    </span>
+                    <span className="font-medium truncate">{s.nodeName || s.nodeType}</span>
+                    {s.portTaken && (
+                      <Badge variant="outline" className="text-[9px] h-4 px-1">
+                        {s.portTaken}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground pl-5 truncate">{s.summary}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Governed live test */}
       <div className="border rounded-lg overflow-hidden">
         <button
@@ -440,7 +504,7 @@ export function PhonePreviewSimulator({
                 <SelectContent>
                   {availableInstances.map((inst) => (
                     <SelectItem key={inst.id} value={inst.id}>
-                      {inst.nome || inst.name || inst.id}
+                      {inst.display_name || inst.nome || inst.name || inst.instance_name || inst.id}
                     </SelectItem>
                   ))}
                 </SelectContent>

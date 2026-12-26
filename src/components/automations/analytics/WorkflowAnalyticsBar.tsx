@@ -21,7 +21,7 @@ export function WorkflowAnalyticsBar({ days, onChangeDays, loading, summary }: P
   const { language } = useLanguage();
 
   return (
-    <div className="border-t border-border bg-background/95 backdrop-blur px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div className="rounded-full border border-border bg-background/95 backdrop-blur shadow-md px-4 py-1.5 flex flex-wrap items-center justify-center gap-3 text-xs">
       <div className="flex items-center gap-2">
         <Flame className="size-4 text-orange-500" />
         <span className="font-semibold">
