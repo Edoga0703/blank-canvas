@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T22:18:19.895454+00:00",
+  "generated_at": "2026-12-26T23:00:20.129651+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2623,7 +2623,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 147547
+      "bytes": 147839
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2663,7 +2663,7 @@
     },
     {
       "path": "src/routes/app/automacoes.index.tsx",
-      "bytes": 142433
+      "bytes": 29773
     },
     {
       "path": "src/routes/app/contatos.tsx",
@@ -2683,7 +2683,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 195216
+      "bytes": 105729
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
@@ -2699,7 +2699,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 209704
+      "bytes": 196735
     },
     {
       "path": "src/routes/app/conexao.tsx",
@@ -3114,6 +3114,10 @@
       "bytes": 16269
     },
     {
+      "path": "src/components/agente/agent-inline-dialogs.tsx",
+      "bytes": 13575
+    },
+    {
       "path": "src/components/agente/avatar-builder.tsx",
       "bytes": 17127
     },
@@ -3124,6 +3128,10 @@
     {
       "path": "src/components/agente/agent-chat-trainer-dialog.tsx",
       "bytes": 23237
+    },
+    {
+      "path": "src/components/agente/agent-ui-primitives.tsx",
+      "bytes": 5698
     },
     {
       "path": "src/components/agente/agent-analytics-panel.tsx",
@@ -3162,6 +3170,10 @@
       "bytes": 32905
     },
     {
+      "path": "src/components/crm/crm-kanban-column.tsx",
+      "bytes": 22364
+    },
+    {
       "path": "src/components/crm/lead-drawer.tsx",
       "bytes": 95270
     },
@@ -3172,6 +3184,18 @@
     {
       "path": "src/components/crm/crm-copilot-sheet.tsx",
       "bytes": 29443
+    },
+    {
+      "path": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "bytes": 44540
+    },
+    {
+      "path": "src/components/crm/crm-kanban-types.ts",
+      "bytes": 952
+    },
+    {
+      "path": "src/components/crm/crm-kanban-dialogs.tsx",
+      "bytes": 27792
     },
     {
       "path": "src/components/dashboard-v2/DashboardGrid.tsx",
@@ -3232,6 +3256,18 @@
     {
       "path": "src/components/automations/deletable-edge.tsx",
       "bytes": 1490
+    },
+    {
+      "path": "src/components/automacoes/template-config-modal.tsx",
+      "bytes": 23871
+    },
+    {
+      "path": "src/components/automacoes/quick-rules-modal.tsx",
+      "bytes": 85234
+    },
+    {
+      "path": "src/components/automacoes/workflow-templates-gallery.tsx",
+      "bytes": 6007
     },
     {
       "path": "src/components/config/metas-panel.tsx",
@@ -3659,15 +3695,15 @@
     },
     {
       "path": "src/components/conversas/chat-thread-body.tsx",
-      "bytes": 8440
+      "bytes": 8500
     },
     {
       "path": "src/components/conversas/chat-details-sidebar.tsx",
-      "bytes": 6039
+      "bytes": 6259
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
-      "bytes": 91082
+      "bytes": 92246
     },
     {
       "path": "src/components/conversas/create-group-dialog.tsx",
@@ -3683,11 +3719,11 @@
     },
     {
       "path": "src/components/conversas/inbox-folders-nav.tsx",
-      "bytes": 9903
+      "bytes": 9964
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 50455
+      "bytes": 50756
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
@@ -3695,7 +3731,7 @@
     },
     {
       "path": "src/components/conversas/chat-thread-header.tsx",
-      "bytes": 19376
+      "bytes": 19610
     },
     {
       "path": "src/components/conversas/chat-bubbles.tsx",
@@ -15709,27 +15745,11 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/ui/initials-avatar"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/ui/avatar-viewer"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/whatsapp.functions"
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/agenda/quick-schedule-dialog"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/components/crm/lead-drawer"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/grupo-details-panel"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -15745,15 +15765,7 @@
     },
     {
       "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/chat-media"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
       "target": "@/components/chat/chat-location"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/media-lightbox"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -15762,10 +15774,6 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "@/lib/sectors.functions"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/encaminhar-dialog"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -15818,10 +15826,6 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "@/components/conversas/chat-composer"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/conversas/chat-dialogs"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -16410,6 +16414,18 @@
     {
       "source": "src/routes/app/automacoes.index.tsx",
       "target": "@/components/automations/ai/AiWorkflowGeneratorModal"
+    },
+    {
+      "source": "src/routes/app/automacoes.index.tsx",
+      "target": "@/components/automacoes/workflow-templates-gallery"
+    },
+    {
+      "source": "src/routes/app/automacoes.index.tsx",
+      "target": "@/components/automacoes/quick-rules-modal"
+    },
+    {
+      "source": "src/routes/app/automacoes.index.tsx",
+      "target": "@/components/automacoes/template-config-modal"
     },
     {
       "source": "src/routes/app/automacoes.index.tsx",
@@ -17041,6 +17057,42 @@
     },
     {
       "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-column"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-types"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-stage-automation-dialog"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-dialogs"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-dialogs"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-dialogs"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-dialogs"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-dialogs"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
+      "target": "@/components/crm/crm-kanban-dialogs"
+    },
+    {
+      "source": "src/routes/app/crm.tsx",
       "target": "@/lib/csat.functions"
     },
     {
@@ -17565,11 +17617,15 @@
     },
     {
       "source": "src/routes/app/agente.tsx",
-      "target": "@/components/agente/avatar-builder"
+      "target": "@/components/agente/agent-avatar"
     },
     {
       "source": "src/routes/app/agente.tsx",
-      "target": "@/components/agente/agent-avatar"
+      "target": "@/components/agente/agent-ui-primitives"
+    },
+    {
+      "source": "src/routes/app/agente.tsx",
+      "target": "@/components/agente/avatar-builder"
     },
     {
       "source": "src/routes/app/agente.tsx",
@@ -17598,6 +17654,10 @@
     {
       "source": "src/routes/app/agente.tsx",
       "target": "@/components/agente/agent-chat-trainer-dialog"
+    },
+    {
+      "source": "src/routes/app/agente.tsx",
+      "target": "@/components/agente/agent-inline-dialogs"
     },
     {
       "source": "src/routes/app/agente.tsx",
@@ -21012,6 +21072,50 @@
       "target": "@/lib/utils"
     },
     {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/ui/tabs"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/agente/agent-inline-dialogs.tsx",
+      "target": "@/components/agente/agent-ui-primitives"
+    },
+    {
       "source": "src/components/agente/avatar-builder.tsx",
       "target": "react"
     },
@@ -21182,6 +21286,30 @@
     {
       "source": "src/components/agente/agent-chat-trainer-dialog.tsx",
       "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/agente/agent-ui-primitives.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/agente/agent-ui-primitives.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/agente/agent-ui-primitives.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/agente/agent-ui-primitives.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/agente/agent-ui-primitives.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/agente/agent-ui-primitives.tsx",
+      "target": "@/lib/utils"
     },
     {
       "source": "src/components/agente/agent-analytics-panel.tsx",
@@ -21504,6 +21632,62 @@
       "target": "exceljs"
     },
     {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/lib/utils"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@dnd-kit/core"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/components/ui/dropdown-menu"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/components/ui/initials-avatar"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/components/crm/crm-kanban-types"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/lib/tracking-utils"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/lib/crm-stage-meta"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/components/agenda/quick-schedule-dialog"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-column.tsx",
+      "target": "@/components/chat/encaminhar-dialog"
+    },
+    {
       "source": "src/components/crm/lead-drawer.tsx",
       "target": "@/components/ui/confirm-dialog"
     },
@@ -21749,6 +21933,150 @@
     },
     {
       "source": "src/components/crm/crm-copilot-sheet.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/ui/tabs"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/lib/automacao-ai.functions"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/lib/crm-stage-meta"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/components/crm/crm-kanban-types"
+    },
+    {
+      "source": "src/components/crm/crm-stage-automation-dialog.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-types.ts",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/integrations/supabase/client"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/ui/initials-avatar"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/crm/lead-drawer"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/components/crm/crm-kanban-types"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/lib/tracking-utils"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
+      "target": "@/lib/crm-stage-meta"
+    },
+    {
+      "source": "src/components/crm/crm-kanban-dialogs.tsx",
       "target": "@/lib/i18n/context"
     },
     {
@@ -22189,6 +22517,138 @@
     },
     {
       "source": "src/components/automations/deletable-edge.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/automacoes/quick-rules-modal"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/automacoes/template-config-modal.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@tanstack/react-router"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@tanstack/react-start"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/lib/automations/functions"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/input"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/label"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/textarea"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/select"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "@/components/ui/dialog"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "sonner"
+    },
+    {
+      "source": "src/components/automacoes/quick-rules-modal.tsx",
+      "target": "lucide-react"
+    },
+    {
+      "source": "src/components/automacoes/workflow-templates-gallery.tsx",
+      "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/automacoes/workflow-templates-gallery.tsx",
+      "target": "@/components/ui/button"
+    },
+    {
+      "source": "src/components/automacoes/workflow-templates-gallery.tsx",
+      "target": "@/components/ui/badge"
+    },
+    {
+      "source": "src/components/automacoes/workflow-templates-gallery.tsx",
       "target": "lucide-react"
     },
     {
@@ -25241,6 +25701,10 @@
     },
     {
       "source": "src/components/conversas/chat-thread-body.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-body.tsx",
       "target": "lucide-react"
     },
     {
@@ -25269,6 +25733,10 @@
     },
     {
       "source": "src/components/conversas/chat-details-sidebar.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/chat-details-sidebar.tsx",
       "target": "lucide-react"
     },
     {
@@ -25277,11 +25745,11 @@
     },
     {
       "source": "src/components/conversas/chat-details-sidebar.tsx",
-      "target": "@/components/chat/grupo-details-panel"
+      "target": "@/components/crm/lead-drawer"
     },
     {
       "source": "src/components/conversas/chat-details-sidebar.tsx",
-      "target": "@/components/crm/lead-drawer"
+      "target": "@/components/chat/grupo-details-panel"
     },
     {
       "source": "src/components/conversas/chat-details-sidebar.tsx",
@@ -25341,6 +25809,14 @@
     },
     {
       "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/ai-assist-button"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
+      "target": "@/components/chat/chat-media"
+    },
+    {
+      "source": "src/components/conversas/chat-composer.tsx",
       "target": "@/components/chat/send-contact-dialog"
     },
     {
@@ -25349,19 +25825,11 @@
     },
     {
       "source": "src/components/conversas/chat-composer.tsx",
-      "target": "@/components/chat/ai-assist-button"
-    },
-    {
-      "source": "src/components/conversas/chat-composer.tsx",
       "target": "@/components/agenda/quick-schedule-dialog"
     },
     {
       "source": "src/components/conversas/chat-composer.tsx",
       "target": "@/components/chat/quick-replies-dialog"
-    },
-    {
-      "source": "src/components/conversas/chat-composer.tsx",
-      "target": "@/components/chat/chat-media"
     },
     {
       "source": "src/components/conversas/chat-composer.tsx",
@@ -25501,6 +25969,10 @@
     },
     {
       "source": "src/components/conversas/inbox-folders-nav.tsx",
+      "target": "react"
+    },
+    {
+      "source": "src/components/conversas/inbox-folders-nav.tsx",
       "target": "lucide-react"
     },
     {
@@ -25522,6 +25994,10 @@
     {
       "source": "src/components/conversas/inbox-folders-nav.tsx",
       "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/conversation-list-sidebar.tsx",
+      "target": "react"
     },
     {
       "source": "src/components/conversas/conversation-list-sidebar.tsx",
@@ -25610,6 +26086,10 @@
     {
       "source": "src/components/conversas/inbox-filter-popover.tsx",
       "target": "@/components/conversas/chat-ui-helpers"
+    },
+    {
+      "source": "src/components/conversas/chat-thread-header.tsx",
+      "target": "react"
     },
     {
       "source": "src/components/conversas/chat-thread-header.tsx",

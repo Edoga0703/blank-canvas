@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-26T22:18:19.895454+00:00
+Generated: 2026-12-26T23:00:20.129651+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -299,15 +299,20 @@ Generated: 2026-12-26T22:18:19.895454+00:00
 - src/components/agente/agent-avatar.tsx
 - src/components/agente/agent-chat-trainer-dialog.tsx
 - src/components/agente/agent-copilot-sheet.tsx
+- src/components/agente/agent-inline-dialogs.tsx
 - src/components/agente/agent-secretary-panel.tsx
 - src/components/agente/agent-simple-mode.tsx
 - src/components/agente/agent-tools-panel.tsx
+- src/components/agente/agent-ui-primitives.tsx
 - src/components/agente/agent-versions-dialog.tsx
 - src/components/agente/avatar-builder.tsx
 - src/components/agente/avatar-layers/index.tsx
 - src/components/announcement-manager.tsx
 - src/components/app-shell.tsx
 - src/components/auth-shell.tsx
+- src/components/automacoes/quick-rules-modal.tsx
+- src/components/automacoes/template-config-modal.tsx
+- src/components/automacoes/workflow-templates-gallery.tsx
 - src/components/automations/ai/AiWorkflowGeneratorModal.tsx
 - src/components/automations/analytics/WorkflowAnalyticsBar.tsx
 - src/components/automations/canvas/WorkflowNodeCards.tsx
@@ -391,6 +396,9 @@ Generated: 2026-12-26T22:18:19.895454+00:00
 - src/components/crm/contacts-import-dialog.tsx
 - src/components/crm/crm-bulk-analyzer-dialog.tsx
 - src/components/crm/crm-copilot-sheet.tsx
+- src/components/crm/crm-kanban-column.tsx
+- src/components/crm/crm-kanban-dialogs.tsx
+- src/components/crm/crm-stage-automation-dialog.tsx
 - src/components/crm/lead-ad-referral-card.tsx
 - src/components/crm/lead-ai-analyzer-dialog.tsx
 - src/components/crm/lead-drawer.tsx
