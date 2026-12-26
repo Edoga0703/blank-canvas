@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T01:09:04.213052+00:00",
+  "generated_at": "2026-12-26T14:02:04.137502+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1903,7 +1903,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.server.ts",
-      "bytes": 19447
+      "bytes": 20105
     },
     {
       "path": "src/lib/servicos.functions.ts",
@@ -2211,7 +2211,7 @@
     },
     {
       "path": "src/lib/automations/events.server.ts",
-      "bytes": 46097
+      "bytes": 47506
     },
     {
       "path": "src/lib/automations/arbitration.server.ts",
@@ -2223,7 +2223,7 @@
     },
     {
       "path": "src/lib/automations/conversation-control.server.ts",
-      "bytes": 13549
+      "bytes": 14282
     },
     {
       "path": "src/lib/automations/queue.server.ts",
@@ -2235,7 +2235,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 132490
+      "bytes": 135242
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2295,7 +2295,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 39895
+      "bytes": 40159
     },
     {
       "path": "src/lib/messaging/contracts.ts",
@@ -2451,7 +2451,7 @@
     },
     {
       "path": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
-      "bytes": 5847
+      "bytes": 6920
     },
     {
       "path": "src/lib/automations/__tests__/queue.test.ts",
@@ -2639,7 +2639,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 77984
+      "bytes": 78364
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -3847,11 +3847,11 @@
     },
     {
       "path": "src/components/automations/canvas/WorkflowNodeCards.tsx",
-      "bytes": 70139
+      "bytes": 73803
     },
     {
       "path": "src/components/automations/canvas/workflow-validation.ts",
-      "bytes": 8974
+      "bytes": 9183
     },
     {
       "path": "src/components/automations/preview/PhonePreviewSimulator.tsx",
@@ -13722,6 +13722,10 @@
     {
       "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/meta-response-window.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/storage/r2.server"
     },
     {
       "source": "src/lib/automations/registry.server.ts",
