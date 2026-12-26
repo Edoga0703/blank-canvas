@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-26T00:24:19.499455+00:00
+Generated: 2026-12-26T00:56:19.201015+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -310,11 +310,15 @@ Generated: 2026-12-26T00:24:19.499455+00:00
 - src/components/auth-shell.tsx
 - src/components/automations/ai/AiWorkflowGeneratorModal.tsx
 - src/components/automations/analytics/WorkflowAnalyticsBar.tsx
+- src/components/automations/canvas/WorkflowNodeCards.tsx
 - src/components/automations/deletable-edge.tsx
+- src/components/automations/history/ExecutionHistoryTab.tsx
+- src/components/automations/inspector/CoreNodeInspectors.tsx
 - src/components/automations/inspector/ExtendedNodeInspectors.tsx
 - src/components/automations/palette/AutomationPalette.tsx
 - src/components/automations/preview/PhonePreviewSimulator.tsx
 - src/components/automations/secrets/AutomationSecretsDialog.tsx
+- src/components/automations/versions/WorkflowVersionsDialog.tsx
 - src/components/billing/meu-plano-panel.tsx
 - src/components/brand-mark.tsx
 - src/components/capi-wordmark.tsx
