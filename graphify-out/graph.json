@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T17:20:54.883320+00:00",
+  "generated_at": "2026-12-26T00:24:19.499455+00:00",
   "files": [
     {
       "path": "package-lock.json",
@@ -1779,7 +1779,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 64884
+      "bytes": 65359
     },
     {
       "path": "src/lib/chat-notes.functions.ts",
@@ -1843,7 +1843,7 @@
     },
     {
       "path": "src/lib/inbound-automation.server.ts",
-      "bytes": 8947
+      "bytes": 9054
     },
     {
       "path": "src/lib/plugin-store.functions.ts",
@@ -1923,7 +1923,7 @@
     },
     {
       "path": "src/lib/agendamentos.functions.ts",
-      "bytes": 28909
+      "bytes": 29382
     },
     {
       "path": "src/lib/lead-name.ts",
@@ -2019,7 +2019,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 103868
+      "bytes": 105617
     },
     {
       "path": "src/lib/atendimento-live-analysis.server.ts",
@@ -2231,7 +2231,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 86163
+      "bytes": 87941
     },
     {
       "path": "src/lib/tags.functions.ts",
@@ -3563,7 +3563,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 97707
+      "bytes": 104227
     },
     {
       "path": "src/lib/automations/types.ts",
@@ -3575,7 +3575,7 @@
     },
     {
       "path": "src/lib/automations/queue.server.ts",
-      "bytes": 32335
+      "bytes": 39266
     },
     {
       "path": "src/lib/automations/webhook-endpoints.server.ts",
@@ -3583,11 +3583,11 @@
     },
     {
       "path": "src/lib/automations/ai-generator.server.ts",
-      "bytes": 10961
+      "bytes": 14303
     },
     {
       "path": "src/lib/automations/arbitration.server.ts",
-      "bytes": 12413
+      "bytes": 13481
     },
     {
       "path": "src/lib/automations/secrets.server.ts",
@@ -3595,7 +3595,7 @@
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
-      "bytes": 4184
+      "bytes": 4392
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -3603,7 +3603,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 112138
+      "bytes": 116059
     },
     {
       "path": "src/lib/automations/node-catalog.ts",
@@ -3611,11 +3611,11 @@
     },
     {
       "path": "src/lib/automations/conversation-control.server.ts",
-      "bytes": 6688
+      "bytes": 13549
     },
     {
       "path": "src/lib/automations/events.server.ts",
-      "bytes": 41481
+      "bytes": 45356
     },
     {
       "path": "src/lib/billing/apply.server.ts",
@@ -3718,6 +3718,10 @@
       "bytes": 1115
     },
     {
+      "path": "src/lib/automations/__tests__/phase1-phase2-fixes.test.ts",
+      "bytes": 5407
+    },
+    {
       "path": "src/lib/automations/__tests__/node-catalog.test.ts",
       "bytes": 2837
     },
@@ -3731,7 +3735,7 @@
     },
     {
       "path": "src/lib/automations/__tests__/http-security.test.ts",
-      "bytes": 3047
+      "bytes": 3347
     },
     {
       "path": "src/lib/automations/__tests__/schema.test.ts",
@@ -4199,7 +4203,7 @@
     },
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
-      "bytes": 7328
+      "bytes": 9991
     },
     {
       "path": "src/integrations/supabase/previewAuthStorage.ts",
@@ -10257,6 +10261,10 @@
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
+      "target": "./automations/conversation-control.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
       "target": "./crm-lead-analyzer.server"
     },
     {
@@ -10294,6 +10302,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./automations/conversation-control.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -10470,6 +10482,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./automations/conversation-control.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -11697,11 +11713,19 @@
     },
     {
       "source": "src/lib/ai-engine.server.ts",
+      "target": "@/lib/automations/conversation-control.server"
+    },
+    {
+      "source": "src/lib/ai-engine.server.ts",
       "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/ai-engine.server.ts",
       "target": "@/lib/media-understanding.server"
+    },
+    {
+      "source": "src/lib/ai-engine.server.ts",
+      "target": "@/lib/automations/conversation-control.server"
     },
     {
       "source": "src/lib/ai-engine.server.ts",
@@ -20885,7 +20909,15 @@
     },
     {
       "source": "src/lib/automations/functions.ts",
+      "target": "./conversation-control.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
       "target": "./events.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./conversation-control.server"
     },
     {
       "source": "src/lib/automations/functions.ts",
@@ -20918,6 +20950,10 @@
     {
       "source": "src/lib/automations/functions.ts",
       "target": "@/lib/supabase-paging.server"
+    },
+    {
+      "source": "src/lib/automations/functions.ts",
+      "target": "./events.server"
     },
     {
       "source": "src/lib/automations/functions.ts",
@@ -20986,6 +21022,10 @@
     {
       "source": "src/lib/automations/queue.server.ts",
       "target": "@/lib/billing/access.server"
+    },
+    {
+      "source": "src/lib/automations/queue.server.ts",
+      "target": "@/lib/inbound-automation.server"
     },
     {
       "source": "src/lib/automations/webhook-endpoints.server.ts",
@@ -21094,6 +21134,10 @@
     {
       "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "./http-security.server"
     },
     {
       "source": "src/lib/automations/registry.server.ts",
@@ -21230,6 +21274,10 @@
     {
       "source": "src/lib/automations/events.server.ts",
       "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/events.server.ts",
+      "target": "./conversation-control.server"
     },
     {
       "source": "src/lib/automations/events.server.ts",
@@ -21966,6 +22014,18 @@
     {
       "source": "src/lib/automations/__tests__/queue.test.ts",
       "target": "../queue.server"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase1-phase2-fixes.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase1-phase2-fixes.test.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase1-phase2-fixes.test.ts",
+      "target": "../ai-generator.server"
     },
     {
       "source": "src/lib/automations/__tests__/node-catalog.test.ts",
