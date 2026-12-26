@@ -794,6 +794,16 @@ export const toggleWorkflowStatusFn = createServerFn({ method: "POST" })
         .update({ active: data.status === "published", updated_at: new Date().toISOString() })
         .eq("company_id", companyId)
         .eq("workflow_id", data.workflowId);
+
+      if (data.status !== "published") {
+        const { cancelActiveExecutionsForWorkflow } = await import("./conversation-control.server");
+        await cancelActiveExecutionsForWorkflow({
+          companyId,
+          workflowId: data.workflowId,
+          reasonCode: "WORKFLOW_PAUSED",
+          reasonSummary: "Flujo pausado por el usuario.",
+        });
+      }
     } catch (err) {
       console.error("Error sincronizando trigger index al cambiar estado:", err);
     }
@@ -824,6 +834,14 @@ export const deleteWorkflowFn = createServerFn({ method: "POST" })
         .update({ active: false, updated_at: new Date().toISOString() })
         .eq("company_id", companyId)
         .eq("workflow_id", data.workflowId);
+
+      const { cancelActiveExecutionsForWorkflow } = await import("./conversation-control.server");
+      await cancelActiveExecutionsForWorkflow({
+        companyId,
+        workflowId: data.workflowId,
+        reasonCode: "WORKFLOW_ARCHIVED",
+        reasonSummary: "Flujo eliminado/archivado por el usuario.",
+      });
     } catch (err) {
       console.error("Error limpiando trigger index al archivar flujo:", err);
     }
@@ -888,7 +906,7 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
     await assertAutomationEditor(companyId, context.userId, context.supabase);
 
-    const [{ data: instances }, { data: stages }, { data: pipelines }, { data: owners }] = await Promise.all([
+    const [{ data: instances }, { data: stages }, { data: pipelines }, { data: owners }, { data: departments }] = await Promise.all([
       (supabaseAdmin as any)
         .from("whatsapp_instances")
         .select("id, instance_name, display_name, provider, status")
@@ -909,6 +927,12 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
         .select("user_id, role")
         .eq("company_id", companyId)
         .eq("ativo", true),
+      (supabaseAdmin as any)
+        .from("department")
+        .select("id, nome, cor")
+        .eq("company_id", companyId)
+        .eq("ativo", true)
+        .order("nome", { ascending: true }),
     ]);
 
     const ownerIds = (owners || []).map((o: any) => o.user_id).filter(Boolean);
@@ -927,11 +951,16 @@ export const getAvailableChannelsAndConnectionsFn = createServerFn({ method: "GE
       instances: (instances || []) as any[],
       stages: (stages || []) as any[],
       pipelines: (pipelines || []) as any[],
+      departments: (departments || []).map((d: any) => ({
+        id: d.id,
+        nome: d.nome,
+        cor: d.cor || null,
+      })),
       owners: (owners || []).map((o: any) => {
         const profile = profileMap.get(o.user_id);
         return {
           id: o.user_id,
-          name: profile?.nome_completo || profile?.nome || profile?.email || `Usuário (${o.role})`,
+          name: profile?.nome_completo || profile?.nome || profile?.email || `Usuario (${o.role})`,
         };
       }),
     };
@@ -1242,10 +1271,37 @@ export const retryExecutionFn = createServerFn({ method: "POST" })
     }
 
     if (!["failed", "needs_review"].includes(exec.status) || !exec.current_node_id) {
-      throw new Error("Apenas execuções com falha ou revisão pendente e nó ativo podem ser reintentadas.");
+      throw new Error("Solo ejecuciones con fallo o revisión pendiente y nodo activo pueden reintentarse.");
     }
 
-    await (supabaseAdmin as any)
+    // Evitar doble clic / job duplicado pendiente para la misma ejecución
+    const { data: existingJob } = await (supabaseAdmin as any)
+      .from("automation_jobs")
+      .select("id")
+      .eq("company_id", companyId)
+      .eq("execution_id", data.executionId)
+      .in("status", ["pending", "leased"])
+      .limit(1)
+      .maybeSingle();
+
+    if (existingJob?.id) {
+      return { ok: true, alreadyQueued: true };
+    }
+
+    // Calcular próximo attempt sin colisionar contra UNIQUE (execution_id, node_id, attempt)
+    const { data: lastStep } = await (supabaseAdmin as any)
+      .from("automation_step_runs")
+      .select("attempt")
+      .eq("company_id", companyId)
+      .eq("execution_id", data.executionId)
+      .eq("node_id", exec.current_node_id)
+      .order("attempt", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const prevAttempt = Number(lastStep?.attempt || 0);
+
+    const { error: upExecErr } = await (supabaseAdmin as any)
       .from("automation_executions")
       .update({
         status: "running",
@@ -1256,17 +1312,26 @@ export const retryExecutionFn = createServerFn({ method: "POST" })
       .eq("id", data.executionId)
       .eq("company_id", companyId);
 
-    await (supabaseAdmin as any)
+    if (upExecErr) {
+      throw new Error(`No se pudo reabrir la ejecución: ${upExecErr.message}`);
+    }
+
+    const { error: insJobErr } = await (supabaseAdmin as any)
       .from("automation_jobs")
       .insert({
         company_id: companyId,
         execution_id: data.executionId,
         node_id: exec.current_node_id,
         status: "pending",
-        idempotency_key: `retry_${data.executionId}_${Date.now()}`,
+        idempotency_key: `retry_${data.executionId}_${exec.current_node_id}_a${prevAttempt + 1}`,
         run_after: new Date().toISOString(),
-        attempts: 0,
+        attempts: prevAttempt,
+        max_attempts: Math.max(5, prevAttempt + 3),
       });
+
+    if (insJobErr && insJobErr.code !== "23505") {
+      throw new Error(`No se pudo encolar el reintento: ${insJobErr.message}`);
+    }
 
     try {
       const { drainImmediateAutomationJobs } = await import("@/lib/automations/queue.server");
@@ -1999,7 +2064,7 @@ export const upsertCommentAutomationFn = createServerFn({ method: "POST" })
       throw new Error(verErr?.message || "No se pudo guardar la versión del flujo.");
     }
 
-    await admin
+    const { error: upWfErr } = await admin
       .from("automation_workflows")
       .update({
         name: data.name,
@@ -2011,6 +2076,23 @@ export const upsertCommentAutomationFn = createServerFn({ method: "POST" })
       })
       .eq("id", workflowId)
       .eq("company_id", companyId);
+
+    if (upWfErr) {
+      throw new Error(upWfErr.message || "No se pudo actualizar el flujo de comentarios.");
+    }
+
+    try {
+      const { syncWorkflowTriggerIndex } = await import("./events.server");
+      await syncWorkflowTriggerIndex(
+        companyId,
+        String(workflowId),
+        savedVer.id,
+        parsedGraph,
+        Boolean(data.publish),
+      );
+    } catch (syncErr) {
+      console.warn("[upsertCommentAutomationFn] Aviso sincronizando trigger index:", syncErr);
+    }
 
     return { ok: true, workflowId, versionNumber: savedVer.version_number };
   });
@@ -2441,7 +2523,7 @@ export const getWorkflowAnalyticsFn = createServerFn({ method: "GET" })
   })
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
-    await assertAutomationEditor(companyId, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
 
     const cutoffDate = new Date(Date.now() - data.days * 86_400_000);
     const cutoffIso = cutoffDate.toISOString();
@@ -2556,6 +2638,101 @@ export const getWorkflowAnalyticsFn = createServerFn({ method: "GET" })
         capiEventsSent,
       },
       nodes,
+    };
+  });
+
+export const listWorkflowVersionsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { workflowId: string }) => {
+    if (!d?.workflowId) throw new Error("workflowId requerido");
+    return { workflowId: String(d.workflowId).trim() };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationEditor(companyId, context.userId, context.supabase);
+
+    const [{ data: wf }, { data: versions, error }] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("automation_workflows")
+        .select("id, active_version_id")
+        .eq("id", data.workflowId)
+        .eq("company_id", companyId)
+        .maybeSingle(),
+      (supabaseAdmin as any)
+        .from("automation_workflow_versions")
+        .select("id, version_number, published_at, created_at, graph")
+        .eq("workflow_id", data.workflowId)
+        .eq("company_id", companyId)
+        .order("version_number", { ascending: false })
+        .limit(20),
+    ]);
+
+    if (error) throw new Error(error.message);
+
+    return (versions || []).map((v: any) => ({
+      id: String(v.id),
+      versionNumber: Number(v.version_number || 0),
+      publishedAt: v.published_at || null,
+      createdAt: v.created_at || null,
+      isActive: Boolean(wf?.active_version_id && wf.active_version_id === v.id),
+      nodeCount: Array.isArray(v.graph?.nodes) ? v.graph.nodes.length : 0,
+    }));
+  });
+
+export const restoreWorkflowVersionFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { workflowId: string; versionId: string }) => {
+    if (!d?.workflowId || !d?.versionId) throw new Error("workflowId y versionId son requeridos");
+    return { workflowId: String(d.workflowId).trim(), versionId: String(d.versionId).trim() };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    await assertAutomationWritable(companyId, context.userId, context.supabase);
+
+    const { data: srcVer, error: srcErr } = await (supabaseAdmin as any)
+      .from("automation_workflow_versions")
+      .select("id, version_number, graph")
+      .eq("id", data.versionId)
+      .eq("workflow_id", data.workflowId)
+      .eq("company_id", companyId)
+      .maybeSingle();
+
+    if (srcErr || !srcVer?.graph) {
+      throw new Error("Versión no encontrada para este flujo.");
+    }
+
+    const { data: latest } = await (supabaseAdmin as any)
+      .from("automation_workflow_versions")
+      .select("version_number")
+      .eq("workflow_id", data.workflowId)
+      .eq("company_id", companyId)
+      .order("version_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const nextVer = Number(latest?.version_number || 0) + 1;
+    const { data: createdVer, error: insErr } = await (supabaseAdmin as any)
+      .from("automation_workflow_versions")
+      .insert({
+        company_id: companyId,
+        workflow_id: data.workflowId,
+        version_number: nextVer,
+        graph: srcVer.graph,
+        schema_version: 1,
+        created_by: context.userId,
+      })
+      .select("id, version_number, graph")
+      .single();
+
+    if (insErr || !createdVer) {
+      throw new Error(insErr?.message || "No se pudo restaurar la versión como borrador.");
+    }
+
+    return {
+      ok: true,
+      restoredFromVersion: Number(srcVer.version_number || 0),
+      newDraftVersionNumber: Number(createdVer.version_number || nextVer),
+      graph: createdVer.graph as any,
     };
   });
 

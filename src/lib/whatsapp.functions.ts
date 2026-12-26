@@ -864,6 +864,17 @@ export const sendWhatsappText = createServerFn({ method: "POST" })
         { company_id: companyId, user_id: userId, numero: data.numero, pausado: true, pausado_por: "humano", pausado_em: new Date().toISOString() } as any,
         { onConflict: "company_id,numero" },
       );
+      try {
+        const { cancelActiveWorkflowsForConversation } = await import("./automations/conversation-control.server");
+        await cancelActiveWorkflowsForConversation({
+          companyId,
+          externalConversationId: data.numero,
+          instanceId: inst.id ?? null,
+          reason: "Asesor humano respondió manualmente",
+        });
+      } catch {
+        // best-effort
+      }
     }
     let finalError = sendError;
     if (sessionDead) {
@@ -1133,6 +1144,26 @@ export const setContactIaActive = createServerFn({ method: "POST" })
     if (error) {
       console.error("[setContactIaActive] Error upserting contact_pause:", error.message);
       throw new Error("No se pudo actualizar el estado de la IA para este contacto.");
+    }
+    try {
+      const {
+        releaseHumanControlForContact,
+        cancelActiveWorkflowsForConversation,
+      } = await import("./automations/conversation-control.server");
+      if (data.ativa) {
+        await releaseHumanControlForContact({
+          companyId,
+          externalConversationId: data.numero,
+        });
+      } else {
+        await cancelActiveWorkflowsForConversation({
+          companyId,
+          externalConversationId: data.numero,
+          reason: "Asesor pausó la IA manualmente",
+        });
+      }
+    } catch (syncErr: any) {
+      console.warn("[setContactIaActive] Aviso sincronizando control de automatizaciones:", syncErr?.message || syncErr);
     }
     return { ok: true };
   });
@@ -2142,6 +2173,26 @@ export const handleChatAction = createServerFn({ method: "POST" })
       if (pauseError) {
         console.error("[handleChatAction] Error updating contact_pause:", pauseError.message);
         throw new Error("No se pudo actualizar el estado del contacto.");
+      }
+      try {
+        const {
+          releaseHumanControlForContact,
+          cancelActiveWorkflowsForConversation,
+        } = await import("./automations/conversation-control.server");
+        if (data.action === "bloquear") {
+          await cancelActiveWorkflowsForConversation({
+            companyId,
+            externalConversationId: data.numero,
+            reason: "Contacto pausado/bloqueado desde Conversaciones",
+          });
+        } else {
+          await releaseHumanControlForContact({
+            companyId,
+            externalConversationId: data.numero,
+          });
+        }
+      } catch {
+        // best-effort
       }
     }
     return { ok: true };

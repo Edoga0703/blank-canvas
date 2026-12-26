@@ -150,7 +150,43 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
     if (waitErr) throw waitErr;
     let wokeCount = 0;
     if (waitingExecs && waitingExecs.length > 0) {
+      // Verificar en lote qué workflows siguen publicados antes de despertar
+      const waitWfIds = Array.from(new Set(waitingExecs.map((e: any) => e.workflow_id).filter(Boolean)));
+      const activeWaitWfSet = new Set<string>();
+      if (waitWfIds.length > 0) {
+        const { data: waitWfRows } = await (supabaseAdmin as any)
+          .from("automation_workflows")
+          .select("id, status, archived_at")
+          .eq("company_id", companyId)
+          .in("id", waitWfIds);
+        for (const w of waitWfRows || []) {
+          if (w.status === "published" && !w.archived_at) activeWaitWfSet.add(w.id);
+        }
+      }
+
       for (const exec of waitingExecs) {
+        if (exec.workflow_id && !activeWaitWfSet.has(exec.workflow_id)) {
+          await (supabaseAdmin as any)
+            .from("automation_executions")
+            .update({
+              status: "cancelled",
+              wake_at: null,
+              error_code: "WORKFLOW_PAUSED",
+              error_summary: "Flujo pausado o archivado antes de recibir respuesta.",
+              finished_at: new Date().toISOString(),
+            })
+            .eq("id", exec.id)
+            .eq("company_id", companyId)
+            .eq("status", "waiting");
+          await releaseWorkflowControl({
+            companyId,
+            externalConversationId: payload.externalConversationId,
+            executionId: exec.id,
+            instanceId: exec.source_instance_id,
+          }).catch(() => {});
+          continue;
+        }
+
         // Verificar coincidencia de conexión/instancia si estaba especificada
         if (
           exec.source_instance_id &&
@@ -164,6 +200,7 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
           .from("automation_workflow_versions")
           .select("graph")
           .eq("id", exec.workflow_version_id)
+          .eq("company_id", companyId)
           .maybeSingle();
 
         const graph = ver?.graph as WorkflowGraph | undefined;
@@ -202,6 +239,30 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
               });
             if (wakeErr) throw wakeErr;
             if (woke) wokeCount++;
+          } else {
+            // Sin arista de salida en wait_for_reply: cerrar limpio para no dejar la ejecución colgada en waiting
+            const { data: closed } = await (supabaseAdmin as any)
+              .from("automation_executions")
+              .update({
+                status: "succeeded",
+                wake_at: null,
+                finished_at: new Date().toISOString(),
+                context: { ...(exec.context || {}), lastReply: replyPayload },
+              })
+              .eq("id", exec.id)
+              .eq("company_id", companyId)
+              .eq("status", "waiting")
+              .select("id")
+              .maybeSingle();
+            if (closed) {
+              await releaseWorkflowControl({
+                companyId,
+                externalConversationId: payload.externalConversationId,
+                executionId: exec.id,
+                instanceId: exec.source_instance_id,
+              }).catch(() => {});
+              wokeCount++;
+            }
           }
         } else if (currentNode.type === "messaging.send_interactive") {
           const cfg = (currentNode.config || {}) as any;
@@ -599,6 +660,32 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
   }
 
   // triggeredCount já foi inicializado no topo (acumula wakes + novos starts)
+  // Para mensajería entrante, consultar una sola vez si el contacto está pausado por humano o en control de IA
+  let inboundPausedByHuman = false;
+  let inboundAiControlActive = false;
+  if (
+    (name === "messaging.inbound_received.v1" || name === "telegram.business_message_received.v1") &&
+    payload?.externalConversationId
+  ) {
+    try {
+      const { isContactPausedByHuman, getConversationControl } = await import("./conversation-control.server");
+      const [pausedHuman, ctrl] = await Promise.all([
+        isContactPausedByHuman({
+          companyId,
+          externalConversationId: String(payload.externalConversationId),
+        }),
+        getConversationControl({
+          companyId,
+          externalConversationId: String(payload.externalConversationId),
+          instanceId: payload.instanceId || null,
+        }),
+      ]);
+      inboundPausedByHuman = pausedHuman || ctrl.ownerKind === "human";
+      inboundAiControlActive = ctrl.ownerKind === "ai";
+    } catch {
+      // best-effort
+    }
+  }
 
   for (const wf of workflows) {
     const graph = versionMap.get(wf.active_version_id);
@@ -612,7 +699,11 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
       let matches = false;
 
       if (name === "messaging.inbound_received.v1" && triggerNode.type === "messaging.inbound_received") {
+        if (inboundPausedByHuman) continue;
         const cfg = (triggerNode.config || {}) as any;
+        // Si un flujo derivó recientemente a IA, no volver a capturar el chat con un trigger genérico sin keywords
+        const hasKeywords = Array.isArray(cfg.keywords) && cfg.keywords.length > 0;
+        if (inboundAiControlActive && !hasKeywords) continue;
         // Validar canal
         const chOk = isChannelMatch(cfg.channels, payload.channel);
         // Validar conexión
@@ -840,7 +931,7 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
             p_subject_type: payload.cardId ? "crm_card" : "contact",
             p_subject_id: String(subjectId || ""), p_channel: resolvedChannel,
             p_instance_id: resolvedInstanceId,
-            p_conversation_id: payload.externalConversationId || payload.phone || null,
+            p_conversation_id: payload.externalConversationId || payload.phone || cardRow?.numero || payload.numero || null,
             p_card_id: payload.cardId || null, p_node_id: firstEdge.target,
             p_context: initialContext,
           });

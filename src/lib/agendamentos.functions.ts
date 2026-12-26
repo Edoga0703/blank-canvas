@@ -653,6 +653,13 @@ export const setPresenca = createServerFn({ method: "POST" })
     }
 
     try {
+      const { data: apptMeta } = await (supabase as any)
+        .from("mensagem_agendada")
+        .select("numero, card_id, nome_lead, titulo")
+        .eq("id", data.id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+
       const { dispatchDomainEvent, drainImmediateAutomationJobs } = await import(
         "@/lib/automations/events.server"
       );
@@ -664,6 +671,11 @@ export const setPresenca = createServerFn({ method: "POST" })
         payload: {
           appointmentId: data.id,
           status: data.presenca || "alterado",
+          phone: apptMeta?.numero || null,
+          externalConversationId: apptMeta?.numero || null,
+          cardId: apptMeta?.card_id || null,
+          name: apptMeta?.nome_lead || null,
+          service: apptMeta?.titulo || null,
         },
       });
       await drainImmediateAutomationJobs({ workerId: "hot_agenda_status", maxJobs: 8, maxTimeMs: 3000 });

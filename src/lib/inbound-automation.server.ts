@@ -131,6 +131,8 @@ export async function processInboundAutomation(
       companyId,
       channel: params.channel,
       instanceId: params.instanceId,
+      externalConversationId: params.externalConversationId || numero,
+      ownerKind: control.ownerKind,
       text: texto,
       isGroup,
     });

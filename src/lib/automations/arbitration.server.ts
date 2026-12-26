@@ -110,6 +110,8 @@ export async function checkSynchronousWorkflowMatch(
     companyId: string;
     channel?: string | null;
     instanceId?: string | null;
+    externalConversationId?: string | null;
+    ownerKind?: "human" | "workflow" | "ai" | "none";
     text: string;
     isGroup?: boolean;
   }
@@ -119,7 +121,7 @@ export async function checkSynchronousWorkflowMatch(
   workflowName?: string;
   triggerNodeId?: string;
 }> {
-  const { companyId, channel, instanceId, text, isGroup } = params;
+  const { companyId, channel, instanceId, externalConversationId, ownerKind, text, isGroup } = params;
 
   // 1. Obtener flujos publicados para la empresa
   const { data: workflows, error: wfErr } = await admin
@@ -188,12 +190,31 @@ export async function checkSynchronousWorkflowMatch(
       else if (convType === "group") convOk = Boolean(isGroup);
       if (!convOk) continue;
 
+      // Si la conversación fue derivada recientemente a IA, no silenciarla por un trigger genérico sin keywords
+      const hasKeywords = Array.isArray(cfg.keywords) && cfg.keywords.length > 0;
+      if (ownerKind === "ai" && !hasKeywords) continue;
+
       // Validación de palabras clave
       let kwOk = true;
-      if (Array.isArray(cfg.keywords) && cfg.keywords.length > 0) {
+      if (hasKeywords) {
         kwOk = matchesKeywords(text, cfg.keywords);
       }
       if (!kwOk) continue;
+
+      // Si el flujo tiene deny_while_active y ya existe una ejecución en curso/waiting para este contacto,
+      // NO disparará de nuevo → no debemos silenciar a la IA injustamente (evita agujero negro durante delays de 24h)
+      if (graph.settings?.reentry === "deny_while_active" && externalConversationId) {
+        const { data: activeExec } = await admin
+          .from("automation_executions")
+          .select("id")
+          .eq("company_id", companyId)
+          .eq("workflow_id", wf.id)
+          .eq("external_conversation_id", externalConversationId)
+          .in("status", ["queued", "running", "waiting"])
+          .limit(1)
+          .maybeSingle();
+        if (activeExec?.id) continue;
+      }
 
       // Arbitraje selectivo: solo silenciar la IA si el flujo contiene nodos activos de respuesta o ruteo
       // (evita que un flujo pasivo que solo aplica tags, mueve etapas o realiza auditoría CRM apague al Agente IA).

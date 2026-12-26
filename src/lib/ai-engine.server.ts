@@ -301,6 +301,12 @@ export async function processAiResponse(
         .update({ pausado: false, pausado_por: null } as any)
         .eq("company_id", companyId)
         .eq("numero", number);
+      try {
+        const { releaseHumanControlForContact } = await import("@/lib/automations/conversation-control.server");
+        await releaseHumanControlForContact({ companyId, externalConversationId: number });
+      } catch {
+        // best-effort
+      }
     }
 
     // ARQ-093a: Guarda anti-loop contra eco de instancia propia o mensaje saliente (from_me)
@@ -580,9 +586,39 @@ export async function processAiResponse(
         : Promise.resolve({ data: null })
     ]);
 
+    // Respetar el árbitro de automatizaciones incluso cuando processAiResponse se invoca
+    // tras un debounce diferido (skipDebounce: true), para no responder encima de un flujo o humano.
+    try {
+      const { getConversationControl } = await import("@/lib/automations/conversation-control.server");
+      const convCtrl = await getConversationControl({
+        companyId,
+        externalConversationId: opts?.externalConversationId || number,
+        instanceId: opts?.instanceId || null,
+      });
+      if (convCtrl.ownerKind === "human") {
+        console.log(`[ai-engine] Skipping AI for ${number}: human control active`);
+        await (supabaseAdmin as any)
+          .from("ai_message_processing")
+          .update({ status: "skipped", error_message: "human_control_active" })
+          .eq("id", processing.id);
+        return;
+      }
+      if (convCtrl.ownerKind === "workflow" && convCtrl.leaseUntil && convCtrl.leaseUntil.getTime() > Date.now()) {
+        console.log(`[ai-engine] Skipping AI for ${number}: workflow ${convCtrl.ownerExecutionId} active`);
+        await (supabaseAdmin as any)
+          .from("ai_message_processing")
+          .update({ status: "skipped", error_message: "workflow_control_active" })
+          .eq("id", processing.id);
+        return;
+      }
+    } catch (ctrlErr: any) {
+      console.warn("[ai-engine] Aviso verificando control de conversación:", ctrlErr?.message || ctrlErr);
+    }
+
     if (pause?.pausado) {
-      const pausedByHuman = (pause as any).pausado_por === "humano";
-      const pausedByAudio = (pause as any).pausado_por === "audio_inbound";
+      const pausedBy = String((pause as any).pausado_por || "");
+      const pausedByHuman = pausedBy === "humano" || pausedBy === "workflow_route_to_human";
+      const pausedByAudio = pausedBy === "audio_inbound";
       const pausedAt = (pause as any).pausado_em ? new Date((pause as any).pausado_em).getTime() : 0;
       const hoursSincePause = (Date.now() - pausedAt) / (3600 * 1000);
 

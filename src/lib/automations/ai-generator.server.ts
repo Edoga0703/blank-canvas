@@ -2,6 +2,7 @@
 import {
   WorkflowGraphSchema,
   isTriggerNodeType,
+  validateWorkflowGraphStructure,
   type WorkflowEdge,
   type WorkflowGraph,
   type WorkflowNode,
@@ -92,7 +93,7 @@ export type ValidateAiGraphResult =
   | { ok: true; name: string; description: string; graph: WorkflowGraph }
   | { ok: false; errors: string[] };
 
-export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult {
+export function validateAndNormalizeAiGraph(rawObj: any, lang: "es" | "pt" | "en" = "es"): ValidateAiGraphResult {
   const errors: string[] = [];
 
   if (!rawObj || typeof rawObj !== "object") {
@@ -124,6 +125,10 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
       errors.push(`Nodo "${node.id}": crm.move_card_stage es legado y no está permitido.`);
       continue;
     }
+    if (node.type === "http.webhook" || node.type === "webhook.inbound") {
+      errors.push(`Nodo "${node.id}": ${node.type} no está permitido en generación automática por seguridad.`);
+      continue;
+    }
     if (nodeMap.has(node.id)) {
       errors.push(`ID de nodo duplicado: "${node.id}".`);
       continue;
@@ -144,7 +149,29 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
           .join("; ")}`,
       );
     } else {
-      node.config = cfgCheck.data as Record<string, unknown>;
+      const normalizedCfg = { ...(cfgCheck.data as Record<string, unknown>) };
+      // Localizar defaults en español/inglés si el usuario no pidió portugués
+      if (lang !== "pt") {
+        if (node.type === "messaging.send_interactive" && String(normalizedCfg.invalidReplyText || "").startsWith("Não entendi")) {
+          normalizedCfg.invalidReplyText =
+            lang === "en"
+              ? "I didn't understand your reply. Please choose one of the options above."
+              : "No entendí tu respuesta. Por favor elige una de las opciones anteriores.";
+        }
+        if (node.type === "messaging.collect_input" && String(normalizedCfg.invalidMessage || "").startsWith("Formato inválido. Por favor, informe")) {
+          normalizedCfg.invalidMessage =
+            lang === "en"
+              ? "Invalid format. Please enter it again."
+              : "Formato inválido. Por favor, ingrésalo nuevamente.";
+        }
+        if (node.type === "messaging.send_template" && normalizedCfg.languageCode === "pt_BR") {
+          normalizedCfg.languageCode = lang === "en" ? "en_US" : "es";
+        }
+        if (node.type === "internal.notify" && normalizedCfg.title === "Alerta de Automação") {
+          normalizedCfg.title = lang === "en" ? "Automation Alert" : "Alerta de Automatización";
+        }
+      }
+      node.config = normalizedCfg;
     }
   }
 
@@ -158,24 +185,8 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
 
     const srcDef = getNodeDefinition(src.type);
     if (srcDef) {
-      const allowedPorts = new Set(srcDef.outputPorts || ["next"]);
-      if (src.type === "messaging.send_interactive") {
-        const opts = Array.isArray((src.config as any)?.options) ? (src.config as any).options : [];
-        for (const o of opts) if (o?.id) allowedPorts.add(String(o.id));
-        allowedPorts.add("fallback");
-        allowedPorts.add("timeout");
-      } else if (src.type === "condition.router") {
-        const branches = Array.isArray((src.config as any)?.branches) ? (src.config as any).branches : [];
-        for (const b of branches) if (b?.id) allowedPorts.add(String(b.id));
-        allowedPorts.add("else");
-      } else if (src.type === "control.split_ab") {
-        const variants = Array.isArray((src.config as any)?.variants) ? (src.config as any).variants : [];
-        for (const v of variants) if (v?.id) allowedPorts.add(String(v.id));
-      } else if (src.type === "ai.classify_and_route") {
-        const intents = Array.isArray((src.config as any)?.intents) ? (src.config as any).intents : [];
-        for (const intent of intents) if (intent?.id) allowedPorts.add(String(intent.id));
-        allowedPorts.add("fallback");
-      }
+      const dynamicPorts = srcDef.resolveOutputPorts ? srcDef.resolveOutputPorts(src.config) : srcDef.outputPorts || ["next"];
+      const allowedPorts = new Set(dynamicPorts);
 
       if (allowedPorts.size === 0) {
         errors.push(`Arista "${edge.id}": el nodo terminal "${src.id}" (${src.type}) no admite conexiones de salida.`);
@@ -198,9 +209,25 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
     }
   }
 
+  // Validación estructural DAG completa (detecta ciclos >= 2, huérfanos, fan-out, entradas a trigger)
+  const structCheck = validateWorkflowGraphStructure(graph);
+  if (!structCheck.valid) {
+    for (const se of structCheck.errors) {
+      errors.push(se.message);
+    }
+  }
+
   if (errors.length > 0) {
     return { ok: false, errors };
   }
+
+  // Solo activar stopOnContactReply cuando el flujo NO es conversacional interactivo
+  const hasConversationalNodes = graph.nodes.some(
+    (n) =>
+      n.type === "messaging.wait_for_reply" ||
+      n.type === "messaging.send_interactive" ||
+      n.type === "messaging.collect_input",
+  );
 
   const normalizedGraph: WorkflowGraph = {
     schemaVersion: 1,
@@ -208,7 +235,7 @@ export function validateAndNormalizeAiGraph(rawObj: any): ValidateAiGraphResult 
     edges: graph.edges,
     settings: {
       ...graph.settings,
-      stopOnContactReply: true,
+      stopOnContactReply: !hasConversationalNodes,
       ui_mode: "canvas",
     },
   };
@@ -237,22 +264,42 @@ export async function generateWorkflowWithAi(params: {
   const lang = await resolveCompanyAiLanguage(params.supabase, params.companyId, params.language || null);
   const targetChannel = params.channel || "whatsapp";
 
+  const normalizedLang: "es" | "pt" | "en" = lang === "pt" ? "pt" : lang === "en" ? "en" : "es";
+  const defaultTz = normalizedLang === "pt" ? "America/Sao_Paulo" : normalizedLang === "en" ? "America/New_York" : "America/Caracas";
+
   const catalogSummary = AUTOMATION_NODE_CATALOG.filter(
     (n) => n.type !== "http.webhook" && n.type !== "webhook.inbound",
   )
     .map((n) => `- ${n.type} (${n.category}) | ports: [${n.outputPorts.join(", ")}] | ${n.description.es}`)
     .join("\n");
 
+  const configExamples = [
+    `- messaging.inbound_received: { "channels": ["${targetChannel}"], "keywords": ["precio"], "conversationType": "direct" }`,
+    `- messaging.send_text: { "text": "Hola {{lead_name}}, ...", "connectionPolicy": "same_as_trigger" }`,
+    `- messaging.send_interactive: { "bodyText": "Elige:", "options": [{ "id": "opt_1", "label": "Planes (<=24 chars)", "kind": "quick_reply" }], "timeoutMinutes": 60 } (puertos: cada option.id, "fallback", "timeout")`,
+    `- messaging.collect_input: { "promptText": "¿Tu correo?", "fieldName": "email", "validation": "email", "timeoutMinutes": 60 } (puertos: "valid", "invalid", "timeout")`,
+    `- messaging.wait_for_reply: { "timeoutMinutes": 60 } (puertos: "reply", "timeout")`,
+    `- condition.if_else: { "variable": "trigger.text", "operator": "contains", "value": "precio" } (puertos: "true", "false")`,
+    `- condition.router: { "branches": [{ "id": "branch_1", "label": "Ventas", "logic": "OR", "rules": [{ "variable": "trigger.text", "operator": "contains", "value": "precio" }] }] } (puertos: cada branch.id, "else")`,
+    `- control.wait_duration: { "amount": 24, "unit": "hours" } (unit SOLO "minutes"|"hours"|"days")`,
+    `- control.business_hours: { "mode": "branch", "timezone": "${defaultTz}" } (puertos: "open"/"closed" si mode="branch", o "next" si mode="wait_until_open")`,
+    `- crm.add_tag: { "tag": "interesado" } | messaging.handoff_to_ai: {} | messaging.route_to_human: { "reason": "Solicitó asesor" }`,
+  ].join("\n");
+
   const systemPrompt = [
     `Eres un arquitecto de automatizaciones para CapiConversa CRM. Responde SOLO con un JSON válido (sin markdown ni texto extra).`,
-    `Idioma de los mensajes del flujo: ${lang === "pt" ? "Portugués (Brasil)" : lang === "en" ? "Inglés" : "Español"}.`,
+    `Idioma de TODOS los mensajes, etiquetas y botones del flujo: ${normalizedLang === "pt" ? "Portugués (Brasil)" : normalizedLang === "en" ? "Inglés" : "Español"}.`,
     `Canal principal solicitado: ${targetChannel}.`,
     `Estructura obligatoria del JSON:`,
-    `{ "name": "Nombre corto", "description": "Resumen", "graph": { "schemaVersion": 1, "nodes": [{ "id": "n1", "type": "...", "name": "...", "version": 1, "position": { "x": 0, "y": 0 }, "config": {} }], "edges": [{ "id": "e1", "source": "n1", "sourcePort": "next", "target": "n2", "targetPort": "input" }], "settings": { "reentry": "deny_while_active", "maxRuntimeSeconds": 86400, "maxSteps": 100, "ui_mode": "canvas", "stopOnContactReply": true, "stopOnStageIds": [], "timezone": "America/Sao_Paulo" } } }`,
+    `{ "name": "Nombre corto", "description": "Resumen", "graph": { "schemaVersion": 1, "nodes": [{ "id": "n1", "type": "...", "name": "...", "version": 1, "position": { "x": 0, "y": 0 }, "config": {} }], "edges": [{ "id": "e1", "source": "n1", "sourcePort": "next", "target": "n2", "targetPort": "input" }], "settings": { "reentry": "deny_while_active", "maxRuntimeSeconds": 86400, "maxSteps": 100, "ui_mode": "canvas", "stopOnContactReply": false, "stopOnStageIds": [], "timezone": "${defaultTz}" } } }`,
     `Reglas estrictas:`,
-    `1. Exactamente 1 nodo trigger y entre 2 y 10 nodos en total (DAG sin ciclos).`,
-    `2. En messaging.wait_for_reply usa siempre sourcePort "reply" o "timeout" (NUNCA "replied").`,
-    `3. Usa únicamente estos tipos de nodos del catálogo:`,
+    `1. Exactamente 1 nodo trigger y entre 2 y 10 nodos en total, todos conectados desde el trigger (DAG sin ciclos, sin nodos huérfanos, sin fan-out en un mismo sourcePort).`,
+    `2. En messaging.send_interactive cada option.label debe tener MÁXIMO 24 caracteres.`,
+    `3. En messaging.wait_for_reply usa siempre sourcePort "reply" o "timeout" (NUNCA "replied").`,
+    `4. NO inventes UUIDs falsos de stageId/ownerId/templateName: si el usuario pide clasificar en CRM sin indicar ID, usa crm.add_tag.`,
+    `5. Esquemas exactos de config clave:`,
+    configExamples,
+    `6. Catálogo permitido:`,
     catalogSummary,
   ].join("\n");
 
@@ -272,7 +319,7 @@ export async function generateWorkflowWithAi(params: {
 
     try {
       const parsedJson = extractJsonFromAiResponse(raw);
-      const check = validateAndNormalizeAiGraph(parsedJson);
+      const check = validateAndNormalizeAiGraph(parsedJson, normalizedLang);
       if (check.ok) {
         return { name: check.name, description: check.description, graph: check.graph };
       }

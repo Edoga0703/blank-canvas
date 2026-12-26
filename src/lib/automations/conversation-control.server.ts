@@ -66,6 +66,9 @@ export async function getConversationControl(params: {
   if (target.owner_kind === "workflow" && !isLeaseActive) {
     return { ownerKind: "none", ownerExecutionId: null, leaseUntil: null };
   }
+  if (target.owner_kind === "ai" && leaseUntil && !isLeaseActive) {
+    return { ownerKind: "none", ownerExecutionId: null, leaseUntil: null };
+  }
 
   return {
     ownerKind: (target.owner_kind as ConversationOwnerKind) || "none",
@@ -169,14 +172,19 @@ export async function handoffToHuman(params: {
 
 /**
  * Handoff explícito hacia el Agente de IA Conversacional.
+ * Despausa contact_pause y otorga un lease corto de cortesía (10 min) para evitar
+ * que triggers genéricos sin keywords vuelvan a capturar el chat en bucle.
  */
 export async function handoffToAi(params: {
   companyId: string;
   externalConversationId: string;
   instanceId?: string | null;
+  leaseMinutes?: number;
 }): Promise<void> {
-  const { companyId, externalConversationId, instanceId } = params;
+  const { companyId, externalConversationId, instanceId, leaseMinutes = 10 } = params;
   const scopedInstanceId = resolveInstanceScope(instanceId);
+  const nowIso = new Date().toISOString();
+  const leaseUntil = new Date(Date.now() + leaseMinutes * 60_000).toISOString();
 
   const { error } = await (supabaseAdmin as any)
     .from("automation_conversation_control")
@@ -187,12 +195,210 @@ export async function handoffToAi(params: {
         external_conversation_id: externalConversationId,
         owner_kind: "ai",
         owner_execution_id: null,
-        lease_until: null,
+        lease_until: leaseUntil,
         changed_by: "workflow_handoff",
         reason: "Derivado a IA conversacional",
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       },
       { onConflict: "company_id,instance_id,external_conversation_id" }
     );
   if (error) throw error;
+
+  // Limpiar cualquier control humano/workflow previo en otras instancias del mismo contacto y despausar IA
+  try {
+    await (supabaseAdmin as any)
+      .from("automation_conversation_control")
+      .update({
+        owner_kind: "none",
+        owner_execution_id: null,
+        lease_until: null,
+        reason: "Liberado por handoff a IA",
+        updated_at: nowIso,
+      })
+      .eq("company_id", companyId)
+      .eq("external_conversation_id", externalConversationId)
+      .neq("instance_id", scopedInstanceId)
+      .in("owner_kind", ["human", "workflow"]);
+
+    await (supabaseAdmin as any)
+      .from("contact_pause")
+      .upsert(
+        {
+          company_id: companyId,
+          numero: externalConversationId,
+          pausado: false,
+          pausado_por: "workflow_handoff_to_ai",
+          pausado_em: nowIso,
+        },
+        { onConflict: "company_id,numero" },
+      );
+  } catch (err: any) {
+    console.warn("[handoffToAi] Aviso limpiando contact_pause:", err?.message || err);
+  }
+}
+
+/**
+ * Libera el bloqueo owner_kind='human' en automation_conversation_control cuando
+ * un asesor reactiva manualmente la IA desde Conversaciones o /despausar.
+ */
+export async function releaseHumanControlForContact(params: {
+  companyId: string;
+  externalConversationId: string;
+}): Promise<void> {
+  const { companyId, externalConversationId } = params;
+  if (!externalConversationId) return;
+  const nowIso = new Date().toISOString();
+  await (supabaseAdmin as any)
+    .from("automation_conversation_control")
+    .update({
+      owner_kind: "none",
+      owner_execution_id: null,
+      lease_until: null,
+      changed_by: "human_reactivate_ai",
+      reason: "IA reactivada manualmente",
+      updated_at: nowIso,
+    })
+    .eq("company_id", companyId)
+    .eq("external_conversation_id", externalConversationId)
+    .in("owner_kind", ["human", "workflow"]);
+}
+
+/**
+ * Sincroniza la intervención humana: cancela ejecuciones activas/waiting del contacto
+ * y asigna el control conversacional al humano para evitar que los flujos escriban encima.
+ */
+export async function cancelActiveWorkflowsForConversation(params: {
+  companyId: string;
+  externalConversationId: string;
+  instanceId?: string | null;
+  reason?: string;
+}): Promise<number> {
+  const { companyId, externalConversationId, instanceId, reason } = params;
+  if (!externalConversationId) return 0;
+  const nowIso = new Date().toISOString();
+
+  let cancelledCount = 0;
+  try {
+    const { data: cancelledExecs } = await (supabaseAdmin as any)
+      .from("automation_executions")
+      .update({
+        status: "cancelled",
+        wake_at: null,
+        error_code: "HUMAN_INTERVENTION",
+        error_summary: reason || "Asesor humano tomó la conversación.",
+        finished_at: nowIso,
+      })
+      .eq("company_id", companyId)
+      .eq("external_conversation_id", externalConversationId)
+      .in("status", ["queued", "running", "waiting"])
+      .select("id");
+
+    const ids = (cancelledExecs || []).map((r: any) => r.id).filter(Boolean);
+    cancelledCount = ids.length;
+    if (ids.length > 0) {
+      await (supabaseAdmin as any)
+        .from("automation_jobs")
+        .update({ status: "cancelled", lease_owner: null, lease_until: null })
+        .eq("company_id", companyId)
+        .in("execution_id", ids)
+        .eq("status", "pending");
+    }
+  } catch (err: any) {
+    console.warn("[cancelActiveWorkflowsForConversation] Aviso cancelando ejecuciones:", err?.message || err);
+  }
+
+  try {
+    await handoffToHuman({
+      companyId,
+      externalConversationId,
+      instanceId: instanceId || null,
+      reason: reason || "Asesor humano tomó la conversación",
+    });
+  } catch (err: any) {
+    console.warn("[cancelActiveWorkflowsForConversation] Aviso registrando control humano:", err?.message || err);
+  }
+
+  return cancelledCount;
+}
+
+/**
+ * Cancela todas las ejecuciones en curso/waiting, sus jobs pendientes y libera los leases
+ * conversacionales cuando un flujo es pausado o eliminado/archivado.
+ */
+export async function cancelActiveExecutionsForWorkflow(params: {
+  companyId: string;
+  workflowId: string;
+  reasonCode: "WORKFLOW_PAUSED" | "WORKFLOW_ARCHIVED";
+  reasonSummary: string;
+}): Promise<number> {
+  const { companyId, workflowId, reasonCode, reasonSummary } = params;
+  const nowIso = new Date().toISOString();
+
+  const { data: cancelledExecs, error: execErr } = await (supabaseAdmin as any)
+    .from("automation_executions")
+    .update({
+      status: "cancelled",
+      wake_at: null,
+      error_code: reasonCode,
+      error_summary: reasonSummary,
+      finished_at: nowIso,
+    })
+    .eq("company_id", companyId)
+    .eq("workflow_id", workflowId)
+    .in("status", ["queued", "running", "waiting"])
+    .select("id, external_conversation_id, source_instance_id");
+
+  if (execErr) {
+    console.warn("[cancelActiveExecutionsForWorkflow] Error cancelando ejecuciones:", execErr.message);
+    return 0;
+  }
+
+  const rows = cancelledExecs || [];
+  const ids = rows.map((r: any) => r.id).filter(Boolean);
+  if (ids.length === 0) return 0;
+
+  await (supabaseAdmin as any)
+    .from("automation_jobs")
+    .update({ status: "cancelled", lease_owner: null, lease_until: null })
+    .eq("company_id", companyId)
+    .in("execution_id", ids)
+    .eq("status", "pending");
+
+  await (supabaseAdmin as any)
+    .from("automation_conversation_control")
+    .update({
+      owner_kind: "none",
+      owner_execution_id: null,
+      lease_until: null,
+      reason: reasonSummary,
+      updated_at: nowIso,
+    })
+    .eq("company_id", companyId)
+    .in("owner_execution_id", ids);
+
+  return ids.length;
+}
+
+/**
+ * Consulta si el contacto está pausado explícitamente por un humano o por route_to_human.
+ */
+export async function isContactPausedByHuman(params: {
+  companyId: string;
+  externalConversationId: string;
+}): Promise<boolean> {
+  const { companyId, externalConversationId } = params;
+  if (!externalConversationId) return false;
+  try {
+    const { data } = await (supabaseAdmin as any)
+      .from("contact_pause")
+      .select("pausado, pausado_por")
+      .eq("company_id", companyId)
+      .eq("numero", externalConversationId)
+      .maybeSingle();
+    if (!data?.pausado) return false;
+    const by = String(data.pausado_por || "");
+    return by === "humano" || by === "workflow_route_to_human";
+  } catch {
+    return false;
+  }
 }

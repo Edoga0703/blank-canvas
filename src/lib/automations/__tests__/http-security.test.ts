@@ -67,4 +67,11 @@ describe("http-security.server (V22A)", () => {
       assertSafeWebhookUrlWithDns("https://meta.evil.test/hook", rebindMetadata)
     ).rejects.toThrow(/anti-SSRF/i);
   });
+
+  it("fails closed when DoH DNS verification is unavailable", async () => {
+    const failingDoh = vi.fn().mockRejectedValue(new Error("network down"));
+    await expect(
+      assertSafeWebhookUrlWithDns("https://unverified.example.com/hook", failingDoh)
+    ).rejects.toThrow(/anti-SSRF/i);
+  });
 });

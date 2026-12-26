@@ -32,8 +32,14 @@ export function getAllNodeDefinitions(): AutomationNodeDefinition[] {
 /**
  * Reemplaza variables en textos (ej: {{contact.name}}, {{card.nome}}, {{trigger.text}}, {{lead_name}}, {{post_id}}, {{author}})
  */
-export function interpolateVariables(template: string, ctx: Record<string, any>): string {
+export function interpolateVariables(
+  template: string,
+  ctx: Record<string, any>,
+  options?: { escapeJsonStrings?: boolean },
+): string {
   if (!template) return "";
+  const escapeJson = Boolean(options?.escapeJsonStrings);
+  const fmt = (val: string) => (escapeJson ? JSON.stringify(val).slice(1, -1) : val);
 
   const leadName =
     ctx.card?.nome ||
@@ -99,10 +105,14 @@ export function interpolateVariables(template: string, ctx: Record<string, any>)
     message: ctx.trigger?.text || "",
   };
 
-  return template.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_, path) => {
+  return template.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, path) => {
     const key = path.toLowerCase().trim();
+    // Preservar {{secret.*}} para que resolveSecretPlaceholders() los resuelva de forma segura
+    if (key.startsWith("secret.")) {
+      return match;
+    }
     if (key in aliases) {
-      return aliases[key];
+      return fmt(aliases[key]);
     }
     const parts = path.split(".");
     let val: any = ctx;
@@ -110,7 +120,7 @@ export function interpolateVariables(template: string, ctx: Record<string, any>)
       if (val === undefined || val === null) return "";
       val = val[p];
     }
-    return val !== undefined && val !== null ? String(val) : "";
+    return val !== undefined && val !== null ? fmt(String(val)) : "";
   });
 }
 
@@ -234,6 +244,24 @@ registerNode({
 // 2. CONTROL Y CONDICIONES (LOGIC & WAIT)
 // ============================================================================
 
+const IfElseRuleSchema = z.object({
+  variable: z.string().optional(),
+  field: z.string().optional(),
+  operator: z.enum([
+    "contains",
+    "not_contains",
+    "equals",
+    "not_equals",
+    "starts_with",
+    "is_empty",
+    "is_not_empty",
+    "not_empty",
+    "has_tag",
+    "not_has_tag",
+  ]).default("contains"),
+  value: z.string().default(""),
+});
+
 registerNode({
   type: "condition.if_else",
   version: 1,
@@ -249,42 +277,65 @@ registerNode({
       "not_contains",
       "equals",
       "not_equals",
+      "starts_with",
       "is_empty",
       "is_not_empty",
+      "not_empty",
       "has_tag",
+      "not_has_tag",
     ]).default("contains"),
     value: z.string().default(""),
+    logic: z.enum(["AND", "OR"]).optional(),
+    rules: z.array(IfElseRuleSchema).optional(),
   }),
   async execute(ctx, config) {
-    const rawVal = interpolateVariables(`{{${config.variable}}}`, ctx.context);
-    const target = config.value.trim().toLowerCase();
-    const current = rawVal.trim().toLowerCase();
+    const evalSingle = (rule: { variable?: string; field?: string; operator: string; value?: string }) => {
+      const varPath = (rule.variable || rule.field || "trigger.text").trim();
+      const rawVal = interpolateVariables(`{{${varPath}}}`, ctx.context);
+      const target = String(rule.value ?? "").trim().toLowerCase();
+      const current = rawVal.trim().toLowerCase();
+
+      switch (rule.operator) {
+        case "contains":
+          return target.length > 0 && current.includes(target);
+        case "not_contains":
+          return target.length === 0 || !current.includes(target);
+        case "equals":
+          return current === target;
+        case "not_equals":
+          return current !== target;
+        case "starts_with":
+          return target.length > 0 && current.startsWith(target);
+        case "is_empty":
+          return current.length === 0;
+        case "is_not_empty":
+        case "not_empty":
+          return current.length > 0;
+        case "has_tag": {
+          const tags = Array.isArray(ctx.context.card?.tags) ? ctx.context.card.tags : [];
+          return target.length > 0 && tags.some((t: string) => String(t).trim().toLowerCase() === target);
+        }
+        case "not_has_tag": {
+          const tags = Array.isArray(ctx.context.card?.tags) ? ctx.context.card.tags : [];
+          return !tags.some((t: string) => String(t).trim().toLowerCase() === target);
+        }
+        default:
+          return false;
+      }
+    };
 
     let passed = false;
-    switch (config.operator) {
-      case "contains":
-        passed = current.includes(target);
-        break;
-      case "not_contains":
-        passed = !current.includes(target);
-        break;
-      case "equals":
-        passed = current === target;
-        break;
-      case "not_equals":
-        passed = current !== target;
-        break;
-      case "is_empty":
-        passed = current.length === 0;
-        break;
-      case "is_not_empty":
-        passed = current.length > 0;
-        break;
-      case "has_tag": {
-        const tags = Array.isArray(ctx.context.card?.tags) ? ctx.context.card.tags : [];
-        passed = tags.some((t: string) => String(t).toLowerCase() === target);
-        break;
-      }
+    if (Array.isArray(config.rules) && config.rules.length > 0) {
+      passed =
+        config.logic === "OR"
+          ? config.rules.some(evalSingle)
+          : config.rules.every(evalSingle);
+    } else {
+      passed = evalSingle({
+        variable: config.variable,
+        operator: config.operator,
+        value: config.value,
+      });
     }
 
     return { kind: "next", port: passed ? "true" : "false" };
@@ -902,10 +953,11 @@ registerNode({
   icon: "FileCheck2",
   outputPorts: ["next"],
   configSchema: z.object({
-    templateName: z.string().trim().min(1, "Informe o nome do template aprovado"),
-    languageCode: z.string().trim().min(2).default("pt_BR"),
+    templateName: z.string().trim().min(1, "Informe el nombre de la plantilla aprobada"),
+    languageCode: z.string().trim().min(2).default("es"),
     bodyParams: z.array(z.string()).default([]),
     bodyParameters: z.array(z.string()).optional(),
+    parameters: z.array(z.string()).optional(),
     headerMediaUrl: z.string().optional().nullable(),
     connectionPolicy: z.enum(["same_as_trigger", "specific"]).default("same_as_trigger"),
     specificInstanceId: z.string().optional().nullable(),
@@ -913,23 +965,38 @@ registerNode({
   async execute(ctx, config) {
     const target = await resolveMessagingTarget(ctx, config);
     if (!target.isWhatsApp) {
-      throw new Error("Templates oficiais da Meta (HSM) só podem ser enviados através de conexões de WhatsApp.");
+      throw new Error("PERMANENT_ERROR: Las plantillas oficiales de Meta (HSM) solo pueden enviarse por conexiones de WhatsApp.");
+    }
+    const provider = String(target.instanceRow?.provider || target.instanceRow?.provider_type || "dapi").toLowerCase();
+    const isOfficialWa = provider === "oficial_meta" || provider === "dapi_official" || provider === "official";
+    if (!isOfficialWa) {
+      throw new Error("PERMANENT_ERROR: Las plantillas HSM requieren una conexión de WhatsApp API Oficial (Meta Cloud API), no D-API no oficial.");
     }
 
-    const rawParams = (config.bodyParams?.length ? config.bodyParams : (config as any).bodyParameters) || [];
+    const rawParams =
+      (config.bodyParams?.length
+        ? config.bodyParams
+        : (config as any).bodyParameters?.length
+          ? (config as any).bodyParameters
+          : (config as any).parameters) || [];
     const interpolatedParams = rawParams.map((p: string) => interpolateVariables(p, ctx.context));
     const components: any[] = [];
 
     if (config.headerMediaUrl) {
-      components.push({
-        type: "header",
-        parameters: [
-          {
-            type: "image",
-            image: { link: config.headerMediaUrl },
-          },
-        ],
-      });
+      const interpolatedHeaderUrl = interpolateVariables(config.headerMediaUrl, ctx.context).trim();
+      if (interpolatedHeaderUrl) {
+        const { assertSafeWebhookUrlWithDns } = await import("./http-security.server");
+        const safeHeaderUrl = await assertSafeWebhookUrlWithDns(interpolatedHeaderUrl);
+        components.push({
+          type: "header",
+          parameters: [
+            {
+              type: "image",
+              image: { link: safeHeaderUrl.toString() },
+            },
+          ],
+        });
+      }
     }
 
     if (interpolatedParams.length > 0) {
@@ -1155,16 +1222,22 @@ registerNode({
   description: "Pasa el control de la conversación al Agente de Inteligencia Artificial para que responda libremente.",
   icon: "Bot",
   outputPorts: ["next"],
-  configSchema: z.object({}),
+  configSchema: z.object({
+    promptOverride: z.string().optional(),
+  }),
   async execute(ctx) {
+    let triggerAiFallback = false;
     if (ctx.externalConversationId) {
       await handoffToAi({
         companyId: ctx.companyId,
         externalConversationId: ctx.externalConversationId,
         instanceId: ctx.sourceInstanceId || null,
       });
+      const trigger = (ctx.context?.trigger || {}) as any;
+      const lastReply = (ctx.context?.lastReply || {}) as any;
+      triggerAiFallback = Boolean(String(lastReply?.text || trigger?.text || "").trim());
     }
-    return { kind: "next", port: "next" };
+    return { kind: "next", port: "next", output: { triggerAiFallback } };
   },
 });
 
@@ -1409,11 +1482,7 @@ registerNode({
       .maybeSingle();
 
     if (!conn?.id) {
-      return {
-        kind: "next",
-        port: "error",
-        output: { error: "Nenhuma conta Telegram MTProto ativa encontrada para publicar." },
-      };
+      throw new Error("PERMANENT_ERROR: Ninguna cuenta Telegram MTProto activa encontrada para publicar.");
     }
 
     const connectionId = conn.id;
@@ -2179,17 +2248,25 @@ registerNode({
     const branches = config.branches || [];
 
     const resolveValue = (fieldPath: string): any => {
-      const parts = fieldPath.trim().split(".");
+      const cleanPath = fieldPath.trim();
+      if (!cleanPath) return undefined;
+      const parts = cleanPath.split(".");
       let cur: any = ctx.context;
       for (const p of parts) {
-        if (cur == null) return undefined;
+        if (cur == null) {
+          cur = undefined;
+          break;
+        }
         cur = cur[p];
       }
-      return cur;
+      if (cur !== undefined && cur !== null) return cur;
+      const aliased = interpolateVariables(`{{${cleanPath}}}`, ctx.context);
+      return aliased !== "" ? aliased : undefined;
     };
 
     const evalRule = (rule: z.infer<typeof RouterRuleSchema>): boolean => {
-      const actualRaw = resolveValue(rule.field || rule.variable || "");
+      // Priorizar rule.variable (escrito por el inspector) y caer a rule.field (legado)
+      const actualRaw = resolveValue(rule.variable || rule.field || "");
       const targetVal = rule.value.trim().toLowerCase();
 
       if (rule.operator === "has_tag" || rule.operator === "not_has_tag") {
@@ -2489,25 +2566,35 @@ registerNode({
 
     let targetOwnerId: string | null = null;
 
+    let validDepartmentId: string | null = null;
     if (config.departmentId) {
       try {
-        const { data: deptMembers } = await (supabaseAdmin as any)
-          .from("department_member")
-          .select("user_id")
-          .eq("department_id", config.departmentId);
-
-        const memberIds = (deptMembers || []).map((m: any) => m.user_id);
-        if (memberIds.length > 0) {
-          const { data: activeUsers } = await (supabaseAdmin as any)
-            .from("company_user")
+        const { data: deptRow } = await (supabaseAdmin as any)
+          .from("department")
+          .select("id")
+          .eq("id", config.departmentId)
+          .eq("company_id", ctx.companyId)
+          .maybeSingle();
+        if (deptRow?.id) {
+          validDepartmentId = deptRow.id;
+          const { data: deptMembers } = await (supabaseAdmin as any)
+            .from("department_member")
             .select("user_id")
-            .eq("company_id", ctx.companyId)
-            .eq("ativo", true)
-            .in("user_id", memberIds);
+            .eq("department_id", validDepartmentId);
 
-          const activeIds = (activeUsers || []).map((u: any) => u.user_id);
-          if (activeIds.length > 0) {
-            targetOwnerId = activeIds[Math.floor(Math.random() * activeIds.length)];
+          const memberIds = (deptMembers || []).map((m: any) => m.user_id);
+          if (memberIds.length > 0) {
+            const { data: activeUsers } = await (supabaseAdmin as any)
+              .from("company_user")
+              .select("user_id")
+              .eq("company_id", ctx.companyId)
+              .eq("ativo", true)
+              .in("user_id", memberIds);
+
+            const activeIds = (activeUsers || []).map((u: any) => u.user_id);
+            if (activeIds.length > 0) {
+              targetOwnerId = activeIds[Math.floor(Math.random() * activeIds.length)];
+            }
           }
         }
       } catch (deptErr) {
@@ -2533,8 +2620,8 @@ registerNode({
         owner_id: targetOwnerId,
         updated_at: new Date().toISOString(),
       };
-      if (config.departmentId) {
-        updates.department_id = config.departmentId;
+      if (validDepartmentId) {
+        updates.department_id = validDepartmentId;
       }
 
       try {
@@ -2711,7 +2798,9 @@ async function readResponseTextBounded(res: Response, maxBytes = 256 * 1024): Pr
 
     let bodyData: any = undefined;
     if (config.method !== "GET") {
-      const rawBody = interpolateVariables(config.bodyTemplate || "{}", ctx.context);
+      const tplBody = (config.bodyTemplate || "{}").trim();
+      const looksLikeJson = tplBody.startsWith("{") || tplBody.startsWith("[");
+      const rawBody = interpolateVariables(tplBody, ctx.context, { escapeJsonStrings: looksLikeJson });
       bodyData = await resolveSecretPlaceholders(rawBody, ctx.companyId);
     }
 

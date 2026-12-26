@@ -70,7 +70,49 @@ async function executeClaimedAutomationJob(
     await (supabaseAdmin as any)
       .from("automation_jobs")
       .update({ status: "done" })
-      .eq("id", job.id);
+      .eq("id", job.id)
+      .eq("company_id", job.company_id);
+    return true;
+  }
+
+  // Verificar que el flujo siga publicado (evita que flujos pausados o archivados sigan enviando mensajes)
+  const { data: liveWorkflow } = await (supabaseAdmin as any)
+    .from("automation_workflows")
+    .select("status, archived_at")
+    .eq("id", exec.workflow_id)
+    .eq("company_id", job.company_id)
+    .maybeSingle();
+
+  if (!liveWorkflow || liveWorkflow.status !== "published" || liveWorkflow.archived_at) {
+    const code = liveWorkflow?.archived_at || liveWorkflow?.status === "archived"
+      ? "WORKFLOW_ARCHIVED"
+      : "WORKFLOW_PAUSED";
+    await (supabaseAdmin as any)
+      .from("automation_executions")
+      .update({
+        status: "cancelled",
+        wake_at: null,
+        error_code: code,
+        error_summary: code === "WORKFLOW_ARCHIVED" ? "Flujo eliminado/archivado." : "Flujo pausado.",
+        finished_at: nowIso,
+      })
+      .eq("id", exec.id)
+      .eq("company_id", job.company_id);
+
+    await (supabaseAdmin as any)
+      .from("automation_jobs")
+      .update({ status: "cancelled", lease_owner: null, lease_until: null })
+      .eq("id", job.id)
+      .eq("company_id", job.company_id);
+
+    if (exec.external_conversation_id) {
+      await releaseWorkflowControl({
+        companyId: job.company_id,
+        externalConversationId: exec.external_conversation_id,
+        executionId: exec.id,
+        instanceId: exec.source_instance_id,
+      });
+    }
     return true;
   }
 
@@ -208,32 +250,41 @@ async function executeClaimedAutomationJob(
   if (currentStepCount > 0 && settings) {
     let goalReason: string | null = null;
 
-    // A) stopOnContactReply: si el contacto envió un mensaje entrante después de iniciar (o tras último reply capturado)
+    // A) stopOnContactReply: solo cortar si ya hubo espera pasiva (wait_duration/business_hours)
+    // o han pasado >= 15s desde el último mensaje capturado (evita matar el flujo con ráfagas de 2 burbujas seguidas)
     if (settings.stopOnContactReply && exec.external_conversation_id && (exec.started_at || exec.created_at)) {
       const baseSince = exec.started_at || exec.created_at;
       const lastReplyIso = exec.context?.lastReply?.occurredAt;
-      const sinceIso = lastReplyIso && new Date(lastReplyIso) > new Date(baseSince)
+      const afterPassiveWaitIso = exec.context?._afterPassiveWaitAt;
+      const hasPassedPassiveWait = Boolean(afterPassiveWaitIso);
+      const refIso = lastReplyIso && new Date(lastReplyIso) > new Date(baseSince)
         ? lastReplyIso
         : baseSince;
+      const effectiveSinceMs = hasPassedPassiveWait
+        ? new Date(refIso).getTime()
+        : new Date(refIso).getTime() + 15_000;
+      const effectiveSinceIso = new Date(effectiveSinceMs).toISOString();
 
-      let replyQuery = (supabaseAdmin as any)
-        .from("mensagens")
-        .select("id")
-        .eq("company_id", job.company_id)
-        .eq("numero", exec.external_conversation_id)
-        .eq("direcao", "entrada")
-        .gt("created_at", sinceIso)
-        .limit(1);
+      if (Date.now() > effectiveSinceMs) {
+        let replyQuery = (supabaseAdmin as any)
+          .from("mensagens")
+          .select("id")
+          .eq("company_id", job.company_id)
+          .eq("numero", exec.external_conversation_id)
+          .eq("direcao", "entrada")
+          .gt("created_at", effectiveSinceIso)
+          .limit(1);
 
-      if (exec.context?.trigger?.messageId) {
-        replyQuery = replyQuery.neq("id", exec.context.trigger.messageId);
-      }
-      if (exec.context?.lastReply?.messageId) {
-        replyQuery = replyQuery.neq("id", exec.context.lastReply.messageId);
-      }
-      const { data: newerReply } = await replyQuery.maybeSingle();
-      if (newerReply?.id) {
-        goalReason = "Objetivo cumplido: el contacto respondió (stopOnContactReply).";
+        if (exec.context?.trigger?.messageId) {
+          replyQuery = replyQuery.neq("id", exec.context.trigger.messageId);
+        }
+        if (exec.context?.lastReply?.messageId) {
+          replyQuery = replyQuery.neq("id", exec.context.lastReply.messageId);
+        }
+        const { data: newerReply } = await replyQuery.maybeSingle();
+        if (newerReply?.id) {
+          goalReason = "Objetivo cumplido: el contacto respondió (stopOnContactReply).";
+        }
       }
     }
 
@@ -352,25 +403,81 @@ async function executeClaimedAutomationJob(
       result = await handler.execute(execContext, parsedConfig);
       const durationMs = Date.now() - startTime;
 
-      // Registrar passo executado com verificação estrita de persistência (P1)
+      const redactSnapshot = (obj: unknown): Record<string, unknown> => {
+        if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(obj as Record<string, unknown>).slice(0, 16)) {
+          if (/secret|token|password|authorization|api_?key|cookie|credential/i.test(k)) {
+            out[k] = "[REDACTED]";
+          } else if (typeof v === "string") {
+            out[k] = v.length > 260 ? `${v.slice(0, 260)}…` : v;
+          } else if (typeof v === "number" || typeof v === "boolean" || v === null) {
+            out[k] = v;
+          } else if (Array.isArray(v)) {
+            out[k] = `[${v.length} items]`;
+          } else if (typeof v === "object") {
+            out[k] = `{${Object.keys(v as Record<string, unknown>).slice(0, 6).join(",")}}`;
+          }
+        }
+        return out;
+      };
+
+      // Registrar passo executado con upsert seguro (evita colisión de unique constraint en retries manuales)
       const currentAttempt = Math.max(1, Number(job.attempts || 1));
-      const { error: stepErr } = await (supabaseAdmin as any).from("automation_step_runs").insert({
-        company_id: job.company_id,
-        execution_id: exec.id,
-        node_id: node.id,
-        attempt: currentAttempt,
-        status: result.kind === "wait" ? "waiting" : "succeeded",
-        input_redacted: { configKeys: Object.keys(node.config || {}) },
-        output_redacted: { outputKeys: Object.keys(result.output || {}) },
-        selected_port: (result as any).port || null,
-        started_at: nowIso,
-        finished_at: new Date().toISOString(),
-        duration_ms: durationMs,
-      });
+      const { error: stepErr } = await (supabaseAdmin as any)
+        .from("automation_step_runs")
+        .upsert(
+          {
+            company_id: job.company_id,
+            execution_id: exec.id,
+            node_id: node.id,
+            attempt: currentAttempt,
+            status: result.kind === "wait" ? "waiting" : "succeeded",
+            input_redacted: {
+              configKeys: Object.keys(node.config || {}),
+              preview: redactSnapshot(node.config || {}),
+            },
+            output_redacted: {
+              outputKeys: Object.keys(result.output || {}),
+              preview: redactSnapshot(result.output || {}),
+            },
+            selected_port: (result as any).port || null,
+            started_at: nowIso,
+            finished_at: new Date().toISOString(),
+            duration_ms: durationMs,
+          },
+          { onConflict: "execution_id,node_id,attempt" },
+        );
 
       if (stepErr) {
         console.error(`[runOneAutomationJob] Erro crítico ao persistir step_run para nó ${node.id}:`, stepErr);
         throw new Error(`Falha de persistência na trilha do passo (${node.id}): ${stepErr.message}`);
+      }
+
+      // Si messaging.handoff_to_ai derivó un turno entrante con texto, disparar IA para no dejar el turno sin respuesta
+      if (node.type === "messaging.handoff_to_ai" && (result?.output as any)?.triggerAiFallback && execContext.externalConversationId) {
+        const trigger = (execContext.context?.trigger || {}) as any;
+        const lastReply = (execContext.context?.lastReply || {}) as any;
+        const incomingText = String(lastReply?.text || trigger?.text || "").trim();
+        const incomingMsgId = String(lastReply?.messageId || trigger?.messageId || `handoff_${exec.id}`);
+        if (incomingText) {
+          try {
+            const { processInboundAutomation } = await import("@/lib/inbound-automation.server");
+            await processInboundAutomation(supabaseAdmin as any, {
+              companyId: job.company_id,
+              numero: String(trigger?.phone || execContext.externalConversationId),
+              texto: incomingText,
+              inboundMessageId: incomingMsgId,
+              stageId: execContext.context?.card?.stage_id || null,
+              instanceId: exec.source_instance_id || trigger?.instanceId || null,
+              channel: exec.source_channel || trigger?.channel || null,
+              provider: trigger?.provider || null,
+              externalConversationId: execContext.externalConversationId,
+            });
+          } catch (aiErr: any) {
+            console.warn("[runOneAutomationJob] Aviso disparando IA tras handoff_to_ai:", aiErr?.message || aiErr);
+          }
+        }
       }
     }
 
@@ -447,6 +554,14 @@ async function executeClaimedAutomationJob(
         }).catch((leaseErr: any) => {
           console.warn("[runOneAutomationJob] No se pudo extender lease de conversación:", leaseErr?.message || leaseErr);
         });
+      } else if (!isConversationalWait && convIdToHold) {
+        // Espera pasiva (wait_duration / business_hours): liberar el control para no dejar el chat en "agujero negro"
+        await releaseWorkflowControl({
+          companyId: job.company_id,
+          externalConversationId: convIdToHold,
+          executionId: exec.id,
+          instanceId: exec.source_instance_id,
+        }).catch(() => {});
       }
 
       await (supabaseAdmin as any)
@@ -564,26 +679,32 @@ async function executeClaimedAutomationJob(
     console.error(`[runOneAutomationJob] Error en nodo ${node.id}:`, err?.message);
 
     const errMsg = String(err?.message || err);
+    const isZodError = err?.name === "ZodError" || Array.isArray(err?.issues);
     const isOptOutSuppressed = errMsg.trim().startsWith("OPT_OUT_SUPPRESSED:");
-    const isTerminalErr = isTerminalAutomationError(errMsg);
+    const isTerminalErr = isZodError || isTerminalAutomationError(errMsg);
 
     const currentAttempt = Math.max(1, Number(job.attempts || 1));
-    await (supabaseAdmin as any).from("automation_step_runs").insert({
-      company_id: job.company_id,
-      execution_id: exec.id,
-      node_id: node.id,
-      attempt: currentAttempt,
-      status: "failed",
-      error_code: isOptOutSuppressed
-        ? "OPT_OUT_SUPPRESSED"
-        : isTerminalErr
-          ? "PERMANENT_ERROR"
-          : "EXECUTION_ERROR",
-      error_summary: errMsg.slice(0, 500),
-      started_at: nowIso,
-      finished_at: new Date().toISOString(),
-      duration_ms: durationMs,
-    });
+    await (supabaseAdmin as any).from("automation_step_runs").upsert(
+      {
+        company_id: job.company_id,
+        execution_id: exec.id,
+        node_id: node.id,
+        attempt: currentAttempt,
+        status: "failed",
+        error_code: isOptOutSuppressed
+          ? "OPT_OUT_SUPPRESSED"
+          : isZodError
+            ? "INVALID_NODE_CONFIG"
+            : isTerminalErr
+              ? "PERMANENT_ERROR"
+              : "EXECUTION_ERROR",
+        error_summary: errMsg.slice(0, 500),
+        started_at: nowIso,
+        finished_at: new Date().toISOString(),
+        duration_ms: durationMs,
+      },
+      { onConflict: "execution_id,node_id,attempt" },
+    );
 
     if (isTerminalErr || currentAttempt >= (job.max_attempts || 5)) {
       await (supabaseAdmin as any)
@@ -649,16 +770,53 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
 
   const { data: waitingList } = await (supabaseAdmin as any)
     .from("automation_executions")
-    .select("id, company_id, workflow_version_id, current_node_id, context, external_conversation_id, source_instance_id")
+    .select("id, company_id, workflow_id, workflow_version_id, current_node_id, context, external_conversation_id, source_instance_id")
     .eq("status", "waiting")
     .lte("wake_at", nowIso)
     .limit(limit);
 
   if (!waitingList || waitingList.length === 0) return 0;
 
+  // Verificar en lote cuáles workflows siguen publicados
+  const wfIds = Array.from(new Set(waitingList.map((e: any) => e.workflow_id).filter(Boolean)));
+  const activeWfSet = new Set<string>();
+  if (wfIds.length > 0) {
+    const { data: wfRows } = await (supabaseAdmin as any)
+      .from("automation_workflows")
+      .select("id, status, archived_at")
+      .in("id", wfIds);
+    for (const w of wfRows || []) {
+      if (w.status === "published" && !w.archived_at) activeWfSet.add(w.id);
+    }
+  }
+
   let resumed = 0;
   for (const exec of waitingList) {
     try {
+      if (exec.workflow_id && !activeWfSet.has(exec.workflow_id)) {
+        await (supabaseAdmin as any)
+          .from("automation_executions")
+          .update({
+            status: "cancelled",
+            wake_at: null,
+            error_code: "WORKFLOW_PAUSED",
+            error_summary: "Flujo pausado o archivado antes de reanudar.",
+            finished_at: nowIso,
+          })
+          .eq("id", exec.id)
+          .eq("company_id", exec.company_id)
+          .eq("status", "waiting");
+        if (exec.external_conversation_id) {
+          await releaseWorkflowControl({
+            companyId: exec.company_id,
+            externalConversationId: exec.external_conversation_id,
+            executionId: exec.id,
+            instanceId: exec.source_instance_id,
+          }).catch(() => {});
+        }
+        continue;
+      }
+
       const { data: ver } = await (supabaseAdmin as any)
         .from("automation_workflow_versions")
         .select("graph")
@@ -670,11 +828,11 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
       const currentNode = graph?.nodes?.find((n) => n.id === exec.current_node_id);
 
       let targetPort = "next";
-      if (
+      const isConversational =
         currentNode?.type === "messaging.wait_for_reply" ||
         currentNode?.type === "messaging.send_interactive" ||
-        currentNode?.type === "messaging.collect_input"
-      ) {
+        currentNode?.type === "messaging.collect_input";
+      if (isConversational) {
         targetPort = "timeout";
       }
 
@@ -690,7 +848,7 @@ export async function resumeExpiredWaitingExecutions(limit = 20): Promise<number
             p_expected_node: exec.current_node_id,
             p_target_node: outEdge.target,
             p_job_key: "job_" + exec.id + "_" + outEdge.target + "_wake_" + targetPort,
-            p_context_patch: {},
+            p_context_patch: !isConversational ? { _afterPassiveWaitAt: nowIso } : {},
             p_require_due: true,
           });
         if (wakeErr) throw wakeErr;

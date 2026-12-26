@@ -69,9 +69,43 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
             return cors(new Response("Webhook endpoint not found or inactive", { status: 404 }));
           }
 
-          // Validar secret si está configurado
+          // Cargar config del nodo webhook.inbound para honrar secretHeader, requireSecret y *FieldPath
+          let nodeCfg: Record<string, any> = {};
+          try {
+            const { data: wfRow } = await (supabaseAdmin as any)
+              .from("automation_workflows")
+              .select("active_version_id")
+              .eq("id", endpoint.workflow_id)
+              .eq("company_id", endpoint.company_id)
+              .maybeSingle();
+            if (wfRow?.active_version_id) {
+              const { data: verRow } = await (supabaseAdmin as any)
+                .from("automation_workflow_versions")
+                .select("graph")
+                .eq("id", wfRow.active_version_id)
+                .eq("company_id", endpoint.company_id)
+                .maybeSingle();
+              const triggerNode = (verRow?.graph?.nodes || []).find((n: any) => n.id === endpoint.node_id);
+              if (triggerNode?.config && typeof triggerNode.config === "object") {
+                nodeCfg = triggerNode.config;
+              }
+            }
+          } catch {
+            // fallback a configuración por defecto
+          }
+
+          // Fail-closed: si el nodo exige secreto pero no hay secret_hash configurado, bloquear
+          if (nodeCfg.requireSecret === true && !endpoint.secret_hash) {
+            return cors(new Response("Unauthorized: webhook secret not configured", { status: 401 }));
+          }
+
+          // Validar secret si está configurado (honrando secretHeader personalizado)
           if (endpoint.secret_hash) {
+            const customHeaderName = typeof nodeCfg.secretHeader === "string" && nodeCfg.secretHeader.trim()
+              ? nodeCfg.secretHeader.trim().toLowerCase()
+              : "";
             const incomingSecret =
+              (customHeaderName ? request.headers.get(customHeaderName) : null) ||
               request.headers.get("x-webhook-secret") ||
               request.headers.get("webhook-secret") ||
               request.headers.get("x-secret") ||
@@ -124,17 +158,40 @@ export const Route = createFileRoute("/api/public/automations/webhook/$token")({
             query[k] = v;
           });
 
-          // Extraer phone, name, email
+          // Helper dot-path para leer campos anidados configurados en phoneFieldPath/nameFieldPath/emailFieldPath
+          const readNestedPath = (obj: any, path?: unknown): string => {
+            if (!obj || typeof path !== "string" || !path.trim()) return "";
+            let cur = obj;
+            for (const part of path.trim().split(".")) {
+              if (cur == null || typeof cur !== "object") return "";
+              cur = cur[part];
+            }
+            return cur != null && typeof cur !== "object" ? String(cur) : "";
+          };
+
+          // Extraer phone, name, email (priorizando FieldPaths del nodo con fallback a campos planos)
           const rawPhone = String(
-            body.phone || body.telefone || body.numero || body.whatsapp || query.phone || ""
+            readNestedPath(body, nodeCfg.phoneFieldPath) ||
+              body.phone ||
+              body.telefone ||
+              body.numero ||
+              body.whatsapp ||
+              query.phone ||
+              "",
           );
           const trimmedPhone = rawPhone.trim();
           const phone =
             trimmedPhone.startsWith("+") && !trimmedPhone.startsWith("+55")
               ? trimmedPhone.replace(/\D/g, "")
               : normalizeBrPhone(rawPhone) || rawPhone.replace(/\D/g, "");
-          const name = String(body.name || body.nome || query.name || "").trim() || null;
-          const email = String(body.email || query.email || "").trim() || null;
+          const name =
+            String(
+              readNestedPath(body, nodeCfg.nameFieldPath) || body.name || body.nome || query.name || "",
+            ).trim() || null;
+          const email =
+            String(
+              readNestedPath(body, nodeCfg.emailFieldPath) || body.email || query.email || "",
+            ).trim() || null;
 
           // Localizar o asociar card en crm_cards si hay teléfono
           let cardId: string | null = null;

@@ -85,6 +85,7 @@ export async function assertSafeWebhookUrlWithDns(
     return parsed;
   }
 
+  let verifiedResponses = 0;
   for (const type of ["A", "AAAA"] as const) {
     try {
       const res = await dohFetch(
@@ -95,6 +96,7 @@ export async function assertSafeWebhookUrlWithDns(
         }
       );
       if (!res.ok) continue;
+      verifiedResponses += 1;
       const payload = (await res.json()) as {
         Answer?: Array<{ type?: number; data?: string }>;
       };
@@ -110,6 +112,10 @@ export async function assertSafeWebhookUrlWithDns(
         throw err;
       }
     }
+  }
+
+  if (verifiedResponses === 0) {
+    throw new Error(`Destino bloqueado por política anti-SSRF (no se pudo verificar DNS público): ${host}`);
   }
 
   return parsed;
