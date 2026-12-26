@@ -530,7 +530,7 @@ export async function resolveMessagingTarget(
   const isTargetUuid = UUID_REGEX.test(String(targetInstanceId));
   let instQuery = (supabaseAdmin as any)
     .from("whatsapp_instances")
-    .select("id, company_id, instance_name, instance_token, provider, provider_type, phone_number_id, waba_id, external_connection_id, status, paused")
+    .select("id, company_id, user_id, instance_name, instance_token, provider, provider_type, phone_number_id, waba_id, external_connection_id, status, paused")
     .eq("company_id", ctx.companyId);
   instQuery = isTargetUuid
     ? instQuery.eq("id", targetInstanceId)
@@ -747,6 +747,36 @@ export function formatInteractiveFallbackText(params: {
 }
 
 /**
+ * Resuelve un `user_id` no nulo (priorizando dueño del lead → dueño de la conexión → creador/miembro de la empresa)
+ * para cumplir con restricciones `NOT NULL` en tablas legadas (`mensagens`, `contact_pause`).
+ */
+async function resolveAutomationFallbackUserId(
+  ctx: AutomationExecutionContext,
+  instanceRow?: any,
+): Promise<string | null> {
+  const direct = ctx.context?.card?.owner_id || instanceRow?.user_id || null;
+  if (direct) return String(direct);
+  try {
+    const { data: comp } = await (supabaseAdmin as any)
+      .from("company")
+      .select("created_by")
+      .eq("id", ctx.companyId)
+      .maybeSingle();
+    if (comp?.created_by) return String(comp.created_by);
+    const { data: member } = await (supabaseAdmin as any)
+      .from("company_user")
+      .select("user_id")
+      .eq("company_id", ctx.companyId)
+      .eq("ativo", true)
+      .limit(1)
+      .maybeSingle();
+    return member?.user_id ? String(member.user_id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Persiste mensajes enviados por automatizaciones en `public.mensagens` con `autor = "automacao"`
  * para que aparezcan en el inbox de Conversaciones y el agente humano tenga contexto completo.
  * Tolerante a colisiones 23505 (cuando un webhook echo inserta primero el mismo whatsapp_message_id).
@@ -767,10 +797,11 @@ async function persistAutomationOutboundMessage(params: {
     if (!rawDest) return;
     const isGroup = rawDest.includes("@g.us");
     const numero = isGroup ? rawDest : rawDest.replace(/@s\.whatsapp\.net$/i, "");
+    const resolvedUserId = await resolveAutomationFallbackUserId(ctx, instanceRow);
 
     const payload: Record<string, any> = {
       company_id: ctx.companyId,
-      user_id: ctx.context?.card?.owner_id || null,
+      ...(resolvedUserId ? { user_id: resolvedUserId } : {}),
       numero,
       ...(isGroup ? { grupo_jid: rawDest } : {}),
       contato_nome: ctx.context?.card?.nome || null,
@@ -994,6 +1025,18 @@ registerNode({
           provider: "oficial_meta",
           contactId: target.destination,
         });
+        let resolvedMetaImageUrl = imageUrl || undefined;
+        if (resolvedMetaImageUrl && resolvedMetaImageUrl.includes("/api/public/catalog-media")) {
+          try {
+            const { parseCatalogMediaUrl, resolveR2DownloadUrlAsync } = await import("@/lib/storage/r2.server");
+            const parsed = parseCatalogMediaUrl(resolvedMetaImageUrl);
+            if (parsed) {
+              resolvedMetaImageUrl = await resolveR2DownloadUrlAsync(parsed.storageKey, 3600, parsed.storageAccountId);
+            }
+          } catch {
+            // fallback sin imagen si falla firma R2
+          }
+        }
         const { metaWaSendInteractive } = await import("@/lib/meta-whatsapp.server");
         const metaRes = await metaWaSendInteractive({
           phoneNumberId: target.instanceRow.phone_number_id,
@@ -1002,7 +1045,7 @@ registerNode({
           title: title || undefined,
           body,
           footer: footer || undefined,
-          imageUrl: imageUrl || undefined,
+          imageUrl: resolvedMetaImageUrl,
           options,
         });
         messageId = (metaRes as any)?.id || (metaRes as any)?.messageId || null;
@@ -1246,7 +1289,22 @@ registerNode({
 
     const parts: string[] = [`*${product.nome}*`];
     if (config.includePrice && product.preco !== null && product.preco !== undefined && Number.isFinite(Number(product.preco))) {
-      parts.push(`💰 ${Number(product.preco).toFixed(2)}`);
+      let currencyPrefix = "$";
+      try {
+        const { data: compCurrency } = await (supabaseAdmin as any)
+          .from("company")
+          .select("moeda")
+          .eq("id", ctx.companyId)
+          .maybeSingle();
+        const code = String(compCurrency?.moeda || "USD").toUpperCase();
+        if (code === "BRL") currencyPrefix = "R$ ";
+        else if (code === "EUR") currencyPrefix = "€";
+        else if (code === "VES" || code === "BS") currencyPrefix = "Bs. ";
+        else currencyPrefix = "$";
+      } catch {
+        // default "$"
+      }
+      parts.push(`💰 ${currencyPrefix}${Number(product.preco).toFixed(2)}`);
     }
     if (config.includeDescription && product.descricao) {
       parts.push(String(product.descricao).trim());
@@ -1408,9 +1466,11 @@ registerNode({
       const shouldPause = config.mode === "pause";
 
       try {
+        const fallbackUserId = await resolveAutomationFallbackUserId(ctx);
         await (supabaseAdmin as any).from("contact_pause").upsert(
           {
             company_id: ctx.companyId,
+            ...(fallbackUserId ? { user_id: fallbackUserId } : {}),
             numero: String(conversationId),
             pausado: shouldPause,
             pausado_por: shouldPause ? "workflow_toggle_ai_pause" : "workflow_toggle_ai_resume",
@@ -1700,9 +1760,11 @@ registerNode({
 
       // Pausar también en contact_pause para consistencia operativa
       try {
+        const fallbackUserId = await resolveAutomationFallbackUserId(ctx);
         await (supabaseAdmin as any).from("contact_pause").upsert(
           {
             company_id: ctx.companyId,
+            ...(fallbackUserId ? { user_id: fallbackUserId } : {}),
             numero: ctx.externalConversationId,
             pausado: true,
             pausado_por: "workflow_route_to_human",
@@ -1826,7 +1888,7 @@ registerNode({
       const isUuid = UUID_REGEX.test(String(preferredId));
       let prefQuery = (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id, company_id, instance_name, instance_token, provider, status, paused")
+        .select("id, company_id, user_id, instance_name, instance_token, provider, status, paused")
         .eq("company_id", ctx.companyId)
         .ilike("provider", "%telegram%");
       prefQuery = isUuid ? prefQuery.eq("id", preferredId) : prefQuery.eq("instance_name", preferredId);
@@ -1846,7 +1908,7 @@ registerNode({
       // Fallback: buscar la conexión de Telegram Business activa más reciente de la empresa
       const { data: fallbackRow } = await (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id, company_id, instance_name, instance_token, provider, status, paused")
+        .select("id, company_id, user_id, instance_name, instance_token, provider, status, paused")
         .eq("company_id", ctx.companyId)
         .ilike("provider", "%telegram%")
         .in("status", ["connected", "ativo", "open", "ready"])
@@ -2008,9 +2070,11 @@ registerNode({
       }
 
       try {
+        const fallbackUserId = await resolveAutomationFallbackUserId(ctx);
         await (supabaseAdmin as any).from("contact_pause").upsert(
           {
             company_id: ctx.companyId,
+            ...(fallbackUserId ? { user_id: fallbackUserId } : {}),
             numero: ctx.externalConversationId,
             pausado: true,
             pausado_por: "workflow_telegram_route_to_human",

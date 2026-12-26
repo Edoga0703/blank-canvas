@@ -255,8 +255,9 @@ export async function metaWaSendInteractive(params: {
   replyToExternalMessageId?: string | null;
 }) {
   const opts = params.options || [];
-  if (opts.length === 0) {
-    throw new Error("metaWaSendInteractive requiere al menos 1 opción");
+  const safeBody = String(params.body || "").trim();
+  if (opts.length === 0 || !safeBody) {
+    throw new Error("metaWaSendInteractive requiere texto y al menos 1 opción");
   }
 
   const allQuickReply = opts.every((o) => !o.type || o.type === "quick_reply");
@@ -264,6 +265,13 @@ export async function metaWaSendInteractive(params: {
     opts.length === 1 &&
     opts[0].type === "url" &&
     /^https:\/\//i.test(String(opts[0].url || "").trim());
+
+  // Meta Cloud API rechaza botones reply duplicados tras recortar a 20 caracteres (#131009).
+  // Si hay colisión en 20 chars pero no en 24 chars, escalamos limpiamente a lista interactiva.
+  const buttonTitles20 = opts.map((o) => String(o.label || o.id).trim().slice(0, 20));
+  const buttonTitlesUnique20 = new Set(buttonTitles20.map((t) => t.toLowerCase())).size === opts.length;
+  const rowTitles24 = opts.map((o) => String(o.label || o.id).trim().slice(0, 24));
+  const rowTitlesUnique24 = new Set(rowTitles24.map((t) => t.toLowerCase())).size === opts.length;
 
   let interactive: Record<string, any>;
 
@@ -276,17 +284,17 @@ export async function metaWaSendInteractive(params: {
         : params.title
           ? { header: { type: "text", text: params.title.slice(0, 60) } }
           : {}),
-      body: { text: params.body.slice(0, 1024) },
+      body: { text: safeBody.slice(0, 1024) },
       ...(params.footer ? { footer: { text: params.footer.slice(0, 60) } } : {}),
       action: {
         name: "cta_url",
         parameters: {
-          display_text: String(opt.label || "Abrir").slice(0, 20),
+          display_text: String(opt.label || "Abrir").trim().slice(0, 20),
           url: String(opt.url).trim(),
         },
       },
     };
-  } else if (allQuickReply && opts.length <= 3) {
+  } else if (allQuickReply && opts.length <= 3 && buttonTitlesUnique20) {
     interactive = {
       type: "button",
       ...(params.imageUrl && /^https:\/\//i.test(params.imageUrl)
@@ -294,32 +302,32 @@ export async function metaWaSendInteractive(params: {
         : params.title
           ? { header: { type: "text", text: params.title.slice(0, 60) } }
           : {}),
-      body: { text: params.body.slice(0, 1024) },
+      body: { text: safeBody.slice(0, 1024) },
       ...(params.footer ? { footer: { text: params.footer.slice(0, 60) } } : {}),
       action: {
-        buttons: opts.map((o) => ({
+        buttons: opts.map((o, idx) => ({
           type: "reply",
           reply: {
             id: String(o.id).slice(0, 256),
-            title: String(o.label || o.id).slice(0, 20),
+            title: buttonTitles20[idx],
           },
         })),
       },
     };
-  } else if (allQuickReply) {
+  } else if (allQuickReply && rowTitlesUnique24) {
     interactive = {
       type: "list",
       ...(params.title ? { header: { type: "text", text: params.title.slice(0, 60) } } : {}),
-      body: { text: params.body.slice(0, 1024) },
+      body: { text: safeBody.slice(0, 1024) },
       ...(params.footer ? { footer: { text: params.footer.slice(0, 60) } } : {}),
       action: {
         button: String(params.listButtonText || "Ver opciones").slice(0, 20),
         sections: [
           {
             title: String(params.title || "Opciones").slice(0, 24),
-            rows: opts.slice(0, 10).map((o) => ({
+            rows: opts.slice(0, 10).map((o, idx) => ({
               id: String(o.id).slice(0, 200),
-              title: String(o.label || o.id).slice(0, 24),
+              title: rowTitles24[idx],
             })),
           },
         ],

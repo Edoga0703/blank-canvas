@@ -678,6 +678,11 @@ async function persistMessage(
 
         const isUntranscribedAudio = isAudio && (!event.text || !event.text.trim() || summaryText === "[ÁUDIO]");
 
+        const interactiveReplyId =
+          (event.raw as any)?.interactive?.button_reply?.id ||
+          (event.raw as any)?.interactive?.list_reply?.id ||
+          null;
+
         const { recordInboundAutomationEvent } = await import("@/lib/automations/inbound-events.server");
         await recordInboundAutomationEvent({
           companyId: connection.company_id,
@@ -690,6 +695,7 @@ async function persistMessage(
             messageId: message.id,
             phone: event.phone,
             text: summaryText,
+            interactiveReplyId: interactiveReplyId ? String(interactiveReplyId) : null,
             channel: connection.channel,
             instanceId: connection.id,
             provider: connection.provider,

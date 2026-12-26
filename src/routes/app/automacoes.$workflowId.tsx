@@ -554,10 +554,20 @@ function AutomacaoCanvasInner() {
     [nodes, edges, autoLang, currency, setNodes, setEdges, pushSnapshot, tr]
   );
 
-  // Validación en vivo del grafo para resaltar nodos con errores antes de publicar
+  // Validación en vivo del grafo (firma estructural sin coordenadas x/y para no recalcular en cada frame al arrastrar)
+  const validationStructureKey = useMemo(
+    () =>
+      JSON.stringify({
+        n: nodes.map((n) => [n.id, n.data?.type, n.data?.name, n.data?.config]),
+        e: edges.map((e) => [e.id, e.source, e.sourceHandle || "next", e.target]),
+      }),
+    [nodes, edges]
+  );
+
   const validationReport = useMemo(
     () => validateCanvasWorkflow(nodes, edges, autoLang),
-    [nodes, edges, autoLang]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [validationStructureKey, autoLang]
   );
 
   const nodeNameMap = useMemo(() => {

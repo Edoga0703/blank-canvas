@@ -220,15 +220,39 @@ export async function handoffToAi(params: {
       .neq("instance_id", scopedInstanceId)
       .in("owner_kind", ["human", "workflow"]);
 
+    let fallbackUserId: string | null = null;
+    try {
+      const { data: comp } = await (supabaseAdmin as any)
+        .from("company")
+        .select("created_by")
+        .eq("id", companyId)
+        .maybeSingle();
+      fallbackUserId = comp?.created_by || null;
+      if (!fallbackUserId) {
+        const { data: member } = await (supabaseAdmin as any)
+          .from("company_user")
+          .select("user_id")
+          .eq("company_id", companyId)
+          .eq("ativo", true)
+          .limit(1)
+          .maybeSingle();
+        fallbackUserId = member?.user_id || null;
+      }
+    } catch {
+      // best-effort
+    }
+
     await (supabaseAdmin as any)
       .from("contact_pause")
       .upsert(
         {
           company_id: companyId,
+          ...(fallbackUserId ? { user_id: fallbackUserId } : {}),
           numero: externalConversationId,
           pausado: false,
           pausado_por: "workflow_handoff_to_ai",
           pausado_em: nowIso,
+          updated_at: nowIso,
         },
         { onConflict: "company_id,numero" },
       );

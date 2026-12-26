@@ -104,4 +104,30 @@ describe("Phase 5 — Native Channels, Commercial Nodes & Cooldown", () => {
     expect((report.nodeErrors.q1 || []).length).toBe(1);
     expect((report.nodeErrors.tg1 || []).length).toBe(1);
   });
+
+  it("validateCanvasWorkflow accepts legacy media url and interactive body/buttons aliases without blocking publish", () => {
+    const report = validateCanvasWorkflow(
+      [
+        { id: "t1", type: "triggerNode", position: { x: 0, y: 0 }, data: { type: "messaging.inbound_received", config: {} } } as any,
+        { id: "m1", type: "actionNode", position: { x: 100, y: 0 }, data: { type: "messaging.send_media", config: { url: "https://cdn.example.com/a.jpg" } } } as any,
+        {
+          id: "i1",
+          type: "interactiveNode",
+          position: { x: 200, y: 0 },
+          data: {
+            type: "messaging.send_interactive",
+            config: { body: "Elige una", buttons: [{ id: "opt_1", title: "Ventas" }] },
+          },
+        } as any,
+      ],
+      [
+        { id: "e1", source: "t1", target: "m1", sourceHandle: "next" } as any,
+        { id: "e2", source: "m1", target: "i1", sourceHandle: "next" } as any,
+      ],
+      "es"
+    );
+
+    expect(report.valid).toBe(true);
+    expect(Object.keys(report.nodeErrors)).toHaveLength(0);
+  });
 });

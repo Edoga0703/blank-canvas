@@ -128,7 +128,7 @@ export function validateCanvasWorkflow(
       );
     }
 
-    if (type === "messaging.send_media" && !String(cfg.mediaUrl || "").trim()) {
+    if (type === "messaging.send_media" && !String(cfg.mediaUrl || cfg.url || "").trim()) {
       addNodeError(
         n.id,
         msg(lang, "Falta la URL o archivo multimedia.", "Falta a URL ou arquivo de mídia.", "Media URL or file is required.")
@@ -157,20 +157,24 @@ export function validateCanvasWorkflow(
     }
 
     if (type === "messaging.send_interactive") {
-      if (!String(cfg.bodyText || "").trim()) {
+      if (!String(cfg.bodyText || cfg.body || "").trim()) {
         addNodeError(
           n.id,
           msg(lang, "El mensaje del menú interactivo está vacío.", "A mensagem do menu interativo está vazia.", "Interactive menu message is empty.")
         );
       }
-      const opts = Array.isArray(cfg.options) ? cfg.options : [];
+      const opts = Array.isArray(cfg.options)
+        ? cfg.options
+        : Array.isArray(cfg.buttons)
+          ? cfg.buttons
+          : [];
       if (opts.length === 0) {
         addNodeError(
           n.id,
           msg(lang, "Agrega al menos 1 opción al menú.", "Adicione ao menos 1 opção ao menu.", "Add at least 1 menu option.")
         );
       }
-      if (opts.some((o: any) => String(o?.label || "").trim().length > 24)) {
+      if (opts.some((o: any) => String(o?.label || o?.title || "").trim().length > 24)) {
         addNodeError(
           n.id,
           msg(
@@ -203,6 +207,8 @@ export function validateCanvasWorkflow(
     if (
       (type === "messaging.send_text" ||
         type === "messaging.send_media" ||
+        type === "messaging.send_interactive" ||
+        type === "messaging.collect_input" ||
         type === "messaging.send_template" ||
         type === "messaging.send_catalog_product" ||
         type === "messaging.send_quick_reply" ||

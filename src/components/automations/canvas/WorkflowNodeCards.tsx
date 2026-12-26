@@ -31,6 +31,7 @@ import {
   Radio,
   Send,
   Share2,
+  ShoppingBag,
   Shuffle,
   Sparkles,
   Tag,
@@ -40,6 +41,7 @@ import {
   UserPlus,
   Webhook,
   X,
+  Zap,
 } from "lucide-react";
 
 export function resolveReactFlowNodeType(type: string): string {
@@ -263,12 +265,15 @@ const ActionNodeCard = memo(function ActionNodeCard({ data, id, selected }: Node
   const isHttpWebhook = type === "http.webhook";
   const isAiExtract = type === "ai.extract_fields";
   const isMetaCapi = type === "meta.capi_event";
+  const isCatalogProduct = type === "messaging.send_catalog_product";
+  const isQuickReply = type === "messaging.send_quick_reply";
+  const isToggleAi = type === "messaging.toggle_ai_agent";
   const isTerminal = isHuman || isTgHuman;
 
   return (
     <div
       className={`border bg-card rounded-2xl p-4 shadow-sm w-72 text-xs space-y-2 relative group transition-all border-t-4 ${
-        isTerminal ? "border-t-rose-500" : isAi ? "border-t-indigo-500" : "border-t-emerald-500"
+        isTerminal ? "border-t-rose-500" : isAi || isToggleAi ? "border-t-indigo-500" : "border-t-emerald-500"
       } ${
         errors?.length
           ? "border-rose-500 ring-2 ring-rose-500/30"
@@ -308,6 +313,9 @@ const ActionNodeCard = memo(function ActionNodeCard({ data, id, selected }: Node
           {isHttpWebhook && <Globe className="size-4 text-cyan-600 shrink-0" />}
           {isAiExtract && <BrainCircuit className="size-4 text-purple-600 shrink-0" />}
           {isMetaCapi && <TrendingUp className="size-4 text-emerald-600 shrink-0" />}
+          {isCatalogProduct && <ShoppingBag className="size-4 text-emerald-600 shrink-0" />}
+          {isQuickReply && <Zap className="size-4 text-amber-500 shrink-0" />}
+          {isToggleAi && <Bot className="size-4 text-indigo-600 shrink-0" />}
           <span className="truncate">{String(data.name || tr("Acción", "Ação", "Action"))}</span>
         </div>
         {isTerminal ? (
@@ -372,7 +380,19 @@ const ActionNodeCard = memo(function ActionNodeCard({ data, id, selected }: Node
                                                   )
                                                 : isMetaCapi
                                                   ? `Meta CAPI: ${cfg.eventName || "Lead"} (${cfg.currency || getSavedCurrency()} ${cfg.valueTemplate ?? 0})`
-                                                  : tr("Acción configurada", "Ação configurada", "Configured action")}
+                                                  : isCatalogProduct
+                                                    ? cfg.productId
+                                                      ? tr("Enviar ficha de producto del catálogo", "Enviar ficha de produto do catálogo", "Send catalog product card")
+                                                      : tr("Selecciona un producto...", "Selecione um produto...", "Select a product...")
+                                                    : isQuickReply
+                                                      ? cfg.quickReplyId
+                                                        ? tr("Enviar respuesta rápida guardada", "Enviar resposta rápida salva", "Send saved quick reply")
+                                                        : tr("Selecciona una respuesta rápida...", "Selecione uma resposta rápida...", "Select a quick reply...")
+                                                      : isToggleAi
+                                                        ? cfg.mode === "resume"
+                                                          ? tr("Reanudar Agente IA (continúa el flujo)", "Retomar Agente IA (continua o fluxo)", "Resume AI Agent (flow continues)")
+                                                          : tr("Pausar Agente IA (continúa el flujo)", "Pausar Agente IA (continua o fluxo)", "Pause AI Agent (flow continues)")
+                                                        : tr("Acción configurada", "Ação configurada", "Configured action")}
       </p>
 
       {!isTerminal ? (
@@ -640,9 +660,12 @@ const InteractiveNodeCard = memo(function InteractiveNodeCard({ data, id, select
   const cfg = (data.config as any) || {};
   const options = Array.isArray(cfg.options) && cfg.options.length > 0
     ? cfg.options
-    : [{ id: "opt_1", label: tr("Opción 1", "Opção 1", "Option 1") }, { id: "opt_2", label: tr("Opción 2", "Opção 2", "Option 2") }];
+    : Array.isArray(cfg.buttons) && cfg.buttons.length > 0
+      ? cfg.buttons
+      : [{ id: "opt_1", label: tr("Opción 1", "Opção 1", "Option 1") }, { id: "opt_2", label: tr("Opción 2", "Opção 2", "Option 2") }];
+  const hasQuickReply = options.some((o: any) => !o?.type || o.type === "quick_reply");
   const updateNodeInternals = useUpdateNodeInternals();
-  const portsSig = options.map((item: any) => String(item.id || "")).join("|");
+  const portsSig = `${hasQuickReply ? "qr" : "cta"}:${options.map((item: any) => String(item.id || "")).join("|")}`;
   useEffect(() => {
     updateNodeInternals(id);
   }, [id, portsSig, updateNodeInternals]);
@@ -718,56 +741,92 @@ const InteractiveNodeCard = memo(function InteractiveNodeCard({ data, id, select
           </div>
         ))}
 
-        <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-500/5 border border-slate-200/50 dark:border-slate-800 text-muted-foreground">
-          <span className="text-[11px]">{tr("Otra respuesta (Fallback)", "Outra resposta (Fallback)", "Other reply (Fallback)")}</span>
-          <div className="flex items-center gap-1">
-            <Handle
-              type="source"
-              position={Position.Right}
-              id="fallback"
-              className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
-            />
-            {onAddNext && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAddNext(id, "fallback");
-                }}
-                className="size-4 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 flex items-center justify-center transition-colors"
-                title={tr("Conectar fallback", "Conectar fallback", "Connect fallback")}
-              >
-                <Plus className="size-2.5" />
-              </button>
-            )}
-          </div>
-        </div>
+        {hasQuickReply ? (
+          <>
+            <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-500/5 border border-slate-200/50 dark:border-slate-800 text-muted-foreground">
+              <span className="text-[11px]">{tr("Otra respuesta (Fallback)", "Outra resposta (Fallback)", "Other reply (Fallback)")}</span>
+              <div className="flex items-center gap-1">
+                <Handle
+                  type="source"
+                  position={Position.Right}
+                  id="fallback"
+                  className="!w-3.5 !h-3.5 !bg-slate-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+                />
+                {onAddNext && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddNext(id, "fallback");
+                    }}
+                    className="size-4 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 flex items-center justify-center transition-colors"
+                    title={tr("Conectar fallback", "Conectar fallback", "Connect fallback")}
+                  >
+                    <Plus className="size-2.5" />
+                  </button>
+                )}
+              </div>
+            </div>
 
-        <div className="pt-1 flex flex-col items-center">
-          <span className="text-[9px] font-semibold text-amber-600 tracking-wider uppercase mb-1">
-            {tr("Tiempo agotado", "Tempo esgotado", "Timeout")} ({cfg.timeoutMinutes || 60}m)
-          </span>
-        </div>
+            <div className="pt-1 flex flex-col items-center">
+              <span className="text-[9px] font-semibold text-amber-600 tracking-wider uppercase mb-1">
+                {tr("Tiempo agotado", "Tempo esgotado", "Timeout")} ({cfg.timeoutMinutes || 60}m)
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="pt-1 flex flex-col items-center">
+            <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 tracking-wider uppercase mb-1">
+              {tr("Siguiente paso (CTA sin espera)", "Próximo passo (CTA sem espera)", "Next step (CTA no wait)")}
+            </span>
+          </div>
+        )}
       </div>
 
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="timeout"
-        className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
-      />
-      {onAddNext && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onAddNext(id, "timeout");
-          }}
-          className="absolute -bottom-8 left-1/2 -translate-x-1/2 size-5 rounded-full bg-amber-600 text-white hover:bg-amber-700 flex items-center justify-center shadow-md transition-all z-10"
-          title={tr("Conectar rama de tiempo agotado", "Conectar ramo de timeout", "Connect timeout branch")}
-        >
-          <Plus className="size-3" />
-        </button>
+      {hasQuickReply ? (
+        <>
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="timeout"
+            className="!w-4 !h-4 !bg-amber-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+          />
+          {onAddNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddNext(id, "timeout");
+              }}
+              className="absolute -bottom-8 left-1/2 -translate-x-1/2 size-5 rounded-full bg-amber-600 text-white hover:bg-amber-700 flex items-center justify-center shadow-md transition-all z-10"
+              title={tr("Conectar rama de tiempo agotado", "Conectar ramo de timeout", "Connect timeout branch")}
+            >
+              <Plus className="size-3" />
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id="next"
+            className="!w-4 !h-4 !bg-indigo-500 !border-2 !border-white !z-20 hover:!ring-4 hover:!ring-indigo-400/40 cursor-crosshair rounded-full shadow-sm"
+          />
+          {onAddNext && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAddNext(id, "next");
+              }}
+              className="absolute -bottom-8 left-1/2 -translate-x-1/2 size-5 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 flex items-center justify-center shadow-md transition-all z-10"
+              title={tr("Agregar siguiente paso", "Adicionar próximo passo", "Add next step")}
+            >
+              <Plus className="size-3" />
+            </button>
+          )}
+        </>
       )}
     </div>
   );

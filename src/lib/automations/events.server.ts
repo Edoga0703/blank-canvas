@@ -266,7 +266,10 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
           }
         } else if (currentNode.type === "messaging.send_interactive") {
           const cfg = (currentNode.config || {}) as any;
-          const matched = matchInteractiveOption(payload.text || "", cfg.options || []);
+          const opts = Array.isArray(cfg.options) ? cfg.options : Array.isArray(cfg.buttons) ? cfg.buttons : [];
+          const matched =
+            (payload.interactiveReplyId ? matchInteractiveOption(String(payload.interactiveReplyId), opts) : null) ||
+            matchInteractiveOption(payload.text || "", opts);
 
           if (matched) {
             const outEdge = graph?.edges?.find(
@@ -847,35 +850,52 @@ export async function dispatchDomainEvent(event: DomainEvent): Promise<{ trigger
       }
 
       if (matches) {
-        // Reentrada y cooldown por contacto
+        // Reentrada y cooldown por contacto (alineado con arbitration.server.ts usando external_conversation_id o subject_id)
         const subjectId = payload.cardId || payload.phone || payload.externalConversationId || payload.senderId || payload.commentId;
+        const convKey = payload.externalConversationId || payload.phone || null;
+        const quoteOrVal = (v: unknown) => `"${String(v).replace(/["\\]/g, "")}"`;
         const cooldownMinutes = Number((graph.settings as any)?.cooldownMinutes || 0);
-        if (cooldownMinutes > 0 && subjectId) {
+        if (cooldownMinutes > 0 && (convKey || subjectId)) {
           const cutoffIso = new Date(Date.now() - cooldownMinutes * 60_000).toISOString();
-          const { data: recentExec } = await (supabaseAdmin as any)
+          let cooldownQuery = (supabaseAdmin as any)
             .from("automation_executions")
             .select("id, event_id")
             .eq("company_id", companyId)
             .eq("workflow_id", wf.id)
-            .eq("subject_id", String(subjectId))
             .neq("status", "cancelled")
             .gte("created_at", cutoffIso)
-            .limit(1)
-            .maybeSingle();
-
+            .limit(1);
+          if (convKey && subjectId && String(convKey) !== String(subjectId)) {
+            cooldownQuery = cooldownQuery.or(
+              `external_conversation_id.eq.${quoteOrVal(convKey)},subject_id.eq.${quoteOrVal(subjectId)}`
+            );
+          } else if (convKey) {
+            cooldownQuery = cooldownQuery.eq("external_conversation_id", String(convKey));
+          } else {
+            cooldownQuery = cooldownQuery.eq("subject_id", String(subjectId));
+          }
+          const { data: recentExec } = await cooldownQuery.maybeSingle();
           if (recentExec && recentExec.event_id !== event.id) continue;
         }
 
-        if (graph.settings?.reentry === "deny_while_active" && subjectId) {
-          const { data: activeExec } = await (supabaseAdmin as any)
+        if (graph.settings?.reentry === "deny_while_active" && (convKey || subjectId)) {
+          let activeQuery = (supabaseAdmin as any)
             .from("automation_executions")
             .select("id, event_id")
             .eq("company_id", companyId)
             .eq("workflow_id", wf.id)
-            .eq("subject_id", String(subjectId))
             .in("status", ["queued", "running", "waiting"])
-            .limit(1)
-            .maybeSingle();
+            .limit(1);
+          if (convKey && subjectId && String(convKey) !== String(subjectId)) {
+            activeQuery = activeQuery.or(
+              `external_conversation_id.eq.${quoteOrVal(convKey)},subject_id.eq.${quoteOrVal(subjectId)}`
+            );
+          } else if (convKey) {
+            activeQuery = activeQuery.eq("external_conversation_id", String(convKey));
+          } else {
+            activeQuery = activeQuery.eq("subject_id", String(subjectId));
+          }
+          const { data: activeExec } = await activeQuery.maybeSingle();
 
           if (activeExec && activeExec.event_id !== event.id) continue;
         }
