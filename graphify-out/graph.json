@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T00:56:19.201015+00:00",
+  "generated_at": "2026-12-26T01:09:04.213052+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1903,7 +1903,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.server.ts",
-      "bytes": 15923
+      "bytes": 19447
     },
     {
       "path": "src/lib/servicos.functions.ts",
@@ -2211,15 +2211,15 @@
     },
     {
       "path": "src/lib/automations/events.server.ts",
-      "bytes": 45356
+      "bytes": 46097
     },
     {
       "path": "src/lib/automations/arbitration.server.ts",
-      "bytes": 13481
+      "bytes": 15438
     },
     {
       "path": "src/lib/automations/schema.ts",
-      "bytes": 6881
+      "bytes": 6971
     },
     {
       "path": "src/lib/automations/conversation-control.server.ts",
@@ -2235,7 +2235,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 116059
+      "bytes": 132490
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2259,7 +2259,7 @@
     },
     {
       "path": "src/lib/automations/functions.ts",
-      "bytes": 104227
+      "bytes": 106491
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
@@ -2271,11 +2271,11 @@
     },
     {
       "path": "src/lib/automations/test-runner.server.ts",
-      "bytes": 16257
+      "bytes": 17542
     },
     {
       "path": "src/lib/automations/node-catalog.ts",
-      "bytes": 33409
+      "bytes": 35677
     },
     {
       "path": "src/lib/billing/normalize.ts",
@@ -2448,6 +2448,10 @@
     {
       "path": "src/lib/automations/__tests__/schema.test.ts",
       "bytes": 3257
+    },
+    {
+      "path": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
+      "bytes": 5847
     },
     {
       "path": "src/lib/automations/__tests__/queue.test.ts",
@@ -2635,7 +2639,7 @@
     },
     {
       "path": "src/routes/app/automacoes.$workflowId.tsx",
-      "bytes": 76621
+      "bytes": 77984
     },
     {
       "path": "src/routes/app/campanhas.tsx",
@@ -3835,7 +3839,7 @@
     },
     {
       "path": "src/components/automations/inspector/CoreNodeInspectors.tsx",
-      "bytes": 102217
+      "bytes": 111779
     },
     {
       "path": "src/components/automations/inspector/ExtendedNodeInspectors.tsx",
@@ -3847,7 +3851,7 @@
     },
     {
       "path": "src/components/automations/canvas/workflow-validation.ts",
-      "bytes": 8281
+      "bytes": 8974
     },
     {
       "path": "src/components/automations/preview/PhonePreviewSimulator.tsx",
@@ -13717,6 +13721,14 @@
     },
     {
       "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/meta-response-window.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/dapi.server"
     },
     {
@@ -13730,6 +13742,22 @@
     {
       "source": "src/lib/automations/registry.server.ts",
       "target": "./http-security.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/wa-dispatch.server"
     },
     {
       "source": "src/lib/automations/registry.server.ts",
@@ -14574,6 +14602,26 @@
     {
       "source": "src/lib/automations/__tests__/schema.test.ts",
       "target": "../schema"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
+      "target": "../registry.server"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
+      "target": "../schema"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
+      "target": "../test-runner.server"
+    },
+    {
+      "source": "src/lib/automations/__tests__/phase5-commercial-scale.test.ts",
+      "target": "../../../components/automations/canvas/workflow-validation"
     },
     {
       "source": "src/lib/automations/__tests__/queue.test.ts",
