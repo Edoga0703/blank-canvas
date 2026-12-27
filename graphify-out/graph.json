@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T23:40:28.713691+00:00",
+  "generated_at": "2026-12-27T00:39:48.692237+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1275,7 +1275,7 @@
     },
     {
       "path": "src/lib/conversas-helpers.ts",
-      "bytes": 9265
+      "bytes": 9692
     },
     {
       "path": "src/lib/sentimento.functions.ts",
@@ -1439,7 +1439,7 @@
     },
     {
       "path": "src/lib/dapi.server.ts",
-      "bytes": 65468
+      "bytes": 65827
     },
     {
       "path": "src/lib/audio-remux.server.ts",
@@ -1599,7 +1599,7 @@
     },
     {
       "path": "src/lib/crm-lead-analyzer.server.ts",
-      "bytes": 36764
+      "bytes": 36796
     },
     {
       "path": "src/lib/comercial-range.ts",
@@ -1623,7 +1623,7 @@
     },
     {
       "path": "src/lib/ai-pool.server.ts",
-      "bytes": 14490
+      "bytes": 15111
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -2403,7 +2403,7 @@
     },
     {
       "path": "src/lib/__tests__/conversas-helpers.test.ts",
-      "bytes": 8573
+      "bytes": 9348
     },
     {
       "path": "src/lib/__tests__/cleanup-telemetry.test.ts",
@@ -2623,7 +2623,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 152613
+      "bytes": 153293
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -3259,11 +3259,11 @@
     },
     {
       "path": "src/components/automacoes/template-config-modal.tsx",
-      "bytes": 23871
+      "bytes": 23971
     },
     {
       "path": "src/components/automacoes/quick-rules-modal.tsx",
-      "bytes": 85234
+      "bytes": 85516
     },
     {
       "path": "src/components/automacoes/workflow-templates-gallery.tsx",
@@ -3695,11 +3695,11 @@
     },
     {
       "path": "src/components/conversas/chat-thread-body.tsx",
-      "bytes": 8978
+      "bytes": 8965
     },
     {
       "path": "src/components/conversas/chat-details-sidebar.tsx",
-      "bytes": 6961
+      "bytes": 7117
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
@@ -3723,7 +3723,7 @@
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 52448
+      "bytes": 52416
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
@@ -3739,7 +3739,7 @@
     },
     {
       "path": "src/components/conversas/conversas-dialogs.tsx",
-      "bytes": 16533
+      "bytes": 17124
     },
     {
       "path": "src/components/plugins/ia-resumo-panel.tsx",
