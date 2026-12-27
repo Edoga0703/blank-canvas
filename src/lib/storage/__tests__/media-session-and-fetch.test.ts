@@ -69,6 +69,13 @@ describe("media-session.server (HttpOnly media cookie)", () => {
     const clear = buildClearMediaSessionCookie({ secure: true });
     expect(clear).toContain("Max-Age=0");
     expect(clear).toContain("Path=/api/public/");
+
+    // Regresión corregida: cookie con percent-encoding malformado debe retornar null, nunca lanzar URIError (HTTP 500)
+    expect(extractCookieValue(`${MEDIA_SESSION_COOKIE_NAME}=%E0%A4%A`, MEDIA_SESSION_COOKIE_NAME)).toBeNull();
+    const badReq = new Request("https://capiconversa.com/api/public/chat-media?id=test", {
+      headers: { Cookie: `${MEDIA_SESSION_COOKIE_NAME}=%E0%A4%A` },
+    });
+    expect(verifyMediaSessionFromRequest(badReq)).toBeNull();
   });
 });
 

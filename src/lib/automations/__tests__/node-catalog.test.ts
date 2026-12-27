@@ -29,10 +29,13 @@ describe("node-catalog.ts (V22B)", () => {
     expect(AUTOMATION_NODE_CATALOG.some((n) => n.type === "crm.move_card_stage")).toBe(false);
   });
 
-  it("includes all 12 newly exposed nodes and matches registry.server.ts", () => {
+  it("verifies EVERY one of the 48 catalog nodes exists in registry.server.ts and includes the 12 newly exposed nodes", () => {
     for (const type of NEWLY_EXPOSED_12) {
       expect(AUTOMATION_NODE_CATALOG.some((n) => n.type === type)).toBe(true);
-      expect(getNodeDefinition(type)).toBeDefined();
+    }
+    for (const item of AUTOMATION_NODE_CATALOG) {
+      const def = getNodeDefinition(item.type);
+      expect(def, `Catalog node missing in registry.server.ts: ${item.type}`).toBeDefined();
     }
   });
 

@@ -83,9 +83,32 @@ describe("Flows Phase 1 & Phase 2 Core Fixes", () => {
       }),
     );
     expect(res.kind === "next" && res.port).toBe("branch_1");
+
+    // Empty contains must NOT match in condition.router either (consistent with if_else & simulator)
+    const emptyRouter = await def!.execute(
+      {
+        companyId: "c1",
+        executionId: "e1",
+        workflowId: "w1",
+        versionId: "v1",
+        nodeId: "n1",
+        context: { trigger: { text: "hola" } },
+      } as any,
+      def!.configSchema.parse({
+        branches: [
+          {
+            id: "branch_empty",
+            label: "Vacío",
+            logic: "AND",
+            rules: [{ variable: "trigger.text", operator: "contains", value: "" }],
+          },
+        ],
+      }),
+    );
+    expect(emptyRouter.kind === "next" && emptyRouter.port).toBe("else");
   });
 
-  it("validateAndNormalizeAiGraph blocks cycles >= 2, blocks http.webhook, localizes Spanish defaults and disables stopOnContactReply for conversational flows", () => {
+  it("validateAndNormalizeAiGraph blocks cycles >= 2, blocks http.webhook/webhook.inbound, localizes Spanish defaults and disables stopOnContactReply for conversational flows", () => {
     const cyclic = validateAndNormalizeAiGraph({
       name: "Ciclico",
       graph: {
@@ -103,6 +126,41 @@ describe("Flows Phase 1 & Phase 2 Core Fixes", () => {
       },
     });
     expect(cyclic.ok).toBe(false);
+    if (!cyclic.ok) {
+      expect(cyclic.errors.join(" ")).toMatch(/ciclo|bucle/i);
+    }
+
+    const withWebhook = validateAndNormalizeAiGraph({
+      name: "Con HTTP Webhook",
+      graph: {
+        schemaVersion: 1,
+        nodes: [
+          { id: "n1", type: "messaging.inbound_received", name: "T", version: 1, position: { x: 0, y: 0 }, config: {} },
+          { id: "n2", type: "http.webhook", name: "Call", version: 1, position: { x: 0, y: 0 }, config: { url: "https://example.com" } },
+        ],
+        edges: [{ id: "e1", source: "n1", sourcePort: "next", target: "n2", targetPort: "input" }],
+      },
+    });
+    expect(withWebhook.ok).toBe(false);
+    if (!withWebhook.ok) {
+      expect(withWebhook.errors.join(" ")).toMatch(/http\.webhook|seguridad|bloqueado|prohibid/i);
+    }
+
+    const withInboundWebhook = validateAndNormalizeAiGraph({
+      name: "Con Inbound Webhook",
+      graph: {
+        schemaVersion: 1,
+        nodes: [
+          { id: "n1", type: "webhook.inbound", name: "WH", version: 1, position: { x: 0, y: 0 }, config: {} },
+          { id: "n2", type: "messaging.send_text", name: "A", version: 1, position: { x: 0, y: 0 }, config: { text: "Hola" } },
+        ],
+        edges: [{ id: "e1", source: "n1", sourcePort: "next", target: "n2", targetPort: "input" }],
+      },
+    });
+    expect(withInboundWebhook.ok).toBe(false);
+    if (!withInboundWebhook.ok) {
+      expect(withInboundWebhook.errors.join(" ")).toMatch(/webhook\.inbound|seguridad|bloqueado|prohibid/i);
+    }
 
     const interactive = validateAndNormalizeAiGraph(
       {
@@ -119,7 +177,7 @@ describe("Flows Phase 1 & Phase 2 Core Fixes", () => {
               position: { x: 0, y: 0 },
               config: {
                 bodyText: "Elige una opción:",
-                options: [{ id: "opt_1", label: "Ver planes", kind: "quick_reply" }],
+                options: [{ id: "opt_1", label: "Ver planes", type: "quick_reply" }],
               },
             },
             { id: "n3", type: "messaging.send_text", name: "Planes", version: 1, position: { x: 0, y: 0 }, config: { text: "Planes aquí" } },

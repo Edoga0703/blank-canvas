@@ -4,6 +4,7 @@ import { createCompanyRealtimeHub } from "../company-realtime-hub";
 function createMockSupabase() {
   const channels: Array<{
     name: string;
+    api: any;
     handlers: Array<{ opts: any; cb: (p: any) => void }>;
     statusCb?: (s: string) => void;
   }> = [];
@@ -11,28 +12,28 @@ function createMockSupabase() {
 
   const client = {
     channel(name: string) {
+      const api: any = {};
       const rec = {
         name,
+        api,
         handlers: [] as Array<{ opts: any; cb: (p: any) => void }>,
         statusCb: undefined as ((s: string) => void) | undefined,
       };
-      channels.push(rec);
-      const api: any = {
-        on(_kind: string, opts: any, cb: (p: any) => void) {
-          rec.handlers.push({ opts, cb });
-          return api;
-        },
-        subscribe(cb?: (s: string) => void) {
-          rec.statusCb = cb;
-          return api;
-        },
+      api.on = (_kind: string, opts: any, cb: (p: any) => void) => {
+        rec.handlers.push({ opts, cb });
+        return api;
       };
+      api.subscribe = (cb?: (s: string) => void) => {
+        rec.statusCb = cb;
+        return api;
+      };
+      channels.push(rec);
       return api;
     },
     removeChannel(ch: any) {
-      const idx = channels.findIndex((c) => c.statusCb !== undefined || true);
-      if (idx >= 0) removed.push(channels[idx]?.name ?? "unknown");
-      void ch;
+      const idx = channels.findIndex((c) => c.api === ch);
+      if (idx < 0) throw new Error("removeChannel called with unknown channel reference");
+      removed.push(channels[idx].name);
     },
   };
 
@@ -146,9 +147,56 @@ describe("company-realtime-hub", () => {
     hub.resetCompanyHub("comp-A");
     expect(hub._activeChannelCount()).toBe(1);
     expect(hub.getCompanyHubStatus("comp-A")).toBe("CLOSED");
+    expect(mock.removed).toEqual(["company-hub:comp-A"]);
 
     hub.resetCompanyHub();
     expect(hub._activeChannelCount()).toBe(0);
+    expect(mock.removed).toEqual(["company-hub:comp-A", "company-hub:comp-B"]);
+  });
+
+  it("enforces multi-tenant company_id filter on every subscription, filters event types, and handles channel init errors", () => {
+    const mock = createMockSupabase();
+    const hub = createCompanyRealtimeHub(mock.client, 0);
+
+    const insertOnly = vi.fn();
+    const deleteOnly = vi.fn();
+    const u1 = hub.subscribeCompanyTable("comp-tenant-9", "mensagens", insertOnly, ["INSERT"]);
+    const u2 = hub.subscribeCompanyTable("comp-tenant-9", "crm_cards", deleteOnly, ["DELETE"]);
+
+    // Every postgres_changes listener MUST include the strict company_id tenant filter
+    expect(mock.channels[0].handlers.length).toBeGreaterThanOrEqual(8);
+    for (const h of mock.channels[0].handlers) {
+      expect(h.opts.filter).toBe("company_id=eq.comp-tenant-9");
+    }
+
+    // UPDATE must NOT trigger an INSERT-only listener
+    mock.emit("comp-tenant-9", "mensagens", "UPDATE", { id: "m1", status_envio: "lido" });
+    expect(insertOnly).not.toHaveBeenCalled();
+
+    // DELETE populates `old` and reaches DELETE listener
+    mock.emit("comp-tenant-9", "crm_cards", "DELETE", { id: "c1", numero: "58412" });
+    expect(deleteOnly).toHaveBeenCalledTimes(1);
+    expect(deleteOnly).toHaveBeenCalledWith(
+      expect.objectContaining({ table: "crm_cards", eventType: "DELETE", old: { id: "c1", numero: "58412" } }),
+    );
+    u1();
+    u2();
+
+    // Synchronous client.channel() failure degrades gracefully to CHANNEL_ERROR
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const brokenHub = createCompanyRealtimeHub(
+      {
+        channel: () => {
+          throw new Error("ws unavailable");
+        },
+        removeChannel: vi.fn(),
+      },
+      0,
+    );
+    const uBroken = brokenHub.subscribeCompanyTable("comp-err", "mensagens", vi.fn());
+    expect(brokenHub.getCompanyHubStatus("comp-err")).toBe("CHANNEL_ERROR");
+    uBroken();
+    warnSpy.mockRestore();
   });
 
   it("notifies status transitions (next, prev) accurately for adaptive reconnect", () => {

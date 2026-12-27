@@ -2821,8 +2821,8 @@ registerNode({
       }
 
       const strActual = String(actualRaw ?? "").toLowerCase();
-      if (rule.operator === "contains") return strActual.includes(targetVal);
-      if (rule.operator === "not_contains") return !strActual.includes(targetVal);
+      if (rule.operator === "contains") return targetVal !== "" && strActual.includes(targetVal);
+      if (rule.operator === "not_contains") return targetVal !== "" && !strActual.includes(targetVal);
       if (rule.operator === "starts_with") return strActual.trim().startsWith(targetVal);
       if (rule.operator === "equals") return strActual.trim() === targetVal;
       if (rule.operator === "not_equals") return strActual.trim() !== targetVal;

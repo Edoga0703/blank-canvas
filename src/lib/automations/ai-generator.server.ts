@@ -276,7 +276,7 @@ export async function generateWorkflowWithAi(params: {
   const configExamples = [
     `- messaging.inbound_received: { "channels": ["${targetChannel}"], "keywords": ["precio"], "conversationType": "direct" }`,
     `- messaging.send_text: { "text": "Hola {{lead_name}}, ...", "connectionPolicy": "same_as_trigger" }`,
-    `- messaging.send_interactive: { "bodyText": "Elige:", "options": [{ "id": "opt_1", "label": "Planes (<=24 chars)", "kind": "quick_reply" }], "timeoutMinutes": 60 } (puertos: cada option.id, "fallback", "timeout")`,
+    `- messaging.send_interactive: { "bodyText": "Elige:", "options": [{ "id": "opt_1", "label": "Planes (<=24 chars)", "type": "quick_reply" }], "timeoutMinutes": 60 } (puertos: cada option.id, "fallback", "timeout")`,
     `- messaging.collect_input: { "promptText": "¿Tu correo?", "fieldName": "email", "validation": "email", "timeoutMinutes": 60 } (puertos: "valid", "invalid", "timeout")`,
     `- messaging.wait_for_reply: { "timeoutMinutes": 60 } (puertos: "reply", "timeout")`,
     `- condition.if_else: { "variable": "trigger.text", "operator": "contains", "value": "precio" } (puertos: "true", "false")`,

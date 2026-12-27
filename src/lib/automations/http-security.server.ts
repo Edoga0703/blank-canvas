@@ -96,10 +96,11 @@ export async function assertSafeWebhookUrlWithDns(
         }
       );
       if (!res.ok) continue;
-      verifiedResponses += 1;
       const payload = (await res.json()) as {
         Answer?: Array<{ type?: number; data?: string }>;
       };
+      if (!payload || typeof payload !== "object") continue;
+      verifiedResponses += 1;
       for (const ans of payload.Answer || []) {
         if ((ans.type === 1 || ans.type === 28) && ans.data && isPrivateIpAddress(ans.data)) {
           throw new Error(

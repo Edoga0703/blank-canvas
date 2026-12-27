@@ -50,11 +50,26 @@ describe("buildChatMediaHeaders (PDF iframe CSP, legacy MIME & XSS isolation)", 
     }
   });
 
-  it("respeta downloadName como attachment codificado", () => {
+  it("respeta downloadName como attachment codificado, aisla caché por tenant y aplica fallbackMime/.ogg/.webp", () => {
     const h = buildChatMediaHeaders({
       rawMime: "application/pdf",
       downloadName: "factura cliente.pdf",
     });
     expect(h.get("Content-Disposition")).toBe('attachment; filename="factura%20cliente.pdf"');
+    expect(h.get("Cache-Control")).toBe("private, max-age=3600");
+    expect(h.get("Vary")).toBe("Cookie");
+
+    const hFallback = buildChatMediaHeaders({
+      rawMime: "application/octet-stream",
+      fallbackMime: "audio/ogg",
+    });
+    expect(hFallback.get("Content-Type")).toBe("audio/ogg");
+    expect(hFallback.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+
+    const hWebp = buildChatMediaHeaders({
+      rawMime: "application/octet-stream",
+      sourceHint: "https://cdn.example.com/media/sticker.webp",
+    });
+    expect(hWebp.get("Content-Type")).toBe("image/webp");
   });
 });

@@ -9,7 +9,11 @@ export function isGenericLeadName(nome?: string | null, numero?: string | null):
   if (/^contato\s*\d*$/i.test(s)) return true;
   if (/^lead$/i.test(s)) return true;
   if (/^\+?\d[\d\s()-]{5,}$/.test(s)) return true;
-  if (numero && s.replace(/\D/g, "") === String(numero).replace(/\D/g, "")) return true;
+  if (numero) {
+    const sDigits = s.replace(/\D/g, "");
+    const numDigits = String(numero).replace(/\D/g, "");
+    if (sDigits.length > 0 && sDigits === numDigits) return true;
+  }
   return false;
 }
 

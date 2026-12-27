@@ -12,9 +12,14 @@ describe("lead-name", () => {
     expect(isGenericLeadName("+55 11 98765-4321")).toBe(true);
   });
 
-  it("detecta el propio número como nombre aunque venga formateado", () => {
+  it("detecta el propio número como nombre (incluso con prefijo texto o corto) y no marca nombres reales cuando numero no tiene dígitos", () => {
     expect(isGenericLeadName("5511987654321", "+55 (11) 98765-4321")).toBe(true);
+    // Ejercita específicamente la rama de comparación de dígitos contra `numero` (sin disparar el regex de solo número)
+    expect(isGenericLeadName("tel 5511987654321", "+55 (11) 98765-4321")).toBe(true);
+    expect(isGenericLeadName("1234", "1234")).toBe(true);
     expect(isGenericLeadName("María", "5511987654321")).toBe(false);
+    // Regresión corregida: si ni nombre ni numero tienen dígitos, NO es genérico
+    expect(isGenericLeadName("María", "manual:abc")).toBe(false);
   });
 
   it("acepta nombres reales", () => {
@@ -26,6 +31,8 @@ describe("lead-name", () => {
     expect(firstNameOrEmpty("María José Silva")).toBe("María");
     expect(firstNameOrEmpty("  Ana  Paula ")).toBe("Ana");
     expect(firstNameOrEmpty("Contato 42")).toBe("");
+    expect(firstNameOrEmpty("tel 5511987654321", "5511987654321")).toBe("");
+    expect(firstNameOrEmpty("María José", "manual:xyz")).toBe("María");
     expect(firstNameOrEmpty(null)).toBe("");
   });
 });

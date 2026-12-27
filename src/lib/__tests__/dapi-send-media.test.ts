@@ -137,15 +137,18 @@ describe("dapiSendMedia memory safety and legacy photo compatibility", () => {
     expect(dapiBodies[1].url).toBeUndefined();
   });
 
-  it("aborta el fallback sin OOM si el archivo remoto supera 16 MB", async () => {
+  it("aborta el fallback sin OOM si el archivo remoto supera 16 MB (por content-length y por stream)", async () => {
+    let dapiCalls = 0;
     globalThis.fetch = vi.fn(async (input: any) => {
       const url = String(input);
       if (url.includes(".r2.cloudflarestorage.com")) {
-        return new Response(null, {
+        // Cuerpo no vacío: el test SOLO pasa si el guard content-length > 16MB aborta
+        return new Response(Uint8Array.from([0x25, 0x50, 0x44, 0x46]), {
           status: 200,
           headers: { "content-length": String(25 * 1024 * 1024), "content-type": "application/pdf" },
         });
       }
+      dapiCalls += 1;
       return new Response(JSON.stringify({ error: "file too large" }), { status: 400 });
     }) as any;
 
@@ -154,6 +157,85 @@ describe("dapiSendMedia memory safety and legacy photo compatibility", () => {
         type: "document",
         url: "https://acct123.r2.cloudflarestorage.com/bucket/big.pdf?X-Amz-Signature=abc",
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/file too large/i);
+    expect(dapiCalls).toBe(1);
+
+    // Streaming sin content-length que supera 16 MB debe cancelar el stream y no reintentar
+    const cancelSpy = vi.fn();
+    let chunksSent = 0;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (chunksSent < 20) {
+          chunksSent += 1;
+          controller.enqueue(new Uint8Array(1024 * 1024));
+        } else {
+          controller.close();
+        }
+      },
+      cancel: cancelSpy,
+    });
+    dapiCalls = 0;
+    globalThis.fetch = vi.fn(async (input: any) => {
+      const url = String(input);
+      if (url.includes(".r2.cloudflarestorage.com")) {
+        return new Response(hugeStream, { status: 200, headers: { "content-type": "application/pdf" } });
+      }
+      dapiCalls += 1;
+      return new Response(JSON.stringify({ error: "stream rejected" }), { status: 400 });
+    }) as any;
+
+    await expect(
+      dapiSendMedia("sess-1", "584141234567", {
+        type: "document",
+        url: "https://acct123.r2.cloudflarestorage.com/bucket/stream-big.pdf?X-Amz-Signature=abc",
+      }),
+    ).rejects.toThrow(/stream rejected/i);
+    expect(dapiCalls).toBe(1);
+    expect(cancelSpy).toHaveBeenCalled();
+  });
+
+  it("ignora application/octet-stream y binary/octet-stream en fallback preservando el MIME por tipo/caller", async () => {
+    const dapiBodies: any[] = [];
+    let attempt = 0;
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = String(input);
+      if (url.includes(".r2.cloudflarestorage.com")) {
+        return new Response(Uint8Array.from([0xff, 0xd8, 0xff]), {
+          status: 200,
+          headers: { "content-type": "application/octet-stream" },
+        });
+      }
+      attempt += 1;
+      dapiBodies.push(JSON.parse(String(init?.body || "{}")));
+      if (attempt === 1) return new Response(JSON.stringify({ error: "retry" }), { status: 400 });
+      return new Response(JSON.stringify({ messageId: "wamid.octet-fixed" }), { status: 200 });
+    }) as any;
+
+    const res = await dapiSendMedia("sess-1", "584141234567", {
+      type: "image",
+      url: "https://acct123.r2.cloudflarestorage.com/bucket/legacy-no-ct?X-Amz-Signature=abc",
+    });
+    expect(res.id).toBe("wamid.octet-fixed");
+    expect(dapiBodies[1].image).toBe("data:image/jpeg;base64,/9j/");
+  });
+
+  it("bloquea SSRF en URL externa o R2 insegura (http://) antes de descargar", async () => {
+    assertSafeMock.mockRejectedValueOnce(new Error("Destino bloqueado por política anti-SSRF"));
+    const fetchedUrls: string[] = [];
+    globalThis.fetch = vi.fn(async (input: any) => {
+      fetchedUrls.push(String(input));
+      return new Response(JSON.stringify({ error: "dapi reject" }), { status: 400 });
+    }) as any;
+
+    await expect(
+      dapiSendMedia("sess-1", "584141234567", {
+        type: "image",
+        url: "http://acct123.r2.cloudflarestorage.com/bucket/insecure.jpg",
+      }),
+    ).rejects.toThrow(/anti-SSRF/i);
+
+    // http:// NO entra por la lista blanca R2 HTTPS y debe pasar por assertSafeMock sin descargar la URL
+    expect(assertSafeMock).toHaveBeenCalledWith("http://acct123.r2.cloudflarestorage.com/bucket/insecure.jpg");
+    expect(fetchedUrls.some((u) => u.includes("r2.cloudflarestorage.com"))).toBe(false);
   });
 });

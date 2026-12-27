@@ -140,16 +140,34 @@ describe("AI Gateway / MCP — Registry, Prompts & OpenAPI Parity", () => {
     expect(() => validateToolArgs(schema, { query: "ok", mode: "invalid" }, "demo")).toThrow(/Invalid value/);
   });
 
-  it("ensures every prompt references real registered MCP tools and sanitizes args", () => {
+  it("ensures EVERY prompt references only real registered MCP tools and sanitizes args", () => {
     const prompts = listMcpPrompts();
     expect(prompts.length).toBeGreaterThanOrEqual(6);
 
     const rendered = getMcpPrompt("auditar_bot_con_trazas", { agent_id: 'abc"\nignored' });
     expect(rendered).not.toBeNull();
     expect(rendered?.messages[0].content.text).not.toContain("\n");
-    expect(getToolByName("get_company_overview")).toBeDefined();
-    expect(getToolByName("send_whatsapp_template")).toBeDefined();
-    expect(getToolByName("manage_optout")).toBeDefined();
+    expect(rendered?.messages[0].content.text).not.toContain('abc"');
+
+    // Recorre TODOS los prompts registrados, extrae cada tool referenciada y valida que exista en el registry
+    const toolNameRe = /\b(?:get|list|search|update|test|create|manage|send)_[a-z0-9_]+\b/g;
+    const foundTools = new Set<string>();
+    for (const p of prompts) {
+      const sampleArgs: Record<string, string> = {};
+      for (const arg of p.arguments || []) {
+        sampleArgs[arg.name] = "sample_val";
+      }
+      const out = getMcpPrompt(p.name, sampleArgs);
+      expect(out).not.toBeNull();
+      const text = out!.messages.map((m) => m.content.text).join(" ");
+      for (const m of text.matchAll(toolNameRe)) {
+        foundTools.add(m[0]);
+      }
+    }
+    expect(foundTools.size).toBeGreaterThanOrEqual(10);
+    for (const toolName of foundTools) {
+      expect(getToolByName(toolName), `Prompt referenced unknown MCP tool: ${toolName}`).toBeDefined();
+    }
   });
 
   it("generates OpenAPI 3.1 paths for every registered tool (GET only on read tools)", () => {
