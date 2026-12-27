@@ -201,7 +201,11 @@ async function tryOfficialMetaQuotedReply(
   }
 }
 
-async function assertMetaWindowForInstance(inst: WaInstance, numero: string) {
+async function assertMetaWindowForInstance(
+  inst: WaInstance,
+  numero: string,
+  options?: { allowHumanAgentTag?: boolean },
+) {
   if (!isMetaProvider(inst.provider) && inst.provider !== "dapi_official" && inst.provider !== "oficial_meta") return;
   let companyId = inst.company_id ?? null;
   if (!companyId) {
@@ -214,12 +218,14 @@ async function assertMetaWindowForInstance(inst: WaInstance, numero: string) {
     if (error) throw error;
     companyId = data?.company_id ?? null;
   }
-  if (!companyId) throw new Error(`Empresa da conexão Meta ${inst.instance_name} não encontrada.`);
+  if (!companyId) throw new Error(`Empresa de la conexión Meta ${inst.instance_name} no encontrada.`);
   const { assertMetaResponseWindow } = await import("./meta-response-window.server");
   await assertMetaResponseWindow(supabaseAdmin, {
     companyId,
     provider: inst.provider as any,
     contactId: numero,
+    instanceId: inst.id ?? null,
+    allowHumanAgentTag: Boolean(options?.allowHumanAgentTag),
   });
 }
 
@@ -331,8 +337,8 @@ export async function waSendText(
 ) {
   numero = assertSendableNumber(numero, inst.provider);
   if (isMetaProvider(inst.provider)) {
-    if (!inst.instance_token) throw new Error(`Token da Meta ausente para conexão ${inst.instance_name}`);
-    await assertMetaWindowForInstance(inst, numero);
+    if (!inst.instance_token) throw new Error(`Token de Meta ausente para la conexión ${inst.instance_name}`);
+    await assertMetaWindowForInstance(inst, numero, options);
     const { metaSendText } = await import("./meta.server");
     return metaSendText(inst.instance_token, numero, texto, { allowHumanAgentTag: options?.allowHumanAgentTag });
   }
@@ -419,8 +425,8 @@ export async function waSendMedia(
   numero = assertSendableNumber(numero, inst.provider);
   const deliveryUrl = await resolveDeliveryMediaUrl(media.url);
   if (isMetaProvider(inst.provider)) {
-    if (!inst.instance_token) throw new Error(`Token da Meta ausente para conexão ${inst.instance_name}`);
-    await assertMetaWindowForInstance(inst, numero);
+    if (!inst.instance_token) throw new Error(`Token de Meta ausente para la conexión ${inst.instance_name}`);
+    await assertMetaWindowForInstance(inst, numero, options);
     const { metaSendMedia } = await import("./meta.server");
     return metaSendMedia(inst.instance_token, numero, {
       mediatype: media.type,
@@ -484,8 +490,8 @@ export async function waSendAudio(
   numero = assertSendableNumber(numero, inst.provider);
   const deliveryUrl = await resolveDeliveryMediaUrl(audioBase64OrUrl);
   if (isMetaProvider(inst.provider)) {
-    if (!inst.instance_token) throw new Error(`Token da Meta ausente para conexão ${inst.instance_name}`);
-    await assertMetaWindowForInstance(inst, numero);
+    if (!inst.instance_token) throw new Error(`Token de Meta ausente para la conexión ${inst.instance_name}`);
+    await assertMetaWindowForInstance(inst, numero, options);
     const { metaSendMedia } = await import("./meta.server");
     return metaSendMedia(inst.instance_token, numero, {
       mediatype: "audio",

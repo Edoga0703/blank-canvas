@@ -260,7 +260,32 @@ export const Composer = memo(function Composer({
     channel === "whatsapp" &&
     Boolean(activeSendInstance?.id) &&
     (activeSendInstance?.provider === "oficial_meta" || activeSendInstance?.provider === "dapi_official");
-  const isOutside24hWindow = !lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 60 * 60 * 1000;
+
+  const [windowNowMs, setWindowNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isOfficialWaLine) return;
+    setWindowNowMs(Date.now());
+    const id = setInterval(() => setWindowNowMs(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, [isOfficialWaLine, lastIncomingAt, activeSendInstance?.id]);
+
+  const windowRemainingMs = useMemo(() => {
+    if (!isOfficialWaLine || !lastIncomingAt) return 0;
+    const ts = Date.parse(lastIncomingAt);
+    if (!Number.isFinite(ts)) return 0;
+    return Math.max(0, ts + 24 * 60 * 60 * 1000 - windowNowMs);
+  }, [isOfficialWaLine, lastIncomingAt, windowNowMs]);
+
+  const isOutside24hWindow = windowRemainingMs <= 0;
+  const windowRemainingLabel = useMemo(() => {
+    if (windowRemainingMs <= 0) return "";
+    const totalMin = Math.ceil(windowRemainingMs / 60_000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    if (h <= 0) return `${m}m`;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }, [windowRemainingMs]);
+  const isWindowClosingSoon = windowRemainingMs > 0 && windowRemainingMs <= 4 * 60 * 60 * 1000;
 
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [produtosLoaded, setProdutosLoaded] = useState(false);
@@ -1322,16 +1347,44 @@ export const Composer = memo(function Composer({
               disabled={disabled}
               onClick={() => setHsmOpen(true)}
               aria-label={trLang("Plantillas Meta (HSM aprobadas)", "Templates Meta (HSM aprovados)", "Meta Templates (approved HSM)")}
-              title={trLang("Enviar plantilla oficial aprobada por Meta", "Enviar template oficial aprovado pela Meta", "Send Meta approved official template")}
+              title={
+                isOutside24hWindow
+                  ? trLang(
+                      "Ventana de 24 h cerrada. Envía una plantilla oficial aprobada por Meta para reabrir el chat.",
+                      "Janela de 24h fechada. Envie um template oficial aprovado pela Meta para reabrir o chat.",
+                      "24h window closed. Send a Meta approved template to reopen the chat.",
+                    )
+                  : trLang(
+                      `Ventana de 24 h abierta (quedan ${windowRemainingLabel} para mensajes libres). Clic para enviar plantilla Meta.`,
+                      `Janela de 24h aberta (restam ${windowRemainingLabel} para mensagens livres). Clique para enviar template Meta.`,
+                      `24h window open (${windowRemainingLabel} left for free-form messages). Click to send a Meta template.`,
+                    )
+              }
               className={`inline-flex items-center gap-1.5 h-8 shrink-0 rounded-full px-3 text-[12px] font-medium border transition disabled:opacity-50 ${
                 isOutside24hWindow
                   ? "border-amber-500/50 bg-amber-500/15 text-amber-900 dark:text-amber-200 hover:bg-amber-500/25 shadow-xs"
-                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20"
+                  : isWindowClosingSoon
+                    ? "border-amber-400/50 bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
+                    : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20"
               }`}
             >
               <FileText className="size-3.5 shrink-0" />
               <span className="whitespace-nowrap">{trLang("Plantillas Meta", "Templates Meta", "Meta Templates")}</span>
-              {isOutside24hWindow && <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />}
+              {isOutside24hWindow ? (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-600/20 text-amber-900 dark:text-amber-200 whitespace-nowrap">
+                  {trLang("24h vencida", "24h expirada", "24h expired")}
+                </span>
+              ) : (
+                <span
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums whitespace-nowrap ${
+                    isWindowClosingSoon
+                      ? "bg-amber-500/20 text-amber-900 dark:text-amber-200"
+                      : "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
+                  }`}
+                >
+                  {windowRemainingLabel}
+                </span>
+              )}
             </button>
           )}
           <button type="button" onClick={() => favoritesRef.current?.scrollBy({ left: -220, behavior: "smooth" })} className={`size-7 shrink-0 rounded-full grid place-items-center border border-[color:var(--hairline)] text-muted-foreground hover:bg-[color:var(--panel-2)] ${favoriteScroll.left ? "visible" : "invisible"}`} aria-label="Ver favoritos anteriores" tabIndex={favoriteScroll.left ? 0 : -1}>
