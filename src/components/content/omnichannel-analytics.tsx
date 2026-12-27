@@ -342,7 +342,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
             name: platformName,
             views: views.toLocaleString(localeCode),
             likes: likes.toLocaleString(localeCode),
-            leads: comments,
+            comments,
             retention: views > 0 ? `${((totalInt / views) * 100).toFixed(1)}%` : "—",
             sharePct: 100,
           },
@@ -920,17 +920,19 @@ export function OmnichannelAnalytics({ accounts }: Props) {
 
                       <div className="grid grid-cols-2 gap-1 pt-1 text-xs">
                         <div>
-                          <span className="text-[10px] text-muted-foreground block">Views</span>
+                          <span className="text-[10px] text-muted-foreground block">{tr("Vistas", "Visualizações", "Views")}</span>
                           <span className="font-extrabold text-foreground">{b.views}</span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-muted-foreground block">Likes</span>
+                          <span className="text-[10px] text-muted-foreground block">{tr("Me gusta", "Curtidas", "Likes")}</span>
                           <span className="font-bold text-muted-foreground">{b.likes}</span>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between pt-1 border-t border-[color:var(--hairline)] text-[10.5px]">
-                        <span className="text-amber-600 font-semibold">{b.leads} leads</span>
+                        <span className="text-amber-600 font-semibold">
+                          {b.comments} {tr("comentarios", "comentários", "comments")}
+                        </span>
                         <span className="text-muted-foreground">{tr("Retención", "Retenção", "Retention")}: {b.retention}</span>
                       </div>
                     </div>

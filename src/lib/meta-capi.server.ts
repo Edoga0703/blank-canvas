@@ -279,7 +279,7 @@ export async function saveMetaCapiConfig(
 
 export async function buildHashedUserDataFromCard(
   card: any,
-  options?: { skipPhoneHash?: boolean },
+  options?: { skipPhoneHash?: boolean; excludeWebFields?: boolean },
 ): Promise<Record<string, any>> {
   const out: Record<string, any> = {};
   const digits = String(card.numero || "").replace(/\D/g, "").replace(/^0+/, "");
@@ -337,17 +337,19 @@ export async function buildHashedUserDataFromCard(
     out.external_id = [await sha256(String(card.id))];
   }
 
-  const browserTrack = card.campos_extras?.browser_tracking;
-  if (browserTrack?.fbc) {
-    out.fbc = browserTrack.fbc;
-  } else if (card.fbclid) {
-    const ts = card.primeiro_contato_em ? Math.floor(new Date(card.primeiro_contato_em).getTime() / 1000) : Math.floor(Date.now() / 1000);
-    out.fbc = `fb.1.${ts}.${String(card.fbclid).trim()}`;
-  }
+  if (!options?.excludeWebFields) {
+    const browserTrack = card.campos_extras?.browser_tracking;
+    if (browserTrack?.fbc) {
+      out.fbc = browserTrack.fbc;
+    } else if (card.fbclid) {
+      const ts = card.primeiro_contato_em ? Math.floor(new Date(card.primeiro_contato_em).getTime() / 1000) : Math.floor(Date.now() / 1000);
+      out.fbc = `fb.1.${ts}.${String(card.fbclid).trim()}`;
+    }
 
-  if (browserTrack?.fbp) out.fbp = browserTrack.fbp;
-  if (browserTrack?.client_ip) out.client_ip_address = browserTrack.client_ip;
-  if (browserTrack?.client_user_agent) out.client_user_agent = browserTrack.client_user_agent;
+    if (browserTrack?.fbp) out.fbp = browserTrack.fbp;
+    if (browserTrack?.client_ip) out.client_ip_address = browserTrack.client_ip;
+    if (browserTrack?.client_user_agent) out.client_user_agent = browserTrack.client_user_agent;
+  }
 
   return out;
 }
@@ -597,7 +599,7 @@ export async function sendMetaConversionForLead(input: SendConversionInput): Pro
   const userData: Record<string, any> = {};
 
   if (isOfficialWaba) {
-    // Modo 1: WABA Oficial (Business Messaging CAPI)
+    // Modo 1: WABA Oficial (Business Messaging CAPI) — Meta prohíbe campos web (fbc/fbp/ip/ua/event_source_url)
     actionSource = "business_messaging";
     messagingChannel = "whatsapp";
     userData.whatsapp_business_account_id = targetWabaId;
@@ -605,25 +607,50 @@ export async function sendMetaConversionForLead(input: SendConversionInput): Pro
     userData.ctwa_clid = resolvedCtwaClid;
 
     if (cfg.enable_sha256_fallback) {
-      const hashed = await buildHashedUserDataFromCard(card);
+      const hashed = await buildHashedUserDataFromCard(card, { excludeWebFields: true });
       Object.assign(userData, hashed);
     }
   } else if (isInstagramOrMessenger) {
-    // Modo 2: Instagram Direct o Messenger
+    // Modo 2: Instagram Direct o Messenger (Business Messaging CAPI)
     actionSource = "business_messaging";
     messagingChannel = card.canal_chat;
-    const hashed = await buildHashedUserDataFromCard(card);
-    delete hashed.ph;
+    const hashed = await buildHashedUserDataFromCard(card, { skipPhoneHash: true, excludeWebFields: true });
     Object.assign(userData, hashed);
     if (card.canal_chat === "instagram") {
       userData.ig_sid = card.numero;
-      if (cfg.instagram_account_id) {
-        userData.instagram_business_account_id = cfg.instagram_account_id;
+      let igAccountId = cfg.instagram_account_id?.trim() || "";
+      if (!igAccountId) {
+        const { data: igInst } = await (supabaseAdmin as any)
+          .from("whatsapp_instances")
+          .select("phone_number_id")
+          .eq("company_id", companyId)
+          .eq("provider", "meta_instagram")
+          .neq("status", "disconnected")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (igInst?.phone_number_id) igAccountId = String(igInst.phone_number_id).trim();
+      }
+      if (igAccountId) {
+        userData.instagram_business_account_id = igAccountId;
       }
     } else if (card.canal_chat === "messenger") {
       userData.page_scoped_user_id = card.numero;
-      if (cfg.page_id) {
-        userData.page_id = cfg.page_id;
+      let resolvedPageId = cfg.page_id?.trim() || "";
+      if (!resolvedPageId) {
+        const { data: msInst } = await (supabaseAdmin as any)
+          .from("whatsapp_instances")
+          .select("phone_number_id")
+          .eq("company_id", companyId)
+          .eq("provider", "meta_messenger")
+          .neq("status", "disconnected")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (msInst?.phone_number_id) resolvedPageId = String(msInst.phone_number_id).trim();
+      }
+      if (resolvedPageId) {
+        userData.page_id = resolvedPageId;
       }
     }
   } else if (isMetaLeadAd) {
@@ -633,14 +660,10 @@ export async function sendMetaConversionForLead(input: SendConversionInput): Pro
     const hashed = await buildHashedUserDataFromCard(card);
     Object.assign(userData, hashed);
   } else {
-    // Modo 4: QR No Oficial (dapi) / Píxel Tradicional
+    // Modo 4: Píxel Tradicional / CRM (nunca enviar ctwa_clid fuera de action_source = business_messaging)
     actionSource = card.fbclid ? "website" : "system_generated";
     const hashed = await buildHashedUserDataFromCard(card);
     Object.assign(userData, hashed);
-    const resolvedCtwaClid = String(card.ctwa_clid || card.campos_extras?.ad_referral?.ctwa_clid || "").trim();
-    if (resolvedCtwaClid) {
-      userData.ctwa_clid = resolvedCtwaClid;
-    }
   }
 
   // Control estricto de privacidad: eliminar nombres de clientes hasheados si el switch está desactivado
@@ -692,7 +715,7 @@ export async function sendMetaConversionForLead(input: SendConversionInput): Pro
     custom_data: customDataPayload,
     event_id: dedupKey,
   };
-  if (card.first_page || card.referrer) {
+  if (actionSource === "website" && (card.first_page || card.referrer)) {
     singleEvent.event_source_url = card.first_page || card.referrer;
   }
 

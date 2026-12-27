@@ -113,6 +113,17 @@ function PrivacidadePage() {
         <p>
           En caso de utilizar la función de coexistencia oficial de Meta (que mantiene activa la aplicación móvil de WhatsApp Business en su teléfono inteligente en paralelo con el CRM), los mensajes enviados directamente desde el teléfono móvil son sincronizados como ecos legítimos (<code>is_echo: true</code>) con el único fin de mantener actualizado el historial de la conversación en el CRM para el equipo del Cliente.
         </p>
+
+        <h3>3.5. Integración Oficial con Instagram Graph API y Facebook Pages / Messenger</h3>
+        <p>
+          Cuando el Cliente conecta voluntariamente sus Páginas de Facebook y cuentas profesionales de Instagram mediante Facebook Login for Business, {BRAND_NAME} trata únicamente los datos autorizados para la gestión comercial dentro del CRM:
+        </p>
+        <ul>
+          <li><strong>Identificadores y Metadatos de Cuenta:</strong> ID de Página de Facebook, ID de cuenta de Instagram Business, nombre público, nombre de usuario y foto de perfil.</li>
+          <li><strong>Mensajes Directos (Instagram Direct y Messenger):</strong> Contenido de mensajes entrantes/salientes, adjuntos y referencias de origen de anuncios (Click-to-Messenger / Click-to-Instagram) para atender leads en la bandeja unificada.</li>
+          <li><strong>Comentarios y Publicaciones:</strong> Lectura, moderación y respuesta a comentarios públicos de las publicaciones de la Página/cuenta profesional, así como publicación/programación de contenido y métricas agregadas (<em>insights</em>) solicitadas expresamente por el Cliente.</li>
+          <li><strong>Uso Limitado y Revocación Inmediata:</strong> Estos datos nunca se venden ni se usan para perfilado publicitario de terceros. El Cliente puede desconectar su Página o cuenta en cualquier momento desde <strong>Conexiones</strong> o mediante el callback oficial de eliminación de datos de Meta en <code>{SITE_URL}/exclusao-dados</code>, destruyendo inmediatamente los tokens activos y las suscripciones de webhook.</li>
+        </ul>
       </section>
 
       <section>

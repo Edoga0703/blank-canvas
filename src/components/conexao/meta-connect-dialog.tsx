@@ -104,56 +104,31 @@ export function MetaConnectDialog({
               <button
                 type="button"
                 onClick={() => setStep("steps")}
-                className="w-full text-left flex items-start gap-3 rounded-xl border p-3 hover:bg-muted/40 transition-colors"
+                className="w-full text-left flex items-start gap-3 rounded-xl border p-3.5 hover:bg-muted/40 transition-colors"
               >
                 <span className="size-9 rounded-full bg-[#1877F2]/10 flex items-center justify-center shrink-0">
                   <Facebook className="size-4 text-[#1877F2]" />
                 </span>
                 <span className="min-w-0">
                   <span className="block font-medium text-sm">
-                    {tr("Integrar vía Facebook", "Integrar via Facebook", "Connect via Facebook")}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
                     {tr(
-                      "Conecta una cuenta de Instagram vinculada a una Página de Facebook.",
-                      "Conecte uma conta do Instagram vinculada a uma Página do Facebook.",
-                      "Connect an Instagram account linked to a Facebook Page.",
+                      "Conectar Instagram Business vía Facebook Login",
+                      "Conectar Instagram Business via Facebook Login",
+                      "Connect Instagram Business via Facebook Login",
                     )}
                   </span>
-                  <span className="block text-xs font-medium mt-0.5">
+                  <span className="block text-xs text-muted-foreground mt-0.5">
                     {tr(
-                      "Recomendado para publicaciones, comentarios e inbox.",
-                      "Recomendado para publicações, comentários e inbox.",
-                      "Recommended for publishing, comments, and inbox.",
+                      "Autenticación oficial de Meta OAuth para cuentas profesionales de Instagram vinculadas a una Página de Facebook.",
+                      "Autenticação oficial Meta OAuth para contas profissionais do Instagram vinculadas a uma Página do Facebook.",
+                      "Official Meta OAuth login for professional Instagram accounts linked to a Facebook Page.",
                     )}
                   </span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStep("steps")}
-                className="w-full text-left flex items-start gap-3 rounded-xl border p-3 hover:bg-muted/40 transition-colors"
-              >
-                <span className="size-9 rounded-full bg-[#E4405F]/10 flex items-center justify-center shrink-0">
-                  <Instagram className="size-4 text-[#E4405F]" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-medium text-sm">
-                    {tr("Integrar vía Instagram Direct", "Integrar via Instagram Direct", "Connect via Instagram Direct")}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-xs font-medium mt-1 text-primary">
                     {tr(
-                      "Conecta tu cuenta profesional de Instagram mediante Meta OAuth oficial.",
-                      "Conecte sua conta profissional do Instagram via Meta OAuth oficial.",
-                      "Connect your professional Instagram account via official Meta OAuth.",
-                    )}
-                  </span>
-                  <span className="block text-xs font-medium mt-0.5">
-                    {tr(
-                      "Recomendado para cuentas comerciales y creadores.",
-                      "Recomendado para contas comerciais e criadores.",
-                      "Recommended for business and creator accounts.",
+                      "Habilita mensajes directos, comentarios, publicaciones y métricas.",
+                      "Habilita mensagens diretas, comentários, publicações e métricas.",
+                      "Enables direct messages, comments, publishing, and insights.",
                     )}
                   </span>
                 </span>

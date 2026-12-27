@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { CheckCircle2, Clock, Loader2, Search, AlertCircle } from "lucide-react";
 import { LegalShell } from "@/components/legal-shell";
+import { useLanguage } from "@/lib/i18n/context";
 
 // ============================================================================
 // CONFIGURACIÓN DE IDENTIDAD Y MARCA (Actualizar con los datos definitivos)
@@ -13,7 +16,20 @@ const URL_PAGE = `${SITE_URL}/exclusao-dados`;
 const TITLE = `Instrucciones de Eliminación de Datos del Usuario — ${BRAND_NAME}`;
 const DESC = `Guía detallada para solicitar la eliminación definitiva de sus datos y revocar los accesos de Meta (WhatsApp, Facebook e Instagram) en ${BRAND_NAME}.`;
 
+type DeletionStatusResponse = {
+  ok?: boolean;
+  confirmation_code?: string;
+  status?: string;
+  requested_at?: string | null;
+  completed_at?: string | null;
+  error?: string;
+};
+
 export const Route = createFileRoute("/exclusao-dados")({
+  validateSearch: (search: Record<string, unknown>): { code?: string } => {
+    const raw = typeof search.code === "string" ? search.code.trim() : "";
+    return raw ? { code: raw } : {};
+  },
   head: () => ({
     meta: [
       { title: TITLE },
@@ -30,8 +46,155 @@ export const Route = createFileRoute("/exclusao-dados")({
 });
 
 function ExclusaoDadosPage() {
+  const { tr } = useLanguage();
+  const { code: urlCode } = Route.useSearch();
+  const [inputCode, setInputCode] = useState(urlCode ?? "");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<DeletionStatusResponse | null>(null);
+  const [notFound, setNotFound] = useState(false);
+
+  async function lookupCode(codeToCheck: string) {
+    const clean = codeToCheck.trim();
+    if (!clean) return;
+    setLoading(true);
+    setNotFound(false);
+    setResult(null);
+    try {
+      const res = await fetch(`/api/public/meta-data-deletion?code=${encodeURIComponent(clean)}`);
+      const data = (await res.json()) as DeletionStatusResponse;
+      if (!res.ok || !data?.ok) {
+        setNotFound(true);
+      } else {
+        setResult(data);
+      }
+    } catch {
+      setNotFound(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (urlCode) {
+      setInputCode(urlCode);
+      void lookupCode(urlCode);
+    }
+  }, [urlCode]);
+
+  const statusLabel =
+    result?.status === "completed"
+      ? tr("Completada", "Concluída", "Completed")
+      : result?.status === "failed"
+        ? tr("Requiere revisión manual", "Requer revisão manual", "Requires manual review")
+        : tr("En proceso", "Em andamento", "In progress");
+
   return (
-    <LegalShell title="Eliminación de Datos y Desvinculación de Meta" updatedAt="21 de diciembre de 2026">
+    <LegalShell
+      title={tr(
+        "Eliminación de Datos y Desvinculación de Meta",
+        "Exclusão de Dados e Desvinculação da Meta",
+        "User Data Deletion & Meta Disconnection",
+      )}
+      updatedAt="27 de diciembre de 2026"
+    >
+      {/* Consulta en vivo del estado de solicitud Meta Data Deletion Callback (?code=...) */}
+      <section className="rounded-xl border border-blue-200 bg-blue-50/60 p-5">
+        <h2 className="!border-none !pb-0 !text-base flex items-center gap-2 text-blue-900">
+          <Search className="size-4 text-blue-600" />
+          {tr(
+            "Estado de Solicitud de Eliminación de Datos (Meta Callback)",
+            "Status da Solicitação de Exclusão de Dados (Meta Callback)",
+            "Data Deletion Request Status Lookup (Meta Callback)",
+          )}
+        </h2>
+        <p className="text-xs sm:text-sm text-slate-600 !mt-1.5">
+          {tr(
+            "Si solicitaste la eliminación desde Meta / Facebook / Instagram, ingresa o verifica aquí tu código de confirmación:",
+            "Se você solicitou a exclusão pela Meta / Facebook / Instagram, consulte aqui seu código de confirmação:",
+            "If you requested deletion from Meta / Facebook / Instagram, verify your confirmation code status below:",
+          )}
+        </p>
+        <form
+          className="mt-3 flex flex-col sm:flex-row gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void lookupCode(inputCode);
+          }}
+        >
+          <input
+            type="text"
+            value={inputCode}
+            onChange={(e) => setInputCode(e.target.value)}
+            placeholder="capi_del_..."
+            className="flex-1 h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <button
+            type="submit"
+            disabled={loading || !inputCode.trim()}
+            className="h-9 px-4 rounded-lg bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+          >
+            {loading ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+            {tr("Consultar estado", "Consultar status", "Check status")}
+          </button>
+        </form>
+
+        {result && (
+          <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-4 text-xs sm:text-sm space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-mono font-semibold text-slate-900">{result.confirmation_code}</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  result.status === "completed"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : result.status === "failed"
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-blue-100 text-blue-800"
+                }`}
+              >
+                {result.status === "completed" ? (
+                  <CheckCircle2 className="size-3.5" />
+                ) : (
+                  <Clock className="size-3.5" />
+                )}
+                {statusLabel}
+              </span>
+            </div>
+            {result.requested_at && (
+              <p className="!mt-1 text-slate-600">
+                <strong>{tr("Recibida:", "Recebida:", "Requested:")}</strong>{" "}
+                {new Date(result.requested_at).toLocaleString()}
+              </p>
+            )}
+            {result.completed_at && (
+              <p className="!mt-0.5 text-slate-600">
+                <strong>{tr("Completada:", "Concluída:", "Completed:")}</strong>{" "}
+                {new Date(result.completed_at).toLocaleString()}
+              </p>
+            )}
+            <p className="!mt-1.5 text-slate-600">
+              {tr(
+                "Los tokens de acceso de Meta y las vinculaciones asociadas a esta solicitud han sido revocados y eliminados de nuestros sistemas.",
+                "Os tokens de acesso da Meta e as vinculações associadas a esta solicitação foram revogados e removidos dos nossos sistemas.",
+                "Meta access tokens and account links associated with this request have been revoked and removed from our systems.",
+              )}
+            </p>
+          </div>
+        )}
+
+        {notFound && !loading && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs sm:text-sm text-amber-900 flex items-start gap-2">
+            <AlertCircle className="size-4 shrink-0 mt-0.5 text-amber-600" />
+            <span>
+              {tr(
+                "No encontramos una solicitud registrada con ese código. Verifica el código recibido de Meta o escríbenos a privacidade@capiconversa.com.",
+                "Não encontramos nenhuma solicitação registrada com esse código. Verifique o código recebido da Meta ou escreva para privacidade@capiconversa.com.",
+                "No data deletion request was found for that confirmation code. Please verify the code from Meta or email privacidade@capiconversa.com.",
+              )}
+            </span>
+          </div>
+        )}
+      </section>
+
       <section>
         <h2>1. Compromiso con el Derecho de Supresión</h2>
         <p>

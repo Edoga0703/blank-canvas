@@ -93,12 +93,12 @@ type Props = {
   onRouteSelection?: (channel: string, post?: string) => void;
 };
 
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Não foi possível concluir a operação.";
+function errorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
 }
 
-function postText(post: MetaPost) {
-  return String(post.message ?? post.caption ?? "Publicação sem texto");
+function postText(post: MetaPost, fallback: string) {
+  return String(post.message ?? post.caption ?? fallback);
 }
 
 function isVideoPost(post: MetaPost) {
@@ -121,6 +121,7 @@ function postImage(post: MetaPost) {
 }
 
 function PostMedia({ post }: { post: MetaPost }) {
+  const { tr } = useLanguage();
   if (isVideoPost(post) && post.media_url) {
     return (
       <video
@@ -131,7 +132,7 @@ function PostMedia({ post }: { post: MetaPost }) {
         className="max-h-[430px] w-full rounded-lg border bg-black object-contain"
       >
         <source src={post.media_url} type="video/mp4" />
-        Seu navegador não consegue reproduzir este vídeo.
+        {tr("Tu navegador no puede reproducir este video.", "Seu navegador não consegue reproduzir este vídeo.", "Your browser cannot play this video.")}
       </video>
     );
   }
@@ -146,7 +147,7 @@ function PostMedia({ post }: { post: MetaPost }) {
   return (
     <img
       src={source}
-      alt="Mídia da publicação"
+      alt={tr("Multimedia de la publicación", "Mídia da publicação", "Post media")}
       className="max-h-[430px] w-full rounded-lg border object-contain"
     />
   );
@@ -164,12 +165,12 @@ function reactionsCount(post: MetaPost) {
   return post.like_count ?? post.reactions?.summary?.total_count ?? 0;
 }
 
-function commentText(comment: MetaComment) {
-  return String(comment.message ?? comment.text ?? "Comentário sem texto");
+function commentText(comment: MetaComment, fallback: string) {
+  return String(comment.message ?? comment.text ?? fallback);
 }
 
-function commentAuthor(comment: MetaComment) {
-  return String(comment.from?.name ?? comment.from?.username ?? comment.username ?? "Contato");
+function commentAuthor(comment: MetaComment, fallback: string) {
+  return String(comment.from?.name ?? comment.from?.username ?? comment.username ?? fallback);
 }
 
 function formatDate(value?: string) {
@@ -212,6 +213,11 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
   const commentsReqRef = useRef(0);
   const insightsReqRef = useRef(0);
 
+  const fallbackOpError = tr("No se pudo completar la operación.", "Não foi possível concluir a operação.", "Could not complete the operation.");
+  const fallbackNoPostText = tr("Publicación sin texto", "Publicação sem texto", "Post without caption");
+  const fallbackNoCommentText = tr("Comentario sin texto", "Comentário sem texto", "Comment without text");
+  const fallbackContact = tr("Contacto", "Contato", "Contact");
+
   const activeChannel = useMemo(
     () => channels.find((channel) => channel.instanceName === selected) ?? null,
     [channels, selected],
@@ -220,8 +226,8 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
   const filteredPosts = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return posts;
-    return posts.filter((post) => postText(post).toLowerCase().includes(query));
-  }, [posts, search]);
+    return posts.filter((post) => postText(post, fallbackNoPostText).toLowerCase().includes(query));
+  }, [posts, search, fallbackNoPostText]);
 
   const refreshChannels = useCallback(async () => {
     setLoading(true);
@@ -236,11 +242,11 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
         return next[0]?.instanceName ?? "";
       });
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, fallbackOpError));
     } finally {
       setLoading(false);
     }
-  }, [loadChannels]);
+  }, [loadChannels, fallbackOpError]);
 
   // Sincroniza canal se a rota ou requestedChannel mudar externamente
   useEffect(() => {
@@ -261,12 +267,12 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       } catch (error) {
         if (reqId !== contentReqRef.current) return;
         setPosts([]);
-        toast.error(errorMessage(error));
+        toast.error(errorMessage(error, fallbackOpError));
       } finally {
         if (reqId === contentReqRef.current) setContentLoading(false);
       }
     },
-    [loadContent],
+    [loadContent, fallbackOpError],
   );
 
   const refreshOpenedComments = useCallback(
@@ -284,12 +290,12 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       } catch (error) {
         if (reqId !== commentsReqRef.current) return;
         setOpenedComments(postComments(post));
-        toast.error(errorMessage(error));
+        toast.error(errorMessage(error, fallbackOpError));
       } finally {
         if (reqId === commentsReqRef.current) setCommentsLoading(false);
       }
     },
-    [loadComments],
+    [loadComments, fallbackOpError],
   );
 
   const refreshInsights = useCallback(
@@ -366,12 +372,12 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
         if (!cancelled && result?.post) openPost(result.post as MetaPost, false);
       })
       .catch((error) => {
-        if (!cancelled) toast.error(errorMessage(error));
+        if (!cancelled) toast.error(errorMessage(error, fallbackOpError));
       });
     return () => {
       cancelled = true;
     };
-  }, [contentLoading, loadPost, openPost, posts, requestedPost, selected]);
+  }, [contentLoading, fallbackOpError, loadPost, openPost, posts, requestedPost, selected]);
 
   async function handleReply(commentId: string) {
     const text = replyDrafts[commentId]?.trim();
@@ -390,7 +396,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       await refreshOpenedComments(selected, openedPost);
       await refreshContent(selected);
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, fallbackOpError));
     } finally {
       setReplyingId(null);
     }
@@ -423,7 +429,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       toast.success(tr("Contenido publicado.", "Conteúdo publicado.", "Content published."));
       await refreshContent(selected);
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, fallbackOpError));
     } finally {
       setPublishing(false);
     }
@@ -444,7 +450,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       );
       await refreshContent(selected);
     } catch (error) {
-      toast.error(errorMessage(error));
+      toast.error(errorMessage(error, fallbackOpError));
     } finally {
       setSyncing(false);
     }
@@ -576,7 +582,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                 ? tr("Instagram requiere una imagen pública para publicar desde esta pantalla.", "O Instagram exige uma imagem pública para publicar por esta tela.", "Instagram requires a public image URL to publish from this screen.")
                 : tr("Texto, enlace y foto se envían mediante la API oficial de Meta.", "Texto, link e foto são enviados pela API oficial da Meta.", "Text, link, and photo are sent via the official Meta API.")}
             </p>
-            <Button disabled={publishing || (!message.trim() && !photoUrl.trim())} onClick={() => void handlePublish()}>
+            <Button disabled={publishing || (!message.trim() && !link.trim() && !photoUrl.trim())} onClick={() => void handlePublish()}>
               {publishing ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               ) : (
@@ -602,7 +608,11 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
             ) : (
               <Facebook className="mr-1 size-3" />
             )}
-            {activeChannel.status}
+            {activeChannel.status === "connected"
+              ? tr("Conectado", "Conectado", "Connected")
+              : activeChannel.status === "disconnected"
+                ? tr("Desconectado", "Desconectado", "Disconnected")
+                : activeChannel.status}
           </Badge>
         )}
       </div>
@@ -623,7 +633,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       ) : filteredPosts.length === 0 ? (
         <Card>
           <CardContent className="py-14 text-center text-sm text-muted-foreground">
-            Nenhuma publicação encontrada para este canal.
+            {tr("No se encontraron publicaciones para este canal.", "Nenhuma publicação encontrada para este canal.", "No posts found for this channel.")}
           </CardContent>
         </Card>
       ) : (
@@ -646,13 +656,13 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                   <div className="relative h-48 w-full overflow-hidden bg-black/5">
                     <img
                       src={image}
-                      alt="Mídia da publicação"
+                      alt={tr("Multimedia de la publicación", "Mídia da publicação", "Post media")}
                       className="h-full w-full object-cover"
                       loading="lazy"
                     />
                     {isVideoPost(post) && (
                       <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-medium text-white shadow">
-                        {post.media_product_type === "REELS" ? "Reel" : "Vídeo"}
+                        {post.media_product_type === "REELS" ? "Reel" : tr("Video", "Vídeo", "Video")}
                       </span>
                     )}
                   </div>
@@ -662,7 +672,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                   </div>
                 )}
                 <CardContent className="space-y-3 pt-4">
-                  <p className="line-clamp-3 min-h-[3.75rem] text-sm">{postText(post)}</p>
+                  <p className="line-clamp-3 min-h-[3.75rem] text-sm">{postText(post, fallbackNoPostText)}</p>
                   <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <MessageCircle className="size-3.5" />
@@ -683,7 +693,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                       openPost(post);
                     }}
                   >
-                    Abrir comentários
+                    {tr("Abrir comentarios", "Abrir comentários", "Open comments")}
                   </Button>
                 </CardContent>
               </Card>
@@ -713,7 +723,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                   ) : (
                     <Facebook className="size-5" />
                   )}
-                  Publicação e comentários
+                  {tr("Publicación y comentarios", "Publicação e comentários", "Post and comments")}
                 </DialogTitle>
                 <DialogDescription>
                   {formatDate(openedPost.created_time ?? openedPost.timestamp)}
@@ -722,15 +732,15 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
               <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
                 <div className="space-y-3">
                   <PostMedia post={openedPost} />
-                  <p className="whitespace-pre-wrap text-sm">{postText(openedPost)}</p>
+                  <p className="whitespace-pre-wrap text-sm">{postText(openedPost, fallbackNoPostText)}</p>
                   <div className="flex items-center gap-3 text-sm text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <Heart className="size-4" />
-                      {reactionsCount(openedPost)} reações
+                      {reactionsCount(openedPost)} {tr("reacciones", "reações", "reactions")}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <MessageCircle className="size-4" />
-                      {commentsCount(openedPost)} comentários
+                      {commentsCount(openedPost)} {tr("comentarios", "comentários", "comments")}
                     </span>
                   </div>
 
@@ -738,29 +748,29 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                   <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Estatísticas da publicação
+                        {tr("Estadísticas de la publicación", "Estatísticas da publicação", "Post statistics")}
                       </span>
                       {insightsLoading && <Loader2 className="size-3 animate-spin text-muted-foreground" />}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       <div className="rounded-md border bg-background/60 p-2">
-                        <span className="text-[10.5px] text-muted-foreground block">Curtidas</span>
+                        <span className="text-[10.5px] text-muted-foreground block">{tr("Me gusta", "Curtidas", "Likes")}</span>
                         <span className="text-sm font-semibold">{reactionsCount(openedPost)}</span>
                       </div>
                       <div className="rounded-md border bg-background/60 p-2">
-                        <span className="text-[10.5px] text-muted-foreground block">Comentários</span>
+                        <span className="text-[10.5px] text-muted-foreground block">{tr("Comentarios", "Comentários", "Comments")}</span>
                         <span className="text-sm font-semibold">{commentsCount(openedPost)}</span>
                       </div>
                       {insights.map((stat, idx) => (
                         <div key={idx} className="rounded-md border bg-background/60 p-2">
                           <span className="text-[10.5px] text-muted-foreground block truncate" title={stat.title}>
-                            {stat.name === "views" ? "Visualizações" :
-                             stat.name === "reach" ? "Alcance" :
-                             stat.name === "saved" ? "Salvos" :
-                             stat.name === "shares" ? "Compartilhados" :
-                             stat.name === "total_interactions" ? "Interações" :
-                             stat.name === "ig_reels_avg_watch_time" ? "Tempo médio (s)" :
-                             stat.name === "ig_reels_video_view_total_time" ? "Tempo total (ms)" :
+                            {stat.name === "views" ? tr("Vistas", "Visualizações", "Views") :
+                             stat.name === "reach" ? tr("Alcance", "Alcance", "Reach") :
+                             stat.name === "saved" ? tr("Guardados", "Salvos", "Saved") :
+                             stat.name === "shares" ? tr("Compartidos", "Compartilhados", "Shares") :
+                             stat.name === "total_interactions" ? tr("Interacciones", "Interações", "Interactions") :
+                             stat.name === "ig_reels_avg_watch_time" ? tr("Tiempo promedio (s)", "Tempo médio (s)", "Avg watch time (s)") :
+                             stat.name === "ig_reels_video_view_total_time" ? tr("Tiempo total (ms)", "Tempo total (ms)", "Total view time (ms)") :
                              stat.title}
                           </span>
                           <span className="text-sm font-semibold">{stat.value.toLocaleString(getLocaleCode(getSavedLanguage()))}</span>
@@ -776,13 +786,13 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
                     >
-                      Abrir na rede social <ExternalLink className="size-3.5" />
+                      {tr("Abrir en la red social", "Abrir na rede social", "Open on social network")} <ExternalLink className="size-3.5" />
                     </a>
                   )}
                 </div>
                 <div>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="font-semibold">Comentários</h3>
+                    <h3 className="font-semibold">{tr("Comentarios", "Comentários", "Comments")}</h3>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -796,7 +806,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                     <Loader2 className="mx-auto my-12 size-6 animate-spin" />
                   ) : openedComments.length === 0 ? (
                     <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-                      Esta publicação ainda não tem comentários.
+                      {tr("Esta publicación aún no tiene comentarios.", "Esta publicação ainda não tem comentários.", "This post has no comments yet.")}
                     </div>
                   ) : (
                     <div className="max-h-[580px] space-y-3 overflow-y-auto pr-1">
@@ -811,9 +821,9 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                           <div key={commentId} className="rounded-lg border p-3">
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <p className="text-sm font-semibold">{commentAuthor(comment)}</p>
+                                <p className="text-sm font-semibold">{commentAuthor(comment, fallbackContact)}</p>
                                 <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
-                                  {commentText(comment)}
+                                  {commentText(comment, fallbackNoCommentText)}
                                 </p>
                               </div>
                               {typeof comment.like_count === "number" && (
@@ -830,9 +840,9 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
                                     key={String(reply.id)}
                                     className="rounded-md bg-muted/40 p-2 text-xs"
                                   >
-                                    <p className="font-semibold">{commentAuthor(reply)}</p>
+                                    <p className="font-semibold">{commentAuthor(reply, fallbackContact)}</p>
                                     <p className="mt-1 text-muted-foreground">
-                                      {commentText(reply)}
+                                      {commentText(reply, fallbackNoCommentText)}
                                     </p>
                                   </div>
                                 ))}

@@ -38,8 +38,10 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       { assertWithinLimit },
       {
         metaWaExchangeCode,
+        metaWaGetAppUserId,
         metaWaGetPhoneStatus,
         metaWaListWabaPhoneNumbers,
+        metaWaRegisterPhoneNumber,
         metaWaSubscribeWaba,
         metaWaTriggerCoexistenceSync,
       },
@@ -118,13 +120,25 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       await assertWithinLimit(companyId, "instancias_oficiais", 1, context.userId);
     }
 
-    const phoneStatus =
-      (await metaWaGetPhoneStatus(resolvedPhoneNumberId, accessToken).catch(() => null)) ?? discoveredPhone;
+    const [phoneStatusRaw, metaAppUserId] = await Promise.all([
+      metaWaGetPhoneStatus(resolvedPhoneNumberId, accessToken).catch(() => null),
+      metaWaGetAppUserId(accessToken).catch(() => null),
+    ]);
+    const phoneStatus = phoneStatusRaw ?? discoveredPhone;
     const cleanNum = String(phoneStatus?.display_phone_number || "").replace(/\D/g, "") || null;
     const isCoex = Boolean(phoneStatus?.is_on_biz_app);
     const nowIso = new Date().toISOString();
 
-    const rowPayload = {
+    // Para números Cloud API estándar (NO Coexistencia), registrar el número para salir de PENDING
+    let registerResult: { ok: boolean; error?: string } | null = null;
+    if (!isCoex) {
+      registerResult = await metaWaRegisterPhoneNumber(resolvedPhoneNumberId, accessToken);
+      if (!registerResult.ok) {
+        console.warn("[completeMetaWhatsAppCoexistenceFn] /register warning:", registerResult.error);
+      }
+    }
+
+    const rowPayload: Record<string, any> = {
       company_id: companyId,
       user_id: context.userId,
       instance_name: instanceName,
@@ -143,6 +157,7 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       webhook_configured_at: nowIso,
       last_state_at: nowIso,
       updated_at: nowIso,
+      ...(metaAppUserId ? { meta_app_user_id: metaAppUserId } : {}),
     };
 
     let instanceId: string;
@@ -181,6 +196,7 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
       wabaId: data.wabaId,
       isCoexistence: isCoex,
       platformType: phoneStatus?.platform_type ?? null,
+      registerResult,
       syncResult,
     };
   });

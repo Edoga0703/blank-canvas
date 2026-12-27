@@ -198,6 +198,7 @@ const SCOPES = [
   "pages_messaging",
   "pages_manage_metadata",
   "pages_read_engagement",
+  "pages_read_user_content",
   "pages_manage_posts",
   "pages_manage_engagement",
   "read_insights",
@@ -208,8 +209,6 @@ const SCOPES = [
   "instagram_manage_insights",
   "business_management",
   "leads_retrieval",
-  "ads_read",
-  "ads_management",
 ];
 
 /** Monta a URL do diálogo de login da Meta. Usa config_id quando o app já tem uma configuração Login for Business. */

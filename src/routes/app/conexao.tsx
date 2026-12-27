@@ -306,13 +306,17 @@ function ConexoesPage() {
       ),
     );
     try {
-      await disconnect({ data: { instanceName: inst.instance_name } });
+      const res: any = await disconnect({ data: { instanceName: inst.instance_name } });
       await refresh(true);
-      toast.success(
-        isConn
-          ? tr("Conexión cancelada", "Conexão cancelada", "Connection cancelled")
-          : tr("Desconectado", "Desconectado", "Disconnected"),
-      );
+      if (res?.warning) {
+        toast.info(res.warning);
+      } else {
+        toast.success(
+          isConn
+            ? tr("Conexión cancelada", "Conexão cancelada", "Connection cancelled")
+            : tr("Desconectado", "Desconectado", "Disconnected"),
+        );
+      }
     } catch (e: any) {
       toast.error(e?.message || tr("Error al desconectar", "Falha ao desconectar", "Failed to disconnect"));
       await refresh(true);
@@ -423,7 +427,7 @@ function ConexoesPage() {
     if (key === "oficial_meta" || key === "dapi_official" || key === "meta_coexistence") return canAddOfficial;
     return canAddWa;
   };
-  const canAdd = canAddWa;
+  const canAdd = canAddOfficial || (betaConfig.unofficialWhatsAppEnabled && canAddWa);
 
   const pluginAtivo = (slug: string) =>
     plugins.some(
@@ -452,19 +456,23 @@ function ConexoesPage() {
       onIntegrate: () => setActiveTab("tracking"),
       multi: false,
     },
-    {
-      key: "dapi",
-      title: t("connection.dapi_title", undefined, "WhatsApp (QR Code / Pareamento)"),
-      desc: t("connection.dapi_desc", undefined, "Não Oficial · Conecte seu celular físico em segundos com QR Code"),
-      badge: t("connection.dapi_badge", undefined, "Não Oficial"),
-      icon: <WhatsAppGlyph className="size-6 text-emerald-500" />,
-      match: (i) => {
-        const p = i.provider ?? i.provider_type ?? "dapi";
-        return (p === "dapi" || !p) && p !== "dapi_official" && p !== "official";
-      },
-      onIntegrate: () => { setInitialProvider("dapi"); setNewConnOpen(true); },
-      multi: true,
-    },
+    ...(betaConfig.unofficialWhatsAppEnabled
+      ? [
+          {
+            key: "dapi",
+            title: t("connection.dapi_title", undefined, "WhatsApp Web Bridge (Integración Extendida)"),
+            desc: t("connection.dapi_desc", undefined, "Puente Web · Vincula tu línea existente por código QR o código de 8 dígitos"),
+            badge: t("connection.dapi_badge", undefined, "Web Bridge"),
+            icon: <WhatsAppGlyph className="size-6 text-emerald-500" />,
+            match: (i: Instance) => {
+              const p = i.provider ?? i.provider_type ?? "dapi";
+              return (p === "dapi" || !p) && p !== "dapi_official" && p !== "official";
+            },
+            onIntegrate: () => { setInitialProvider("dapi"); setNewConnOpen(true); },
+            multi: true,
+          },
+        ]
+      : []),
     {
       key: "dapi_official",
       title: t("connection.official_title", undefined, "WhatsApp API Oficial Meta (Cloud API)"),
@@ -651,12 +659,20 @@ function ConexoesPage() {
                                 </Badge>
                               ) : inst.provider === "dapi" ? (
                                 <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 bg-emerald-500/10 text-emerald-700 border-emerald-500/30">
-                                  {t("connection.dapi_badge", undefined, "QR Code (Não Oficial)")}
+                                  {t("connection.dapi_badge", undefined, "Web Bridge")}
                                 </Badge>
                               ) : null}
                             </button>
                             <div className="flex items-center gap-0.5 shrink-0">
-                              {isOfficial && inst.provider !== "oficial_meta" ? (
+                              {inst.provider === "oficial_meta" ? (
+                                <IconAction
+                                  tip={tr("Reconectar WhatsApp Oficial (Meta)", "Reconectar WhatsApp Oficial (Meta)", "Reconnect Official WhatsApp (Meta)")}
+                                  onClick={() => doReconnect(inst)}
+                                  disabled={isBusy}
+                                >
+                                  <RefreshCw className="size-4 text-indigo-600" />
+                                </IconAction>
+                              ) : isOfficial ? (
                                 <>
                                   <IconAction tip={t("connection.sync_coex_history", undefined, "Sincronizar Histórico Coexistência (6 meses)")} onClick={() => doSyncCoexHistory(inst)} disabled={isBusy || inst.status !== "connected"}>
                                     <History className="size-4 text-blue-600" />
@@ -770,8 +786,8 @@ function ConexoesPage() {
           })}
         </div>
 
-        {/* Card de configuración de Grupos de WhatsApp (D-API No Oficial) */}
-        {(() => {
+        {/* Card de configuración de Grupos de WhatsApp (solo visible cuando Web Bridge está habilitado) */}
+        {betaConfig.unofficialWhatsAppEnabled && (() => {
           const dapiAccounts = instances.filter((i) => (i.provider ?? i.provider_type ?? "dapi") === "dapi");
           const hasConnectedDapi = dapiAccounts.some((i) => i.status === "connected" || i.status === "open");
           return (
@@ -783,7 +799,7 @@ function ConexoesPage() {
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-sm">
-                      {t("connection.groups_title", undefined, "Grupos de WhatsApp (API No Oficial)")}
+                      {t("connection.groups_title", undefined, "Grupos de WhatsApp (Web Bridge)")}
                     </span>
                     <Badge variant={gruposAtivos ? "default" : "outline"} className="text-[10px] px-1.5 py-0 h-4">
                       {gruposAtivos ? t("common.active", undefined, "Activo") : t("common.inactive", undefined, "Inactivo")}

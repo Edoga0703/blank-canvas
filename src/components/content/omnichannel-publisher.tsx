@@ -64,17 +64,6 @@ interface Props {
 
 const QUICK_EMOJIS = ["🔥", "⚡", "🚀", "👉", "💬", "✨", "🍿", "🎬", "💎", "✅", "🏷️", "📲"];
 
-const QUICK_HASHTAGS = [
-  "#novidades",
-  "#promocao",
-  "#negocios",
-  "#vendas",
-  "#marketing",
-  "#sucesso",
-  "#tecnologia",
-  "#inovacao",
-];
-
 const DEMO_MEDIA_SAMPLES = {
   video: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
   image: "https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?w=720&q=80",
@@ -129,16 +118,30 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
   // Conta específica selecionada por rede (caso exista mais de 1 canal/página)
   const [selectedAccountIdByPlatform, setSelectedAccountIdByPlatform] = useState<Partial<Record<SocialPlatform, string>>>({});
 
+  const quickHashtags = useMemo(
+    () => [
+      tr("#novedades", "#novidades", "#news"),
+      tr("#promocion", "#promocao", "#promo"),
+      tr("#negocios", "#negocios", "#business"),
+      tr("#ventas", "#vendas", "#sales"),
+      "#marketing",
+      tr("#exito", "#sucesso", "#success"),
+      tr("#tecnologia", "#tecnologia", "#technology"),
+      tr("#innovacion", "#inovacao", "#innovation"),
+    ],
+    [tr],
+  );
+
   // Nome e identificador dinâmicos da empresa
   const companyHandle = useMemo(() => {
     const acc = accounts.find((a) => a.username);
-    return acc?.username ? `@${acc.username.replace(/^@/, "")}` : "@suaempresa";
-  }, [accounts]);
+    return acc?.username ? `@${acc.username.replace(/^@/, "")}` : tr("@tuempresa", "@suaempresa", "@yourcompany");
+  }, [accounts, tr]);
 
   const companyName = useMemo(() => {
     const acc = accounts.find((a) => a.display_name);
-    return acc?.display_name || "Sua Empresa";
-  }, [accounts]);
+    return acc?.display_name || tr("Tu Empresa", "Sua Empresa", "Your Company");
+  }, [accounts, tr]);
 
   // Seleção dinâmica de redes ativas (nunca pré-seleciona canais desconectados)
   const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([]);
@@ -450,24 +453,6 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
     });
   };
 
-  // Adaptação rápida de copy com IA personalizada por rede
-  const handleAiAdapt = () => {
-    if (!baseCaption.trim()) {
-      toast.info("Escreva primeiro um texto base para a IA adaptar.");
-      return;
-    }
-
-    if (!youtubeTitle || youtubeTitle.length < 10) {
-      setYoutubeTitle(`🔥 ${baseCaption.slice(0, 65).replace(/[\n\r]+/g, " ").trim()} | Oferta Exclusiva`);
-    }
-
-    if (!baseCaption.includes("#")) {
-      setBaseCaption((prev) => prev.trim() + "\n\n#novidades #oferta #qualidade #sucesso #marketing");
-    }
-
-    toast.success("Textos, títulos e hashtags otimizados com inteligência comercial para cada rede!");
-  };
-
   // Alternar Play/Pause no vídeo do simulador
   const togglePlayPause = () => {
     if (!videoRef.current) return;
@@ -488,7 +473,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
     } else {
       setPreviewLiked(true);
       setPreviewLikeCount((c) => c + 1);
-      toast.success("Interação de Like simulada!");
+      toast.success(tr("Interacción de Me gusta simulada.", "Interação de Like simulada!", "Like interaction simulated."));
     }
   };
 
@@ -899,8 +884,12 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
               {uploading ? (
                 <>
                   <Loader2 className="size-8 text-primary animate-spin" />
-                  <p className="text-xs font-semibold text-foreground">Enviando mídia para o Cloudflare R2…</p>
-                  <p className="text-[11px] text-muted-foreground">Otimizando formato vertical para Instagram, TikTok e YouTube</p>
+                  <p className="text-xs font-semibold text-foreground">
+                    {tr("Subiendo archivo multimedia a Cloudflare R2…", "Enviando mídia para o Cloudflare R2…", "Uploading media to Cloudflare R2…")}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {tr("Preparando formato vertical para Instagram y Facebook", "Otimizando formato vertical para Instagram e Facebook", "Preparing vertical format for Instagram and Facebook")}
+                  </p>
                 </>
               ) : (
                 <>
@@ -909,10 +898,10 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-foreground">
-                      Clique para selecionar o arquivo (Vídeo 9:16 ou Imagem)
+                      {tr("Haz clic para seleccionar el archivo (Video 9:16 o Imagen)", "Clique para selecionar o arquivo (Vídeo 9:16 ou Imagem)", "Click to select a file (9:16 Video or Image)")}
                     </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Suporta MP4, MOV, WebM, JPG, PNG e WebP • Armazenado no CDN R2
+                      {tr("Soporta MP4, MOV, WebM, JPG, PNG y WebP • Almacenado en CDN R2", "Suporta MP4, MOV, WebM, JPG, PNG e WebP • Armazenado no CDN R2", "Supports MP4, MOV, WebM, JPG, PNG, and WebP • Stored on R2 CDN")}
                     </p>
                   </div>
                 </>
@@ -927,14 +916,17 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="text-xs font-semibold text-foreground truncate">
-                      {mediaFile?.name || (mediaType === "video" ? "Vídeo vertical selecionado" : "Imagem promocional")}
+                      {mediaFile?.name ||
+                        (mediaType === "video"
+                          ? tr("Video vertical seleccionado", "Vídeo vertical selecionado", "Selected vertical video")
+                          : tr("Imagen promocional", "Imagem promocional", "Promotional image"))}
                     </p>
                     <Badge variant="secondary" className="text-[10px] uppercase font-bold h-4">
                       {mediaType}
                     </Badge>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Armazenado no Cloudflare R2 • Pronto para publicação simultânea em qualidade nativa
+                    {tr("Almacenado en Cloudflare R2 • Listo para publicación simultánea en calidad nativa", "Armazenado no Cloudflare R2 • Pronto para publicação simultânea em qualidade nativa", "Stored on Cloudflare R2 • Ready for simultaneous native-quality publishing")}
                   </p>
 
                   {/* Selo de Qualidade Máxima & Auditoria de Resolução */}
@@ -947,12 +939,12 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                             {mediaMeta.width && mediaMeta.width >= 2160
                               ? "4K Ultra HD (3840×2160)"
                               : mediaMeta.height && mediaMeta.height >= 1080
-                              ? "1080p Full HD (Qualidade Máxima)"
-                              : "HD 720p Otimizado"}
+                              ? tr("1080p Full HD (Calidad máxima)", "1080p Full HD (Qualidade Máxima)", "1080p Full HD (Max Quality)")
+                              : tr("HD 720p optimizado", "HD 720p Otimizado", "Optimized 720p HD")}
                           </span>
                         </Badge>
                         <Badge variant="outline" className="text-[9.5px] text-muted-foreground border-[color:var(--hairline)] h-5">
-                          Bitrate Original Preservado
+                          {tr("Bitrate original preservado", "Bitrate Original Preservado", "Original Bitrate Preserved")}
                         </Badge>
                         {mediaMeta.duration ? (
                           <span className="text-[10.5px] text-muted-foreground font-medium">
@@ -969,7 +961,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                       <>
                         <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px] font-bold flex items-center gap-1 h-5">
                           <Sparkles className="size-3" />
-                          <span>Alta Resolução (Original)</span>
+                          <span>{tr("Alta resolución (Original)", "Alta Resolução (Original)", "High Resolution (Original)")}</span>
                         </Badge>
                         {mediaMeta.sizeBytes ? (
                           <span className="text-[10.5px] text-muted-foreground font-medium">
@@ -988,7 +980,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   onClick={() => fileInputRef.current?.click()}
                   className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
                 >
-                  Trocar
+                  {tr("Cambiar", "Trocar", "Replace")}
                 </Button>
                 <Button
                   variant="ghost"
@@ -1011,18 +1003,8 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              3. Texto Mestre (Copy e Mensagem Principal)
+              {tr("3. Texto principal (Copy y mensaje)", "3. Texto Mestre (Copy e Mensagem Principal)", "3. Master Copy (Main Caption)")}
             </Label>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleAiAdapt}
-              className="h-7 text-[11px] gap-1 px-2.5 text-primary border-primary/20 hover:bg-primary/10"
-            >
-              <Sparkles className="size-3" />
-              <span>Adaptar com IA</span>
-            </Button>
           </div>
 
           {/* Barra Rápida de Emojis */}
@@ -1036,7 +1018,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                 type="button"
                 onClick={() => handleInsertEmoji(emoji)}
                 className="size-6 text-sm hover:scale-125 transition-transform flex items-center justify-center rounded hover:bg-muted"
-                title={`Inserir ${emoji}`}
+                title={tr(`Insertar ${emoji}`, `Inserir ${emoji}`, `Insert ${emoji}`)}
               >
                 {emoji}
               </button>
@@ -1047,7 +1029,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
             rows={4}
             value={baseCaption}
             onChange={(e) => setBaseCaption(e.target.value)}
-            placeholder="Escreva a legenda principal do post..."
+            placeholder={tr("Escribe el texto principal de la publicación...", "Escreva a legenda principal do post...", "Write the main post caption...")}
             className="text-xs leading-relaxed resize-none rounded-xl bg-muted/30 font-medium"
           />
 
@@ -1056,7 +1038,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
             <span className="text-[10px] font-semibold text-muted-foreground flex items-center gap-0.5">
               <Hash className="size-2.5" /> Hashtags:
             </span>
-            {QUICK_HASHTAGS.map((tag) => (
+            {quickHashtags.map((tag) => (
               <button
                 key={tag}
                 type="button"
@@ -1071,11 +1053,15 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           <div className="flex justify-between items-center text-[11px] text-muted-foreground px-1">
             <span>
               {selectedPlatforms.length > 0
-                ? `Usado em ${selectedPlatforms.map((p) => PLATFORM_META[p as "instagram" | "facebook" | "telegram"]?.label ?? p).join(", ")}`
-                : "Selecione uma conexão ativa acima"}
+                ? tr(
+                    `Usado en ${selectedPlatforms.map((p) => PLATFORM_META[p as "instagram" | "facebook" | "telegram"]?.label ?? p).join(", ")}`,
+                    `Usado em ${selectedPlatforms.map((p) => PLATFORM_META[p as "instagram" | "facebook" | "telegram"]?.label ?? p).join(", ")}`,
+                    `Used on ${selectedPlatforms.map((p) => PLATFORM_META[p as "instagram" | "facebook" | "telegram"]?.label ?? p).join(", ")}`,
+                  )
+                : tr("Selecciona una conexión activa arriba", "Selecione uma conexão ativa acima", "Select an active connection above")}
             </span>
             <span className={baseCaption.length > 2100 ? "text-amber-500 font-bold" : ""}>
-              {baseCaption.length} / 2200 car.
+              {baseCaption.length} / 2200 {tr("car.", "car.", "chars")}
             </span>
           </div>
         </div>
@@ -1088,32 +1074,32 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                   <YouTubeGlyph className="size-3.5 text-[#FF0000]" />
-                  <span>Configuração do YouTube Shorts</span>
+                  <span>{tr("Configuración de YouTube Shorts", "Configuração do YouTube Shorts", "YouTube Shorts Settings")}</span>
                 </div>
                 <Badge variant="destructive" className="text-[10px] h-4 uppercase font-bold">
-                  Título Obrigatório
+                  {tr("Título obligatorio", "Título Obrigatório", "Title required")}
                 </Badge>
               </div>
 
               <div>
                 <Label className="text-[11px] font-semibold text-foreground">
-                  Título do Vídeo / Short (Máx. 100 caracteres) *
+                  {tr("Título del Video / Short (Máx. 100 caracteres) *", "Título do Vídeo / Short (Máx. 100 caracteres) *", "Video / Short Title (Max 100 chars) *")}
                 </Label>
                 <Input
                   value={youtubeTitle}
                   onChange={(e) => setYoutubeTitle(e.target.value.slice(0, 100))}
-                  placeholder="Ex: Conheça as Novidades Oficiais da Semana"
+                  placeholder={tr("Ej: Conoce las novedades oficiales de la semana", "Ex: Conheça as Novidades Oficiais da Semana", "e.g. Check out this week's official updates")}
                   className="mt-1 h-8 text-xs bg-background"
                 />
                 <div className="flex justify-between items-center text-[10px] text-muted-foreground mt-1">
-                  <span>Aparece em destaque na grade do Shorts</span>
-                  <span>{youtubeTitle.length} / 100 car.</span>
+                  <span>{tr("Aparece destacado en la cuadrícula de Shorts", "Aparece em destaque na grade do Shorts", "Highlighted in the Shorts feed")}</span>
+                  <span>{youtubeTitle.length} / 100 {tr("car.", "car.", "chars")}</span>
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-1 text-xs">
-                <span className="text-[11px] text-muted-foreground">Classificação COPPA:</span>
-                <span className="text-[11px] font-semibold text-foreground">Não é conteúdo infantil</span>
+                <span className="text-[11px] text-muted-foreground">{tr("Clasificación COPPA:", "Classificação COPPA:", "COPPA rating:")}</span>
+                <span className="text-[11px] font-semibold text-foreground">{tr("No es contenido infantil", "Não é conteúdo infantil", "Not made for kids")}</span>
               </div>
             </div>
           )}
@@ -1124,29 +1110,29 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                   <TikTokGlyph className="size-3.5 text-foreground" />
-                  <span>Configuração de Publicação do TikTok</span>
+                  <span>{tr("Configuración de publicación de TikTok", "Configuração de Publicação do TikTok", "TikTok Publishing Settings")}</span>
                 </div>
                 <span className="text-[10px] text-muted-foreground font-semibold">Content Posting API</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-[11px] font-semibold text-foreground">Privacidade do Vídeo</Label>
+                  <Label className="text-[11px] font-semibold text-foreground">{tr("Privacidad del video", "Privacidade do Vídeo", "Video Privacy")}</Label>
                   <select
                     value={tiktokPrivacy}
                     onChange={(e: any) => setTiktokPrivacy(e.target.value)}
                     className="mt-1 w-full h-8 px-2.5 text-xs bg-background border border-[color:var(--hairline)] rounded-lg font-medium text-foreground focus:outline-none"
                   >
-                    <option value="PUBLIC_TO_EVERYONE">Público para todos</option>
-                    <option value="MUTUAL_FOLLOW_FRIENDS">Apenas amigos mútuos</option>
-                    <option value="SELF_ONLY">Apenas eu (privado)</option>
+                    <option value="PUBLIC_TO_EVERYONE">{tr("Público para todos", "Público para todos", "Public to everyone")}</option>
+                    <option value="MUTUAL_FOLLOW_FRIENDS">{tr("Solo amigos mutuos", "Apenas amigos mútuos", "Mutual friends only")}</option>
+                    <option value="SELF_ONLY">{tr("Solo yo (privado)", "Apenas eu (privado)", "Only me (private)")}</option>
                   </select>
                 </div>
 
                 <div className="flex items-center justify-between pt-4 sm:pt-0">
                   <div className="pr-2">
-                    <Label className="text-[11px] font-semibold text-foreground">Divulgação Comercial</Label>
-                    <p className="text-[10px] text-muted-foreground">Vídeo promocional / de produto</p>
+                    <Label className="text-[11px] font-semibold text-foreground">{tr("Divulgación comercial", "Divulgação Comercial", "Commercial Disclosure")}</Label>
+                    <p className="text-[10px] text-muted-foreground">{tr("Video promocional / de producto", "Vídeo promocional / de produto", "Promotional / product video")}</p>
                   </div>
                   <Switch checked={tiktokIsCommercial} onCheckedChange={setTiktokIsCommercial} />
                 </div>
@@ -1300,7 +1286,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                     className={`p-1.5 rounded-md text-xs transition-colors ${
                       previewPlatform === "instagram" ? "bg-[#E1306C] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
                     }`}
-                    title="Prévia Instagram"
+                    title={tr("Vista previa Instagram", "Prévia Instagram", "Instagram Preview")}
                   >
                     <InstagramGlyph className="size-3.5" />
                   </button>
@@ -1312,7 +1298,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                     className={`p-1.5 rounded-md text-xs transition-colors ${
                       previewPlatform === "facebook" ? "bg-[#0084FF] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
                     }`}
-                    title="Prévia Facebook"
+                    title={tr("Vista previa Facebook", "Prévia Facebook", "Facebook Preview")}
                   >
                     <FacebookGlyph className="size-3.5" />
                   </button>
@@ -1324,7 +1310,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                     className={`p-1.5 rounded-md text-xs transition-colors ${
                       previewPlatform === "telegram" ? "bg-[#229ED9] text-white shadow-xs" : "hover:bg-muted text-muted-foreground"
                     }`}
-                    title="Prévia Canal Telegram"
+                    title={tr("Vista previa Canal Telegram", "Prévia Canal Telegram", "Telegram Channel Preview")}
                   >
                     <TelegramGlyph className="size-3.5" />
                   </button>
@@ -1353,20 +1339,22 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
             ) : (
               <img
                 src={mediaUrl}
-                alt="Preview de Conteúdo"
+                alt={tr("Vista previa del contenido", "Preview de Conteúdo", "Content preview")}
                 className="w-full h-full object-cover"
               />
             )
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-zinc-500 bg-zinc-950">
               <Play className="size-10 mb-2 opacity-30" />
-              <p className="text-xs font-medium">Selecione um vídeo ou imagem para ver a simulação realista</p>
+              <p className="text-xs font-medium">
+                {tr("Selecciona un video o imagen para ver la simulación", "Selecione um vídeo ou imagem para ver a simulação realista", "Select a video or image to see the realistic preview")}
+              </p>
               <button
                 type="button"
                 onClick={() => handleLoadDemoMedia("video")}
                 className="mt-3 text-[11px] px-3 py-1 rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700 transition"
               >
-                Carregar Vídeo Demo
+                {tr("Cargar Video Demo", "Carregar Vídeo Demo", "Load Demo Video")}
               </button>
             </div>
           )}
@@ -1380,7 +1368,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                     type="button"
                     onClick={togglePlayPause}
                     className="size-7 rounded-full bg-black/60 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/80 transition"
-                    title={isPlaying ? "Pausar vídeo" : "Reproduzir vídeo"}
+                    title={isPlaying ? tr("Pausar video", "Pausar vídeo", "Pause video") : tr("Reproducir video", "Reproduzir vídeo", "Play video")}
                   >
                     {isPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5 ml-0.5" />}
                   </button>
@@ -1388,7 +1376,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                     type="button"
                     onClick={() => setIsMuted((m) => !m)}
                     className="size-7 rounded-full bg-black/60 backdrop-blur-md text-white flex items-center justify-center hover:bg-black/80 transition"
-                    title={isMuted ? "Ativar som" : "Mutar som"}
+                    title={isMuted ? tr("Activar sonido", "Ativar som", "Unmute") : tr("Silenciar", "Mutar som", "Mute")}
                   >
                     {isMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
                   </button>
@@ -1403,7 +1391,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
               {/* Top Danger Zone */}
               <div className="absolute top-0 inset-x-0 h-[12%] bg-red-500/20 border-b border-red-500/50 flex items-center justify-center">
                 <span className="text-[9px] font-bold text-red-200 tracking-wider uppercase px-2 py-0.5 rounded bg-black/50">
-                  Área do Topo (Header / Busca)
+                  {tr("Área superior (Cabecera / Búsqueda)", "Área do Topo (Header / Busca)", "Top Area (Header / Search)")}
                 </span>
               </div>
 
@@ -1434,8 +1422,8 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
           {previewPlatform === "tiktok" && (
             <div className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 pointer-events-none text-white select-none">
               <div className="pt-2 flex justify-center gap-3 text-xs font-semibold drop-shadow-md">
-                <span className="opacity-60">Seguindo</span>
-                <span className="underline underline-offset-4 font-bold">Para Você</span>
+                <span className="opacity-60">{tr("Siguiendo", "Seguindo", "Following")}</span>
+                <span className="underline underline-offset-4 font-bold">{tr("Para ti", "Para Você", "For You")}</span>
               </div>
 
               {/* Botões Laterais */}
@@ -1474,16 +1462,16 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   <span>{companyHandle}</span>
                   {tiktokIsCommercial && (
                     <span className="text-[9px] px-1.5 py-0.2 rounded bg-white/20 text-white font-semibold">
-                      Comercial
+                      {tr("Comercial", "Comercial", "Commercial")}
                     </span>
                   )}
                 </p>
                 <p className="text-[11px] leading-tight line-clamp-3">
-                  {baseCaption || "Texto do post..."}
+                  {baseCaption || tr("Texto de la publicación...", "Texto do post...", "Post caption...")}
                 </p>
                 <div className="flex items-center gap-1.5 text-[10px] opacity-80">
                   <Music2 className="size-2.5 shrink-0" />
-                  <span className="truncate">Som original - {companyName}</span>
+                  <span className="truncate">{tr("Sonido original", "Som original", "Original sound")} - {companyName}</span>
                 </div>
               </div>
             </div>
@@ -1525,7 +1513,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
               {/* Título Obrigatório e Canal */}
               <div className="space-y-1.5 drop-shadow-md pr-12 pb-2">
                 <p className="text-xs font-bold line-clamp-2 leading-tight">
-                  {youtubeTitle || "Título obrigatório do Short aparecerá aqui"}
+                  {youtubeTitle || tr("El título obligatorio del Short aparecerá aquí", "Título obrigatório do Short aparecerá aqui", "Required Short title will appear here")}
                 </p>
                 <div className="flex items-center gap-2 pt-0.5">
                   <span className="size-5 rounded-full bg-[#FF0000] text-[9px] font-bold flex items-center justify-center text-white uppercase">
@@ -1533,7 +1521,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   </span>
                   <p className="text-[10.5px] font-semibold truncate">{companyName}</p>
                   <span className="text-[9px] px-2 py-0.5 rounded-full bg-white text-black font-bold">
-                    Inscrever-se
+                    {tr("Suscribirse", "Inscrever-se", "Subscribe")}
                   </span>
                 </div>
               </div>
@@ -1579,10 +1567,10 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                     </div>
                   </div>
                   <p className="text-xs font-bold">{companyHandle.replace(/^@/, "")}</p>
-                  <span className="text-[9px] text-white/70">• Seguir</span>
+                  <span className="text-[9px] text-white/70">• {tr("Seguir", "Seguir", "Follow")}</span>
                 </div>
                 <p className="text-[11px] leading-tight line-clamp-2">
-                  {baseCaption || "Texto do Reels com chamada para ação..."}
+                  {baseCaption || tr("Texto del Reel con llamada a la acción...", "Texto do Reels com chamada para ação...", "Reel caption with call to action...")}
                 </p>
               </div>
             </div>
@@ -1593,7 +1581,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
             <div className="absolute inset-0 z-10 flex flex-col justify-between p-3.5 pointer-events-none text-white select-none bg-gradient-to-t from-black/85 via-transparent to-black/35">
               <div className="pt-2 text-xs font-bold drop-shadow-md flex items-center gap-1.5">
                 <FacebookGlyph className="size-3.5 text-[#0084FF]" />
-                <span>Facebook Vídeo</span>
+                <span>{tr("Video de Facebook", "Facebook Vídeo", "Facebook Video")}</span>
               </div>
 
               <div className="mt-auto space-y-1.5 drop-shadow-md pb-2">
@@ -1604,7 +1592,7 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   <p className="text-xs font-bold">{companyName}</p>
                 </div>
                 <p className="text-[11px] leading-tight line-clamp-3">
-                  {baseCaption || "Publicação com alcance orgânico no Facebook..."}
+                  {baseCaption || tr("Publicación con alcance orgánico en Facebook...", "Publicação com alcance orgânico no Facebook...", "Organic reach post on Facebook...")}
                 </p>
                 {facebookLink && (
                   <p className="text-[10.5px] text-blue-300 font-semibold underline truncate">
@@ -1623,16 +1611,16 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
                   <TelegramGlyph className="size-4 text-[#229ED9]" />
                   <span>{companyName}</span>
                 </div>
-                <span className="text-[10px] text-white/70">Canal Oficial</span>
+                <span className="text-[10px] text-white/70">{tr("Canal oficial", "Canal Oficial", "Official Channel")}</span>
               </div>
 
               <div className="mt-auto space-y-2 drop-shadow-md pb-2">
                 <div className="p-3 rounded-2xl bg-black/60 backdrop-blur-xs border border-white/10 space-y-1.5">
                   <p className="text-[11px] leading-relaxed line-clamp-4">
-                    {baseCaption || "Mensagem oficial de transmissão para o canal do Telegram..."}
+                    {baseCaption || tr("Mensaje oficial de difusión para el canal de Telegram...", "Mensagem oficial de transmissão para o canal do Telegram...", "Official broadcast message for your Telegram channel...")}
                   </p>
                   <div className="flex items-center justify-between text-[10px] text-white/60 pt-1">
-                    <span>1.2K visualizações</span>
+                    <span>1.2K {tr("vistas", "visualizações", "views")}</span>
                     <span>{new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                   </div>
                 </div>
@@ -1642,7 +1630,13 @@ export function OmnichannelPublisher({ accounts, accountsLoading = false, onPubl
         </div>
 
         <p className="text-[11px] text-center text-muted-foreground">
-          Ative as <strong className="text-foreground">Safe Zones</strong> para garantir que nenhum texto ou logo seja ocultado pelas barras das redes sociais.
+          {tr("Activa las", "Ative as", "Enable")}{" "}
+          <strong className="text-foreground">Safe Zones</strong>{" "}
+          {tr(
+            "para asegurar que ningún texto o logo quede cubierto por los botones de las redes sociales.",
+            "para garantir que nenhum texto ou logo seja ocultado pelas barras das redes sociais.",
+            "to ensure no text or logo is covered by social network UI buttons.",
+          )}
         </p>
       </div>
     </div>

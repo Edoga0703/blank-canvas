@@ -811,9 +811,84 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 // Comentários públicos terminam aqui; respostas automáticas são gerenciadas pelo motor de workflows
                 continue;
               }
+              const referral = ev?.referral || ev?.message?.referral || ev?.postback?.referral || value?.referral || null;
               const attachment = attachmentFor(value);
               const mediaType = String(attachment?.type ?? "").toLowerCase();
-              if (!text && !attachment) continue;
+              if (!text && !attachment && !referral) continue;
+
+              // Evento puro de messaging_referrals (click en anuncio Click-to-Messenger / Click-to-IG sin mensaje aún):
+              // capturamos la atribución publicitaria en crm_cards sin insertar burbuja vacía ni disparar IA.
+              if (!text && !attachment && referral) {
+                if (!profile.name && inst.instance_token) {
+                  const { metaFetchProfile } = await import("@/lib/meta.server");
+                  profile = await metaFetchProfile(inst.instance_token, senderId, channel);
+                }
+                const contatoNomeRef =
+                  profile.name ||
+                  (channel === "instagram" ? `Instagram ${senderId.slice(-4)}` : `Messenger ${senderId.slice(-4)}`);
+                const { upsertCard, getStagesBrief } = await import("@/lib/crm-engine.server");
+                const stagesRef = await getStagesBrief(supabaseAdmin, inst.company_id);
+                const refCard = await upsertCard(
+                  supabaseAdmin,
+                  inst.company_id,
+                  inst.user_id || null,
+                  senderId,
+                  contatoNomeRef,
+                  "",
+                  stagesRef,
+                  channel,
+                );
+                if (refCard?.id) {
+                  const refStringOnly = referral?.ref ? String(referral.ref) : "";
+                  const { extractTrackingFromText } = await import("@/lib/tracking-utils");
+                  const tRef = extractTrackingFromText(refStringOnly);
+                  const isMetaAdRef = Boolean(referral?.ad_id || referral?.source === "ADS" || tRef.fbclid);
+                  const refPatch: any = { canal_chat: channel };
+                  if (profile.name) refPatch.nome = profile.name;
+                  if (profile.picture) refPatch.foto_url = profile.picture;
+                  if (isMetaAdRef) {
+                    refPatch.canal_entrada = "ads_meta";
+                    refPatch.utm_source = "meta_ads";
+                    if (referral?.ad_id) {
+                      refPatch.utm_campaign = String(referral.ad_id);
+                      refPatch.origem = `Meta Ads (${channel === "instagram" ? "Instagram" : "Messenger"}): Anúncio ${referral.ad_id}`;
+                    }
+                    const adContextDataRef = referral?.ads_context_data || {};
+                    const prevExtrasRef =
+                      refCard?.campos_extras && typeof refCard.campos_extras === "object"
+                        ? refCard.campos_extras
+                        : {};
+                    refPatch.campos_extras = {
+                      ...prevExtrasRef,
+                      ad_referral: {
+                        source_id: referral?.ad_id ? String(referral.ad_id) : null,
+                        headline: adContextDataRef.ad_title || null,
+                        thumbnail_url: adContextDataRef.photo_url || adContextDataRef.video_url || null,
+                        post_id: adContextDataRef.post_id || null,
+                        channel,
+                        captured_at: new Date().toISOString(),
+                      },
+                    };
+                  } else if (!refCard?.canal_entrada) {
+                    refPatch.canal_entrada = channel;
+                  }
+                  if (tRef.utm_source) refPatch.utm_source = tRef.utm_source;
+                  if (tRef.utm_medium) refPatch.utm_medium = tRef.utm_medium;
+                  if (tRef.utm_campaign) refPatch.utm_campaign = tRef.utm_campaign;
+                  if (tRef.utm_term) refPatch.utm_term = tRef.utm_term;
+                  if (tRef.utm_content) refPatch.utm_content = tRef.utm_content;
+                  if (tRef.fbclid) refPatch.fbclid = tRef.fbclid;
+                  if (tRef.gclid) refPatch.gclid = tRef.gclid;
+
+                  await (supabaseAdmin as any)
+                    .from("crm_cards")
+                    .update(refPatch)
+                    .eq("id", refCard.id)
+                    .eq("company_id", inst.company_id);
+                }
+                normalizedCount += 1;
+                continue;
+              }
 
               const externalId = String(ev?.message?.mid ?? `meta_${receivedEventId}_${senderId}`);
               const sourceTimestamp = ev?.timestamp ?? value?.created_time;
@@ -947,7 +1022,6 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               if (profile.name) patch.nome = profile.name;
               if (profile.picture) patch.foto_url = profile.picture;
 
-              const referral = ev?.referral || ev?.message?.referral || ev?.postback?.referral || value?.referral || null;
               const refString = referral?.ref ? String(referral.ref) : "";
               const fullTrackingText = [text, refString].filter(Boolean).join(" ");
 
@@ -980,7 +1054,7 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                     captured_at: new Date().toISOString(),
                   },
                 };
-              } else {
+              } else if (!currentCard?.canal_entrada) {
                 patch.canal_entrada = channel;
               }
 

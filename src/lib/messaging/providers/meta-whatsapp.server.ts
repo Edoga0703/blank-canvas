@@ -88,6 +88,9 @@ export const metaWhatsAppProvider: MessagingProvider = {
       }
 
       for (const m of value?.messages ?? []) {
+        const msgType = String(m?.type || "").toLowerCase();
+        // reaction / edit / revoke mutan el mensaje original en sitio (no crean burbuja nueva)
+        if (msgType === "reaction" || msgType === "edit" || msgType === "revoke") continue;
         const phone = String(m?.from || m?.from_user_id || "").trim();
         const extId = String(m?.id || "");
         if (!phone || !extId) continue;
@@ -133,6 +136,8 @@ export const metaWhatsAppProvider: MessagingProvider = {
 
     if (field === "smb_message_echoes" && Array.isArray(value?.message_echoes)) {
       for (const m of value.message_echoes) {
+        const msgType = String(m?.type || "").toLowerCase();
+        if (msgType === "reaction" || msgType === "edit" || msgType === "revoke") continue;
         const phone = String(m?.to || m?.to_user_id || "").trim();
         const extId = String(m?.id || "");
         if (!phone || !extId) continue;
@@ -163,6 +168,7 @@ export const metaWhatsAppProvider: MessagingProvider = {
         for (const thread of block?.threads ?? []) {
           const threadPhone = String(thread?.id || thread?.user_id || "").trim();
           for (const m of thread?.messages ?? []) {
+            if (String(m?.type || "").toLowerCase() === "reaction") continue;
             const fromClean = String(m?.from || m?.from_user_id || "").replace(/\D/g, "");
             const isOutgoing = Boolean(bizPhone && fromClean === bizPhone) || Boolean(m?.to && !m?.from);
             const phone =

@@ -171,26 +171,49 @@ function loadFacebookSdk(appId: string, version: string, loadErrorMsg: string): 
       }
     }
 
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(loadErrorMsg));
+    }, 15_000);
+
+    const finishOk = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const finishErr = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error(loadErrorMsg));
+    };
+
     const existing = document.getElementById("facebook-jssdk");
+    if (existing) {
+      // Si un intento previo falló y dejó el tag sin inicializar window.FB, reinyectar limpio
+      existing.remove();
+    }
+
     window.fbAsyncInit = () => {
       try {
         window.FB.init({ appId, autoLogAppEvents: true, xfbml: true, version });
-        resolve();
+        finishOk();
       } catch (e) {
-        reject(e);
+        finishErr(e);
       }
     };
 
-    if (!existing) {
-      const js = document.createElement("script");
-      js.id = "facebook-jssdk";
-      js.src = "https://connect.facebook.net/en_US/sdk.js";
-      js.async = true;
-      js.defer = true;
-      js.crossOrigin = "anonymous";
-      js.onerror = () => reject(new Error(loadErrorMsg));
-      document.body.appendChild(js);
-    }
+    const js = document.createElement("script");
+    js.id = "facebook-jssdk";
+    js.src = "https://connect.facebook.net/en_US/sdk.js";
+    js.async = true;
+    js.defer = true;
+    js.crossOrigin = "anonymous";
+    js.onerror = () => finishErr(new Error(loadErrorMsg));
+    document.body.appendChild(js);
   });
 }
 
@@ -327,11 +350,11 @@ export function MetaWhatsAppCoexistencePanel({
 
       const extras =
         config.embeddedSignupVersion === "v5"
-          ? { version: "v5", setup: {} }
+          ? { version: "v5", setup: {}, featureType: "whatsapp_business_app_onboarding" }
           : {
               setup: {},
               featureType: "whatsapp_business_app_onboarding",
-              sessionInfoVersion: 3,
+              sessionInfoVersion: "3",
             };
 
       window.FB.login(

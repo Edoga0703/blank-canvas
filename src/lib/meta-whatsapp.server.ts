@@ -477,6 +477,44 @@ export async function metaWaSubscribeWaba(wabaId: string, token: string) {
   });
 }
 
+export async function metaWaUnsubscribeWaba(wabaId: string, token: string) {
+  return graphRequest<{ success?: boolean }>(`/${encodeURIComponent(wabaId)}/subscribed_apps`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export async function metaWaGetAppUserId(token: string): Promise<string | null> {
+  try {
+    const res = await graphRequest<{ id?: string }>(`/me?fields=id`, { method: "GET", token });
+    const id = String(res?.id ?? "").trim();
+    return id || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Registra un número nuevo de WhatsApp Cloud API estándar (NO Coexistencia).
+ * En Coexistencia (is_on_biz_app === true) NUNCA debe llamarse /register.
+ */
+export async function metaWaRegisterPhoneNumber(
+  phoneNumberId: string,
+  token: string,
+  pin = "000000",
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await graphRequest<{ success?: boolean }>(`/${encodeURIComponent(phoneNumberId)}/register`, {
+      method: "POST",
+      token,
+      body: { messaging_product: "whatsapp", pin },
+    });
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
 export async function metaWaGetPhoneStatus(phoneNumberId: string, token: string) {
   return graphRequest<{
     id?: string;

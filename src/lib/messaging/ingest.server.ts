@@ -250,12 +250,11 @@ async function persistMessage(
         };
       }
 
-      const addsNoNewInfo =
-        Boolean(existingTextClean) &&
-        !incomingTextClean &&
-        !safeMidiaUrl &&
-        !(incomingData.referral && !existingData.referral) &&
-        !(replyToUuid && !existingIn.reply_to_id);
+      const hasNewText = Boolean(incomingTextClean) && incomingTextClean !== existingTextClean;
+      const hasNewMedia = Boolean(safeMidiaUrl) && safeMidiaUrl !== (existingIn.midia_url || null);
+      const hasNewReferral = Boolean(incomingData.referral && !existingData.referral);
+      const hasNewReply = Boolean(replyToUuid && !existingIn.reply_to_id);
+      const addsNoNewInfo = !hasNewText && !hasNewMedia && !hasNewReferral && !hasNewReply;
       if (addsNoNewInfo) {
         return existingIn;
       }
@@ -731,15 +730,73 @@ async function persistMessage(
           { occurredAt: event.occurredAt, isHistorySync: true },
         );
       } else {
-        await (supabaseAdmin as any)
+        const nowIso = new Date().toISOString();
+        const previewOut = (event.text || "[Mensaje enviado]").slice(0, 240);
+
+        // Coexistence / eco del celular: cuando un humano responde desde la app WhatsApp Business,
+        // pausar la IA y ceder control a humano para no responder encima.
+        if (event.author === "phone" && event.phone && !event.phone.includes("@g.us")) {
+          try {
+            await (supabaseAdmin as any).from("contact_pause").upsert(
+              {
+                company_id: connection.company_id,
+                numero: event.phone,
+                pausado: true,
+                pausado_por: "phone_echo",
+                pausado_em: nowIso,
+                updated_at: nowIso,
+              },
+              { onConflict: "company_id,numero" },
+            );
+          } catch (pauseErr: any) {
+            console.warn("[ingest.outgoing] Error pausando IA tras eco del celular:", pauseErr?.message);
+          }
+          try {
+            const { handoffToHuman } = await import("@/lib/automations/conversation-control.server");
+            await handoffToHuman({
+              companyId: connection.company_id,
+              externalConversationId: event.phone,
+              instanceId: connection.id,
+              reason: "Respuesta manual desde WhatsApp Business",
+            });
+          } catch {
+            // best-effort
+          }
+        }
+
+        const { data: updatedCards } = await (supabaseAdmin as any)
           .from("crm_cards")
           .update({
-            ultima_mensagem: (event.text || "[Mensaje enviado]").slice(0, 240),
-            ultima_em: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
+            ultima_mensagem: previewOut,
+            ultima_direcao: "saida",
+            ultima_em: nowIso,
+            updated_at: nowIso,
           })
           .eq("company_id", connection.company_id)
-          .eq("numero", event.phone);
+          .eq("numero", event.phone)
+          .select("id");
+
+        if ((!updatedCards || updatedCards.length === 0) && event.author === "phone" && event.phone) {
+          const { upsertCard, getStagesBrief } = await import("@/lib/crm-engine.server");
+          const stages = await getStagesBrief(supabaseAdmin, connection.company_id);
+          const createdCard = await upsertCard(
+            supabaseAdmin,
+            connection.company_id,
+            connection.user_id,
+            event.phone,
+            event.contactName || null,
+            previewOut,
+            stages,
+            "whatsapp",
+          );
+          if (createdCard?.id) {
+            await (supabaseAdmin as any)
+              .from("crm_cards")
+              .update({ ultima_direcao: "saida", ultima_em: nowIso, updated_at: nowIso })
+              .eq("id", createdCard.id)
+              .eq("company_id", connection.company_id);
+          }
+        }
 
         void import("@/lib/crm-lead-analyzer.server")
           .then(({ sweepOpportunisticInactiveLeads }) =>

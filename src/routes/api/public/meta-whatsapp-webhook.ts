@@ -204,11 +204,20 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
         }
 
         const entries: any[] = Array.isArray(payload?.entry) ? payload.entry : [];
+        let truncatedByBudget = false;
+        let processedChanges = 0;
+
         for (const entry of entries) {
-          if (Date.now() > deadlineMs) break;
+          if (Date.now() > deadlineMs) {
+            truncatedByBudget = true;
+            break;
+          }
           const wabaId = String(entry?.id || "");
           for (const change of entry?.changes ?? []) {
-            if (Date.now() > deadlineMs) break;
+            if (Date.now() > deadlineMs) {
+              truncatedByBudget = true;
+              break;
+            }
             const field = String(change?.field || "");
             const value = change?.value ?? {};
             const phoneNumberId = String(value?.metadata?.phone_number_id || "");
@@ -216,14 +225,17 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
             try {
               if (field === "account_update") {
                 await handleAccountUpdate(wabaId, value);
+                processedChanges += 1;
                 continue;
               }
               if (field === "message_template_status_update") {
                 await handleTemplateStatusUpdate(wabaId, value);
+                processedChanges += 1;
                 continue;
               }
               if (field === "smb_app_state_sync") {
                 await handleContactsSync(phoneNumberId, value, deadlineMs);
+                processedChanges += 1;
                 continue;
               }
 
@@ -233,6 +245,76 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
                   .update({ last_phone_activity_at: new Date().toISOString() })
                   .eq("provider", "oficial_meta")
                   .eq("phone_number_id", phoneNumberId);
+              }
+
+              // Aplicar mutaciones en sitio (reaction / edit / revoke) sobre el mensaje original
+              if ((field === "messages" || field === "smb_message_echoes") && phoneNumberId) {
+                const rawList: any[] = Array.isArray(value?.messages)
+                  ? value.messages
+                  : Array.isArray(value?.message_echoes)
+                    ? value.message_echoes
+                    : [];
+                const mutations = rawList.filter((m) => {
+                  const t = String(m?.type || "").toLowerCase();
+                  return t === "reaction" || t === "edit" || t === "revoke";
+                });
+                if (mutations.length > 0) {
+                  const { data: instRow } = await (supabaseAdmin as any)
+                    .from("whatsapp_instances")
+                    .select("company_id")
+                    .eq("provider", "oficial_meta")
+                    .eq("phone_number_id", phoneNumberId)
+                    .limit(1)
+                    .maybeSingle();
+
+                  if (instRow?.company_id) {
+                    const companyId = instRow.company_id as string;
+                    for (const mut of mutations) {
+                      const mutType = String(mut?.type || "").toLowerCase();
+                      if (mutType === "reaction") {
+                        const targetWamid = String(mut?.reaction?.message_id || "").trim();
+                        const emoji = String(mut?.reaction?.emoji || "").trim() || null;
+                        if (targetWamid) {
+                          await (supabaseAdmin as any)
+                            .from("mensagens")
+                            .update({ reacao: emoji })
+                            .eq("company_id", companyId)
+                            .eq("whatsapp_message_id", targetWamid);
+                        }
+                      } else if (mutType === "edit") {
+                        const targetWamid = String(mut?.edit?.original_message_id || mut?.context?.id || "").trim();
+                        const newText = String(mut?.edit?.message?.text?.body || mut?.text?.body || "").trim();
+                        if (targetWamid && newText) {
+                          const { data: origMsg } = await (supabaseAdmin as any)
+                            .from("mensagens")
+                            .select("id, texto, texto_original")
+                            .eq("company_id", companyId)
+                            .eq("whatsapp_message_id", targetWamid)
+                            .maybeSingle();
+                          if (origMsg?.id) {
+                            await (supabaseAdmin as any)
+                              .from("mensagens")
+                              .update({
+                                texto: newText,
+                                texto_original: origMsg.texto_original || origMsg.texto || null,
+                                editado_em: new Date().toISOString(),
+                              })
+                              .eq("id", origMsg.id);
+                          }
+                        }
+                      } else if (mutType === "revoke") {
+                        const targetWamid = String(mut?.revoke?.original_message_id || mut?.context?.id || "").trim();
+                        if (targetWamid) {
+                          await (supabaseAdmin as any)
+                            .from("mensagens")
+                            .update({ deletado_em: new Date().toISOString() })
+                            .eq("company_id", companyId)
+                            .eq("whatsapp_message_id", targetWamid);
+                        }
+                      }
+                    }
+                  }
+                }
               }
 
               if (field === "messages" || field === "smb_message_echoes" || field === "history") {
@@ -252,13 +334,25 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
                   .eq("provider", "oficial_meta")
                   .eq("phone_number_id", phoneNumberId);
               }
+              processedChanges += 1;
             } catch (err: any) {
               console.error(`[meta-whatsapp-webhook] Erro em ${field}:`, err?.message || err);
             }
           }
+          if (truncatedByBudget) break;
         }
 
-        return Response.json({ ok: true }, { status: 200 });
+        if (truncatedByBudget) {
+          console.warn(
+            `[meta-whatsapp-webhook] Tiempo límite alcanzado tras ${processedChanges} eventos; respondiendo 503 para reintento idempotente de Meta.`,
+          );
+          return Response.json(
+            { ok: false, retry: true, processed: processedChanges },
+            { status: 503 },
+          );
+        }
+
+        return Response.json({ ok: true, processed: processedChanges }, { status: 200 });
       },
     },
   },

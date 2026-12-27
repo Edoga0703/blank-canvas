@@ -176,6 +176,30 @@ export const disconnectMetaChannel = createServerFn({ method: "POST" })
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "conexao.manage");
     const { supabaseAdmin: sbAdminDisc } = await import("@/integrations/supabase/client.server");
+    const { data: existingInst } = await (sbAdminDisc as any)
+      .from("whatsapp_instances")
+      .select("id, phone_number_id, instance_token, provider")
+      .eq("company_id", companyId)
+      .eq("instance_name", data.instanceName)
+      .like("provider", "meta%")
+      .maybeSingle();
+
+    // Desuscribir webhook de la Página en Graph API (best-effort) antes de eliminar tokens locales
+    if (existingInst?.phone_number_id && existingInst?.instance_token) {
+      try {
+        await fetch(
+          `https://graph.facebook.com/v25.0/${encodeURIComponent(String(existingInst.phone_number_id))}/subscribed_apps`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${String(existingInst.instance_token)}` },
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+      } catch (e) {
+        console.warn("[disconnectMetaChannel] unsubscribe webhook warning:", e);
+      }
+    }
+
     const { error } = await (sbAdminDisc as any)
       .from("whatsapp_instances")
       .delete()
@@ -184,7 +208,19 @@ export const disconnectMetaChannel = createServerFn({ method: "POST" })
       .like("provider", "meta%");
     if (error) {
       console.error("[disconnectMetaChannel] delete error:", error.message);
-      throw new Error("Não foi possível desconectar o canal Meta.");
+      throw new Error("No se pudo desconectar el canal de Meta.");
+    }
+
+    if (existingInst?.id) {
+      try {
+        await (sbAdminDisc as any)
+          .from("meta_social_accounts")
+          .update({ status: "disconnected", updated_at: new Date().toISOString() })
+          .eq("company_id", companyId)
+          .eq("instance_id", existingInst.id);
+      } catch {
+        /* best-effort */
+      }
     }
     return { ok: true };
   });

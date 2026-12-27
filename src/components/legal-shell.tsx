@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { brand } from "@/config/brand";
+import { useLanguage } from "@/lib/i18n/context";
 
 export function LegalShell({
   title,
@@ -12,6 +13,7 @@ export function LegalShell({
   children: React.ReactNode;
 }) {
   const brandName = brand?.name || "CapiConversa";
+  const { language, setLanguage, tr } = useLanguage();
 
   return (
     <div className="public-surface relative min-h-screen bg-[#F8F9FA] text-[#0F172A] overflow-hidden">
@@ -45,14 +47,32 @@ export function LegalShell({
               {brandName}
             </span>
           </Link>
-          <Link
-            to="/"
-            className="shrink-0 inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
-          >
-            <ArrowLeft className="size-4" />
-            <span className="hidden sm:inline">Volver al inicio</span>
-            <span className="sm:hidden">Volver</span>
-          </Link>
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+              {(["es", "en", "pt"] as const).map((lng) => (
+                <button
+                  key={lng}
+                  type="button"
+                  onClick={() => setLanguage(lng)}
+                  className={`px-2 py-0.5 rounded-md uppercase transition-colors ${
+                    language === lng
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {lng}
+                </button>
+              ))}
+            </div>
+            <Link
+              to="/"
+              className="shrink-0 inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors"
+            >
+              <ArrowLeft className="size-4" />
+              <span className="hidden sm:inline">{tr("Volver al inicio", "Voltar ao início", "Back to home")}</span>
+              <span className="sm:hidden">{tr("Volver", "Voltar", "Back")}</span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -62,14 +82,14 @@ export function LegalShell({
           <div className="mb-8 sm:mb-10">
             <div className="inline-flex items-center gap-2 rounded-full border border-blue-600/20 bg-blue-50/80 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
               <ShieldCheck className="size-3.5" />
-              Documento Oficial de Cumplimiento
+              {tr("Documento Oficial de Cumplimiento", "Documento Oficial de Conformidade", "Official Compliance Document")}
             </div>
             <h1 className="mt-4 text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900">
               {title}
             </h1>
             {updatedAt ? (
               <p className="mt-3 text-sm text-slate-500 font-medium">
-                Última actualización: {updatedAt}
+                {tr("Última actualización", "Última atualização", "Last updated")}: {updatedAt}
               </p>
             ) : null}
           </div>
@@ -83,19 +103,23 @@ export function LegalShell({
           {/* Pie de página legal */}
           <footer className="mt-10 border-t border-slate-200/80 pt-6 space-y-3 text-xs text-slate-500">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <span>© {new Date().getFullYear()} 61.447.916 Isabel Vatanabe ({brandName}). Todos los derechos reservados.</span>
+              <span>© {new Date().getFullYear()} 61.447.916 Isabel Vatanabe ({brandName}). {tr("Todos los derechos reservados.", "Todos os direitos reservados.", "All rights reserved.")}</span>
               <div className="flex flex-wrap gap-5">
-                <Link to="/termos" className="hover:text-blue-600 transition-colors">Términos de Servicio</Link>
-                <Link to="/privacidade" className="hover:text-blue-600 transition-colors">Política de Privacidad</Link>
-                <Link to="/reembolso" className="hover:text-blue-600 transition-colors">Política de Reembolso</Link>
-                <Link to="/exclusao-dados" className="hover:text-blue-600 transition-colors">Eliminación de Datos</Link>
+                <Link to="/termos" className="hover:text-blue-600 transition-colors">{tr("Términos de Servicio", "Termos de Serviço", "Terms of Service")}</Link>
+                <Link to="/privacidade" className="hover:text-blue-600 transition-colors">{tr("Política de Privacidad", "Política de Privacidade", "Privacy Policy")}</Link>
+                <Link to="/reembolso" className="hover:text-blue-600 transition-colors">{tr("Política de Reembolso", "Política de Reembolso", "Refund Policy")}</Link>
+                <Link to="/exclusao-dados" className="hover:text-blue-600 transition-colors">{tr("Eliminación de Datos", "Exclusão de Dados", "Data Deletion")}</Link>
               </div>
             </div>
             <p className="leading-relaxed text-[11px] text-slate-500">
-              CapiConversa es un producto de Thunderbolt Agency Isabel, operado por 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil. Contacto: soporte@capiconversa.com · Privacidad: privacidade@capiconversa.com.
+              CapiConversa · Thunderbolt Agency Isabel · 61.447.916 Isabel Vatanabe, CNPJ 61.447.916/0001-89, Rua Visconde de Inhomerim, 492 — Mooca, São Paulo/SP, CEP 03120-000, Brasil. soporte@capiconversa.com · privacidade@capiconversa.com.
             </p>
             <p className="leading-relaxed text-[11px] text-slate-400">
-              WhatsApp, Instagram, Messenger y Meta son marcas de Meta Platforms, Inc. CapiConversa no está afiliada, asociada ni respaldada por Meta.
+              {tr(
+                "WhatsApp, Instagram, Messenger y Meta son marcas de Meta Platforms, Inc. CapiConversa no está afiliada, asociada ni respaldada por Meta.",
+                "WhatsApp, Instagram, Messenger e Meta são marcas da Meta Platforms, Inc. A CapiConversa não é afiliada, associada nem endossada pela Meta.",
+                "WhatsApp, Instagram, Messenger, and Meta are trademarks of Meta Platforms, Inc. CapiConversa is not affiliated with, associated with, or endorsed by Meta.",
+              )}
             </p>
           </footer>
         </div>

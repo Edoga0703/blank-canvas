@@ -468,7 +468,7 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
     const { supabaseAdmin: sbAdminTok } = await import("@/integrations/supabase/client.server");
     const q = (sbAdminTok as any)
       .from("whatsapp_instances")
-      .select("id,instance_name,provider,provider_type")
+      .select("id,instance_name,provider,provider_type,waba_id,instance_token,coexistence_enabled")
       .eq("company_id", companyId);
     const { data: rows } = await (data.instanceName
       ? q.eq("instance_name", data.instanceName).limit(1)
@@ -478,13 +478,22 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
       throw new Error("Instância não encontrada nesta empresa.");
     }
     const targetName = row.instance_name;
-    if (targetName) {      const prov = String(row?.provider || row?.provider_type || "dapi");
+    if (targetName) {
+      const prov = String(row?.provider || row?.provider_type || "dapi");
       if (prov === "oficial_meta") {
-        // En Coexistencia no se llama /deregister ni D-API; solo marcar desconectada en BD.
+        // Desuscribir webhook WABA (best-effort) y destruir el token activo en BD (nunca llamar /deregister en Coexistencia).
+        if (row?.waba_id && row?.instance_token) {
+          try {
+            const { metaWaUnsubscribeWaba } = await import("./meta-whatsapp.server");
+            await metaWaUnsubscribeWaba(String(row.waba_id), String(row.instance_token));
+          } catch (e) {
+            console.warn("[oficial_meta.disconnect.unsubscribe]", e);
+          }
+        }
         try {
           let updQ = (sbAdminTok as any)
             .from("whatsapp_instances")
-            .update({ status: "disconnected", last_state_at: new Date().toISOString() })
+            .update({ status: "disconnected", instance_token: null, last_state_at: new Date().toISOString() })
             .eq("company_id", companyId);
           updQ = row?.id ? updQ.eq("id", row.id) : updQ.eq("instance_name", targetName);
           const { error: updErr } = await updQ;
@@ -495,7 +504,9 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
         statusCheckCache.delete(companyId);
         return {
           ok: true,
-          warning: "Conexão marcada como desconectada. Para desvincular totalmente, remova a integração no app WhatsApp Business do celular.",
+          warning: row?.coexistence_enabled
+            ? "Token revocado y webhook desconectado. Para desvincular del celular, retira CapiConversa en Ajustes > Cuenta > Plataforma de WhatsApp Business."
+            : "Token revocado y conexión de WhatsApp Oficial desconectada.",
         };
       }
       const { dapiDisconnectSession } = await import("./dapi.server");

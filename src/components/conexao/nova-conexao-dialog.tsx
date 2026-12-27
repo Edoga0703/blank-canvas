@@ -19,6 +19,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { openDapiOfficialPopup } from "@/lib/dapi-connect";
+import { betaConfig } from "@/config/beta";
 import { MetaWhatsAppCoexistencePanel } from "./meta-whatsapp-coexistence-dialog";
 
 type ProviderKey = "dapi" | "oficial_meta" | "meta_coexistence";
@@ -77,57 +78,64 @@ export function NovaConexaoDialog({
   const [accountId, setAccountId] = useState("");
   const [phoneNumberId, setPhoneNumberId] = useState("");
 
-  const PROVIDERS: ProviderCard[] = [
+  const showWebBridge = betaConfig.unofficialWhatsAppEnabled;
+
+  const ALL_PROVIDERS: ProviderCard[] = [
+    ...(showWebBridge
+      ? [
+          {
+            key: "dapi" as ProviderKey,
+            name: t("connection.dapi_provider_name", undefined, tr("WhatsApp Web Bridge (Integración Extendida)", "WhatsApp Web Bridge (Integração Estendida)", "WhatsApp Web Bridge (Extended Integration)")),
+            price: t("connection.dapi_provider_price", undefined, tr("Inmediato", "Instantâneo", "Instant")),
+            desc: t("connection.dapi_provider_desc", undefined, tr("Vincula tu dispositivo en segundos escaneando el código QR o con código de 8 dígitos.", "Vincule seu dispositivo em segundos escaneando o QR Code ou com código de 8 dígitos.", "Link your device in seconds by scanning a QR code or entering an 8-digit code.")),
+            bullets: [
+              t("connection.dapi_bullet_1", undefined, tr("Configuración rápida en pocos pasos", "Configuração rápida em poucos passos", "Fast setup in just a few steps")),
+              t("connection.dapi_bullet_2", undefined, tr("Vinculación por código QR o código de 8 dígitos", "Pareamento por QR Code ou código de 8 dígitos", "Pairing via QR code or 8-digit code")),
+              t("connection.dapi_bullet_3", undefined, tr("Envío de mensajes, audios PTT y multimedia", "Envio de mensagens, áudios PTT e mídias", "Send messages, PTT audio notes and media")),
+              t("connection.dapi_bullet_4", undefined, tr("Reconexión automática con proxy dedicado", "Reconexão automática com proxy dedicado", "Automatic reconnection with dedicated proxy")),
+            ],
+            icon: <QrCode className="size-6" />,
+            badge: { label: t("connection.dapi_badge", undefined, "Web Bridge"), className: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30" },
+          },
+        ]
+      : []),
     {
-      key: "dapi",
-      name: t("connection.dapi_provider_name", undefined, "WhatsApp Não Oficial (QR Code / Celular)"),
-      price: t("connection.dapi_provider_price", undefined, "Instantâneo"),
-      desc: t("connection.dapi_provider_desc", undefined, "Conecte seu celular físico em segundos escaneando o QR Code ou digitando o número para receber código de 8 dígitos."),
+      key: "meta_coexistence",
+      name: t("connection.meta_coex_provider_name", undefined, tr("WhatsApp Oficial (Meta Coexistencia)", "WhatsApp Oficial (Meta Coexistência)", "Official WhatsApp (Meta Coexistence)")),
+      price: t("connection.meta_coex_provider_price", undefined, tr("Directo Meta", "Direto Meta", "Direct Meta")),
+      desc: t("connection.meta_coex_provider_desc", undefined, tr("Embedded Signup directo en la App oficial de Meta. Mantiene activo WhatsApp Business en tu celular junto con la API.", "Embedded Signup direto na App oficial da Meta. Mantém o WhatsApp Business no celular ativo junto com a API.", "Direct Embedded Signup with Meta's official App. Keeps WhatsApp Business active on your phone alongside Cloud API.")),
       bullets: [
-        t("connection.dapi_bullet_1", undefined, "Sem burocracia ou aprovação da Meta"),
-        t("connection.dapi_bullet_2", undefined, "Pareamento por QR Code ou código de 8 dígitos"),
-        t("connection.dapi_bullet_3", undefined, "Envio de mensagens, áudios PTT e mídias"),
-        t("connection.dapi_bullet_4", undefined, "Reconexão automática com proxy dedicado"),
+        t("connection.meta_coex_bullet_1", undefined, tr("Sin intermediarios (conexión directa Meta Cloud API)", "Sem intermediários (conexão direta Meta Cloud API)", "No middlemen (direct Meta Cloud API connection)")),
+        t("connection.meta_coex_bullet_2", undefined, tr("Coexistencia real: celular y CRM sincronizados", "Coexistência real: celular + CRM sincronizados", "True Coexistence: phone and CRM synced")),
+        t("connection.meta_coex_bullet_3", undefined, tr("Historial de hasta 6 meses y plantillas HSM", "Histórico de até 6 meses e templates HSM", "Up to 6 months history sync & HSM templates")),
+        t("connection.meta_coex_bullet_4", undefined, tr("Webhooks HMAC-SHA256 dedicados", "Webhooks HMAC-SHA256 dedicados", "Dedicated HMAC-SHA256 webhooks")),
       ],
-      icon: <QrCode className="size-6" />,
-      badge: { label: t("connection.dapi_badge", undefined, "Não Oficial · Celular"), className: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30" },
+      icon: <Cloud className="size-6" />,
+      badge: { label: t("connection.meta_coex_badge", undefined, tr("Directo Meta", "Direto Meta", "Direct Meta")), className: "bg-indigo-500/15 text-indigo-700 border-indigo-500/30" },
     },
     {
       key: "oficial_meta",
-      name: t("connection.official_provider_name", undefined, "WhatsApp API Oficial Meta (Cloud API)"),
-      price: t("connection.official_provider_price", undefined, "Oficial Meta"),
-      desc: t("connection.official_provider_desc", undefined, "WhatsApp Business Cloud API oficial via D-API. Conexão corporativa direta com a Meta, com suporte a Coexistência e selo de verificação."),
+      name: t("connection.official_provider_name", undefined, tr("WhatsApp API Oficial Meta (Cloud API)", "WhatsApp API Oficial Meta (Cloud API)", "WhatsApp Official Meta API (Cloud API)")),
+      price: t("connection.official_provider_price", undefined, tr("Oficial Meta", "Oficial Meta", "Official Meta")),
+      desc: t("connection.official_provider_desc", undefined, tr("WhatsApp Business Cloud API oficial. Conexión corporativa directa con Meta, con soporte a Coexistencia y verificación.", "WhatsApp Business Cloud API oficial. Conexão corporativa direta com a Meta, com suporte a Coexistência e selo de verificação.", "Official WhatsApp Business Cloud API. Direct Meta connection with Coexistence support and verified badge.")),
       bullets: [
-        t("connection.official_bullet_1", undefined, "Suporte a Coexistência (celular + API oficial juntos)"),
-        t("connection.official_bullet_2", undefined, "Popup Oficial D-API (Embedded Signup em 1 clique)"),
-        t("connection.official_bullet_3", undefined, "Sem risco de bloqueio ou banimento de número"),
-        t("connection.official_bullet_4", undefined, "Compatível com envio em massa e templates HSM"),
+        t("connection.official_bullet_1", undefined, tr("Soporte de Coexistencia (celular + API oficial juntos)", "Suporte a Coexistência (celular + API oficial juntos)", "Coexistence support (phone + official API together)")),
+        t("connection.official_bullet_2", undefined, tr("Embedded Signup oficial en 1 clic", "Embedded Signup oficial em 1 clique", "1-click official Embedded Signup")),
+        t("connection.official_bullet_3", undefined, tr("Sin riesgo de bloqueo o suspensión de número", "Sem risco de bloqueio ou banimento de número", "Zero risk of ban or blocked number")),
+        t("connection.official_bullet_4", undefined, tr("Compatible con envíos masivos y plantillas HSM", "Compatível com envio em massa e templates HSM", "Compatible with bulk messaging and HSM templates")),
       ],
       icon: <Sparkles className="size-6" />,
-      badge: { label: t("connection.official_badge", undefined, "Oficial Meta Cloud"), className: "bg-blue-500/15 text-blue-700 border-blue-500/30" },
-    },
-    {
-      key: "meta_coexistence",
-      name: t("connection.meta_coex_provider_name", undefined, "WhatsApp Oficial (Meta Coexistência)"),
-      price: t("connection.meta_coex_provider_price", undefined, "Direto Meta"),
-      desc: t("connection.meta_coex_provider_desc", undefined, "Embedded Signup direto na App oficial da Meta. Mantém o WhatsApp Business no celular ativo junto com a API."),
-      bullets: [
-        t("connection.meta_coex_bullet_1", undefined, "Sem intermediários (conexão direta Meta Cloud API)"),
-        t("connection.meta_coex_bullet_2", undefined, "Coexistência real: celular + CRM sincronizados"),
-        t("connection.meta_coex_bullet_3", undefined, "Histórico de até 6 meses e templates HSM"),
-        t("connection.meta_coex_bullet_4", undefined, "Webhooks HMAC-SHA256 dedicados"),
-      ],
-      icon: <Cloud className="size-6" />,
-      badge: { label: t("connection.meta_coex_badge", undefined, "Direto Meta"), className: "bg-indigo-500/15 text-indigo-700 border-indigo-500/30" },
+      badge: { label: t("connection.official_badge", undefined, tr("API Oficial Meta", "API Oficial Meta", "Official Meta API")), className: "bg-blue-500/15 text-blue-700 border-blue-500/30" },
     },
   ];
+  const PROVIDERS = ALL_PROVIDERS;
 
   useEffect(() => {
     if (!open) return;
     if (initialProvider) {
-      setSelected(initialProvider);
+      setSelected(initialProvider === "dapi" && !showWebBridge ? "meta_coexistence" : initialProvider);
     }
-  }, [open, initialProvider]);
+  }, [open, initialProvider, showWebBridge]);
 
   function close() {
     if (creating || popupLoading) return;
@@ -197,43 +205,30 @@ export function NovaConexaoDialog({
     <Dialog open={open} onOpenChange={(v) => (v ? onOpenChange(true) : close())}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{t("connection.dialog_title", undefined, "Nova Conexão WhatsApp (D-API)")}</DialogTitle>
+          <DialogTitle>{t("connection.dialog_title", undefined, tr("Nueva Conexión de WhatsApp", "Nova Conexão WhatsApp", "New WhatsApp Connection"))}</DialogTitle>
           <DialogDescription>
-            {t("connection.dialog_desc", undefined, "Escolha entre conexão instantânea para celular físico (Não Oficial) ou conexão corporativa direta da Meta (Oficial Cloud API).")}
+            {t("connection.dialog_desc", undefined, tr("Conecta tu cuenta de WhatsApp Business mediante la API Oficial de Meta (Cloud API y Coexistencia).", "Conecte sua conta do WhatsApp Business pela API Oficial da Meta (Cloud API e Coexistência).", "Connect your WhatsApp Business account through Meta's Official Cloud API and Coexistence."))}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 rounded-lg bg-muted p-1">
-          <button
-            type="button"
-            aria-pressed={selected === "dapi"}
-            onClick={() => {
-              setSelected("dapi");
-              setPopupError(null);
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-              selected === "dapi"
-                ? "bg-background shadow-xs text-foreground font-semibold"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <QrCode className="size-3.5" /> {t("connection.tab_qr", undefined, tr("QR / Teléfono", "QR / Celular", "QR / Phone"))}
-          </button>
-          <button
-            type="button"
-            aria-pressed={selected === "oficial_meta"}
-            onClick={() => {
-              setSelected("oficial_meta");
-              setPopupError(null);
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-              selected === "oficial_meta"
-                ? "bg-background shadow-xs text-foreground font-semibold"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Sparkles className="size-3.5" /> {t("connection.tab_official", undefined, tr("Oficial (D-API)", "Oficial (D-API)", "Official (D-API)"))}
-          </button>
+        <div className={`grid grid-cols-1 ${showWebBridge ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-1 rounded-lg bg-muted p-1`}>
+          {showWebBridge && (
+            <button
+              type="button"
+              aria-pressed={selected === "dapi"}
+              onClick={() => {
+                setSelected("dapi");
+                setPopupError(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+                selected === "dapi"
+                  ? "bg-background shadow-xs text-foreground font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <QrCode className="size-3.5" /> {t("connection.tab_qr", undefined, "Web Bridge")}
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={selected === "meta_coexistence"}
@@ -249,10 +244,25 @@ export function NovaConexaoDialog({
           >
             <Cloud className="size-3.5" /> {t("connection.tab_meta_coex", undefined, tr("Meta Coexistencia", "Meta Coexistência", "Meta Coexistence"))}
           </button>
+          <button
+            type="button"
+            aria-pressed={selected === "oficial_meta"}
+            onClick={() => {
+              setSelected("oficial_meta");
+              setPopupError(null);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+              selected === "oficial_meta"
+                ? "bg-background shadow-xs text-foreground font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Sparkles className="size-3.5" /> {t("connection.tab_official", undefined, tr("Cloud API Oficial", "Cloud API Oficial", "Official Cloud API"))}
+          </button>
         </div>
 
         {!selected && (
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className={`grid gap-3 ${showWebBridge ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
             {PROVIDERS.map((p) => (
               <button
                 key={p.key}
