@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T00:39:48.692237+00:00",
+  "generated_at": "2026-12-27T00:56:24.899576+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1879,7 +1879,7 @@
     },
     {
       "path": "src/lib/lead-name.ts",
-      "bytes": 897
+      "bytes": 993
     },
     {
       "path": "src/lib/meta-oauth.server.ts",
@@ -2247,7 +2247,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 135242
+      "bytes": 135282
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2275,7 +2275,7 @@
     },
     {
       "path": "src/lib/automations/http-security.server.ts",
-      "bytes": 4392
+      "bytes": 4453
     },
     {
       "path": "src/lib/automations/webhook-endpoints.server.ts",
@@ -2347,7 +2347,7 @@
     },
     {
       "path": "src/lib/storage/media-session.server.ts",
-      "bytes": 4334
+      "bytes": 4393
     },
     {
       "path": "src/lib/__tests__/masks.test.ts",
@@ -2355,7 +2355,7 @@
     },
     {
       "path": "src/lib/__tests__/jid.test.ts",
-      "bytes": 1207
+      "bytes": 1588
     },
     {
       "path": "src/lib/__tests__/supabase-paging.test.ts",
@@ -2375,11 +2375,11 @@
     },
     {
       "path": "src/lib/__tests__/chat-media-headers.test.ts",
-      "bytes": 2570
+      "bytes": 3234
     },
     {
       "path": "src/lib/__tests__/lead-name.test.ts",
-      "bytes": 1334
+      "bytes": 1977
     },
     {
       "path": "src/lib/__tests__/cron-auth.test.ts",
@@ -2387,11 +2387,11 @@
     },
     {
       "path": "src/lib/__tests__/dapi-send-media.test.ts",
-      "bytes": 6350
+      "bytes": 9830
     },
     {
       "path": "src/lib/__tests__/company-realtime-hub.test.ts",
-      "bytes": 5991
+      "bytes": 8085
     },
     {
       "path": "src/lib/__tests__/plan-features.test.ts",
@@ -2411,7 +2411,7 @@
     },
     {
       "path": "src/lib/__tests__/ai-pool-cache.test.ts",
-      "bytes": 2476
+      "bytes": 5840
     },
     {
       "path": "src/lib/__tests__/tenant-cache-reset.test.ts",
@@ -2451,7 +2451,7 @@
     },
     {
       "path": "src/lib/storage/__tests__/media-session-and-fetch.test.ts",
-      "bytes": 5671
+      "bytes": 6133
     },
     {
       "path": "src/lib/messaging/providers/dapi.server.ts",
@@ -2471,7 +2471,7 @@
     },
     {
       "path": "src/lib/automations/__tests__/phase1-phase2-fixes.test.ts",
-      "bytes": 5407
+      "bytes": 7630
     },
     {
       "path": "src/lib/automations/__tests__/split-ab.test.ts",
@@ -2495,11 +2495,11 @@
     },
     {
       "path": "src/lib/automations/__tests__/http-security.test.ts",
-      "bytes": 3347
+      "bytes": 5269
     },
     {
       "path": "src/lib/automations/__tests__/node-catalog.test.ts",
-      "bytes": 2837
+      "bytes": 3026
     },
     {
       "path": "src/lib/automations/__tests__/registry.test.ts",
@@ -2571,7 +2571,7 @@
     },
     {
       "path": "src/lib/ai-gateway/__tests__/mcp-gateway.test.ts",
-      "bytes": 6779
+      "bytes": 7552
     },
     {
       "path": "src/assets/avatars/av-m2.png.asset.json",
