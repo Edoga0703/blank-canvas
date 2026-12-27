@@ -192,6 +192,19 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
     if (data.rodape && /\{\{\s*\d+\s*\}\}/.test(data.rodape)) {
       throw new Error("Meta no permite variables ({{1}}) en el pie de página (footer).");
     }
+    if (data.submitToMeta) {
+      const edgeVarRe = /^\s*\{\{\s*\d+\s*\}\}|\{\{\s*\d+\s*\}\}\s*$/;
+      if (edgeVarRe.test(data.corpo)) {
+        throw new Error(
+          "Meta no permite que el cuerpo empiece ni termine directamente con una variable ({{1}}). Agrega al menos una palabra o signo antes y después.",
+        );
+      }
+      if (data.header_tipo === "TEXT" && data.header_conteudo && edgeVarRe.test(data.header_conteudo)) {
+        throw new Error(
+          "Meta no permite que el encabezado de texto empiece ni termine directamente con una variable ({{1}}). Agrega texto antes y después (ej.: 'Aviso para {{1}} hoy').",
+        );
+      }
+    }
 
     // Validar botones URL/PHONE/QUICK_REPLY según reglas de Meta
     let phoneBtnCount = 0;

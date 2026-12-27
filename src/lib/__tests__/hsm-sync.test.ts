@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { isDirectMetaWaToken } from "../meta-whatsapp.server";
+import { isDirectMetaWaToken, metaWaCreateTemplate } from "../meta-whatsapp.server";
 import {
   mapMetaTemplateStatus,
   mapMetaTemplateToRow,
@@ -197,5 +197,31 @@ describe("Meta HSM sync, direct token detection, and webhook auto-import", () =>
 
     expect(res.updated).toBe(1);
     expect(updates[0].categoria).toBe("MARKETING");
+  });
+
+  it("propaga error_user_title, error_user_msg y error_subcode reales de Meta en metaWaCreateTemplate", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: "Invalid parameter",
+            code: 100,
+            error_subcode: 2388299,
+            error_user_title: "Parámetros iniciales o finales no permitidos",
+            error_user_msg: "Las variables no pueden estar al inicio o al final del modelo.",
+          },
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(
+      metaWaCreateTemplate("1779635200120575", "EAARvalidToken123456789012345", {
+        name: "qa_bad_edge_var",
+        category: "UTILITY",
+        language: "es",
+        components: [{ type: "BODY", text: "{{1}} hola" }],
+      }),
+    ).rejects.toThrow(/Las variables no pueden estar al inicio o al final del modelo.*subcode 2388299/);
   });
 });

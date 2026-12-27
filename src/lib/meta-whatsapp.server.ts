@@ -36,9 +36,17 @@ async function graphRequest<T = any>(
   });
   const json: any = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const errMsg = json?.error?.message || `Meta Graph API HTTP ${res.status}`;
-    const errCode = json?.error?.code ? ` (code ${json.error.code})` : "";
-    throw new Error(`${errMsg}${errCode}`);
+    const metaErr = json?.error;
+    const baseMsg = metaErr?.error_user_msg || metaErr?.message || `Meta Graph API HTTP ${res.status}`;
+    const titlePrefix =
+      metaErr?.error_user_title && metaErr?.error_user_msg && !baseMsg.includes(metaErr.error_user_title)
+        ? `${metaErr.error_user_title}: `
+        : "";
+    const codeParts: string[] = [];
+    if (metaErr?.code) codeParts.push(`code ${metaErr.code}`);
+    if (metaErr?.error_subcode) codeParts.push(`subcode ${metaErr.error_subcode}`);
+    const codeSuffix = codeParts.length > 0 ? ` (${codeParts.join(", ")})` : "";
+    throw new Error(`${titlePrefix}${baseMsg}${codeSuffix}`);
   }
   return json as T;
 }
