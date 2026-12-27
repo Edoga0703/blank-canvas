@@ -159,37 +159,45 @@ describe("conversas-helpers", () => {
     expect(updated.find((x) => x.id === "m2")?.status_envio).toBe("lido");
   });
 
-  it("applyCardUpdatesBatch preserves reference on no-op updates and applies upserts/deletes cleanly", () => {
+  it("applyCardUpdatesBatch preserves chronological order (upsert->delete never resurrects) and avoids no-op clones", () => {
     const prev: Record<string, { id: string; numero: string; nome: string; stage_id?: string | null }> = {
       "58412": { id: "c1", numero: "58412", nome: "Ana", stage_id: "s1" },
       "58414": { id: "c2", numero: "58414", nome: "Luis", stage_id: "s1" },
     };
 
     // Identical fields -> exact same reference
-    const noop = applyCardUpdatesBatch(prev, [{ id: "c1", numero: "58412", nome: "Ana", stage_id: "s1" }], []);
+    const noop = applyCardUpdatesBatch(prev, [{ type: "upsert", row: { id: "c1", numero: "58412", nome: "Ana", stage_id: "s1" } }]);
     expect(noop).toBe(prev);
 
-    // Real change + delete
-    const next = applyCardUpdatesBatch(
-      prev,
-      [{ id: "c1", numero: "58412", nome: "Ana Maria", stage_id: "s2" }],
-      [{ id: "c2" }],
-    );
-    expect(next).not.toBe(prev);
-    expect(next["58412"]?.nome).toBe("Ana Maria");
-    expect(next["58414"]).toBeUndefined();
+    // Chronological UPDATE followed by DELETE for same card -> must end deleted (no resurrection)
+    const afterUpsertThenDelete = applyCardUpdatesBatch(prev, [
+      { type: "upsert", row: { id: "c1", numero: "58412", nome: "Ana Edit", stage_id: "s2" } },
+      { type: "delete", id: "c1" },
+    ]);
+    expect(afterUpsertThenDelete["58412"]).toBeUndefined();
+    expect(afterUpsertThenDelete["58414"]?.nome).toBe("Luis");
+
+    // Chronological DELETE followed by UPSERT -> recreates cleanly
+    const afterDeleteThenUpsert = applyCardUpdatesBatch(prev, [
+      { type: "delete", id: "c2" },
+      { type: "upsert", row: { id: "c2-new", numero: "58414", nome: "Luis Nuevo", stage_id: "s3" } },
+    ]);
+    expect(afterDeleteThenUpsert["58414"]?.nome).toBe("Luis Nuevo");
   });
 
-  it("findLatestIncomingMessageAt returns newest incoming timestamp of active ASC thread respecting instance", () => {
+  it("findLatestIncomingMessageAt returns newest incoming timestamp of active ASC thread respecting strictInstance", () => {
     const threadAsc = [
       { direcao: "entrada", created_at: "2026-12-20T08:00:00.000Z", instance_id: "inst-1" },
       { direcao: "saida", created_at: "2026-12-20T08:05:00.000Z", instance_id: "inst-1" },
       { direcao: "entrada", created_at: "2026-12-26T15:00:00.000Z", instance_id: "inst-1" },
+      { direcao: "entrada", created_at: "2026-12-26T15:30:00.000Z", instance_id: null },
       { direcao: "entrada", created_at: "2026-12-26T16:00:00.000Z", instance_id: "inst-2" },
       { direcao: "saida", created_at: "2026-12-26T16:05:00.000Z", instance_id: "inst-2" },
     ];
 
-    expect(findLatestIncomingMessageAt(threadAsc, "inst-1")).toBe("2026-12-26T15:00:00.000Z");
+    expect(findLatestIncomingMessageAt(threadAsc, "inst-1")).toBe("2026-12-26T15:30:00.000Z");
+    expect(findLatestIncomingMessageAt(threadAsc, "inst-1", true)).toBe("2026-12-26T15:00:00.000Z");
+    expect(findLatestIncomingMessageAt(threadAsc, "inst-3", true)).toBeNull();
     expect(findLatestIncomingMessageAt(threadAsc, "inst-2")).toBe("2026-12-26T16:00:00.000Z");
     expect(findLatestIncomingMessageAt(threadAsc, null)).toBe("2026-12-26T16:00:00.000Z");
     expect(findLatestIncomingMessageAt([], "inst-1")).toBeNull();

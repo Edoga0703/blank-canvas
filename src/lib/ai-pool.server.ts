@@ -108,18 +108,26 @@ interface CachedProviderKeys {
 
 let globalAiConfigCache: CachedGlobalAiConfig | null = null;
 let globalAiConfigInflight: Promise<Record<string, any>> | null = null;
+let globalAiConfigGen = 0;
 const providerKeysCache = new Map<string, CachedProviderKeys>();
 const providerKeysInflight = new Map<string, Promise<ProviderKeyMeta[]>>();
+let providerKeysGen = 0;
 
 export function invalidateGlobalAiConfigCache(): void {
+  globalAiConfigGen += 1;
   globalAiConfigCache = null;
+  globalAiConfigInflight = null;
 }
 
 export function invalidateAiProviderKeysCache(provider?: string | null): void {
+  providerKeysGen += 1;
   if (provider) {
-    providerKeysCache.delete(provider.toLowerCase());
+    const norm = provider.toLowerCase();
+    providerKeysCache.delete(norm);
+    providerKeysInflight.delete(norm);
   } else {
     providerKeysCache.clear();
+    providerKeysInflight.clear();
   }
 }
 
@@ -135,7 +143,8 @@ export async function getGlobalAiConfigCached(ttlMs = AI_META_CACHE_TTL_MS): Pro
   if (globalAiConfigInflight) {
     return globalAiConfigInflight;
   }
-  globalAiConfigInflight = (async () => {
+  const gen = globalAiConfigGen;
+  const promise = (async () => {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data } = await (supabaseAdmin as any)
@@ -144,15 +153,20 @@ export async function getGlobalAiConfigCached(ttlMs = AI_META_CACHE_TTL_MS): Pro
         .eq("key", "global_ai_config")
         .maybeSingle();
       const val = (data?.value && typeof data.value === "object" ? data.value : {}) as Record<string, any>;
-      globalAiConfigCache = { value: val, expiresAt: Date.now() + ttlMs };
+      if (gen === globalAiConfigGen) {
+        globalAiConfigCache = { value: val, expiresAt: Date.now() + ttlMs };
+      }
       return val;
     } catch {
       return globalAiConfigCache?.value ?? {};
     } finally {
-      globalAiConfigInflight = null;
+      if (gen === globalAiConfigGen) {
+        globalAiConfigInflight = null;
+      }
     }
   })();
-  return globalAiConfigInflight;
+  globalAiConfigInflight = promise;
+  return promise;
 }
 
 export async function getAiProviderKeysMetaCached(
@@ -169,6 +183,7 @@ export async function getAiProviderKeysMetaCached(
   if (inflight) {
     return inflight;
   }
+  const gen = providerKeysGen;
   const promise = (async () => {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -177,12 +192,16 @@ export async function getAiProviderKeysMetaCached(
         .select("id, active, cooldown_until")
         .eq("provider", normProvider);
       const rows = (Array.isArray(keysMeta) ? keysMeta : []) as ProviderKeyMeta[];
-      providerKeysCache.set(normProvider, { rows, expiresAt: Date.now() + ttlMs });
+      if (gen === providerKeysGen) {
+        providerKeysCache.set(normProvider, { rows, expiresAt: Date.now() + ttlMs });
+      }
       return rows;
     } catch {
       return cached?.rows ?? [];
     } finally {
-      providerKeysInflight.delete(normProvider);
+      if (gen === providerKeysGen) {
+        providerKeysInflight.delete(normProvider);
+      }
     }
   })();
   providerKeysInflight.set(normProvider, promise);
@@ -359,7 +378,6 @@ export async function cooldownPoolKey(
 ): Promise<void> {
   if (!keyId) return;
   try {
-    invalidateAiProviderKeysCache();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await (supabaseAdmin as any).rpc("cooldown_ai_pool_key", {
       p_key_id: keyId,
@@ -368,6 +386,9 @@ export async function cooldownPoolKey(
     });
   } catch {
     // ignore
+  } finally {
+    // Invalidar DESPUÉS del commit en Postgres para evitar re-cachear cooldown_until=null en concurrencia
+    invalidateAiProviderKeysCache();
   }
 }
 

@@ -132,7 +132,7 @@ export async function analyzeLeadInternal(
 
   const { data: card, error: cardError } = await supabaseAdmin
     .from("crm_cards")
-    .select("id,company_id,user_id,numero,nome,email,cpf_cnpj,empresa,origem,canal_chat,canal_entrada,stage_id,pipeline_id,owner_id,tags,valor,item_id,item_nome,observacao,ultima_em,ultima_mensagem,campos_extras")
+    .select("id,company_id,user_id,numero,nome,email,cpf_cnpj,empresa,origem,canal_chat,canal_entrada,stage_id,pipeline_id,owner_id,tags,valor,item_id,item_nome,observacao,ultima_em,ultima_mensagem,campos_extras,entrou_stage_em,stage_entrou_em")
     .eq("id", cardId)
     .eq("company_id", companyId)
     .maybeSingle();

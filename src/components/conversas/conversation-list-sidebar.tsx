@@ -105,7 +105,7 @@ export interface ConversationListSidebarProps {
   operationalMode: boolean;
   operationalManager: boolean;
   resizingRef: React.MutableRefObject<boolean>;
-  setInboxWidth: (w: number) => void;
+  onResetInboxWidth: () => void;
   activeFilterSubtitle: string;
   setNewConvOpen: (v: boolean) => void;
   setContactPickerOpen: (v: boolean) => void;
@@ -192,7 +192,7 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
   operationalMode,
   operationalManager,
   resizingRef,
-  setInboxWidth,
+  onResetInboxWidth,
   activeFilterSubtitle,
   setNewConvOpen,
   setContactPickerOpen,
@@ -378,7 +378,7 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
           document.body.style.cursor = "col-resize";
           document.body.style.userSelect = "none";
         }}
-        onDoubleClick={() => setInboxWidth(operationalMode ? 410 : 340)}
+        onDoubleClick={onResetInboxWidth}
         title={t("chat.drag_resize", undefined, "Arrastra para redimensionar (doble clic para restablecer)")}
         className="hidden lg:block absolute top-0 right-0 h-full w-1.5 -mr-[3px] cursor-col-resize z-20 hover:bg-[color:var(--brand)]/30 active:bg-[color:var(--brand)]/50 transition-colors"
       />

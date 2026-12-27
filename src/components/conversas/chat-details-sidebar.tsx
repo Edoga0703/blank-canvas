@@ -21,7 +21,7 @@ export interface ChatDetailsSidebarProps {
   setActive: (v: string | null) => void;
   activeIsGrupo: boolean;
   activeGroup?: { nome: string | null } | null;
-  activeConv?: { nome: string | null } | null;
+  activeConvNome?: string | null;
   activeCard?: LeadCard | null;
   companyId?: string;
   stages: StageWithTipo[];
@@ -40,7 +40,7 @@ export const ChatDetailsSidebar = memo(function ChatDetailsSidebar({
   setActive,
   activeIsGrupo,
   activeGroup,
-  activeConv,
+  activeConvNome,
   activeCard,
   companyId,
   stages,
@@ -56,25 +56,29 @@ export const ChatDetailsSidebar = memo(function ChatDetailsSidebar({
   const [sheetDrag, setSheetDrag] = useState(0);
   const [sheetDragging, setSheetDragging] = useState(false);
   const dragStartY = useRef<number | null>(null);
+  const sheetDragRef = useRef(0);
 
   const onSheetPointerDown = (e: React.PointerEvent) => {
     if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) return;
     dragStartY.current = e.clientY;
+    sheetDragRef.current = 0;
     setSheetDragging(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onSheetPointerMove = (e: React.PointerEvent) => {
     if (dragStartY.current === null) return;
-    setSheetDrag(Math.max(0, e.clientY - dragStartY.current));
+    const next = Math.max(0, e.clientY - dragStartY.current);
+    sheetDragRef.current = next;
+    setSheetDrag(next);
   };
   const onSheetPointerUp = () => {
     if (dragStartY.current === null) return;
     dragStartY.current = null;
+    const dragged = sheetDragRef.current;
+    sheetDragRef.current = 0;
     setSheetDragging(false);
-    setSheetDrag((d) => {
-      if (d > 110) setShowDetails(false);
-      return 0;
-    });
+    setSheetDrag(0);
+    if (dragged > 110) setShowDetails(false);
   };
 
   if (!showDetails || !active) return null;
@@ -130,7 +134,7 @@ export const ChatDetailsSidebar = memo(function ChatDetailsSidebar({
             <GrupoDetailsPanel
               jid={active}
               companyId={companyId ?? undefined}
-              nomeFallback={activeGroup?.nome ?? activeConv?.nome ?? activeCard?.nome ?? null}
+              nomeFallback={activeGroup?.nome ?? activeConvNome ?? activeCard?.nome ?? null}
               onGroupUpdated={onRefreshGroups}
               onLeftGroup={onLeftGroup}
               onOpenPrivate={onOpenPrivate}

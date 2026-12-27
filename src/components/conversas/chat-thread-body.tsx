@@ -32,7 +32,7 @@ export interface ChatThreadBodyProps {
   userId: string;
   userEmail?: string | null;
   activeCard?: LeadCard | null;
-  activeConv?: { nome: string | null } | null;
+  activeConvNome?: string | null;
   activeIsGrupo: boolean;
   isLineDisconnected: boolean;
   activeSendInstance?: InstanceItem | null;
@@ -72,7 +72,7 @@ export const ChatThreadBody = memo(function ChatThreadBody({
   userId,
   userEmail,
   activeCard,
-  activeConv,
+  activeConvNome,
   activeIsGrupo,
   isLineDisconnected,
   activeSendInstance,
@@ -111,7 +111,7 @@ export const ChatThreadBody = memo(function ChatThreadBody({
   const quotedSnippetsByMsgId = useMemo(() => {
     const map = new Map<string, QuotedSnippet | null>();
     const activeIsGroup = isGrupo(active);
-    const contactFallback = activeCard?.nome || activeConv?.nome;
+    const contactFallback = activeCard?.nome || activeConvNome;
     for (const m of thread) {
       const rp = (m as any).raw_payload?.data;
       const ctxRaw =
@@ -169,7 +169,7 @@ export const ChatThreadBody = memo(function ChatThreadBody({
       }
     }
     return map;
-  }, [thread, msgsByIdMap, active, activeCard?.nome, activeConv?.nome, membersById, t]);
+  }, [thread, msgsByIdMap, active, activeCard?.nome, activeConvNome, membersById, t]);
 
   return (
     <div

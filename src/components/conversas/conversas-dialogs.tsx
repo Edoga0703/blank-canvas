@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Gauge, Hand, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,10 +109,23 @@ export function ConversasDialogs({
   const [relatorio, setRelatorio] = useState<RelatorioState>(EMPTY_RELATORIO);
   const [relatorioLoading, setRelatorioLoading] = useState(false);
   const [takeConfirmReason, setTakeConfirmReason] = useState("");
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     if (takeConfirmOpen) setTakeConfirmReason("");
   }, [takeConfirmOpen]);
+
+  useEffect(() => {
+    // Limpa o registro ao fechar com X ou trocar de chat (mantém o texto se a validação falhar com o modal aberto)
+    if (!finalizarDialogOpen) {
+      setRelatorio(EMPTY_RELATORIO);
+    }
+  }, [finalizarDialogOpen]);
+
+  useEffect(() => {
+    setRelatorio(EMPTY_RELATORIO);
+  }, [active]);
 
   const handleFinalizarClick = async (keepOwner: boolean) => {
     setRelatorioLoading(true);
@@ -187,11 +200,14 @@ export function ConversasDialogs({
                     disabled={relatorioLoading}
                     onClick={async () => {
                       if (!active) return;
+                      const targetNumero = active;
                       setRelatorioLoading(true);
                       try {
-                        const s = await onSuggestRelatorio(active);
+                        const s = await onSuggestRelatorio(targetNumero);
+                        if (activeRef.current !== targetNumero) return;
                         setRelatorio((r) => ({ ...r, ...s, aiSugerido: true }));
                       } catch (e: any) {
+                        if (activeRef.current !== targetNumero) return;
                         toast.error(e?.message ?? t("chat.aiAnalyzeError", "No se pudo analizar."));
                       } finally {
                         setRelatorioLoading(false);

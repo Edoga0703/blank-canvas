@@ -100,10 +100,11 @@ export function TemplateConfigModal({
   }, [availableInstances, connections.pipelines, selectedInstanceId, selectedPipelineId]);
 
   useEffect(() => {
-    if (availableStages.length > 0 && !selectedStageId) {
+    if (!selectedPipelineId) return;
+    if (availableStages.length > 0 && !availableStages.some((s: any) => s.id === selectedStageId)) {
       setSelectedStageId(availableStages[0].id);
     }
-  }, [availableStages, selectedStageId]);
+  }, [availableStages, selectedPipelineId, selectedStageId]);
 
   const channelMissing = availableInstances.length === 0 && template.channelRequired !== "any";
 

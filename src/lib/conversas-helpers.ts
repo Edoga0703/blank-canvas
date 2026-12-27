@@ -218,40 +218,45 @@ export function applyMessageUpdatesBatch<T extends BasicChatMsg>(
   return next;
 }
 
+export type CardBatchOp<T extends Record<string, any>> =
+  | { type: "upsert"; row: T }
+  | { type: "delete"; id?: string | null; numero?: string | null };
+
 /**
- * Aplica em lote eventos UPSERT e DELETE de `crm_cards` recebidos via Realtime.
+ * Aplica em ordem cronológica eventos UPSERT e DELETE de `crm_cards` recebidos via Realtime.
+ * - Preserva a ordem exata de chegada (evita ressuscitar um card se UPDATE + DELETE chegam no mesmo lote de 80 ms).
  * - Evita clonar o mapa inteiro quando um UPDATE não altera nenhum campo já armazenado.
  * - Preserva a referência exata de `prev` quando nada mudou (0 re-renders).
  */
 export function applyCardUpdatesBatch<T extends Record<string, any>>(
   prev: Record<string, T>,
-  upserts: T[],
-  deletes: Array<{ id?: string | null; numero?: string | null }>,
+  ops: Array<CardBatchOp<T>>,
 ): Record<string, T> {
-  if (upserts.length === 0 && deletes.length === 0) return prev;
+  if (ops.length === 0) return prev;
   let next: Record<string, T> | null = null;
   const getTarget = () => {
     if (!next) next = { ...prev };
     return next;
   };
 
-  for (const del of deletes) {
+  for (const op of ops) {
     const current = next ?? prev;
-    if (del.numero && current[del.numero]) {
-      delete getTarget()[del.numero];
-    } else if (del.id) {
-      for (const [k, v] of Object.entries(current)) {
-        if (v?.id === del.id) {
-          delete getTarget()[k];
+    if (op.type === "delete") {
+      if (op.numero && current[op.numero]) {
+        delete getTarget()[op.numero];
+      } else if (op.id) {
+        for (const [k, v] of Object.entries(current)) {
+          if (v?.id === op.id) {
+            delete getTarget()[k];
+          }
         }
       }
+      continue;
     }
-  }
 
-  for (const row of upserts) {
+    const row = op.row;
     const key = row?.numero;
     if (!key) continue;
-    const current = next ?? prev;
     const old = current[key];
     if (old) {
       let changed = false;
@@ -272,17 +277,18 @@ export function applyCardUpdatesBatch<T extends Record<string, any>>(
 /**
  * Retorna o `created_at` da mensagem de entrada MAIS RECENTE do thread ativo
  * (ordenado cronologicamente ASC), respeitando a instância de envio quando aplicável.
- * Corrige o cálculo da janela de 24h do WhatsApp Cloud API.
+ * Quando `strictInstance` é true (ex.: linha alternativa selecionada), exige `m.instance_id === activeInstanceId`.
  */
 export function findLatestIncomingMessageAt<
   T extends { direcao: string; created_at: string; instance_id?: string | null },
->(threadAsc: T[], activeInstanceId: string | null): string | null {
+>(threadAsc: T[], activeInstanceId: string | null, strictInstance = false): string | null {
   for (let i = threadAsc.length - 1; i >= 0; i--) {
     const m = threadAsc[i];
-    if (
-      m.direcao === "entrada" &&
-      (!activeInstanceId || !m.instance_id || m.instance_id === activeInstanceId)
-    ) {
+    if (m.direcao !== "entrada") continue;
+    if (!activeInstanceId) return m.created_at;
+    if (strictInstance) {
+      if (m.instance_id === activeInstanceId) return m.created_at;
+    } else if (!m.instance_id || m.instance_id === activeInstanceId) {
       return m.created_at;
     }
   }

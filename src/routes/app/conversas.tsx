@@ -117,6 +117,7 @@ import {
   insertMessageSorted,
   pruneMessagesMemory,
   withJitter,
+  type CardBatchOp,
 } from "@/lib/conversas-helpers";
 import { getCompanyHubStatus, subscribeCompanyHubStatus, subscribeCompanyTable } from "@/lib/company-realtime-hub";
 
@@ -687,8 +688,20 @@ function ConversasPage() {
     }
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-    return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+    window.addEventListener("blur", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("blur", onUp);
+    };
   }, [INBOX_MIN, INBOX_MAX]);
+
+  const onResetInboxWidthStable = useCallback(() => {
+    const defaultW = operationalMode ? 410 : 340;
+    inboxWidthLiveRef.current = defaultW;
+    gridRootRef.current?.style.setProperty("--inbox-w", `${defaultW}px`);
+    setInboxWidth(defaultW);
+  }, [operationalMode]);
   const [replyTo, setReplyTo] = useState<Msg | null>(null);
   const effectiveReplyTo = useMemo(() => {
     if (!replyTo || !active) return null;
@@ -762,8 +775,7 @@ function ConversasPage() {
     // Micro-batching de Realtime (~80 ms para chats em segundo plano; 0 ms imediato para o chat ativo)
     let pendingMsgInserts: Msg[] = [];
     let pendingMsgUpdates: Msg[] = [];
-    let pendingCardUpserts: LeadCard[] = [];
-    let pendingCardDeletes: Array<{ id?: string; numero?: string }> = [];
+    let pendingCardOps: Array<CardBatchOp<LeadCard>> = [];
     let batchTimer: ReturnType<typeof setTimeout> | null = null;
 
     const flushRealtimeBatch = () => {
@@ -779,12 +791,10 @@ function ConversasPage() {
         pendingMsgUpdates = [];
         setMsgs((p) => applyMessageUpdatesBatch(p, ins, upds));
       }
-      if (pendingCardUpserts.length > 0 || pendingCardDeletes.length > 0) {
-        const upserts = pendingCardUpserts;
-        const dels = pendingCardDeletes;
-        pendingCardUpserts = [];
-        pendingCardDeletes = [];
-        setCards((p) => applyCardUpdatesBatch(p, upserts, dels));
+      if (pendingCardOps.length > 0) {
+        const ops = pendingCardOps;
+        pendingCardOps = [];
+        setCards((p) => applyCardUpdatesBatch(p, ops));
       }
     };
 
@@ -875,16 +885,18 @@ function ConversasPage() {
       if (ev.eventType === "DELETE") {
         const oldId = (ev.old as any)?.id as string | undefined;
         const oldNum = (ev.old as any)?.numero as string | undefined;
-        pendingCardDeletes.push({ id: oldId, numero: oldNum });
+        pendingCardOps.push({ type: "delete", id: oldId, numero: oldNum });
         scheduleRealtimeFlush(isActiveChatNumero(oldNum));
         return;
       }
       const row = ev.new as LeadCard | null;
       if (!row?.numero) { void loadCards(companyId); return; }
+      // Evita pisar o owner_id otimista enquanto takeChatWithAudit estiver em voo
+      if (takingChatRef.current.has(row.numero)) return;
       if (row.ultima_em && (!lastCardIsoRef.current || compareIsoDesc(row.ultima_em, lastCardIsoRef.current) < 0)) {
         lastCardIsoRef.current = row.ultima_em;
       }
-      pendingCardUpserts.push(row);
+      pendingCardOps.push({ type: "upsert", row });
       scheduleRealtimeFlush(isActiveChatNumero(row.numero));
     });
 
@@ -3227,8 +3239,8 @@ function ConversasPage() {
   }
 
   const composerLastIncomingAt = useMemo(
-    () => findLatestIncomingMessageAt(thread, activeSendInstance?.id ?? null),
-    [thread, activeSendInstance?.id],
+    () => findLatestIncomingMessageAt(thread, activeSendInstance?.id ?? null, Boolean(overrideInstanceId)),
+    [thread, activeSendInstance?.id, overrideInstanceId],
   );
 
   const composerScheduleTarget = useMemo(
@@ -3270,6 +3282,7 @@ function ConversasPage() {
     assumir,
     responderConvite,
     loadOlderMessages,
+    jumpToQuotedMessage,
     retryFailedMessage,
     reloadQuickReplies,
     sendMsg,
@@ -3300,6 +3313,7 @@ function ConversasPage() {
     assumir,
     responderConvite,
     loadOlderMessages,
+    jumpToQuotedMessage,
     retryFailedMessage,
     reloadQuickReplies,
     sendMsg,
@@ -3435,6 +3449,7 @@ function ConversasPage() {
   }, []);
   const onResponderConviteStable = useCallback((aceitar: boolean) => void actionsRef.current.responderConvite(aceitar), []);
   const onLoadOlderStable = useCallback(() => void actionsRef.current.loadOlderMessages(), []);
+  const onJumpToMessageStable = useCallback((id?: string | null, wamid?: string | null) => void actionsRef.current.jumpToQuotedMessage(id, wamid), []);
   const onRetryFailedMessageStable = useCallback((m: Msg) => void actionsRef.current.retryFailedMessage(m), []);
   const onReloadQuickRepliesStable = useCallback(() => void actionsRef.current.reloadQuickReplies(), []);
   const onSendTextStable = useCallback((txt: string) => void actionsRef.current.sendMsg(txt), []);
@@ -3501,7 +3516,7 @@ function ConversasPage() {
           operationalMode={operationalMode}
           operationalManager={operationalManager}
           resizingRef={resizingRef}
-          setInboxWidth={setInboxWidth}
+          onResetInboxWidth={onResetInboxWidthStable}
           activeFilterSubtitle={activeFilterSubtitle}
           setNewConvOpen={setNewConvOpen}
           setContactPickerOpen={setContactPickerOpen}
@@ -3652,7 +3667,7 @@ function ConversasPage() {
                 userId={userId}
                 userEmail={ctx.user.email}
                 activeCard={activeCard}
-                activeConv={activeConv}
+                activeConvNome={activeConv?.nome ?? null}
                 activeIsGrupo={activeIsGrupo}
                 isLineDisconnected={isLineDisconnected}
                 activeSendInstance={activeSendInstance}
@@ -3667,7 +3682,7 @@ function ConversasPage() {
                 onLoadOlder={onLoadOlderStable}
                 onDeleteInternalNote={handleDeleteInternalNote}
                 onReplyMsg={handleReplyMsg}
-                onJumpToMessage={jumpToQuotedMessage}
+                onJumpToMessage={onJumpToMessageStable}
                 onRetryFailedMessage={onRetryFailedMessageStable}
                 onConfirmAction={confirmInboxAction}
                 inChatSearchOpen={inChatSearchOpen}
@@ -3736,7 +3751,7 @@ function ConversasPage() {
           setActive={setActive}
           activeIsGrupo={activeIsGrupo}
           activeGroup={activeGroup}
-          activeConv={activeConv}
+          activeConvNome={activeConv?.nome ?? null}
           activeCard={activeCard}
           companyId={companyId}
           stages={stages}

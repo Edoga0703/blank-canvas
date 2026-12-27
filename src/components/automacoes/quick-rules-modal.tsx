@@ -341,8 +341,9 @@ export function QuickRulesModal({ open, onOpenChange, connections, onCreated, ed
     return (connections.stages || []).filter((s: any) => s.pipeline_id === pipeId);
   }, [connections.stages, selectedPipelineId, kwPipelineId, ruleMode]);
 
-  // Defaults iniciais (solo al crear, sin forzar etapa en keyword_reply)
+  // Defaults iniciais (solo al crear, sin pisar la hidratación de editingWorkflow)
   useEffect(() => {
+    if (editingWorkflow) return;
     if (metaInstances.length > 0 && !selectedInstanceId) {
       setSelectedInstanceId(metaInstances[0].id);
     }
@@ -359,13 +360,14 @@ export function QuickRulesModal({ open, onOpenChange, connections, onCreated, ed
     if (connections.pipelines.length > 0 && !selectedPipelineId) {
       setSelectedPipelineId(connections.pipelines[0].id);
     }
-  }, [metaInstances, allInstances, connections.pipelines]);
+  }, [editingWorkflow, metaInstances, allInstances, connections.pipelines, selectedInstanceId, kwInstanceId, wmInstanceId, selectedPipelineId]);
 
   useEffect(() => {
-    if (availableStages.length > 0 && ruleMode === "comment_to_dm" && !selectedStageId) {
+    if (editingWorkflow || ruleMode !== "comment_to_dm" || !selectedPipelineId) return;
+    if (availableStages.length > 0 && !availableStages.some((s: any) => s.id === selectedStageId)) {
       setSelectedStageId(availableStages[0].id);
     }
-  }, [availableStages, ruleMode]);
+  }, [editingWorkflow, availableStages, ruleMode, selectedPipelineId, selectedStageId]);
 
   function handleAddVariant() {
     if (!newVariantInput.trim()) return;

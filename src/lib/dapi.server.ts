@@ -752,7 +752,13 @@ async function downloadMediaAsDataUri(
   }
   if (!buf || buf.byteLength === 0) return null;
 
-  const detectedMime = (dlRes.headers.get("content-type") || defaultMime).split(";")[0].trim() || defaultMime;
+  const rawHeaderMime = (dlRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const cleanDefaultMime = defaultMime.split(";")[0].trim() || "application/octet-stream";
+  const isGenericBinary = rawHeaderMime === "application/octet-stream" || rawHeaderMime === "binary/octet-stream";
+  const detectedMime =
+    rawHeaderMime && !(isGenericBinary && cleanDefaultMime !== "application/octet-stream")
+      ? rawHeaderMime
+      : cleanDefaultMime;
   return `data:${detectedMime};base64,${buf.toString("base64")}`;
 }
 
