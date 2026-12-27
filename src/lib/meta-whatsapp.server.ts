@@ -566,6 +566,11 @@ export async function metaWaTriggerCoexistenceSync(phoneNumberId: string, token:
   return results;
 }
 
+export function isDirectMetaWaToken(token?: string | null): boolean {
+  const t = String(token || "").trim();
+  return /^EAA[A-Za-z0-9_-]{20,}$/.test(t);
+}
+
 export async function metaWaCreateTemplate(
   wabaId: string,
   token: string,
@@ -618,6 +623,22 @@ export async function metaWaListTemplates(wabaId: string, token: string, limit =
     nextPath = typeof res?.paging?.next === "string" && res.paging.next.trim() ? res.paging.next.trim() : null;
   }
   return all;
+}
+
+export async function metaWaGetTemplateById(templateId: string, token: string) {
+  return graphRequest<any>(`/${encodeURIComponent(templateId)}`, {
+    method: "GET",
+    token,
+  });
+}
+
+export async function metaWaListTemplatesByName(wabaId: string, token: string, name: string) {
+  const qs = new URLSearchParams({ name: String(name || "").trim(), limit: "25" });
+  const res = await graphRequest<{ data?: any[] }>(
+    `/${encodeURIComponent(wabaId)}/message_templates?${qs.toString()}`,
+    { method: "GET", token },
+  );
+  return Array.isArray(res?.data) ? res.data : [];
 }
 
 export async function metaWaDeleteTemplate(

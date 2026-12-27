@@ -236,7 +236,7 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
     if (data.submitToMeta && data.instance_id) {
       const { data: inst } = await (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id,instance_name,provider,provider_type,waba_id,instance_token")
+        .select("id,instance_name,display_name,provider,provider_type,waba_id,instance_token")
         .eq("id", data.instance_id)
         .eq("company_id", companyId)
         .maybeSingle();
@@ -304,54 +304,22 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
           });
         }
 
-        if (String((inst as any).provider || "") === "oficial_meta") {
-          if ((inst as any).waba_id && (inst as any).instance_token) {
-            try {
-              const { metaWaCreateTemplate, metaWaEditTemplate } = await import("@/lib/meta-whatsapp.server");
-              if (existingRow?.meta_template_id) {
-                await metaWaEditTemplate(
-                  String(existingRow.meta_template_id),
-                  String((inst as any).instance_token),
-                  { category: data.categoria, components },
-                );
-                status = "pendente";
-              } else {
-                const metaJson = await metaWaCreateTemplate(
-                  String((inst as any).waba_id),
-                  String((inst as any).instance_token),
-                  {
-                    name: data.nome,
-                    category: data.categoria,
-                    language: data.idioma,
-                    components,
-                  },
-                );
-                if (metaJson?.id) {
-                  metaTemplateId = String(metaJson.id);
-                  if (String(metaJson.status || "").toUpperCase() === "APPROVED") status = "aprovado";
-                }
-              }
-            } catch (err: any) {
-              metaUltimoErro = err?.message ?? "Error de comunicación con Meta Graph API.";
-            }
-          } else {
-            metaUltimoErro = "Faltan credenciales WABA/Token para esta conexión oficial de Meta.";
-          }
-        } else {
-          const { dapiCreateTemplate } = await import("@/lib/dapi.server");
-          const dapiRes = await dapiCreateTemplate((inst as any).instance_name, {
-            name: data.nome,
-            category: data.categoria,
-            language: data.idioma,
-            components,
-          });
+        const { isDirectMetaWaToken, metaWaCreateTemplate, metaWaEditTemplate } = await import("@/lib/meta-whatsapp.server");
+        const hasDirectMeta =
+          Boolean((inst as any).waba_id) &&
+          Boolean((inst as any).instance_token) &&
+          (String((inst as any).provider || "") === "oficial_meta" || isDirectMetaWaToken((inst as any).instance_token));
 
-          if (dapiRes.success && dapiRes.id) {
-            metaTemplateId = String(dapiRes.id);
-            if (String(dapiRes.status || "").toUpperCase() === "APPROVED") status = "aprovado";
-          } else if ((inst as any).waba_id && (inst as any).instance_token) {
-            try {
-              const { metaWaCreateTemplate } = await import("@/lib/meta-whatsapp.server");
+        if (hasDirectMeta) {
+          try {
+            if (existingRow?.meta_template_id) {
+              await metaWaEditTemplate(
+                String(existingRow.meta_template_id),
+                String((inst as any).instance_token),
+                { category: data.categoria, components },
+              );
+              status = "pendente";
+            } else {
               const metaJson = await metaWaCreateTemplate(
                 String((inst as any).waba_id),
                 String((inst as any).instance_token),
@@ -366,9 +334,24 @@ export const saveHsmTemplate = createServerFn({ method: "POST" })
                 metaTemplateId = String(metaJson.id);
                 if (String(metaJson.status || "").toUpperCase() === "APPROVED") status = "aprovado";
               }
-            } catch (err: any) {
-              metaUltimoErro = err?.message ?? "Error de comunicación con Meta Graph API.";
             }
+          } catch (err: any) {
+            metaUltimoErro = err?.message ?? "Error de comunicación con Meta Graph API.";
+          }
+        } else if (String((inst as any).provider || "") === "oficial_meta") {
+          metaUltimoErro = "Faltan credenciales WABA/Token para esta conexión oficial de Meta.";
+        } else {
+          const { dapiCreateTemplate } = await import("@/lib/dapi.server");
+          const dapiRes = await dapiCreateTemplate((inst as any).instance_name, {
+            name: data.nome,
+            category: data.categoria,
+            language: data.idioma,
+            components,
+          });
+
+          if (dapiRes.success && dapiRes.id) {
+            metaTemplateId = String(dapiRes.id);
+            if (String(dapiRes.status || "").toUpperCase() === "APPROVED") status = "aprovado";
           } else if (dapiRes.error) {
             metaUltimoErro = dapiRes.error;
           }
@@ -493,7 +476,7 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
     if (data.instanceId) {
       const { data: inst } = await (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id,instance_name,provider,provider_type,waba_id,instance_token")
+        .select("id,instance_name,display_name,provider,provider_type,waba_id,instance_token")
         .eq("id", data.instanceId)
         .eq("company_id", companyId)
         .maybeSingle();
@@ -502,7 +485,7 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
     } else {
       const { data: allOfficial } = await (supabaseAdmin as any)
         .from("whatsapp_instances")
-        .select("id,instance_name,provider,provider_type,waba_id,instance_token")
+        .select("id,instance_name,display_name,provider,provider_type,waba_id,instance_token")
         .eq("company_id", companyId)
         .in("provider", ["dapi_official", "oficial_meta"]);
       instancesToSync = allOfficial ?? [];
@@ -512,134 +495,224 @@ export const syncHsmTemplatesFromMeta = createServerFn({ method: "POST" })
     }
 
     const { dapiListTemplates } = await import("@/lib/dapi.server");
-    const { metaWaListTemplates } = await import("@/lib/meta-whatsapp.server");
+    const { isDirectMetaWaToken, metaWaListTemplates } = await import("@/lib/meta-whatsapp.server");
+    const { upsertMetaTemplatesForInstance } = await import("@/lib/hsm-sync.server");
     let imported = 0;
     let totalFound = 0;
+    const errors: string[] = [];
 
     for (const inst of instancesToSync) {
       const prov = String((inst as any).provider || (inst as any).provider_type || "");
       if (!["dapi_official", "oficial_meta"].includes(prov)) continue;
 
-      let list: any[] = [];
-      if (prov === "oficial_meta") {
-        if ((inst as any).waba_id && (inst as any).instance_token) {
-          try {
-            list = await metaWaListTemplates(
-              String((inst as any).waba_id),
-              String((inst as any).instance_token),
-              100,
-            );
-          } catch (e: any) {
-            console.warn("[syncHsmTemplatesFromMeta] oficial_meta error:", e?.message);
-          }
-        }
-      } else {
-        list = await dapiListTemplates((inst as any).instance_name);
-        if (list.length === 0 && (inst as any).waba_id && (inst as any).instance_token) {
-          try {
-            list = await metaWaListTemplates(
-              String((inst as any).waba_id),
-              String((inst as any).instance_token),
-              100,
-            );
-          } catch (e: any) {
-            console.warn("[syncHsmTemplatesFromMeta] Graph API fallback error:", e?.message);
-          }
-        }
-      }
+      const instLabel = String((inst as any).display_name || (inst as any).instance_name || (inst as any).id);
+      const hasDirectMeta =
+        Boolean((inst as any).waba_id) &&
+        Boolean((inst as any).instance_token) &&
+        (prov === "oficial_meta" || isDirectMetaWaToken((inst as any).instance_token));
 
-      // Cargar existentes de esta instancia en 1 sola consulta (evita N+1 y respeta multi-idioma)
-      const { data: existingRows } = await (supabaseAdmin as any)
-        .from("message_hsm_template")
-        .select("id, nome, idioma, variaveis")
-        .eq("company_id", companyId)
-        .eq("instance_id", (inst as any).id);
-      const existingByKey = new Map<string, { id: string; variaveis: Record<string, string> }>();
-      for (const row of (existingRows ?? []) as any[]) {
-        existingByKey.set(`${String(row.nome || "").toLowerCase()}::${String(row.idioma || "")}`, {
-          id: row.id,
-          variaveis: row.variaveis && typeof row.variaveis === "object" ? row.variaveis : {},
-        });
+      let list: any[] = [];
+      if (hasDirectMeta) {
+        try {
+          list = await metaWaListTemplates(
+            String((inst as any).waba_id),
+            String((inst as any).instance_token),
+            100,
+          );
+        } catch (e: any) {
+          const msg = e?.message || "Error al consultar Meta Graph API";
+          console.warn("[syncHsmTemplatesFromMeta] Meta Graph error:", msg);
+          errors.push(`${instLabel}: ${msg}`);
+          continue;
+        }
+      } else if (prov === "dapi_official") {
+        list = await dapiListTemplates((inst as any).instance_name);
+      } else {
+        errors.push(`${instLabel}: Faltan credenciales WABA/Token de Meta.`);
+        continue;
       }
 
       totalFound += list.length;
-      for (const t of list) {
-        const nome = String(t.name || t.nome || "").trim().toLowerCase();
-        if (!SLUG_RE.test(nome)) continue;
-        const idioma = String(t.language || "es").trim().slice(0, 10);
-        const components: any[] = t.components || [];
-        const bodyComp = components.find((c: any) => (c.type || "").toUpperCase() === "BODY");
-        const headerComp = components.find((c: any) => (c.type || "").toUpperCase() === "HEADER");
-        const footerComp = components.find((c: any) => (c.type || "").toUpperCase() === "FOOTER");
-        const buttonsComp = components.find((c: any) => (c.type || "").toUpperCase() === "BUTTONS");
-        const statusRaw = String(t.status || "").toUpperCase();
-        const status: HsmStatus = statusRaw === "APPROVED" ? "aprovado"
-          : statusRaw === "REJECTED" ? "reprovado"
-          : statusRaw === "PENDING" ? "pendente" : "rascunho";
+      const res = await upsertMetaTemplatesForInstance(supabaseAdmin, {
+        companyId,
+        instanceId: (inst as any).id,
+        metaTemplates: list,
+      });
+      imported += res.imported;
+    }
+    return { ok: true, imported, total: totalFound, errors };
+  });
 
-        const rawHeaderFmt = String(headerComp?.format || "").toUpperCase();
-        const headerTipo: HsmHeader = !headerComp ? "NONE" : rawHeaderFmt === "TEXT" ? "TEXT" : "MEDIA";
-        const headerFormat = !headerComp
-          ? null
-          : ["TEXT", "IMAGE", "VIDEO", "DOCUMENT"].includes(rawHeaderFmt)
-            ? rawHeaderFmt
-            : "IMAGE";
-
-        // Extraer ejemplos de variables de Meta y mezclarlos preservando overrides locales existentes
-        const existingEntry = existingByKey.get(`${nome}::${idioma}`);
-        const syncedVars: Record<string, string> = {};
-        const bodyExamples = bodyComp?.example?.body_text?.[0];
-        if (Array.isArray(bodyExamples)) {
-          bodyExamples.forEach((ex: any, i: number) => {
-            if (ex !== undefined && ex !== null && String(ex).trim()) {
-              syncedVars[String(i + 1)] = String(ex).trim().slice(0, 512);
-            }
-          });
-        }
-        const headerExample = headerComp?.example?.header_text?.[0];
-        if (headerExample && String(headerExample).trim()) {
-          syncedVars["header_1"] = String(headerExample).trim().slice(0, 512);
-        }
-        const mergedVars = { ...syncedVars, ...(existingEntry?.variaveis ?? {}) };
-
-        const payload: any = {
-          company_id: companyId,
-          instance_id: (inst as any).id,
-          nome,
-          categoria: String(t.category || "MARKETING").toUpperCase(),
-          idioma,
-          header_tipo: headerTipo,
-          header_format: headerFormat,
-          header_conteudo: headerComp?.text ?? null,
-          corpo: bodyComp?.text ?? "",
-          rodape: footerComp?.text ?? null,
-          botoes: (buttonsComp?.buttons ?? []).map((b: any) => {
-            const rawType = String(b.type || "QUICK_REPLY").toUpperCase();
-            return {
-              type: rawType === "PHONE_NUMBER" ? "PHONE" : rawType,
-              texto: b.text ?? "",
-              valor: b.url || b.phone_number || undefined,
-              ...(Array.isArray(b.example) && b.example.length ? { example: b.example } : {}),
-            };
-          }),
-          variaveis: mergedVars,
-          status,
-          meta_template_id: t.id ?? null,
-          ...(status === "aprovado" ? { meta_ultimo_erro: null } : {}),
-        };
-
-        const op = existingEntry?.id
-          ? (supabaseAdmin as any)
-              .from("message_hsm_template")
-              .update(payload)
-              .eq("id", existingEntry.id)
-              .eq("company_id", companyId)
-          : (supabaseAdmin as any).from("message_hsm_template").insert(payload);
-        const { error } = await op;
-        if (!error) imported++;
+export const sendHsmTemplateToChat = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: {
+    instanceId: string;
+    templateId: string;
+    numero: string;
+    contatoNome?: string | null;
+    hsmVariables?: Record<string, string> | null;
+    mediaUrl?: string | null;
+    mediaType?: string | null;
+  }) => {
+    const instanceId = String(d?.instanceId ?? "").trim().slice(0, 64);
+    const templateId = String(d?.templateId ?? "").trim().slice(0, 64);
+    const numero = String(d?.numero ?? "").replace(/\D/g, "").slice(0, 20);
+    if (!instanceId) throw new Error("Conexión oficial obligatoria.");
+    if (!templateId) throw new Error("Plantilla HSM obligatoria.");
+    if (numero.length < 8) throw new Error("Número de teléfono inválido.");
+    const hsmVariables: Record<string, string> = {};
+    if (d?.hsmVariables && typeof d.hsmVariables === "object" && !Array.isArray(d.hsmVariables)) {
+      for (const [k, v] of Object.entries(d.hsmVariables).slice(0, 30)) {
+        hsmVariables[String(k).slice(0, 40)] = String(v ?? "").slice(0, 512);
       }
     }
-    return { ok: true, imported, total: totalFound };
+    return {
+      instanceId,
+      templateId,
+      numero,
+      contatoNome: d?.contatoNome ? String(d.contatoNome).slice(0, 120) : null,
+      hsmVariables,
+      mediaUrl: d?.mediaUrl ? String(d.mediaUrl).trim().slice(0, 2048) : null,
+      mediaType: d?.mediaType ? String(d.mediaType).trim().slice(0, 32) : null,
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const companyId = await cid(context.supabase, context.userId);
+    const [{ assertPermission }, { assertCompanyCanWrite }, { supabaseAdmin }, { waSendTemplate, normalizeBrNumber }, { buildCampaignHsmComponents, renderCampaignHsmPreview }, { extractWhatsappMessageId }] =
+      await Promise.all([
+        import("@/lib/permissions.server"),
+        import("@/lib/billing/access.server"),
+        import("@/integrations/supabase/client.server"),
+        import("@/lib/wa-dispatch.server"),
+        import("@/lib/campaign-hsm"),
+        import("@/lib/whatsapp-helpers"),
+      ]);
+    await assertPermission(context.supabase, companyId, context.userId, "conversas.view");
+    await assertCompanyCanWrite(companyId);
+
+    const [{ data: inst }, { data: tpl }] = await Promise.all([
+      (supabaseAdmin as any)
+        .from("whatsapp_instances")
+        .select("id, company_id, user_id, instance_name, display_name, instance_token, provider, provider_type, status, paused, phone_number_id, waba_id, external_connection_id")
+        .eq("id", data.instanceId)
+        .eq("company_id", companyId)
+        .maybeSingle(),
+      (supabaseAdmin as any)
+        .from("message_hsm_template")
+        .select("id, nome, idioma, corpo, rodape, instance_id, header_tipo, header_format, header_conteudo, variaveis, botoes, status")
+        .eq("id", data.templateId)
+        .eq("company_id", companyId)
+        .maybeSingle(),
+    ]);
+
+    if (!inst) throw new Error("Conexión oficial no encontrada.");
+    const prov = String(inst.provider || inst.provider_type || "");
+    if (!["oficial_meta", "dapi_official"].includes(prov)) {
+      throw new Error("Solo las conexiones oficiales de Meta (WhatsApp Cloud API) pueden enviar plantillas HSM.");
+    }
+    if (inst.paused || !["connected", "open"].includes(String(inst.status || ""))) {
+      throw new Error("La conexión oficial no está conectada o se encuentra pausada.");
+    }
+    if (!tpl) throw new Error("Plantilla HSM no encontrada.");
+    if (tpl.status !== "aprovado") {
+      throw new Error("Solo se pueden enviar plantillas HSM aprobadas por Meta.");
+    }
+    if (tpl.instance_id && tpl.instance_id !== inst.id) {
+      throw new Error("Esta plantilla pertenece a otra conexión oficial.");
+    }
+
+    const numero = normalizeBrNumber(data.numero);
+    const components = buildCampaignHsmComponents({
+      template: tpl,
+      hsmVariables: data.hsmVariables,
+      contactName: data.contatoNome,
+      contactPhone: numero,
+      mediaUrl: data.mediaUrl,
+      mediaType: data.mediaType,
+    });
+    const renderedText = renderCampaignHsmPreview({
+      template: tpl,
+      hsmVariables: data.hsmVariables,
+      contactName: data.contatoNome,
+      contactPhone: numero,
+    });
+
+    const waInst: any = {
+      id: inst.id,
+      company_id: companyId,
+      instance_name: inst.instance_name,
+      instance_token: inst.instance_token ?? null,
+      provider: prov,
+      status: inst.status,
+      paused: Boolean(inst.paused),
+      phone_number_id: inst.phone_number_id ?? null,
+      waba_id: inst.waba_id ?? null,
+      external_connection_id: inst.external_connection_id ?? null,
+    };
+
+    const sendResp = await waSendTemplate(waInst, numero, {
+      name: tpl.nome,
+      language: tpl.idioma || "es",
+      components,
+    });
+
+    const waId = extractWhatsappMessageId(sendResp);
+    const sentAtIso = new Date().toISOString();
+    const headerTitle =
+      String(tpl.header_tipo || "").toUpperCase() === "TEXT" && tpl.header_conteudo
+        ? String(tpl.header_conteudo).replace(
+            /\{\{\s*1\s*\}\}/g,
+            String(data.hsmVariables?.header_1 || data.contatoNome || "Cliente"),
+          )
+        : null;
+
+    const rawPayload = {
+      type: "template",
+      template_id: tpl.id,
+      template_name: tpl.nome,
+      title: headerTitle,
+      footer: tpl.rodape || null,
+      buttons: (Array.isArray(tpl.botoes) ? tpl.botoes : []).map((b: any, idx: number) => ({
+        id: String(idx),
+        text: b?.texto || "Botón",
+        type: String(b?.type || "quick_reply").toLowerCase(),
+        url: String(b?.type || "").toUpperCase() === "URL" ? b?.valor : undefined,
+        phone: String(b?.type || "").toUpperCase() === "PHONE" ? b?.valor : undefined,
+      })),
+    };
+
+    const { error: insErr } = await (supabaseAdmin as any).from("mensagens").insert({
+      company_id: companyId,
+      user_id: context.userId,
+      instance_id: inst.id,
+      provider: prov,
+      whatsapp_message_id: waId || null,
+      status_envio: waId ? "enviado" : "pendente",
+      numero,
+      contato_nome: data.contatoNome,
+      direcao: "saida",
+      autor: "humano",
+      texto: renderedText,
+      midia_tipo: data.mediaUrl ? (data.mediaType || (tpl.header_format || "image").toLowerCase()) : null,
+      midia_url: data.mediaUrl || null,
+      raw_payload: rawPayload,
+    });
+    if (insErr && insErr.code !== "23505") {
+      console.warn("[sendHsmTemplateToChat] mensagens insert warning:", insErr.message);
+    }
+
+    await (supabaseAdmin as any)
+      .from("crm_cards")
+      .update({
+        ultima_mensagem: renderedText.slice(0, 240),
+        ultima_direcao: "saida",
+        ultima_em: sentAtIso,
+        updated_at: sentAtIso,
+      })
+      .eq("company_id", companyId)
+      .eq("numero", numero);
+
+    return { ok: true, whatsappMessageId: waId || null, texto: renderedText };
   });
 
 

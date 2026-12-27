@@ -37,6 +37,9 @@ const QuickRepliesDialog = lazy(() =>
 const MediaPreviewDialog = lazy(() =>
   import("@/components/chat/media-preview-dialog").then((m) => ({ default: m.MediaPreviewDialog })),
 );
+const HsmSendDialog = lazy(() =>
+  import("@/components/conversas/hsm-send-dialog").then((m) => ({ default: m.HsmSendDialog })),
+);
 import { sendWhatsappMedia, sendWhatsappAudio } from "@/lib/whatsapp.functions";
 import { toggleQuickReplyFavorito, deleteQuickReply, type QuickReply } from "@/lib/quick-replies.functions";
 import { listProdutos, type Produto } from "@/lib/produtos.functions";
@@ -251,6 +254,13 @@ export const Composer = memo(function Composer({
   const [showProdutos, setShowProdutos] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [hsmOpen, setHsmOpen] = useState(false);
+  const isOfficialWaLine =
+    !isGroup &&
+    channel === "whatsapp" &&
+    Boolean(activeSendInstance?.id) &&
+    (activeSendInstance?.provider === "oficial_meta" || activeSendInstance?.provider === "dapi_official");
+  const isOutside24hWindow = !lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 60 * 60 * 1000;
 
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [produtosLoaded, setProdutosLoaded] = useState(false);
@@ -1557,9 +1567,30 @@ export const Composer = memo(function Composer({
             </div>
           )}
 
-          {isAlternativeLine && (() => {
-            const isOutside24hWindow = !lastIncomingAt || Date.now() - new Date(lastIncomingAt).getTime() > 24 * 60 * 60 * 1000;
-            return (
+          {isOfficialWaLine && isOutside24hWindow && !isAlternativeLine && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-[11.5px] text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AlertTriangle className="size-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  {trLang(
+                    "Ventana de 24 h cerrada en WhatsApp Oficial (Meta). Envía una plantilla HSM aprobada para reabrir el chat.",
+                    "Janela de 24h encerrada no WhatsApp Oficial (Meta). Envie um template HSM aprovado para reabrir o chat.",
+                    "24h window closed on Official WhatsApp (Meta). Send an approved HSM template to reopen the chat.",
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setHsmOpen(true)}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-amber-600 text-white hover:bg-amber-700 transition shrink-0 disabled:opacity-50"
+              >
+                {trLang("Enviar plantilla HSM", "Enviar template HSM", "Send HSM template")}
+              </button>
+            </div>
+          )}
+
+          {isAlternativeLine && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-[11.5px] text-sky-900 dark:text-sky-200">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <AlertTriangle className="size-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -1568,22 +1599,33 @@ export const Composer = memo(function Composer({
                     <strong>{altLineName}</strong>{" "}
                     {tr("chat.alt_line_diff", "(número diferente del original)")}
                   </span>
-                  {(activeSendInstance?.provider === "dapi_official" || activeSendInstance?.provider === "oficial_meta") && isOutside24hWindow && (
+                  {isOfficialWaLine && isOutside24hWindow && (
                     <span className="text-[11px] text-sky-800/85 dark:text-sky-200/85">
                       · {tr("chat.alt_line_meta_24h", "API Oficial Meta: fuera de la ventana de 24 h en este número, usa una plantilla aprobada")}
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onSelectInstance?.(null)}
-                  className="text-[11px] font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
-                >
-                  {tr("chat.alt_line_back", "Volver")}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isOfficialWaLine && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setHsmOpen(true)}
+                      className="text-[11px] font-semibold px-2 py-0.5 rounded bg-sky-600 text-white hover:bg-sky-700 transition disabled:opacity-50"
+                    >
+                      {trLang("Enviar plantilla", "Enviar template", "Send template")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSelectInstance?.(null)}
+                    className="text-[11px] font-semibold underline underline-offset-2 hover:opacity-80 shrink-0"
+                  >
+                    {tr("chat.alt_line_back", "Volver")}
+                  </button>
+                </div>
               </div>
-            );
-          })()}
+          )}
 
           <div className="cc-compose-input flex gap-1 items-end w-full">
             <input
@@ -1687,12 +1729,46 @@ export const Composer = memo(function Composer({
                   type="button"
                   disabled={disabled}
                   onClick={() => setAgendarOpen(true)}
-                  title="Agendar"
-                  aria-label="Agendar"
+                  title={trLang("Agendar mensaje", "Agendar mensagem", "Schedule message")}
+                  aria-label={trLang("Agendar mensaje", "Agendar mensagem", "Schedule message")}
                   className="size-10 shrink-0 rounded-full grid place-items-center text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)] transition disabled:opacity-50"
                 >
                   <CalendarPlus className="size-5" />
                 </button>
+
+                {isOfficialWaLine && activeSendInstance?.id && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setHsmOpen(true)}
+                    title={trLang("Enviar plantilla aprobada (Meta HSM)", "Enviar template aprovado (Meta HSM)", "Send approved template (Meta HSM)")}
+                    aria-label={trLang("Enviar plantilla aprobada (Meta HSM)", "Enviar template aprovado (Meta HSM)", "Send approved template (Meta HSM)")}
+                    className={`size-10 shrink-0 rounded-full grid place-items-center transition disabled:opacity-50 ${
+                      isOutside24hWindow
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25"
+                        : "text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)]"
+                    }`}
+                  >
+                    <FileText className="size-5" />
+                  </button>
+                )}
+
+                {hsmOpen && isOfficialWaLine && activeSendInstance?.id && (
+                  <Suspense fallback={null}>
+                    <HsmSendDialog
+                      open={hsmOpen}
+                      onOpenChange={setHsmOpen}
+                      instanceId={activeSendInstance.id}
+                      instanceLabel={activeSendInstance.display_name || activeSendInstance.instance_name}
+                      numero={active}
+                      contactName={activeName}
+                      onSent={() => {
+                        onCancelReply?.();
+                        onRefreshRecent?.();
+                      }}
+                    />
+                  </Suspense>
+                )}
               </>
             )}
 

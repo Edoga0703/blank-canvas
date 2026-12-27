@@ -44,34 +44,26 @@ async function handleAccountUpdate(wabaId: string, value: any) {
 }
 
 async function handleTemplateStatusUpdate(wabaId: string, value: any) {
-  const metaTplId = value?.message_template_id ? String(value.message_template_id) : null;
-  const tplName = value?.message_template_name ? String(value.message_template_name).toLowerCase() : null;
-  const event = String(value?.event || "").toUpperCase();
-  if (!wabaId || !event || (!metaTplId && !tplName)) return;
+  const { syncSingleMetaTemplateFromWebhook } = await import("@/lib/hsm-sync.server");
+  await syncSingleMetaTemplateFromWebhook(supabaseAdmin, {
+    wabaId,
+    metaTemplateId: value?.message_template_id ? String(value.message_template_id) : null,
+    templateName: value?.message_template_name ? String(value.message_template_name) : null,
+    language: value?.message_template_language ? String(value.message_template_language) : null,
+    event: value?.event ? String(value.event) : null,
+    reason: value?.reason ? String(value.reason) : null,
+  });
+}
 
-  const status =
-    event === "APPROVED" ? "aprovado" : event === "REJECTED" || event === "DISABLED" ? "reprovado" : "pendente";
-  const reason = value?.reason && value.reason !== "NONE" ? String(value.reason) : null;
-
-  const { data: insts } = await (supabaseAdmin as any)
-    .from("whatsapp_instances")
-    .select("id, company_id")
-    .eq("provider", "oficial_meta")
-    .eq("waba_id", wabaId);
-
-  for (const inst of insts ?? []) {
-    let q = (supabaseAdmin as any)
-      .from("message_hsm_template")
-      .update({
-        status,
-        ...(status === "aprovado" ? { meta_ultimo_erro: null } : reason ? { meta_ultimo_erro: reason } : {}),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("company_id", inst.company_id)
-      .eq("instance_id", inst.id);
-    q = metaTplId ? q.eq("meta_template_id", metaTplId) : q.eq("nome", tplName);
-    await q;
-  }
+async function handleTemplateCategoryUpdate(wabaId: string, value: any) {
+  const { syncSingleMetaTemplateFromWebhook } = await import("@/lib/hsm-sync.server");
+  await syncSingleMetaTemplateFromWebhook(supabaseAdmin, {
+    wabaId,
+    metaTemplateId: value?.message_template_id ? String(value.message_template_id) : null,
+    templateName: value?.message_template_name ? String(value.message_template_name) : null,
+    language: value?.message_template_language ? String(value.message_template_language) : null,
+    newCategory: value?.new_category ? String(value.new_category) : null,
+  });
 }
 
 /** P0-1: Sincroniza contactos de Coexistencia en public.crm_cards (sin pisar leads existentes). */
@@ -233,6 +225,11 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
               }
               if (field === "message_template_status_update") {
                 await handleTemplateStatusUpdate(wabaId, value);
+                processedChanges += 1;
+                continue;
+              }
+              if (field === "template_category_update") {
+                await handleTemplateCategoryUpdate(wabaId, value);
                 processedChanges += 1;
                 continue;
               }

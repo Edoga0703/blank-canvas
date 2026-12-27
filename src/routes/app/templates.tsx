@@ -96,7 +96,26 @@ function TemplatesPage() {
   }
 
   useEffect(() => { void reload(); /* eslint-disable-next-line */ }, [search, status, instanceId, categoria, page, pageSize]);
-  useEffect(() => { void instancesFn().then(setInstances).catch(() => {}); }, []);
+  useEffect(() => {
+    void instancesFn()
+      .then((list: any) => {
+        const arr = Array.isArray(list) ? list : [];
+        setInstances(arr);
+        if (arr.length > 0 && typeof window !== "undefined") {
+          const key = "capiversa_hsm_autosync_at";
+          const last = Number(sessionStorage.getItem(key) || 0);
+          if (Date.now() - last > 3 * 60_000) {
+            sessionStorage.setItem(key, String(Date.now()));
+            void syncFn({ data: {} })
+              .then((r: any) => {
+                if (r?.ok && Number(r.imported) > 0) void reload();
+              })
+              .catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   async function handleDelete(id: string) {
     const ok = await confirmDialog({ title: t("templates.delete_confirm", undefined, tr("¿Eliminar esta plantilla?", "Excluir este template?", "Delete this template?")), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
@@ -118,6 +137,9 @@ function TemplatesPage() {
             `${r.imported} template(s) synced`,
           ),
         );
+        if (Array.isArray(r.errors) && r.errors.length > 0) {
+          toast.warning(r.errors[0]);
+        }
         void reload();
       } else {
         toast.info(r.reason ?? tr("Sincronización no disponible", "Sincronização indisponível", "Sync unavailable"));

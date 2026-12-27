@@ -394,6 +394,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                 // 11) Envio (HSM Template para API Oficial; mídia opcional; senão texto)
                 let sendResp: any = null;
                 let storedInboxText = texto;
+                let storedRawPayload: Record<string, any> | null = null;
                 if (isOfficialChannel && hsmMatch?.template?.nome) {
                   const { buildCampaignHsmComponents, renderCampaignHsmPreview } = await import("@/lib/campaign-hsm");
                   const components = buildCampaignHsmComponents({
@@ -412,6 +413,22 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                     contactName: t.contato_nome,
                     contactPhone: numero,
                   });
+                  storedRawPayload = {
+                    type: "template",
+                    template_id: hsmMatch.template.id ?? null,
+                    template_name: hsmMatch.template.nome,
+                    title:
+                      String(hsmMatch.template.header_tipo || "").toUpperCase() === "TEXT"
+                        ? hsmMatch.template.header_conteudo ?? null
+                        : null,
+                    buttons: (Array.isArray(hsmMatch.template.botoes) ? hsmMatch.template.botoes : []).map((b: any, idx: number) => ({
+                      id: String(idx),
+                      text: b?.texto || b?.text || "Botón",
+                      type: String(b?.type || b?.tipo || "quick_reply").toLowerCase(),
+                      url: String(b?.type || b?.tipo || "").toUpperCase() === "URL" ? (b?.valor || b?.url) : undefined,
+                      phone: String(b?.type || b?.tipo || "").toUpperCase() === "PHONE" ? (b?.valor || b?.telefone) : undefined,
+                    })),
+                  };
                   const fallbackHsmLang =
                     tz.startsWith("America/Sao_Paulo") ||
                     tz.startsWith("America/Fortaleza") ||
@@ -472,6 +489,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                     midia_tipo: c.midia_tipo || null,
                     midia_url: c.midia_url_v2 || null,
                     midia_nome: c.midia_nome || null,
+                    ...(storedRawPayload ? { raw_payload: storedRawPayload } : {}),
                   } as any);
                   if (msgInsErr && (msgInsErr as any).code !== "23505") {
                     console.warn("[process-campaigns] mensagens insert warning:", msgInsErr.message);

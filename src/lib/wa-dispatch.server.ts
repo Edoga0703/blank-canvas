@@ -612,11 +612,15 @@ export async function waSendTemplate(
   template: { name: string; language: string; components?: any[] },
 ) {
   numero = assertSendableNumber(numero, inst.provider);
-  if (inst.provider === "oficial_meta") {
+  const { isDirectMetaWaToken, metaWaSendTemplate } = await import("./meta-whatsapp.server");
+  const useDirectMeta =
+    inst.provider === "oficial_meta" ||
+    (inst.provider === "dapi_official" && Boolean(inst.phone_number_id) && isDirectMetaWaToken(inst.instance_token));
+
+  if (useDirectMeta) {
     if (!inst.phone_number_id || !inst.instance_token) {
-      throw new Error(`Credenciais Meta Cloud API ausentes para ${inst.instance_name}`);
+      throw new Error(`Credenciales Meta Cloud API ausentes para ${inst.instance_name}`);
     }
-    const { metaWaSendTemplate } = await import("./meta-whatsapp.server");
     return metaWaSendTemplate({
       phoneNumberId: inst.phone_number_id,
       token: inst.instance_token,
