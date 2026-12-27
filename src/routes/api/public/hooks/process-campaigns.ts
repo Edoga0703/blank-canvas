@@ -24,6 +24,8 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             spin, normalizeBrNumber, inWindow, warmupLimit, localDateYmd,
           } = await import("@/lib/wa-dispatch.server");
 
+          const { companyCanWrite } = await import("@/lib/billing/access.server");
+
           // Promove agendadas que chegaram a hora
           await supabaseAdmin
             .from("campaign")
@@ -34,15 +36,33 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
           const dueNowIso = new Date().toISOString();
           const { data: due } = await supabaseAdmin
             .from("campaign")
-            .select("id,company_id,created_by,whatsapp_instance_id,mensagem,midia_url_v2,midia_tipo,midia_nome,simular_digitacao,timezone,janela_dias,janela_hora_ini,janela_hora_fim,limite_diario,enviados_hoje,enviados_hoje_data,aquecimento_ativo,aquecimento_dia_inicio,pular_ativos_dias,intervalo_min_seg,intervalo_max_seg,total_enviados,total_falhas,pausa_apos_envios,pausa_duracao_min")
+            .select("id,company_id,created_by,whatsapp_instance_id,hsm_template_id,hsm_variables,mensagem,midia_url_v2,midia_tipo,midia_nome,simular_digitacao,timezone,janela_dias,janela_hora_ini,janela_hora_fim,limite_diario,enviados_hoje,enviados_hoje_data,aquecimento_ativo,aquecimento_dia_inicio,pular_ativos_dias,intervalo_min_seg,intervalo_max_seg,total_enviados,total_falhas,pausa_apos_envios,pausa_duracao_min")
             .eq("status", "enviando")
             .or(`proximo_envio_em.is.null,proximo_envio_em.lte.${dueNowIso}`)
+            .order("proximo_envio_em", { ascending: true, nullsFirst: true })
             .limit(10);
 
           const processed: any[] = [];
+          const billingCache = new Map<string, boolean>();
 
           for (const c of (due ?? []) as any[]) {
             if (Date.now() - startedAt >= maxTimeMs - 800) break;
+
+            // Verificar suscripción/billing activo antes de disparar
+            let canWrite = billingCache.get(c.company_id);
+            if (canWrite === undefined) {
+              canWrite = await companyCanWrite(c.company_id).catch(() => false);
+              billingCache.set(c.company_id, canWrite);
+            }
+            if (!canWrite) {
+              await supabaseAdmin
+                .from("campaign")
+                .update({ status: "pausada", proximo_envio_em: null })
+                .eq("id", c.id)
+                .eq("status", "enviando");
+              processed.push({ id: c.id, skipped: "billing_inactive" });
+              continue;
+            }
 
             const claimNowIso = new Date().toISOString();
             const leaseIso = new Date(Date.now() + 2 * 60_000).toISOString();
@@ -61,19 +81,22 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             if (!claimedCampaign) continue;
 
             // 1) Instância ativa e conectada (se a campanha definiu whatsapp_instance_id, NUNCA faz fallback para outro número)
-            let inst = null;
+            let inst: any = null;
+            let instOwnerUserId: string | null = null;
             if (c.whatsapp_instance_id) {
               const { data: specificInst } = await (supabaseAdmin as any)
                 .from("whatsapp_instances")
-                .select("id, instance_name, instance_token, status, paused, provider, provider_type, phone_number_id, waba_id, external_connection_id")
+                .select("id, user_id, numero, instance_name, instance_token, status, paused, provider, provider_type, phone_number_id, waba_id, external_connection_id")
                 .eq("id", c.whatsapp_instance_id)
                 .eq("company_id", c.company_id)
                 .maybeSingle();
               if (specificInst && ["connected", "open"].includes(String(specificInst.status))) {
                 const pt = String(specificInst.provider || specificInst.provider_type || "dapi");
+                instOwnerUserId = specificInst.user_id ?? null;
                 inst = {
                   id: specificInst.id,
                   company_id: c.company_id,
+                  numero: specificInst.numero ?? null,
                   instance_name: specificInst.instance_name,
                   instance_token: specificInst.instance_token ?? null,
                   provider: (pt === "dapi_official" ? "dapi_official" : pt === "dapi" ? "dapi" : pt) as any,
@@ -171,15 +194,19 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                 continue;
               }
 
-              await supabaseAdmin.from("campaign").update({
-                status: "concluida",
-                concluido_em: new Date().toISOString(),
-              }).eq("id", c.id);
+              await supabaseAdmin
+                .from("campaign")
+                .update({
+                  status: "concluida",
+                  concluido_em: new Date().toISOString(),
+                })
+                .eq("id", c.id)
+                .eq("status", "enviando");
               processed.push({ id: c.id, done: true });
               continue;
             }
 
-            // 6) Carrega listas de bloqueio da empresa (uma vez por ciclo, filtrado por variantes do lote)
+            // 6) Carrega listas de bloqueio + números propios de la empresa (evita auto-envío)
             const batchVariants = Array.from(
               new Set(
                 (pending as any[]).flatMap((t) => {
@@ -190,7 +217,7 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               ),
             );
 
-            const [{ data: optouts }, { data: blocks }, { data: pauses }] = batchVariants.length
+            const [{ data: optouts }, { data: blocks }, { data: pauses }, { data: ownInstRows }] = batchVariants.length
               ? await Promise.all([
                   supabaseAdmin
                     .from("campaign_optout")
@@ -208,11 +235,16 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                     .eq("company_id", c.company_id)
                     .eq("pausado", true)
                     .in("numero", batchVariants),
+                  (supabaseAdmin as any)
+                    .from("whatsapp_instances")
+                    .select("numero")
+                    .eq("company_id", c.company_id)
+                    .not("numero", "is", null),
                 ])
-              : [{ data: [] }, { data: [] }, { data: [] }];
+              : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
 
             const bloqueados = new Set<string>();
-            for (const row of [...(optouts ?? []), ...(blocks ?? []), ...(pauses ?? [])] as any[]) {
+            for (const row of [...(optouts ?? []), ...(blocks ?? []), ...(pauses ?? []), ...(ownInstRows ?? [])] as any[]) {
               const raw = String(row?.numero || "").trim();
               if (!raw) continue;
               bloqueados.add(raw);
@@ -221,24 +253,18 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               for (const v of phoneVariants(raw)) bloqueados.add(v);
             }
 
-            const pularAtivosDias = c.pular_ativos_dias ?? 15;
+            const pularAtivosDias = c.pular_ativos_dias ?? 0;
             const activeTargetIds = new Set<string>();
             if (pularAtivosDias > 0 && batchVariants.length > 0) {
               const desde = new Date(Date.now() - pularAtivosDias * 86_400_000).toISOString();
-              const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
-              const recentes = await fetchPagedRows<{ numero: string }>(
-                () =>
-                  supabaseAdmin
-                    .from("mensagens")
-                    .select("numero")
-                    .eq("company_id", c.company_id)
-                    .in("numero", batchVariants)
-                    .gte("created_at", desde)
-                    .order("id", { ascending: true }),
-                { maxRows: 10_000, pageSize: 1000 },
-              );
+              const { data: recentes } = await (supabaseAdmin as any)
+                .from("crm_cards")
+                .select("numero")
+                .eq("company_id", c.company_id)
+                .in("numero", batchVariants)
+                .gte("ultima_em", desde);
               const ativos = new Set<string>();
-              for (const row of recentes) {
+              for (const row of (recentes ?? []) as any[]) {
                 const raw = String(row?.numero || "").trim();
                 if (!raw) continue;
                 ativos.add(raw);
@@ -260,25 +286,56 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
             const isOfficialChannel = inst.provider === "dapi_official" || inst.provider === "oficial_meta";
             if (isOfficialChannel) {
               const rawMsg = String(c.mensagem || "");
-              const { matchApprovedHsmTemplate } = await import("@/lib/campaign-hsm");
-              const { data: approvedTpls, error: hsmListErr } = await supabaseAdmin
-                .from("message_hsm_template")
-                .select("nome, idioma, corpo, instance_id, header_tipo, header_conteudo, variaveis")
-                .eq("company_id", c.company_id)
-                .eq("status", "aprovado");
-              if (hsmListErr) {
-                console.warn("[process-campaigns] hsm lookup error:", hsmListErr.message);
-              } else {
-                hsmMatch = matchApprovedHsmTemplate(rawMsg, (approvedTpls ?? []) as any[], inst.id ?? null);
+              // 1) Enlace explícito por hsm_template_id (sin ambigüedad de idioma ni edición de texto)
+              if (c.hsm_template_id) {
+                const { data: exactTpl } = await (supabaseAdmin as any)
+                  .from("message_hsm_template")
+                  .select("id, nome, idioma, corpo, instance_id, header_tipo, header_format, header_conteudo, variaveis, botoes")
+                  .eq("id", c.hsm_template_id)
+                  .eq("company_id", c.company_id)
+                  .eq("status", "aprovado")
+                  .maybeSingle();
+                if (exactTpl?.nome) {
+                  hsmMatch = { template: exactTpl as any, capturedValues: {} };
+                }
+              }
+              // 2) Fallback para campañas legadas sin hsm_template_id
+              if (!hsmMatch) {
+                const { matchApprovedHsmTemplate } = await import("@/lib/campaign-hsm");
+                const { data: approvedTpls, error: hsmListErr } = await (supabaseAdmin as any)
+                  .from("message_hsm_template")
+                  .select("id, nome, idioma, corpo, instance_id, header_tipo, header_format, header_conteudo, variaveis, botoes")
+                  .eq("company_id", c.company_id)
+                  .eq("status", "aprovado");
+                if (hsmListErr) {
+                  console.warn("[process-campaigns] hsm lookup error:", hsmListErr.message);
+                } else {
+                  hsmMatch = matchApprovedHsmTemplate(rawMsg, (approvedTpls ?? []) as any[], inst.id ?? null);
+                }
               }
             }
 
             let enviados = 0;
             let falhas = 0;
             let pulados = 0;
+            let rateLimitedBackoffSec = 0;
+            let targetIdx = 0;
 
             for (const t of pending as any[]) {
               if (Date.now() - startedAt >= maxTimeMs - 1_000) break;
+
+              // Re-verificar que la campaña no haya sido pausada/cancelada durante el lote
+              if (targetIdx > 0) {
+                const { data: liveStatusRow } = await supabaseAdmin
+                  .from("campaign")
+                  .select("status")
+                  .eq("id", c.id)
+                  .maybeSingle();
+                if (liveStatusRow?.status && liveStatusRow.status !== "enviando") {
+                  break;
+                }
+              }
+              targetIdx++;
 
               // BE-010A: reclamo atômico CAS por destinatário via lease em proxima_em (90s)
               // Impede disparo duplicado caso dois ticks do cron se solapem no mesmo target.
@@ -336,15 +393,24 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
 
                 // 11) Envio (HSM Template para API Oficial; mídia opcional; senão texto)
                 let sendResp: any = null;
+                let storedInboxText = texto;
                 if (isOfficialChannel && hsmMatch?.template?.nome) {
-                  const { buildCampaignHsmComponents } = await import("@/lib/campaign-hsm");
+                  const { buildCampaignHsmComponents, renderCampaignHsmPreview } = await import("@/lib/campaign-hsm");
                   const components = buildCampaignHsmComponents({
                     template: hsmMatch.template,
                     capturedValues: hsmMatch.capturedValues,
+                    hsmVariables: c.hsm_variables && typeof c.hsm_variables === "object" ? c.hsm_variables : null,
                     contactName: t.contato_nome,
                     contactPhone: numero,
                     mediaUrl: c.midia_url_v2,
                     mediaType: c.midia_tipo,
+                  });
+                  storedInboxText = renderCampaignHsmPreview({
+                    template: hsmMatch.template,
+                    capturedValues: hsmMatch.capturedValues,
+                    hsmVariables: c.hsm_variables && typeof c.hsm_variables === "object" ? c.hsm_variables : null,
+                    contactName: t.contato_nome,
+                    contactPhone: numero,
                   });
                   const fallbackHsmLang =
                     tz.startsWith("America/Sao_Paulo") ||
@@ -361,22 +427,9 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                     components,
                   });
                 } else if (isOfficialChannel) {
-                  const { looksLikeUnmatchedHsmIntent } = await import("@/lib/campaign-hsm");
-                  if (looksLikeUnmatchedHsmIntent(String(c.mensagem || ""))) {
-                    throw new Error(
-                      "Plantilla HSM aprobada no encontrada para esta conexión oficial. Selecciona una plantilla aprobada en Meta.",
-                    );
-                  }
-                  if (c.midia_url_v2 && c.midia_tipo) {
-                    sendResp = await waSendMedia(inst, numero, {
-                      url: c.midia_url_v2,
-                      type: c.midia_tipo,
-                      caption: texto,
-                      fileName: c.midia_nome ?? undefined,
-                    });
-                  } else {
-                    sendResp = await waSendText(inst, numero, texto);
-                  }
+                  throw new Error(
+                    "Plantilla HSM aprobada requerida para enviar campañas por WhatsApp API Oficial (Meta).",
+                  );
                 } else if (c.midia_url_v2 && c.midia_tipo) {
                   sendResp = await waSendMedia(inst, numero, {
                     url: c.midia_url_v2,
@@ -389,55 +442,79 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
                 }
 
                 const waId = extractWhatsappMessageId(sendResp);
+                const sentAtIso = new Date().toISOString();
 
-                await supabaseAdmin.from("campaign_target").update({
-                  status: "enviado",
-                  enviado_em: new Date().toISOString(),
-                }).eq("id", t.id).eq("campaign_id", c.id);
+                await (supabaseAdmin as any)
+                  .from("campaign_target")
+                  .update({
+                    status: "enviado",
+                    enviado_em: sentAtIso,
+                    whatsapp_message_id: waId || null,
+                  })
+                  .eq("id", t.id)
+                  .eq("campaign_id", c.id);
 
-                // Registra no histórico do chat
-                if (c.created_by) {
-                  try {
-                    const { error: msgInsErr } = await supabaseAdmin.from("mensagens").insert({
-                      company_id: c.company_id,
-                      user_id: c.created_by,
-                      instance_id: inst.id ?? null,
-                      provider: inst.provider,
-                      whatsapp_message_id: waId,
-                      status_envio: waId ? "enviado" : "pendente",
-                      numero,
-                      contato_nome: t.contato_nome,
-                      direcao: "saida",
-                      autor: "automacao",
-                      texto,
-                      midia_tipo: c.midia_tipo || null,
-                      midia_url: c.midia_url_v2 || null,
-                      midia_nome: c.midia_nome || null,
-                    } as any);
-                    if (msgInsErr && (msgInsErr as any).code !== "23505") {
-                      console.warn("[process-campaigns] mensagens insert warning:", msgInsErr.message);
-                    }
-                  } catch (msgCatch: any) {
-                    console.warn("[process-campaigns] mensagens insert catch:", msgCatch?.message);
+                // Registra no histórico do chat (incluso si created_by fue eliminado) y actualiza preview del CRM
+                const msgUserId = c.created_by || instOwnerUserId || null;
+                try {
+                  const { error: msgInsErr } = await supabaseAdmin.from("mensagens").insert({
+                    company_id: c.company_id,
+                    user_id: msgUserId,
+                    instance_id: inst.id ?? null,
+                    provider: inst.provider,
+                    whatsapp_message_id: waId,
+                    status_envio: waId ? "enviado" : "pendente",
+                    numero,
+                    contato_nome: t.contato_nome,
+                    direcao: "saida",
+                    autor: "automacao",
+                    texto: storedInboxText,
+                    midia_tipo: c.midia_tipo || null,
+                    midia_url: c.midia_url_v2 || null,
+                    midia_nome: c.midia_nome || null,
+                  } as any);
+                  if (msgInsErr && (msgInsErr as any).code !== "23505") {
+                    console.warn("[process-campaigns] mensagens insert warning:", msgInsErr.message);
                   }
+                  await (supabaseAdmin as any)
+                    .from("crm_cards")
+                    .update({
+                      ultima_mensagem: storedInboxText.slice(0, 240),
+                      ultima_direcao: "saida",
+                      ultima_em: sentAtIso,
+                      updated_at: sentAtIso,
+                    })
+                    .eq("company_id", c.company_id)
+                    .eq("numero", numero);
+                } catch (msgCatch: any) {
+                  console.warn("[process-campaigns] mensagens/card update catch:", msgCatch?.message);
                 }
                 enviados++;
               } catch (e: any) {
                 const errMsg = String(e?.message ?? e).slice(0, 500);
+                // Meta rate limits (#130429 throughput, #131056 pair rate limit, #80007 app rate limit, HTTP 429) son SIEMPRE transitorios
+                const isThroughputRateLimit = /\b(130429|80007|429)\b|too many requests|throughput|rate limit hit/i.test(errMsg);
+                const isPairRateLimit = /\b131056\b|pair rate limit/i.test(errMsg);
+                const isRateLimit = isThroughputRateLimit || isPairRateLimit;
                 const isPermanent =
-                  /invalid|forbidden|blocked|24h|24 horas|response window|advanced access|missing permissions|403|template|recipient|não autorizado|opt_out/i.test(
+                  !isRateLimit &&
+                  /\b(131026|131047|131049|132000|132001|132012|131009)\b|invalid|forbidden|blocked|24h|24 horas|response window|advanced access|missing permissions|403|template|não autorizado|opt_out/i.test(
                     errMsg,
                   );
                 const tent = (t.tentativas ?? 0) + 1;
-                const maxT = t.max_tentativas ?? 3;
+                const maxT = Math.max(1, Number(t.max_tentativas ?? 3));
                 if (!isPermanent && tent < maxT) {
-                  // retry com backoff exponencial (30s, 2min, 8min)
-                  const backoffSeg = 30 * Math.pow(4, tent - 1);
+                  const backoffSeg = isRateLimit ? 90 * tent : 30 * Math.pow(4, tent - 1);
                   await supabaseAdmin.from("campaign_target").update({
                     tentativas: tent,
                     proxima_em: new Date(Date.now() + backoffSeg * 1000).toISOString(),
                     erro: errMsg,
                   }).eq("id", t.id).eq("campaign_id", c.id);
+                  if (isThroughputRateLimit) {
+                    // Frenar el lote actual para no seguir golpeando el rate limit de la línea
+                    rateLimitedBackoffSec = 120;
+                    break;
+                  }
                 } else {
                   await supabaseAdmin.from("campaign_target").update({
                     status: "falhou",
@@ -449,10 +526,13 @@ export const Route = createFileRoute("/api/public/hooks/process-campaigns")({
               }
             }
 
-            // 12) Próximo envio com intervalo aleatório + pausa longa periódica
+            // 12) Próximo envio com intervalo aleatório + pausa longa periódica + backoff por rate limit
             const minS = Math.max(2, c.intervalo_min_seg ?? 5);
             const maxS = Math.max(minS, c.intervalo_max_seg ?? 20);
-            let nextDelaySeg = Math.floor(minS + Math.random() * (maxS - minS + 1));
+            let nextDelaySeg = Math.max(
+              rateLimitedBackoffSec,
+              Math.floor(minS + Math.random() * (maxS - minS + 1)),
+            );
             const totalEnviados = (c.total_enviados ?? 0) + enviados;
             const pausaApos = c.pausa_apos_envios ?? 50;
             const pausaDurMin = c.pausa_duracao_min ?? 10;

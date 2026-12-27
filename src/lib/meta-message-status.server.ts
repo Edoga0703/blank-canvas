@@ -98,6 +98,19 @@ export async function applyMetaMessageStatus(admin: any, input: {
       .eq("id", message.id);
     if (updateError) throw updateError;
   }
+
+  if (input.externalMessageId && (input.status === "delivered" || input.status === "read" || input.status === "failed")) {
+    try {
+      await admin.rpc("record_campaign_target_status", {
+        p_company_id: input.companyId,
+        p_wamid: input.externalMessageId,
+        p_status: input.status,
+        p_error: null,
+      });
+    } catch {
+      // best-effort
+    }
+  }
 }
 
 /**

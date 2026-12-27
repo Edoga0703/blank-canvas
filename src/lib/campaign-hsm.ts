@@ -1,11 +1,39 @@
+export interface HsmTemplateButtonDef {
+  tipo?: string;
+  type?: string;
+  texto?: string;
+  text?: string;
+  url?: string;
+  valor?: string;
+  telefone?: string;
+  phone_number?: string;
+  example?: string[];
+}
+
 export interface ApprovedHsmTemplate {
+  id?: string;
   nome: string;
   idioma: string | null;
   corpo: string | null;
   instance_id?: string | null;
   header_tipo?: string | null;
+  header_format?: string | null;
   header_conteudo?: string | null;
   variaveis?: Record<string, string> | string[] | null;
+  botoes?: HsmTemplateButtonDef[] | null;
+}
+
+export function extractTemplateVariableIndices(text: string): number[] {
+  const seen = new Set<number>();
+  const re = /\{\{\s*(\d+)\s*\}\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(text || ""))) !== null) {
+    const idx = Number(m[1]);
+    if (Number.isInteger(idx) && idx >= 1 && idx <= 50) {
+      seen.add(idx);
+    }
+  }
+  return Array.from(seen).sort((a, b) => a - b);
 }
 
 export interface HsmMatchResult {
@@ -172,7 +200,15 @@ function resolveDynamicTokens(
     .trim();
 }
 
-function inferHeaderMediaType(mediaType?: string | null, url?: string | null): "image" | "video" | "document" {
+function inferHeaderMediaType(
+  headerFormat?: string | null,
+  mediaType?: string | null,
+  url?: string | null,
+): "image" | "video" | "document" {
+  const hf = String(headerFormat || "").toLowerCase();
+  if (hf === "video") return "video";
+  if (hf === "document") return "document";
+  if (hf === "image") return "image";
   const mt = String(mediaType || "").toLowerCase();
   if (mt === "video") return "video";
   if (mt === "document") return "document";
@@ -183,9 +219,18 @@ function inferHeaderMediaType(mediaType?: string | null, url?: string | null): "
   return "image";
 }
 
+function getExplicitVarOverride(
+  hsmVariables: Record<string, string> | null | undefined,
+  key: string,
+): string {
+  if (!hsmVariables || typeof hsmVariables !== "object") return "";
+  return String(hsmVariables[key] ?? hsmVariables[`{{${key}}}`] ?? "").trim();
+}
+
 export function buildCampaignHsmComponents(params: {
   template: ApprovedHsmTemplate;
   capturedValues?: Record<number, string>;
+  hsmVariables?: Record<string, string> | null;
   contactName?: string | null;
   contactPhone?: string | null;
   mediaUrl?: string | null;
@@ -193,23 +238,30 @@ export function buildCampaignHsmComponents(params: {
 }): any[] {
   const { template } = params;
   const capturedValues = params.capturedValues ?? {};
+  const hsmVariables = params.hsmVariables ?? null;
   const contactName = String(params.contactName || "").trim();
   const contactPhone = String(params.contactPhone || "").trim();
   const components: any[] = [];
 
   // Header component (MEDIA o TEXT con variable {{1}})
   const headerType = String(template.header_tipo || "NONE").toUpperCase();
-  if (headerType === "MEDIA") {
+  if (headerType === "MEDIA" || headerType === "IMAGE" || headerType === "VIDEO" || headerType === "DOCUMENT") {
     const link = String(params.mediaUrl || template.header_conteudo || "").trim();
     if (/^https?:\/\//i.test(link)) {
-      const mediaKind = inferHeaderMediaType(params.mediaType, link);
+      const formatHint = headerType !== "MEDIA" ? headerType : template.header_format;
+      const mediaKind = inferHeaderMediaType(formatHint, params.mediaType, link);
       components.push({
         type: "header",
         parameters: [{ type: mediaKind, [mediaKind]: { link } }],
       });
     }
   } else if (headerType === "TEXT" && /\{\{\s*1\s*\}\}/.test(String(template.header_conteudo || ""))) {
-    const headerVal = contactName || getTemplateExampleVar(template.variaveis, 1) || "Cliente";
+    const explicitHeader = getExplicitVarOverride(hsmVariables, "header_1");
+    const headerVal =
+      (explicitHeader ? resolveDynamicTokens(explicitHeader, contactName, contactPhone) : "") ||
+      contactName ||
+      getTemplateExampleVar(template.variaveis, 1) ||
+      "Cliente";
     components.push({
       type: "header",
       parameters: [{ type: "text", text: headerVal }],
@@ -222,7 +274,8 @@ export function buildCampaignHsmComponents(params: {
     const maxIdx = Math.max(...indices);
     const bodyParams: Array<{ type: "text"; text: string }> = [];
     for (let i = 1; i <= maxIdx; i++) {
-      const rawCaptured = capturedValues[i];
+      const explicitVal = getExplicitVarOverride(hsmVariables, String(i));
+      const rawCaptured = explicitVal || capturedValues[i];
       const isRawPlaceholder =
         !rawCaptured ||
         new RegExp(`^\\{\\{\\s*${i}\\s*\\}\\}$`).test(rawCaptured);
@@ -234,7 +287,10 @@ export function buildCampaignHsmComponents(params: {
 
       if (!value) {
         if (i === 1) {
-          value = contactName || resolveDynamicTokens(getTemplateExampleVar(template.variaveis, 1), contactName, contactPhone) || "Cliente";
+          value =
+            contactName ||
+            resolveDynamicTokens(getTemplateExampleVar(template.variaveis, 1), contactName, contactPhone) ||
+            "Cliente";
         } else {
           const example = getTemplateExampleVar(template.variaveis, i);
           value = example
@@ -248,7 +304,52 @@ export function buildCampaignHsmComponents(params: {
     components.push({ type: "body", parameters: bodyParams });
   }
 
+  // Dynamic URL buttons ({{1}} en la URL del botón)
+  const botoes = Array.isArray(template.botoes) ? template.botoes : [];
+  botoes.forEach((btn, idx) => {
+    const kind = String(btn?.tipo || btn?.type || "").toUpperCase();
+    const url = String(btn?.url || btn?.valor || "");
+    if (kind === "URL" && /\{\{\s*1\s*\}\}/.test(url)) {
+      const rawBtn =
+        getExplicitVarOverride(hsmVariables, `button_${idx}`) ||
+        String(btn?.example?.[0] || "").trim() ||
+        contactPhone ||
+        "1";
+      const resolvedBtn = resolveDynamicTokens(rawBtn, contactName, contactPhone) || "1";
+      components.push({
+        type: "button",
+        sub_type: "url",
+        index: String(idx),
+        parameters: [{ type: "text", text: resolvedBtn }],
+      });
+    }
+  });
+
   return components;
+}
+
+/**
+ * Renderiza el cuerpo real de la plantilla HSM con los parámetros resueltos,
+ * para mostrar en la vista previa y guardar en el historial de Conversaciones.
+ */
+export function renderCampaignHsmPreview(params: {
+  template: ApprovedHsmTemplate;
+  capturedValues?: Record<number, string>;
+  hsmVariables?: Record<string, string> | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+}): string {
+  const body = String(params.template.corpo || "");
+  if (!body) return params.template.nome || "";
+  const comps = buildCampaignHsmComponents(params);
+  const bodyComp = comps.find((c) => c.type === "body");
+  const values: string[] = Array.isArray(bodyComp?.parameters)
+    ? bodyComp.parameters.map((p: any) => String(p?.text ?? ""))
+    : [];
+  return body.replace(/\{\{\s*(\d+)\s*\}\}/g, (_m, numStr) => {
+    const idx = Number(numStr) - 1;
+    return values[idx] !== undefined && values[idx] !== "" ? values[idx] : _m;
+  });
 }
 
 /**

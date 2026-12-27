@@ -31,10 +31,10 @@ export const Route = createFileRoute("/app/templates")({
   beforeLoad: ({ context }) => requirePermission(context, "campanhas.manage"),
   head: () => ({
     meta: [
-      { title: `${brand.name} — Templates` },
-      { name: "description", content: "Templates HSM da Meta para uso em campanhas." },
-      { property: "og:title", content: `${brand.name} — Templates` },
-      { property: "og:description", content: "Gerencie templates aprovados pela Meta para envio em massa." },
+      { title: `${brand.name} — Plantillas` },
+      { name: "description", content: "Plantillas HSM de Meta para uso en campañas." },
+      { property: "og:title", content: `${brand.name} — Plantillas` },
+      { property: "og:description", content: "Gestiona plantillas aprobadas por Meta para envíos masivos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -50,7 +50,7 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 function TemplatesPage() {
-  const { t, tr } = useLanguage();
+  const { t, tr, localeCode } = useLanguage();
   const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const listFn = useServerFn(listHsmTemplates);
   const instancesFn = useServerFn(listHsmInstances);
@@ -74,6 +74,7 @@ function TemplatesPage() {
   const [aprovados, setAprovados] = useState(0);
   const [instances, setInstances] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [instanceId, setInstanceId] = useState("all");
@@ -90,7 +91,7 @@ function TemplatesPage() {
     try {
       const res: any = await listFn({ data: { search, status, instanceId, categoria, page, pageSize } });
       setRows(res.items); setTotal(res.total); setAprovados(res.aprovados);
-    } catch (e: any) { toast.error(e?.message ?? "Erro ao carregar"); }
+    } catch (e: any) { toast.error(e?.message ?? tr("Error al cargar plantillas", "Erro ao carregar templates", "Failed to load templates")); }
     finally { setLoading(false); }
   }
 
@@ -100,16 +101,32 @@ function TemplatesPage() {
   async function handleDelete(id: string) {
     const ok = await confirmDialog({ title: t("templates.delete_confirm", undefined, tr("¿Eliminar esta plantilla?", "Excluir este template?", "Delete this template?")), confirmLabel: tr("Eliminar", "Excluir", "Delete"), destructive: true });
     if (!ok) return;
-    try { await deleteFn({ data: { id } }); toast.success(t("common.deleted", undefined, "Excluído")); setDetail(null); void reload(); }
-    catch (e: any) { toast.error(e?.message ?? "Erro"); }
+    try { await deleteFn({ data: { id } }); toast.success(t("common.deleted", undefined, tr("Eliminada", "Excluído", "Deleted"))); setDetail(null); void reload(); }
+    catch (e: any) { toast.error(e?.message ?? tr("Error al eliminar", "Erro ao excluir", "Failed to delete")); }
   }
 
   async function handleSync() {
+    if (syncing) return;
+    setSyncing(true);
     try {
       const r: any = await syncFn({ data: { instanceId: instanceId === "all" ? undefined : instanceId } });
-      if (r.ok) { toast.success(`${r.imported} templates sincronizados`); void reload(); }
-      else toast.info(r.reason ?? "Sincronização indisponível");
-    } catch (e: any) { toast.error(e?.message ?? "Erro"); }
+      if (r.ok) {
+        toast.success(
+          tr(
+            `${r.imported} plantilla(s) sincronizada(s)`,
+            `${r.imported} template(s) sincronizado(s)`,
+            `${r.imported} template(s) synced`,
+          ),
+        );
+        void reload();
+      } else {
+        toast.info(r.reason ?? tr("Sincronización no disponible", "Sincronização indisponível", "Sync unavailable"));
+      }
+    } catch (e: any) {
+      toast.error(e?.message ?? tr("Error al sincronizar con Meta", "Erro ao sincronizar com a Meta", "Failed to sync with Meta"));
+    } finally {
+      setSyncing(false);
+    }
   }
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -129,7 +146,7 @@ function TemplatesPage() {
             variant="outline"
             size="sm"
             className="h-9 flex-1 sm:flex-none"
-            disabled={!hasOfficial}
+            disabled={!hasOfficial || syncing}
             title={
               !hasOfficial
                 ? tr(
@@ -141,7 +158,7 @@ function TemplatesPage() {
             }
             onClick={() => void handleSync()}
           >
-            <Download className="size-4 mr-1.5" /> <span className="sm:hidden">{t("templates.sync", undefined, tr("Sincronizar", "Sincronizar", "Sync"))}</span><span className="hidden sm:inline">{t("templates.sync_meta", undefined, tr("Sincronizar con Meta", "Sincronizar com a Meta", "Sync with Meta"))}</span>
+            {syncing ? <Loader2 className="size-4 mr-1.5 animate-spin" /> : <Download className="size-4 mr-1.5" />} <span className="sm:hidden">{t("templates.sync", undefined, tr("Sincronizar", "Sincronizar", "Sync"))}</span><span className="hidden sm:inline">{t("templates.sync_meta", undefined, tr("Sincronizar con Meta", "Sincronizar com a Meta", "Sync with Meta"))}</span>
           </Button>
           <Button
             size="sm"
@@ -256,7 +273,7 @@ function TemplatesPage() {
                 <TableCell className="text-sm">{CAT_LABEL[r.categoria] ?? r.categoria}</TableCell>
                 <TableCell className="text-sm text-muted-foreground max-w-[320px] truncate">{r.corpo}</TableCell>
                 <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                  {new Date(r.created_at).toLocaleDateString()}
+                  {new Date(r.created_at).toLocaleDateString(localeCode)}
                 </TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
@@ -283,7 +300,16 @@ function TemplatesPage() {
           ) : rows.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground text-sm px-4">
               <FileText className="size-8 mx-auto mb-2 opacity-40" />
-              {t("templates.empty_mobile", undefined, "Nenhum template ainda. Toque em Novo template para criar.")}
+              {hasOfficial ? (
+                t("templates.empty_mobile", undefined, tr("Ninguna plantilla todavía. Toca Nueva plantilla para crear.", "Nenhum template ainda. Toque em Novo template para criar.", "No templates yet. Tap New template to create one."))
+              ) : (
+                <div className="space-y-2">
+                  <p>{tr("Conecta WhatsApp Oficial (Meta Cloud API) para crear y sincronizar plantillas HSM.", "Conecte o WhatsApp Oficial (Meta Cloud API) para criar e sincronizar templates HSM.", "Connect Official WhatsApp (Meta Cloud API) to create and sync HSM templates.")}</p>
+                  <a href="/app/conexao" className="inline-flex items-center px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90">
+                    {tr("Ir a Conexiones", "Ir para Conexões", "Go to Connections")}
+                  </a>
+                </div>
+              )}
             </div>
           ) : rows.map((r) => (
             <div key={r.id} className="flex items-start gap-2 px-3 py-3" onClick={() => setDetail(r)}>
@@ -296,7 +322,7 @@ function TemplatesPage() {
                 </div>
                 <div className="text-[12px] text-muted-foreground line-clamp-2 mt-0.5">{r.corpo}</div>
                 <div className="text-[11px] text-muted-foreground mt-1 truncate">
-                  {CAT_LABEL[r.categoria] ?? r.categoria} · {r.instance_display_name || r.instance_name || "—"} · {new Date(r.created_at).toLocaleDateString()}
+                  {CAT_LABEL[r.categoria] ?? r.categoria} · {r.instance_display_name || r.instance_name || "—"} · {new Date(r.created_at).toLocaleDateString(localeCode)}
                 </div>
               </div>
               <div onClick={(e) => e.stopPropagation()}>

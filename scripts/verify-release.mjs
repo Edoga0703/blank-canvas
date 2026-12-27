@@ -95,6 +95,7 @@ const migrationPairs = [
   "20261224235500_r5_perf_and_archive.sql",
   "20261225024500_inbox_folder_and_channel_counts_rpc.sql",
   "20261226130000_dashboard_won_cards_revenue.sql",
+  "20261227150000_campaigns_hsm_hardening.sql",
 ];
 let migrationsOk = true;
 let migrationsDetail = [];

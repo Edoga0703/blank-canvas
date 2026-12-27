@@ -889,6 +889,23 @@ async function persistStatus(
         .eq("id", message.id);
     }
   }
+
+  // Actualizar métricas reales de campañas (Entregues / Lidas / Fallos async) de forma 100% idempotente
+  if (
+    event.externalMessageId &&
+    (event.status === "delivered" || event.status === "read" || event.status === "failed")
+  ) {
+    try {
+      await (supabaseAdmin as any).rpc("record_campaign_target_status", {
+        p_company_id: connection.company_id,
+        p_wamid: event.externalMessageId,
+        p_status: event.status,
+        p_error: event.errorMessage || (event.errorCode ? `Meta #${event.errorCode}` : null),
+      });
+    } catch {
+      // best-effort
+    }
+  }
 }
 
 async function persistNormalized(

@@ -578,16 +578,58 @@ export async function metaWaCreateTemplate(
   });
 }
 
-export async function metaWaListTemplates(wabaId: string, token: string, limit = 100) {
-  const res = await graphRequest<{ data?: any[] }>(
-    `/${encodeURIComponent(wabaId)}/message_templates?limit=${limit}`,
-    { method: "GET", token },
-  );
-  return Array.isArray(res?.data) ? res.data : [];
+export async function metaWaEditTemplate(
+  metaTemplateId: string,
+  token: string,
+  payload: { category?: string; components: unknown[] },
+) {
+  return graphRequest<{ success?: boolean; id?: string }>(`/${encodeURIComponent(metaTemplateId)}`, {
+    method: "POST",
+    token,
+    body: payload,
+  });
 }
 
-export async function metaWaDeleteTemplate(wabaId: string, token: string, name: string) {
+export async function metaWaListTemplates(wabaId: string, token: string, limit = 100) {
+  const all: any[] = [];
+  let nextPath: string | null = `/${encodeURIComponent(wabaId)}/message_templates?limit=${limit}`;
+  let pages = 0;
+
+  while (nextPath && pages < 10) {
+    pages++;
+    let res: { data?: any[]; paging?: { next?: string } };
+    if (nextPath.startsWith("http://") || nextPath.startsWith("https://")) {
+      const r = await fetch(nextPath, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!r.ok) break;
+      res = (await r.json().catch(() => ({}))) as any;
+    } else {
+      res = await graphRequest<{ data?: any[]; paging?: { next?: string } }>(nextPath, {
+        method: "GET",
+        token,
+      });
+    }
+    if (Array.isArray(res?.data) && res.data.length > 0) {
+      all.push(...res.data);
+    }
+    nextPath = typeof res?.paging?.next === "string" && res.paging.next.trim() ? res.paging.next.trim() : null;
+  }
+  return all;
+}
+
+export async function metaWaDeleteTemplate(
+  wabaId: string,
+  token: string,
+  name: string,
+  hsmId?: string | null,
+) {
   const qs = new URLSearchParams({ name });
+  if (hsmId && String(hsmId).trim()) {
+    qs.set("hsm_id", String(hsmId).trim());
+  }
   return graphRequest<{ success?: boolean }>(
     `/${encodeURIComponent(wabaId)}/message_templates?${qs.toString()}`,
     { method: "DELETE", token },

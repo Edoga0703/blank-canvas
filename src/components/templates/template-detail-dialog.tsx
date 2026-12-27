@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Pencil, Trash2, Clock, CheckCircle2, XCircle, FileText } from "lucide-react";
 import type { HsmListItem } from "@/lib/hsm-templates.functions";
+import { renderCampaignHsmPreview } from "@/lib/campaign-hsm";
 import { useLanguage } from "@/lib/i18n/context";
 
 export function TemplateDetailDialog({
@@ -34,6 +35,15 @@ export function TemplateDetailDialog({
   const connName = template.instance_display_name || template.instance_name || "—";
   const vars = template.variaveis ?? {};
   const varKeys = Object.keys(vars);
+  const renderedBody = varKeys.length > 0
+    ? renderCampaignHsmPreview({
+        template,
+        hsmVariables: vars,
+        contactName: vars["1"] || "María",
+        contactPhone: "+584141234567",
+      })
+    : template.corpo;
+  const mediaLabel = template.header_format || t("templates.media", undefined, tr("Multimedia", "Mídia", "Media"));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -64,9 +74,9 @@ export function TemplateDetailDialog({
                 <p className="font-semibold text-sm text-slate-900 mb-1">{template.header_conteudo}</p>
               )}
               {template.header_tipo === "MEDIA" && (
-                <div className="rounded bg-muted h-24 grid place-items-center text-[11px] text-muted-foreground mb-2">📎 {t("templates.media", undefined, tr("Multimedia", "Mídia", "Media"))}</div>
+                <div className="rounded bg-muted h-24 grid place-items-center text-[11px] text-muted-foreground mb-2">📎 {mediaLabel}</div>
               )}
-              <p className="text-sm whitespace-pre-wrap text-slate-800">{template.corpo}</p>
+              <p className="text-sm whitespace-pre-wrap text-slate-800">{renderedBody}</p>
               {template.rodape && <p className="text-[11px] text-slate-500 mt-1">{template.rodape}</p>}
               <p className="text-[10px] text-slate-400 text-right mt-1">12:34</p>
               {(template.botoes ?? []).length > 0 && (
