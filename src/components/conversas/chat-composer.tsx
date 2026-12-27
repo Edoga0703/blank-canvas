@@ -1001,77 +1001,8 @@ export const Composer = memo(function Composer({
                 <Forward className="size-3.5 mr-1" /> {tr("chat.transferBtn", "Transferir")}
               </Button>
             )}
-            {!isGroup && onSendInternalNote && (
-              <Button
-                size="sm"
-                variant={lockedNoteOpen ? "secondary" : "outline"}
-                className="h-8 rounded-full border-amber-300/80 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-                aria-expanded={lockedNoteOpen}
-                onClick={() => setLockedNoteOpen((v) => !v)}
-              >
-                <Lock className="size-3.5 mr-1" /> {tr("chat.internalNoteMode", "Nota interna")}
-              </Button>
-            )}
           </div>
         </div>
-
-        {lockedNoteOpen && !isGroup && onSendInternalNote && (
-          <form
-            onSubmit={(e) => void submitLockedNote(e)}
-            className="relative flex flex-col gap-2 rounded-xl border border-amber-300/80 bg-amber-50/75 dark:bg-amber-950/25 dark:border-amber-800/60 p-2.5"
-          >
-            <MentionSuggestionList
-              members={members}
-              currentUserId={currentUserId}
-              mentionQuery={mentionQuery}
-              onPick={pickLockedMention}
-            />
-            <div className="flex items-center justify-between text-[11px] text-amber-800 dark:text-amber-300 px-1">
-              <span className="inline-flex items-center gap-1 font-medium">
-                <Lock className="size-3" />
-                {tr("chat.internalNoteHint", "Solo visible para tu equipo · usa @ para mencionar")}
-              </span>
-              <button
-                type="button"
-                onClick={() => { setLockedNoteOpen(false); setMentionQuery(null); }}
-                className="hover:text-foreground"
-                aria-label="Cerrar nota interna"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-            <div className="flex items-end gap-2">
-              <textarea
-                autoFocus
-                rows={2}
-                value={text}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setText(val);
-                  const m = val.match(/@([^\s@]*)$/);
-                  setMentionQuery(m ? m[1] : null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void submitLockedNote();
-                  }
-                }}
-                placeholder={tr("chat.lockedNotePlaceholder", "Escribe una nota interna para el equipo (usa @ para mencionar)...")}
-                className="min-w-0 flex-1 resize-none rounded-lg border border-amber-300/70 dark:border-amber-800 bg-background px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
-              />
-              <Button
-                type="submit"
-                size="sm"
-                disabled={sendingNote || !text.trim()}
-                className="h-8 rounded-full bg-amber-600 text-white hover:bg-amber-700 shrink-0"
-              >
-                {sendingNote ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5 mr-1" />}
-                {tr("chat.saveNoteBtn", "Enviar nota")}
-              </Button>
-            </div>
-          </form>
-        )}
       </div>
     );
   }
@@ -1300,7 +1231,7 @@ export const Composer = memo(function Composer({
 
       {!recording && (
         <div
-          data-compact={favoritos.length === 0 && waInstances.length <= 1 && !isGroup}
+          data-compact={favoritos.length === 0 && waInstances.length <= 1 && !isGroup && !isOfficialWaLine}
           className="cc-shortcuts flex items-center gap-1.5 min-w-0"
         >
           {(channel === "whatsapp" || !channel) && isGroup && waInstances.length === 1 && (
@@ -1385,6 +1316,24 @@ export const Composer = memo(function Composer({
             <MessageSquareText className="size-3.5 shrink-0" />
             <span className="whitespace-nowrap">{tr("chat.quick_replies", "Respuestas Rápidas")}</span>
           </Button>
+          {isOfficialWaLine && activeSendInstance?.id && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => setHsmOpen(true)}
+              aria-label={trLang("Plantillas Meta (HSM aprobadas)", "Templates Meta (HSM aprovados)", "Meta Templates (approved HSM)")}
+              title={trLang("Enviar plantilla oficial aprobada por Meta", "Enviar template oficial aprovado pela Meta", "Send Meta approved official template")}
+              className={`inline-flex items-center gap-1.5 h-8 shrink-0 rounded-full px-3 text-[12px] font-medium border transition disabled:opacity-50 ${
+                isOutside24hWindow
+                  ? "border-amber-500/50 bg-amber-500/15 text-amber-900 dark:text-amber-200 hover:bg-amber-500/25 shadow-xs"
+                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20"
+              }`}
+            >
+              <FileText className="size-3.5 shrink-0" />
+              <span className="whitespace-nowrap">{trLang("Plantillas Meta", "Templates Meta", "Meta Templates")}</span>
+              {isOutside24hWindow && <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />}
+            </button>
+          )}
           <button type="button" onClick={() => favoritesRef.current?.scrollBy({ left: -220, behavior: "smooth" })} className={`size-7 shrink-0 rounded-full grid place-items-center border border-[color:var(--hairline)] text-muted-foreground hover:bg-[color:var(--panel-2)] ${favoriteScroll.left ? "visible" : "invisible"}`} aria-label="Ver favoritos anteriores" tabIndex={favoriteScroll.left ? 0 : -1}>
             <ChevronLeft className="size-4" />
           </button>
@@ -1440,56 +1389,8 @@ export const Composer = memo(function Composer({
       ) : (
         <form
           onSubmit={(e) => { e.preventDefault(); void submit(); }}
-          className={`cc-compose-form flex flex-col gap-1.5 relative ${
-            composerMode === "note" ? "bg-amber-50/70 dark:bg-amber-950/20 border-t border-amber-300/70 dark:border-amber-800/60" : ""
-          }`}
+          className="cc-compose-form flex flex-col gap-1.5 relative"
         >
-          <div className="cc-compose-modes flex items-center gap-1.5 pb-0.5">
-            <button
-              type="button"
-              onClick={() => { setComposerMode("reply"); setMentionQuery(null); }}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                composerMode === "reply"
-                  ? "bg-background text-foreground shadow-xs border border-border"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {isGroup
-                ? tr("chat.replyToGroup", "Responder al grupo")
-                : tr("chat.replyToClient", "Responder al cliente")}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setComposerMode("note"); onTypingChange?.(false); }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                composerMode === "note"
-                  ? "bg-amber-200/90 text-amber-950 dark:bg-amber-800/70 dark:text-amber-100 border border-amber-400/70"
-                  : "text-muted-foreground hover:text-amber-700 dark:hover:text-amber-300"
-              }`}
-            >
-              <Lock className="size-3" />
-              <span>{tr("chat.internalNoteMode", "Nota interna")}</span>
-            </button>
-            {composerMode === "note" && (
-              <span className="text-[10.5px] text-amber-700 dark:text-amber-300 ml-auto hidden sm:inline">
-                {tr("chat.internalNoteHint", "Solo visible para tu equipo · usa @ para mencionar")}
-              </span>
-            )}
-          </div>
-          {composerMode === "note" && (
-            <MentionSuggestionList
-              members={members}
-              currentUserId={currentUserId}
-              mentionQuery={mentionQuery}
-              onPick={(mb) => {
-                const nextText = text.replace(/@([^\s@]*)$/, `@${mb.nome || mb.email || "agente"} `);
-                setText(nextText);
-                setMentionedIds((prev) => (mb.user_id && !prev.includes(mb.user_id) ? [...prev, mb.user_id] : prev));
-                setMentionQuery(null);
-                inputRef.current?.focus();
-              }}
-            />
-          )}
           {/* Dock de anexos e mídias / produto do catálogo em espera (estilo WhatsApp / Telegram) */}
           {(stagedFiles.length > 0 || stagedProduto) && (
             <div className="flex items-center gap-2 overflow-x-auto py-1 px-0.5 mb-1 max-w-full no-scrollbar animate-in fade-in duration-150">
@@ -1735,23 +1636,6 @@ export const Composer = memo(function Composer({
                 >
                   <CalendarPlus className="size-5" />
                 </button>
-
-                {isOfficialWaLine && activeSendInstance?.id && (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setHsmOpen(true)}
-                    title={trLang("Enviar plantilla aprobada (Meta HSM)", "Enviar template aprovado (Meta HSM)", "Send approved template (Meta HSM)")}
-                    aria-label={trLang("Enviar plantilla aprobada (Meta HSM)", "Enviar template aprovado (Meta HSM)", "Send approved template (Meta HSM)")}
-                    className={`size-10 shrink-0 rounded-full grid place-items-center transition disabled:opacity-50 ${
-                      isOutside24hWindow
-                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25"
-                        : "text-muted-foreground hover:bg-[color:var(--panel-2)] hover:text-[color:var(--brand)]"
-                    }`}
-                  >
-                    <FileText className="size-5" />
-                  </button>
-                )}
 
                 {hsmOpen && isOfficialWaLine && activeSendInstance?.id && (
                   <Suspense fallback={null}>
