@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T23:30:27.083710+00:00",
+  "generated_at": "2026-12-27T23:45:44.561310+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1803,7 +1803,7 @@
     },
     {
       "path": "src/lib/wa-dispatch.server.ts",
-      "bytes": 27824
+      "bytes": 28013
     },
     {
       "path": "src/lib/hsm-templates.functions.ts",
@@ -2059,7 +2059,7 @@
     },
     {
       "path": "src/lib/meta-response-window.server.ts",
-      "bytes": 3605
+      "bytes": 4603
     },
     {
       "path": "src/lib/customer-lookup.server.ts",
@@ -2404,6 +2404,10 @@
     {
       "path": "src/lib/__tests__/plan-features.test.ts",
       "bytes": 1543
+    },
+    {
+      "path": "src/lib/__tests__/meta-response-window.test.ts",
+      "bytes": 4030
     },
     {
       "path": "src/lib/__tests__/comercial-range.test.ts",
@@ -3719,7 +3723,7 @@
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
-      "bytes": 90966
+      "bytes": 93519
     },
     {
       "path": "src/components/conversas/create-group-dialog.tsx",
@@ -14706,6 +14710,14 @@
     {
       "source": "src/lib/__tests__/plan-features.test.ts",
       "target": "../plan-features"
+    },
+    {
+      "source": "src/lib/__tests__/meta-response-window.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/meta-response-window.test.ts",
+      "target": "../meta-response-window.server"
     },
     {
       "source": "src/lib/__tests__/comercial-range.test.ts",
