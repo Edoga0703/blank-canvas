@@ -1,6 +1,6 @@
 # Design system
 
-Generated: 2026-12-27T18:06:03.148630+00:00
+Generated: 2026-12-27T18:39:21.683699+00:00
 
 ## Tokens
 - --radius-sm: calc(var(--radius) - 4px) (src/styles.css)
@@ -391,6 +391,7 @@ Generated: 2026-12-27T18:06:03.148630+00:00
 - src/components/conversas/conversas-dialogs.tsx
 - src/components/conversas/conversation-list-sidebar.tsx
 - src/components/conversas/create-group-dialog.tsx
+- src/components/conversas/hsm-send-dialog.tsx
 - src/components/conversas/inbox-filter-popover.tsx
 - src/components/conversas/inbox-folders-nav.tsx
 - src/components/crm/contacts-import-dialog.tsx
