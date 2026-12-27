@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T14:27:00.156725+00:00",
+  "generated_at": "2026-12-27T18:06:03.148630+00:00",
   "files": [
     {
       "path": "package.json",
@@ -83,7 +83,7 @@
     },
     {
       "path": "scripts/schema-columns.json",
-      "bytes": 49490
+      "bytes": 115390
     },
     {
       "path": "src/router.tsx",
@@ -384,6 +384,10 @@
     {
       "path": "docs/sql/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
       "bytes": 2673
+    },
+    {
+      "path": "docs/sql/20261227150000_campaigns_hsm_hardening.sql",
+      "bytes": 4057
     },
     {
       "path": "docs/sql/20261221010000_maintenance_cleanup_notificacao.sql",
@@ -1227,7 +1231,7 @@
     },
     {
       "path": "src/lib/meta-message-status.server.ts",
-      "bytes": 4598
+      "bytes": 4980
     },
     {
       "path": "src/lib/team-performance.functions.ts",
@@ -1491,7 +1495,7 @@
     },
     {
       "path": "src/lib/campaign-hsm.ts",
-      "bytes": 8974
+      "bytes": 12500
     },
     {
       "path": "src/lib/integrations.functions.ts",
@@ -1695,7 +1699,7 @@
     },
     {
       "path": "src/lib/campaigns.functions.ts",
-      "bytes": 35671
+      "bytes": 42893
     },
     {
       "path": "src/lib/outbound-queue.server.ts",
@@ -1799,7 +1803,7 @@
     },
     {
       "path": "src/lib/hsm-templates.functions.ts",
-      "bytes": 22020
+      "bytes": 28313
     },
     {
       "path": "src/lib/company-cache.ts",
@@ -1915,7 +1919,7 @@
     },
     {
       "path": "src/lib/meta-whatsapp.server.ts",
-      "bytes": 21247
+      "bytes": 22424
     },
     {
       "path": "src/lib/servicos.functions.ts",
@@ -2183,7 +2187,7 @@
     },
     {
       "path": "src/lib/i18n/translations.ts",
-      "bytes": 280610
+      "bytes": 280947
     },
     {
       "path": "src/lib/i18n/currencies.ts",
@@ -2307,7 +2311,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 44274
+      "bytes": 44869
     },
     {
       "path": "src/lib/messaging/contracts.ts",
@@ -2443,7 +2447,7 @@
     },
     {
       "path": "src/lib/__tests__/campaign-hsm.test.ts",
-      "bytes": 4321
+      "bytes": 7105
     },
     {
       "path": "src/lib/telegram/contracts.ts",
@@ -2683,7 +2687,7 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 58937
+      "bytes": 98733
     },
     {
       "path": "src/routes/app/crm.tsx",
@@ -2699,7 +2703,7 @@
     },
     {
       "path": "src/routes/app/templates.tsx",
-      "bytes": 20845
+      "bytes": 22426
     },
     {
       "path": "src/routes/app/agente.tsx",
@@ -2923,7 +2927,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
-      "bytes": 23721
+      "bytes": 27875
     },
     {
       "path": "src/routes/api/public/hooks/maintenance-cleanup.ts",
@@ -3811,11 +3815,11 @@
     },
     {
       "path": "src/components/templates/template-detail-dialog.tsx",
-      "bytes": 6918
+      "bytes": 7273
     },
     {
       "path": "src/components/templates/template-form-dialog.tsx",
-      "bytes": 13762
+      "bytes": 25037
     },
     {
       "path": "src/components/landing/hero-visual.tsx",
@@ -4244,6 +4248,10 @@
     {
       "path": "supabase/migrations/20261217030000_inbox_infinite_scroll_and_search_pagination.sql",
       "bytes": 2673
+    },
+    {
+      "path": "supabase/migrations/20261227150000_campaigns_hsm_hardening.sql",
+      "bytes": 4057
     },
     {
       "path": "supabase/migrations/20261221010000_maintenance_cleanup_notificacao.sql",
@@ -10841,10 +10849,6 @@
     },
     {
       "source": "src/lib/campaigns.functions.ts",
-      "target": "./billing/access.server"
-    },
-    {
-      "source": "src/lib/campaigns.functions.ts",
       "target": "./ai-admin.server"
     },
     {
@@ -10854,10 +10858,6 @@
     {
       "source": "src/lib/campaigns.functions.ts",
       "target": "./ai-admin.server"
-    },
-    {
-      "source": "src/lib/campaigns.functions.ts",
-      "target": "./permissions.server"
     },
     {
       "source": "src/lib/campaigns.functions.ts",
@@ -10877,11 +10877,39 @@
     },
     {
       "source": "src/lib/campaigns.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
       "target": "./permissions.server"
     },
     {
       "source": "src/lib/campaigns.functions.ts",
       "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "./campaign-hsm"
     },
     {
       "source": "src/lib/campaigns.functions.ts",
@@ -10897,7 +10925,19 @@
     },
     {
       "source": "src/lib/campaigns.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
       "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/campaigns.functions.ts",
@@ -10909,7 +10949,23 @@
     },
     {
       "source": "src/lib/campaigns.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
       "target": "./permissions.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "./billing/access.server"
+    },
+    {
+      "source": "src/lib/campaigns.functions.ts",
+      "target": "@/integrations/supabase/client.server"
     },
     {
       "source": "src/lib/outbound-queue.server.ts",
@@ -11573,7 +11629,15 @@
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/billing/access.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
+      "target": "./campaign-hsm"
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
@@ -11585,7 +11649,15 @@
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
       "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
@@ -11598,6 +11670,10 @@
     {
       "source": "src/lib/hsm-templates.functions.ts",
       "target": "@/lib/permissions.server"
+    },
+    {
+      "source": "src/lib/hsm-templates.functions.ts",
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/lib/hsm-templates.functions.ts",
@@ -16885,6 +16961,10 @@
     },
     {
       "source": "src/routes/app/campanhas.tsx",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
+      "source": "src/routes/app/campanhas.tsx",
       "target": "@/components/ui/card"
     },
     {
@@ -19649,11 +19729,7 @@
     },
     {
       "source": "src/routes/api/public/hooks/process-campaigns.ts",
-      "target": "@/lib/supabase-paging.server"
-    },
-    {
-      "source": "src/routes/api/public/hooks/process-campaigns.ts",
-      "target": "@/lib/campaign-hsm"
+      "target": "@/lib/billing/access.server"
     },
     {
       "source": "src/routes/api/public/hooks/process-campaigns.ts",
@@ -26717,6 +26793,10 @@
     },
     {
       "source": "src/components/templates/template-detail-dialog.tsx",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
+      "source": "src/components/templates/template-detail-dialog.tsx",
       "target": "@/lib/i18n/context"
     },
     {
@@ -26762,6 +26842,10 @@
     {
       "source": "src/components/templates/template-form-dialog.tsx",
       "target": "@/lib/hsm-templates.functions"
+    },
+    {
+      "source": "src/components/templates/template-form-dialog.tsx",
+      "target": "@/lib/campaign-hsm"
     },
     {
       "source": "src/components/templates/template-form-dialog.tsx",
