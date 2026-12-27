@@ -216,11 +216,14 @@ async function persistMessage(
       const existingData = (existingIn.raw_payload as any)?.data || {};
       const incomingData = (sanitizedRaw as any)?.data || {};
 
+      const existingHasMedia = Boolean(existingIn.midia_url || existingIn.midia_tipo);
+      const hasIncomingAttachment = event.attachments.length > 0;
+
       mergedText = incomingTextClean ? event.text : (existingIn.texto ?? event.text);
-      mergedMidiaUrl = safeMidiaUrl || existingIn.midia_url || null;
-      mergedMidiaTipo = firstAtt?.kind || existingIn.midia_tipo || null;
-      mergedMidiaMime = firstAtt?.mimeType || existingIn.midia_mime || null;
-      mergedMidiaNome = firstAtt?.fileName || existingIn.midia_nome || null;
+      mergedMidiaUrl = existingIn.midia_url || safeMidiaUrl || null;
+      mergedMidiaTipo = existingIn.midia_tipo || firstAtt?.kind || null;
+      mergedMidiaMime = existingIn.midia_mime || firstAtt?.mimeType || null;
+      mergedMidiaNome = existingIn.midia_nome || firstAtt?.fileName || null;
       mergedReplyToId = replyToUuid || existingIn.reply_to_id || null;
       mergedContactName = event.contactName ?? existingIn.contato_nome ?? null;
       mergedOccurredAt = existingTextClean && !incomingTextClean
@@ -234,9 +237,9 @@ async function persistMessage(
         message: incomingTextClean || existingData.message || "",
         referral: incomingData.referral ?? existingData.referral,
         context: incomingData.context ?? existingData.context,
-        media_url: incomingData.media_url || existingData.media_url || null,
-        mimetype: incomingData.mimetype || existingData.mimetype || null,
-        filename: incomingData.filename || existingData.filename || null,
+        media_url: existingData.media_url || incomingData.media_url || null,
+        mimetype: existingData.mimetype || incomingData.mimetype || null,
+        filename: existingData.filename || incomingData.filename || null,
         type:
           incomingData.type && incomingData.type !== "text"
             ? incomingData.type
@@ -250,9 +253,11 @@ async function persistMessage(
         };
       }
 
+      const incomingReferral = incomingData.referral ?? (sanitizedRaw as any)?.referral ?? null;
+      const existingReferral = existingData.referral ?? (existingIn.raw_payload as any)?.referral ?? null;
       const hasNewText = Boolean(incomingTextClean) && incomingTextClean !== existingTextClean;
-      const hasNewMedia = Boolean(safeMidiaUrl) && safeMidiaUrl !== (existingIn.midia_url || null);
-      const hasNewReferral = Boolean(incomingData.referral && !existingData.referral);
+      const hasNewMedia = !existingHasMedia && (hasIncomingAttachment || Boolean(safeMidiaUrl));
+      const hasNewReferral = Boolean(incomingReferral && !existingReferral);
       const hasNewReply = Boolean(replyToUuid && !existingIn.reply_to_id);
       const addsNoNewInfo = !hasNewText && !hasNewMedia && !hasNewReferral && !hasNewReply;
       if (addsNoNewInfo) {
@@ -734,26 +739,51 @@ async function persistMessage(
         const previewOut = (event.text || "[Mensaje enviado]").slice(0, 240);
 
         // Coexistence / eco del celular: cuando un humano responde desde la app WhatsApp Business,
-        // pausar la IA y ceder control a humano para no responder encima.
+        // pausar la IA (incluyendo user_id NOT NULL) y cancelar workflows activos/en espera.
         if (event.author === "phone" && event.phone && !event.phone.includes("@g.us")) {
           try {
-            await (supabaseAdmin as any).from("contact_pause").upsert(
-              {
-                company_id: connection.company_id,
-                numero: event.phone,
-                pausado: true,
-                pausado_por: "phone_echo",
-                pausado_em: nowIso,
-                updated_at: nowIso,
-              },
-              { onConflict: "company_id,numero" },
-            );
+            let pauseUserId: string | null = connection.user_id || null;
+            if (!pauseUserId) {
+              const { data: compRow } = await (supabaseAdmin as any)
+                .from("company")
+                .select("created_by")
+                .eq("id", connection.company_id)
+                .maybeSingle();
+              pauseUserId = compRow?.created_by || null;
+            }
+            if (!pauseUserId) {
+              const { data: memberRow } = await (supabaseAdmin as any)
+                .from("company_user")
+                .select("user_id")
+                .eq("company_id", connection.company_id)
+                .eq("ativo", true)
+                .limit(1)
+                .maybeSingle();
+              pauseUserId = memberRow?.user_id || null;
+            }
+            if (pauseUserId) {
+              const { error: pauseUpsertErr } = await (supabaseAdmin as any).from("contact_pause").upsert(
+                {
+                  company_id: connection.company_id,
+                  user_id: pauseUserId,
+                  numero: event.phone,
+                  pausado: true,
+                  pausado_por: "phone_echo",
+                  pausado_em: nowIso,
+                  updated_at: nowIso,
+                },
+                { onConflict: "company_id,numero" },
+              );
+              if (pauseUpsertErr) {
+                console.warn("[ingest.outgoing] Error upsert contact_pause tras eco:", pauseUpsertErr.message);
+              }
+            }
           } catch (pauseErr: any) {
             console.warn("[ingest.outgoing] Error pausando IA tras eco del celular:", pauseErr?.message);
           }
           try {
-            const { handoffToHuman } = await import("@/lib/automations/conversation-control.server");
-            await handoffToHuman({
+            const { cancelActiveWorkflowsForConversation } = await import("@/lib/automations/conversation-control.server");
+            await cancelActiveWorkflowsForConversation({
               companyId: connection.company_id,
               externalConversationId: event.phone,
               instanceId: connection.id,
@@ -776,7 +806,12 @@ async function persistMessage(
           .eq("numero", event.phone)
           .select("id");
 
-        if ((!updatedCards || updatedCards.length === 0) && event.author === "phone" && event.phone) {
+        if (
+          (!updatedCards || updatedCards.length === 0) &&
+          event.author === "phone" &&
+          event.phone &&
+          !event.phone.includes("@g.us")
+        ) {
           const { upsertCard, getStagesBrief } = await import("@/lib/crm-engine.server");
           const stages = await getStagesBrief(supabaseAdmin, connection.company_id);
           const createdCard = await upsertCard(

@@ -89,8 +89,8 @@ function CampanhasPage() {
 
   const providerLabel = (pt: string) => {
     if (pt === "oficial_meta") return tr("API Oficial (Meta Directo)", "API Oficial (Meta Direto)", "Official API (Meta Direct)");
-    if (pt === "dapi_official" || pt === "official") return tr("API Oficial (D-API)", "API Oficial (D-API)", "Official API (D-API)");
-    return "WhatsApp (D-API)";
+    if (pt === "dapi_official" || pt === "official") return tr("API Oficial (Meta Cloud API)", "API Oficial (Meta Cloud API)", "Official API (Meta Cloud API)");
+    return "Web Bridge";
   };
 
   const relativeTime = (iso?: string | null) => {

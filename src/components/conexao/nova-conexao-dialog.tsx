@@ -41,6 +41,7 @@ type Props = {
   onConnectedMetaCoexistence?: () => Promise<void> | void;
   creating: boolean;
   initialProvider?: ProviderKey | null;
+  webBridgeEnabled?: boolean;
   companyId?: string | null;
   userId?: string | null;
 };
@@ -63,6 +64,7 @@ export function NovaConexaoDialog({
   onConnectedMetaCoexistence,
   creating,
   initialProvider = null,
+  webBridgeEnabled = false,
   companyId = null,
   userId = null,
 }: Props) {
@@ -78,19 +80,19 @@ export function NovaConexaoDialog({
   const [accountId, setAccountId] = useState("");
   const [phoneNumberId, setPhoneNumberId] = useState("");
 
-  const showWebBridge = betaConfig.unofficialWhatsAppEnabled;
+  const showWebBridge = betaConfig.unofficialWhatsAppEnabled || webBridgeEnabled;
 
   const ALL_PROVIDERS: ProviderCard[] = [
     ...(showWebBridge
       ? [
           {
             key: "dapi" as ProviderKey,
-            name: t("connection.dapi_provider_name", undefined, tr("WhatsApp Web Bridge (Integración Extendida)", "WhatsApp Web Bridge (Integração Estendida)", "WhatsApp Web Bridge (Extended Integration)")),
+            name: t("connection.dapi_provider_name", undefined, tr("Web Bridge (Conexión Directa)", "Web Bridge (Conexão Direta)", "Web Bridge (Direct Link)")),
             price: t("connection.dapi_provider_price", undefined, tr("Inmediato", "Instantâneo", "Instant")),
-            desc: t("connection.dapi_provider_desc", undefined, tr("Vincula tu dispositivo en segundos escaneando el código QR o con código de 8 dígitos.", "Vincule seu dispositivo em segundos escaneando o QR Code ou com código de 8 dígitos.", "Link your device in seconds by scanning a QR code or entering an 8-digit code.")),
+            desc: t("connection.dapi_provider_desc", undefined, tr("Vincula tu dispositivo en segundos escaneando el código o ingresando el código de 8 dígitos.", "Vincule seu dispositivo em segundos escaneando o código ou digitando o código de 8 dígitos.", "Link your device in seconds by scanning the code or entering an 8-digit pairing code.")),
             bullets: [
               t("connection.dapi_bullet_1", undefined, tr("Configuración rápida en pocos pasos", "Configuração rápida em poucos passos", "Fast setup in just a few steps")),
-              t("connection.dapi_bullet_2", undefined, tr("Vinculación por código QR o código de 8 dígitos", "Pareamento por QR Code ou código de 8 dígitos", "Pairing via QR code or 8-digit code")),
+              t("connection.dapi_bullet_2", undefined, tr("Vinculación por código QR o código de 8 dígitos", "Pareamento por código QR ou código de 8 dígitos", "Pairing via QR code or 8-digit code")),
               t("connection.dapi_bullet_3", undefined, tr("Envío de mensajes, audios PTT y multimedia", "Envio de mensagens, áudios PTT e mídias", "Send messages, PTT audio notes and media")),
               t("connection.dapi_bullet_4", undefined, tr("Reconexión automática con proxy dedicado", "Reconexão automática com proxy dedicado", "Automatic reconnection with dedicated proxy")),
             ],
@@ -307,7 +309,7 @@ export function NovaConexaoDialog({
                 <div>
                   <div className="font-semibold">{provider.name}</div>
                   <div className="text-xs text-muted-foreground">
-                    {tr("Al guardar, creamos la sesión y generamos el código QR (o código de 8 dígitos) para vincular tu número.", "Ao salvar, criamos a sessão na D-API e geramos o QR Code (ou código de 8 dígitos) para pareamento.", "When you save, we create the session and generate the QR code (or 8-digit pairing code).")}
+                    {tr("Al guardar, creamos la sesión y generamos el código de vinculación para conectar tu dispositivo.", "Ao salvar, criamos a sessão e geramos o código de pareamento para vincular seu dispositivo.", "When you save, we create the session and generate the pairing code to link your device.")}
                   </div>
                 </div>
               </div>
@@ -482,10 +484,10 @@ export function NovaConexaoDialog({
 
                 <Card className="p-3 bg-muted/40 border-dashed text-xs text-muted-foreground space-y-1.5">
                   <div className="font-medium text-foreground flex items-center gap-1.5">
-                    <HelpCircle className="size-3.5 text-primary" /> {t("connection.embedded_title", undefined, "Embedded Signup · D-API Provedor Oficial")}
+                    <HelpCircle className="size-3.5 text-primary" /> {t("connection.embedded_title", undefined, tr("Embedded Signup · Meta Cloud API", "Embedded Signup · Meta Cloud API", "Embedded Signup · Meta Cloud API"))}
                   </div>
                   <p className="text-[11px] leading-relaxed">
-                    {t("connection.embedded_desc", undefined, "Ao clicar em Conectar com a Meta, abrirá a janela hospedada da D-API para autenticar sua conta do Facebook Business e selecionar o número. Quando concluir, a conexão será registrada automaticamente via postMessage.")}
+                    {t("connection.embedded_desc", undefined, tr("Al hacer clic en Conectar con Meta, se abrirá la ventana oficial de Meta para autenticar tu cuenta de Facebook Business y seleccionar el número. Al finalizar, la conexión se registrará automáticamente.", "Ao clicar em Conectar com a Meta, abrirá a janela oficial da Meta para autenticar sua conta do Facebook Business e selecionar o número. Ao concluir, a conexão será registrada automaticamente.", "Clicking Connect with Meta opens Meta's official popup to authenticate your Facebook Business and select your number. Once completed, the connection is registered automatically."))}
                   </p>
                 </Card>
               </div>

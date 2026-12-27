@@ -62,16 +62,6 @@ type Instance = {
   canal?: string | null;
 };
 
-const PROVIDER_LABEL: Record<string, string> = {
-  dapi: "WhatsApp Não Oficial (QR / Celular)",
-  dapi_official: "WhatsApp API Oficial (vía D-API)",
-  official: "WhatsApp API Oficial (vía D-API)",
-  oficial_meta: "WhatsApp Oficial (Meta Coexistencia)",
-  meta_instagram: "Instagram Direct",
-  meta_messenger: "Facebook Messenger",
-  telegram: "Telegram",
-};
-
 function ConexoesPage() {
   const { company, user } = Route.useRouteContext();
   const { t, tr } = useLanguage();
@@ -93,13 +83,13 @@ function ConexoesPage() {
 
   const providerLabel = (provider?: string | null) => {
     const key = provider || "dapi";
-    if (key === "dapi") return tr("WhatsApp No Oficial (QR / Celular)", "WhatsApp Não Oficial (QR / Celular)", "Unofficial WhatsApp (QR / Phone)");
-    if (key === "dapi_official" || key === "official") return tr("WhatsApp API Oficial (vía D-API)", "WhatsApp API Oficial (via D-API)", "Official WhatsApp API (via D-API)");
+    if (key === "dapi") return "Web Bridge";
+    if (key === "dapi_official" || key === "official") return tr("WhatsApp API Oficial (Meta Cloud API)", "WhatsApp API Oficial (Meta Cloud API)", "Official WhatsApp API (Meta Cloud API)");
     if (key === "oficial_meta") return tr("WhatsApp Oficial (Meta Coexistencia)", "WhatsApp Oficial (Meta Coexistência)", "Official WhatsApp (Meta Coexistence)");
     if (key === "meta_instagram") return "Instagram Direct";
     if (key === "meta_messenger") return "Facebook Messenger";
     if (key === "telegram") return "Telegram";
-    return "D-API";
+    return "Web Bridge";
   };
 
   const [gruposAtivos, setGruposAtivos] = useState(Boolean((company as any)?.grupos_ativos));
@@ -114,6 +104,7 @@ function ConexoesPage() {
   const listPlugins = useServerFn(listStorePlugins);
 
   const [instances, setInstances] = useState<Instance[]>([]);
+  const [webBridgeApproved, setWebBridgeApproved] = useState(false);
   const [plugins, setPlugins] = useState<any[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [qrByInstance, setQrByInstance] = useState<Record<string, string | null>>({});
@@ -196,6 +187,9 @@ function ConexoesPage() {
     try {
       const listed: any = await listInstances();
       if (!mountedRef.current) return;
+      if (typeof listed?.webBridgeEnabled === "boolean") {
+        setWebBridgeApproved(listed.webBridgeEnabled);
+      }
       const list: Instance[] = (listed?.instances ?? []).map((i: any) => {
         const status = i.status === "expired" ? "disconnected" : i.status;
         return {
@@ -365,7 +359,7 @@ function ConexoesPage() {
     setBusy(inst.instance_name);
     try {
       await reconfWebhook({ data: { instanceName: inst.instance_name } as any });
-      toast.success(tr("Webhook D-API sincronizado.", "Webhook D-API sincronizado.", "D-API webhook synchronized."));
+      toast.success(tr("Webhook sincronizado.", "Webhook sincronizado.", "Webhook synchronized."));
     } catch (e: any) { toast.error(e?.message || tr("Error al sincronizar el webhook", "Falha ao sincronizar webhook", "Failed to synchronize webhook")); }
     finally { setBusy(null); }
   }
@@ -419,15 +413,21 @@ function ConexoesPage() {
   const waOfficialUsed = waInstances.filter((i) => i.provider === "dapi_official" || i.provider === "oficial_meta").length;
   const waLimit = plan.limites.instancias;
   const waOfficialLimit = (plan.limites as any).instancias_oficiais;
-  const isUnlimited = waLimit >= 1000000;
-  const canAddWa = isUnlimited || waUsed < waLimit;
+  const webBridgeAllowedForNew = betaConfig.unofficialWhatsAppEnabled || webBridgeApproved;
+  const showWebBridgeCard = webBridgeAllowedForNew || waUsed > 0;
+  const isUnlimited = showWebBridgeCard
+    ? waLimit >= 1000000
+    : waOfficialLimit == null || waOfficialLimit >= 1000000;
+  const canAddWa = waLimit >= 1000000 || waUsed < waLimit;
   const canAddOfficial = waOfficialLimit == null || waOfficialLimit >= 1000000 || waOfficialUsed < waOfficialLimit;
   const canAddChannel = (key: string) => {
     if (FREE_KEYS.includes(key)) return true;
     if (key === "oficial_meta" || key === "dapi_official" || key === "meta_coexistence") return canAddOfficial;
-    return canAddWa;
+    return webBridgeAllowedForNew && canAddWa;
   };
-  const canAdd = canAddOfficial || (betaConfig.unofficialWhatsAppEnabled && canAddWa);
+  const canAdd = canAddOfficial || (webBridgeAllowedForNew && canAddWa);
+  const badgeUsed = showWebBridgeCard ? waUsed : waOfficialUsed;
+  const badgeLimit = showWebBridgeCard ? waLimit : (waOfficialLimit ?? 1000000);
 
   const pluginAtivo = (slug: string) =>
     plugins.some(
@@ -456,12 +456,12 @@ function ConexoesPage() {
       onIntegrate: () => setActiveTab("tracking"),
       multi: false,
     },
-    ...(betaConfig.unofficialWhatsAppEnabled
+    ...(showWebBridgeCard
       ? [
           {
             key: "dapi",
-            title: t("connection.dapi_title", undefined, "WhatsApp Web Bridge (Integración Extendida)"),
-            desc: t("connection.dapi_desc", undefined, "Puente Web · Vincula tu línea existente por código QR o código de 8 dígitos"),
+            title: t("connection.dapi_title", undefined, "Web Bridge"),
+            desc: t("connection.dapi_desc", undefined, tr("Conexión directa por enlace web o código de vinculación", "Conexão direta por link web ou código de pareamento", "Direct connection via web link or pairing code")),
             badge: t("connection.dapi_badge", undefined, "Web Bridge"),
             icon: <WhatsAppGlyph className="size-6 text-emerald-500" />,
             match: (i: Instance) => {
@@ -555,7 +555,7 @@ function ConexoesPage() {
           <div className="flex items-center gap-2">
             {!plan.loading && (
               <div className="hidden sm:block">
-                <PlanUsageBadge label={tr("conexiones WhatsApp", "conexões WhatsApp", "WhatsApp connections")} used={waUsed} limit={waLimit} />
+                <PlanUsageBadge label={tr("conexiones", "conexões", "connections")} used={badgeUsed} limit={badgeLimit} />
               </div>
             )}
             <Button
@@ -726,11 +726,11 @@ function ConexoesPage() {
                               {inst.provider === "dapi" && inst.id && (
                                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2">
                                   <div className="min-w-0">
-                                    <div className="text-xs font-medium">Capturar grupos en esta línea</div>
+                                    <div className="text-xs font-medium">{tr("Capturar grupos en esta línea", "Capturar grupos nesta linha", "Capture groups on this line")}</div>
                                     <div className="text-[11px] text-muted-foreground">
                                       {gruposAtivos
-                                        ? "Controla si esta conexión recibe grupos en el CRM."
-                                        : "Activa el módulo de Grupos abajo para recibirlos aquí."}
+                                        ? tr("Controla si esta conexión recibe grupos en el CRM.", "Controla se esta conexão recebe grupos no CRM.", "Controls whether this connection receives groups in the CRM.")
+                                        : tr("Activa el módulo de Grupos abajo para recibirlos aquí.", "Ative o módulo de Grupos abaixo para recebê-los aqui.", "Enable the Groups module below to receive them here.")}
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
@@ -745,7 +745,7 @@ function ConexoesPage() {
                                       }}
                                     >
                                       <Settings2 className="size-3" />
-                                      Configurar
+                                      {tr("Configurar", "Configurar", "Configure")}
                                     </Button>
                                     <Switch
                                       checked={!groupPrefs.disabledInstanceIds.includes(inst.id)}
@@ -786,8 +786,8 @@ function ConexoesPage() {
           })}
         </div>
 
-        {/* Card de configuración de Grupos de WhatsApp (solo visible cuando Web Bridge está habilitado) */}
-        {betaConfig.unofficialWhatsAppEnabled && (() => {
+        {/* Card de configuración de Grupos (solo visible cuando Web Bridge está aprobado o ya hay líneas activas) */}
+        {showWebBridgeCard && (() => {
           const dapiAccounts = instances.filter((i) => (i.provider ?? i.provider_type ?? "dapi") === "dapi");
           const hasConnectedDapi = dapiAccounts.some((i) => i.status === "connected" || i.status === "open");
           return (
@@ -799,14 +799,14 @@ function ConexoesPage() {
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-sm">
-                      {t("connection.groups_title", undefined, "Grupos de WhatsApp (Web Bridge)")}
+                      {t("connection.groups_title", undefined, tr("Grupos (Web Bridge)", "Grupos (Web Bridge)", "Groups (Web Bridge)"))}
                     </span>
                     <Badge variant={gruposAtivos ? "default" : "outline"} className="text-[10px] px-1.5 py-0 h-4">
                       {gruposAtivos ? t("common.active", undefined, "Activo") : t("common.inactive", undefined, "Inactivo")}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    {t("connection.groups_desc", undefined, "Permite recibir y responder mensajes de grupos en el Inbox (atención 100% humana, sin crear leads ni activar IA). Requiere conexión por QR Code.")}
+                    {t("connection.groups_desc", undefined, tr("Permite recibir y responder mensajes de grupos en el Inbox (atención 100% humana, sin crear leads ni activar IA). Requiere conexión Web Bridge.", "Permite receber e responder mensagens de grupos na Caixa de Entrada (atendimento 100% humano, sem criar leads nem ativar IA). Requer conexão Web Bridge.", "Allows receiving and replying to group messages in Inbox (100% human support, no lead creation or AI). Requires Web Bridge connection."))}
                   </p>
                 </div>
               </div>
@@ -917,16 +917,16 @@ function ConexoesPage() {
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-center space-y-2 max-w-md mx-auto">
             <p className="text-sm font-semibold text-foreground">
               {tr(
-                `Límite de conexiones alcanzado (${waUsed}/${waLimit})`,
-                `Limite de conexões atingido (${waUsed}/${waLimit})`,
-                `Connection limit reached (${waUsed}/${waLimit})`,
+                `Límite de conexiones alcanzado (${badgeUsed}/${badgeLimit})`,
+                `Limite de conexões atingido (${badgeUsed}/${badgeLimit})`,
+                `Connection limit reached (${badgeUsed}/${badgeLimit})`,
               )}
             </p>
             <p className="text-xs text-muted-foreground">
               {tr(
-                `Tu plan actual incluye ${waLimit} ${waLimit === 1 ? "línea" : "líneas"}. Puedes añadir conexiones adicionales por separado o subir de plan para conectar más números.`,
-                `Seu plano atual inclui ${waLimit} ${waLimit === 1 ? "linha" : "linhas"}. Você pode adicionar conexões extras ou fazer upgrade para conectar mais números.`,
-                `Your current plan includes ${waLimit} ${waLimit === 1 ? "line" : "lines"}. You can add extra connections or upgrade your plan to connect more numbers.`,
+                `Tu plan actual incluye ${badgeLimit} ${badgeLimit === 1 ? "línea" : "líneas"}. Puedes añadir conexiones adicionales por separado o subir de plan para conectar más números.`,
+                `Seu plano atual inclui ${badgeLimit} ${badgeLimit === 1 ? "linha" : "linhas"}. Você pode adicionar conexões extras ou fazer upgrade para conectar mais números.`,
+                `Your current plan includes ${badgeLimit} ${badgeLimit === 1 ? "line" : "lines"}. You can add extra connections or upgrade your plan to connect more numbers.`,
               )}
             </p>
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => window.location.href = "/app/configuracoes"}>
@@ -980,6 +980,7 @@ function ConexoesPage() {
             if (!v) setInitialProvider(null);
           }}
           initialProvider={initialProvider}
+          webBridgeEnabled={webBridgeAllowedForNew}
           creating={creating}
           companyId={company?.id ?? null}
           userId={user?.id ?? null}
@@ -995,9 +996,9 @@ function ConexoesPage() {
               await plan.refresh();
               toast.success(
                 tr(
-                  "¡WhatsApp Oficial (Meta Cloud API) conectado vía D-API!",
-                  "WhatsApp Oficial (Meta Cloud API) conectado via D-API!",
-                  "Official WhatsApp (Meta Cloud API) connected via D-API!",
+                  "¡WhatsApp Oficial (Meta Cloud API) conectado!",
+                  "WhatsApp Oficial (Meta Cloud API) conectado!",
+                  "Official WhatsApp (Meta Cloud API) connected!",
                 ),
               );
             } catch (e: any) {
@@ -1040,10 +1041,11 @@ function ConexoesPage() {
 }
 
 function StatusBadge({ status, paused }: { status: string; paused?: boolean }) {
-  if (paused) return <Badge variant="outline" className="bg-amber-500/15 text-amber-700 border-amber-500/30 gap-1.5"><Pause className="size-3" /> Pausada</Badge>;
-  if (status === "connected") return <Badge className="bg-emerald-600 hover:bg-emerald-600 gap-1.5"><span className="size-1.5 rounded-full bg-white animate-pulse" /> Conectado</Badge>;
-  if (status === "connecting" || status === "pending" || status === "reconnecting") return <Badge variant="secondary" className="bg-amber-500/15 text-amber-700 gap-1.5"><Loader2 className="size-3 animate-spin" /> {status === "pending" ? "Esperando evento" : status === "reconnecting" ? "Reconectando" : "Conectando"}</Badge>;
-  return <Badge variant="outline" className="gap-1.5"><WifiOff className="size-3" /> Desconectado</Badge>;
+  const { tr } = useLanguage();
+  if (paused) return <Badge variant="outline" className="bg-amber-500/15 text-amber-700 border-amber-500/30 gap-1.5"><Pause className="size-3" /> {tr("Pausada", "Pausada", "Paused")}</Badge>;
+  if (status === "connected") return <Badge className="bg-emerald-600 hover:bg-emerald-600 gap-1.5"><span className="size-1.5 rounded-full bg-white animate-pulse" /> {tr("Conectado", "Conectado", "Connected")}</Badge>;
+  if (status === "connecting" || status === "pending" || status === "reconnecting") return <Badge variant="secondary" className="bg-amber-500/15 text-amber-700 gap-1.5"><Loader2 className="size-3 animate-spin" /> {status === "pending" ? tr("Esperando evento", "Aguardando evento", "Awaiting event") : status === "reconnecting" ? tr("Reconectando", "Reconectando", "Reconnecting") : tr("Conectando", "Conectando", "Connecting")}</Badge>;
+  return <Badge variant="outline" className="gap-1.5"><WifiOff className="size-3" /> {tr("Desconectado", "Desconectado", "Disconnected")}</Badge>;
 }
 
 function IconAction({ children, tip, onClick, disabled, destructive }: { children: React.ReactNode; tip: string; onClick: () => void; disabled?: boolean; destructive?: boolean }) {

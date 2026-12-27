@@ -286,7 +286,7 @@ function CheckoutPage() {
             {hasCompany ? "Elige y activa tu plan" : "Empieza tu prueba gratuita"}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground">
-            WhatsApp API Oficial Meta ($0 por conexión), WhatsApp QR Code, Instagram, Facebook, Telegram y créditos de IA en un solo CRM.
+            WhatsApp API Oficial Meta ($0 por conexión), Instagram, Facebook Messenger, Telegram y créditos de IA en un solo CRM.
           </p>
 
           {/* Toggle Moneda & Ciclo */}
@@ -421,7 +421,7 @@ function CheckoutPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <QrCode className="size-3.5 text-amber-600 shrink-0" />
-                        <span>{p.limite_instancias ?? 0} WhatsApp QR Code (D-API)</span>
+                        <span>{p.limite_instancias ?? 0} {Number(p.limite_instancias ?? 0) === 1 ? "canal Web Bridge" : "canales Web Bridge"}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <Coins className="size-3.5 text-primary shrink-0" />

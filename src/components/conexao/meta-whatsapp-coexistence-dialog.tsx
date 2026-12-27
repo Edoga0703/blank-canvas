@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { useLanguage } from "@/lib/i18n/context";
 import {
   completeMetaWhatsAppCoexistenceFn,
@@ -158,23 +159,31 @@ const COEX_COPY: Record<"es" | "pt" | "en", CoexCopy> = {
   },
 };
 
-function loadFacebookSdk(appId: string, version: string, loadErrorMsg: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.FB) {
-      try {
-        window.FB.init({ appId, autoLogAppEvents: true, xfbml: true, version });
-        resolve();
-        return;
-      } catch (e) {
-        reject(e);
-        return;
-      }
-    }
+let sdkLoadPromise: Promise<void> | null = null;
 
+function loadFacebookSdk(appId: string, version: string, loadErrorMsg: string): Promise<void> {
+  if (window.FB) {
+    try {
+      window.FB.init({ appId, autoLogAppEvents: true, xfbml: true, version });
+      return Promise.resolve();
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+  if (sdkLoadPromise) {
+    return sdkLoadPromise.then(() => {
+      if (window.FB) {
+        window.FB.init({ appId, autoLogAppEvents: true, xfbml: true, version });
+      }
+    });
+  }
+
+  sdkLoadPromise = new Promise<void>((resolve, reject) => {
     let settled = false;
     const timer = window.setTimeout(() => {
       if (settled) return;
       settled = true;
+      sdkLoadPromise = null;
       reject(new Error(loadErrorMsg));
     }, 15_000);
 
@@ -188,12 +197,12 @@ function loadFacebookSdk(appId: string, version: string, loadErrorMsg: string): 
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      sdkLoadPromise = null;
       reject(err instanceof Error ? err : new Error(loadErrorMsg));
     };
 
     const existing = document.getElementById("facebook-jssdk");
     if (existing) {
-      // Si un intento previo falló y dejó el tag sin inicializar window.FB, reinyectar limpio
       existing.remove();
     }
 
@@ -215,6 +224,8 @@ function loadFacebookSdk(appId: string, version: string, loadErrorMsg: string): 
     js.onerror = () => finishErr(new Error(loadErrorMsg));
     document.body.appendChild(js);
   });
+
+  return sdkLoadPromise;
 }
 
 export function MetaWhatsAppCoexistencePanel({
@@ -223,7 +234,7 @@ export function MetaWhatsAppCoexistencePanel({
   onSuccess,
   onBack,
 }: Props) {
-  const { language } = useLanguage();
+  const { language, tr } = useLanguage();
   const copy = COEX_COPY[language === "en" || language === "pt" ? language : "es"];
 
   const getConfig = useServerFn(getMetaWhatsAppPublicConfigFn);
@@ -346,6 +357,7 @@ export function MetaWhatsAppCoexistencePanel({
 
     try {
       await loadFacebookSdk(config.appId, config.graphVersion || "v25.0", copy.sdkLoadError);
+      if (!mountedRef.current) return;
       setStatusMsg(copy.waitingPopup);
 
       const extras =
@@ -385,7 +397,7 @@ export function MetaWhatsAppCoexistencePanel({
 
             try {
               setStatusMsg(copy.linkingAccount);
-              await completeFn({
+              const res = await completeFn({
                 data: {
                   code,
                   wabaId,
@@ -394,6 +406,15 @@ export function MetaWhatsAppCoexistencePanel({
                 },
               });
               if (!mountedRef.current) return;
+              if (res?.registerResult && !res.registerResult.ok) {
+                toast.warning(
+                  tr(
+                    "Número vinculado, pero Meta requirió confirmación manual de registro/PIN 2FA en WhatsApp Manager.",
+                    "Número vinculado, mas a Meta exigiu confirmação manual de registro/PIN 2FA no WhatsApp Manager.",
+                    "Number linked, but Meta required manual registration/2FA PIN confirmation in WhatsApp Manager.",
+                  ),
+                );
+              }
               setStatusMsg(null);
               await onSuccess();
             } catch (err: any) {

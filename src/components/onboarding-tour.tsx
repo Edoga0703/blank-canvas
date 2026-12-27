@@ -130,9 +130,9 @@ function buildTourSteps(
       title: tr("Conexión WhatsApp", "Conexão WhatsApp", "WhatsApp Connection"),
       image: noxWelcome,
       content: tr(
-        "Conecta tu número por API Oficial o código QR aquí. Si necesitas reconectar, este es el lugar.",
-        "Conecte seu número via QR Code aqui. Se cair, é aqui que você reconecta.",
-        "Connect your number via Official API or QR Code here. If you ever need to reconnect, come back here.",
+        "Conecta tu número oficial de WhatsApp Business, Instagram o Messenger aquí. Si necesitas reconectar, este es el lugar.",
+        "Conecte seu número oficial do WhatsApp Business, Instagram ou Messenger aqui. Se precisar reconectar, é aqui.",
+        "Connect your official WhatsApp Business number, Instagram, or Messenger here. If you ever need to reconnect, come back here.",
       ),
     },
     {

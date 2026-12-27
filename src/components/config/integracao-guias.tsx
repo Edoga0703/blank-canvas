@@ -502,16 +502,16 @@ export function IntegracaoGuias() {
             </>,
             <>
               {tr("Elige ", "Escolha ", "Choose ")}
-              <strong>WhatsApp (QR Code)</strong>
-              {tr(" para un número común o ", " para número comum ou ", " for a standard number or ")}
-              <strong>{tr("API Oficial (Meta)", "API Oficial (Meta)", "Official API (Meta)")}</strong>
-              {tr(" para cuenta verificada.", " para conta verificada.", " for a verified account.")}
+              <strong>{tr("WhatsApp Oficial (Meta Coexistencia)", "WhatsApp Oficial (Meta Coexistência)", "Official WhatsApp (Meta Coexistence)")}</strong>
+              {tr(" para mantener tu número en la app WhatsApp Business o ", " para manter seu número no app WhatsApp Business ou ", " to keep your number active in the WhatsApp Business app or ")}
+              <strong>{tr("API Oficial (Meta Cloud API)", "API Oficial (Meta Cloud API)", "Official API (Meta Cloud API)")}</strong>
+              {tr(" para conexión 100% en la nube.", " para conexão 100% na nuvem.", " for a 100% cloud connection.")}
             </>,
             <>
               {tr(
-                "En el celular, abre WhatsApp → Dispositivos vinculados → Vincular dispositivo y escanea el código QR en pantalla.",
-                "No celular, abra WhatsApp → Aparelhos conectados → Conectar aparelho e leia o QR Code da tela.",
-                "On your phone, open WhatsApp → Linked devices → Link a device and scan the QR code.",
+                "Inicia sesión con tu cuenta de Meta Business en la ventana oficial (Embedded Signup) y selecciona tu portafolio y número de WhatsApp Business.",
+                "Faça login com sua conta Meta Business na janela oficial (Embedded Signup) e selecione seu portfólio e número do WhatsApp Business.",
+                "Sign in with your Meta Business account in the official Embedded Signup popup and select your portfolio and WhatsApp Business number.",
               )}
             </>,
             <>

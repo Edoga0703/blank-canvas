@@ -481,7 +481,7 @@ export function MetaContentCenter({ requestedChannel, requestedPost, onRouteSele
       <Card>
         <CardContent className="grid gap-3 pt-6 lg:grid-cols-[minmax(240px,1fr)_minmax(260px,1fr)_auto] lg:items-end">
           <div className="space-y-1.5">
-            <Label>Canal</Label>
+            <Label>{tr("Canal", "Canal", "Channel")}</Label>
             <div className="mt-1 flex flex-wrap gap-2">
               {channels.map((channel) => {
                 const isSelected = channel.instanceName === selected;

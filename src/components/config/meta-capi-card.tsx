@@ -220,7 +220,7 @@ export function MetaCapiCard() {
                   {tr("Híbrido Inteligente (Recomendado: WABA Oficial + Pixel Web)", "Híbrido Inteligente (Recomendado: WABA Oficial + Pixel Web)", "Smart Hybrid (Recommended: WABA Official + Web Pixel)")}
                 </option>
                 <option value="waba_official">
-                  {tr("WhatsApp Business Messaging (Solo D-API Oficial / WABA)", "WhatsApp Business Messaging (Apenas D-API Oficial / WABA)", "WhatsApp Business Messaging (D-API Official / WABA only)")}
+                  {tr("WhatsApp Business Messaging (Solo Meta Cloud API / WABA)", "WhatsApp Business Messaging (Apenas Meta Cloud API / WABA)", "WhatsApp Business Messaging (Meta Cloud API / WABA only)")}
                 </option>
                 <option value="pixel_tradicional">
                   {tr("Pixel / Conversiones Tradicionales (Sitio Web & Hash SHA-256)", "Pixel / Conversões Tradicionais (Website & Hash SHA-256)", "Pixel / Traditional Conversions (Website & SHA-256 Hash)")}

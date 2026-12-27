@@ -634,7 +634,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
             <BarChart3 className="size-3.5 text-primary" />
-            <span>{tr("Sumas Totales Consolidadas", "Sumas Totais Consolidadas", "Consolidated Totals")}</span>
+            <span>{tr("Sumas Totales Consolidadas", "Somas Totais Consolidadas", "Consolidated Totals")}</span>
           </h3>
           <span className="text-[11px] text-muted-foreground">
             {isRealData
@@ -849,7 +849,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-medium ml-1"
                           >
-                            <span>Ver post</span>
+                            <span>{tr("Ver publicación", "Ver post", "View post")}</span>
                             <ArrowUpRight className="size-3" />
                           </a>
                         )}
@@ -943,7 +943,7 @@ export function OmnichannelAnalytics({ accounts }: Props) {
                 <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-2.5 text-xs text-foreground/90">
                   <Sparkles className="size-4 text-primary shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    <strong className="text-primary font-bold">Diagnóstico Capiconversa:</strong> {post.aiInsight}
+                    <strong className="text-primary font-bold">{tr("Diagnóstico Capiconversa:", "Diagnóstico Capiconversa:", "Capiconversa Insight:")}</strong> {post.aiInsight}
                   </p>
                 </div>
               </div>

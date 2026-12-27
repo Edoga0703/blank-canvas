@@ -817,7 +817,7 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
               if (!text && !attachment && !referral) continue;
 
               // Evento puro de messaging_referrals (click en anuncio Click-to-Messenger / Click-to-IG sin mensaje aún):
-              // capturamos la atribución publicitaria en crm_cards sin insertar burbuja vacía ni disparar IA.
+              // capturamos la atribución publicitaria en crm_cards sin insertar burbuja vacía ni borrar ultima_mensagem existente.
               if (!text && !attachment && referral) {
                 if (!profile.name && inst.instance_token) {
                   const { metaFetchProfile } = await import("@/lib/meta.server");
@@ -826,18 +826,29 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 const contatoNomeRef =
                   profile.name ||
                   (channel === "instagram" ? `Instagram ${senderId.slice(-4)}` : `Messenger ${senderId.slice(-4)}`);
-                const { upsertCard, getStagesBrief } = await import("@/lib/crm-engine.server");
-                const stagesRef = await getStagesBrief(supabaseAdmin, inst.company_id);
-                const refCard = await upsertCard(
-                  supabaseAdmin,
-                  inst.company_id,
-                  inst.user_id || null,
-                  senderId,
-                  contatoNomeRef,
-                  "",
-                  stagesRef,
-                  channel,
-                );
+                const { data: existingRefCard } = await (supabaseAdmin as any)
+                  .from("crm_cards")
+                  .select("id, canal_entrada, campos_extras")
+                  .eq("company_id", inst.company_id)
+                  .eq("numero", senderId)
+                  .limit(1)
+                  .maybeSingle();
+
+                let refCard = existingRefCard;
+                if (!refCard?.id) {
+                  const { upsertCard, getStagesBrief } = await import("@/lib/crm-engine.server");
+                  const stagesRef = await getStagesBrief(supabaseAdmin, inst.company_id);
+                  refCard = await upsertCard(
+                    supabaseAdmin,
+                    inst.company_id,
+                    inst.user_id || null,
+                    senderId,
+                    contatoNomeRef,
+                    "",
+                    stagesRef,
+                    channel,
+                  );
+                }
                 if (refCard?.id) {
                   const refStringOnly = referral?.ref ? String(referral.ref) : "";
                   const { extractTrackingFromText } = await import("@/lib/tracking-utils");
@@ -885,6 +896,14 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                     .update(refPatch)
                     .eq("id", refCard.id)
                     .eq("company_id", inst.company_id);
+
+                  if (referral?.ad_id) {
+                    void import("@/lib/meta-capi.server")
+                      .then(({ enrichCardWithMetaAdDetails }) =>
+                        enrichCardWithMetaAdDetails(inst.company_id, refCard.id, String(referral.ad_id)),
+                      )
+                      .catch(() => null);
+                  }
                 }
                 normalizedCount += 1;
                 continue;

@@ -16,12 +16,17 @@ const URL_PAGE = `${SITE_URL}/exclusao-dados`;
 const TITLE = `Instrucciones de Eliminación de Datos del Usuario — ${BRAND_NAME}`;
 const DESC = `Guía detallada para solicitar la eliminación definitiva de sus datos y revocar los accesos de Meta (WhatsApp, Facebook e Instagram) en ${BRAND_NAME}.`;
 
-type DeletionStatusResponse = {
-  ok?: boolean;
+type DeletionStatusRecord = {
   confirmation_code?: string;
   status?: string;
   requested_at?: string | null;
   completed_at?: string | null;
+};
+
+type DeletionStatusApiResponse = {
+  ok?: boolean;
+  found?: boolean;
+  request?: DeletionStatusRecord | null;
   error?: string;
 };
 
@@ -50,7 +55,7 @@ function ExclusaoDadosPage() {
   const { code: urlCode } = Route.useSearch();
   const [inputCode, setInputCode] = useState(urlCode ?? "");
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<DeletionStatusResponse | null>(null);
+  const [result, setResult] = useState<DeletionStatusRecord | null>(null);
   const [notFound, setNotFound] = useState(false);
 
   async function lookupCode(codeToCheck: string) {
@@ -61,11 +66,11 @@ function ExclusaoDadosPage() {
     setResult(null);
     try {
       const res = await fetch(`/api/public/meta-data-deletion?code=${encodeURIComponent(clean)}`);
-      const data = (await res.json()) as DeletionStatusResponse;
-      if (!res.ok || !data?.ok) {
+      const data = (await res.json()) as DeletionStatusApiResponse;
+      if (!res.ok || !data?.ok || !data?.found || !data?.request) {
         setNotFound(true);
       } else {
-        setResult(data);
+        setResult(data.request);
       }
     } catch {
       setNotFound(true);
@@ -95,7 +100,7 @@ function ExclusaoDadosPage() {
         "Exclusão de Dados e Desvinculação da Meta",
         "User Data Deletion & Meta Disconnection",
       )}
-      updatedAt="27 de diciembre de 2026"
+      updatedAt={tr("27 de diciembre de 2026", "27 de dezembro de 2026", "December 27, 2026")}
     >
       {/* Consulta en vivo del estado de solicitud Meta Data Deletion Callback (?code=...) */}
       <section className="rounded-xl border border-blue-200 bg-blue-50/60 p-5">

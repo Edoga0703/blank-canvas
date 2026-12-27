@@ -204,7 +204,7 @@ export const setCompanyAddonAccess = createServerFn({ method: "POST" })
     await assertSuperAdmin(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: product, error: pErr } = await supabaseAdmin
+    let { data: product, error: pErr } = await supabaseAdmin
       .from("addon_product")
       .select("id")
       .eq("tipo", data.tipo)
@@ -212,6 +212,39 @@ export const setCompanyAddonAccess = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
     if (pErr) throw new Error(pErr.message);
+    if (!product && (data.tipo === "whatsapp_uazapi" || data.tipo === "whatsapp_meta")) {
+      const seed =
+        data.tipo === "whatsapp_uazapi"
+          ? {
+              slug: "web-bridge-access",
+              nome: "Web Bridge",
+              descricao: "Canal alterno de conexión directa (aprobado manualmente desde Master).",
+              tipo: "whatsapp_uazapi" as const,
+              preco_cents: 0,
+              moeda: "USD",
+              intervalo: "monthly",
+              ativo: true,
+              ordem: 10,
+            }
+          : {
+              slug: "whatsapp-meta-api",
+              nome: "API Oficial Meta",
+              descricao: "WhatsApp Cloud API oficial (Meta).",
+              tipo: "whatsapp_meta" as const,
+              preco_cents: 0,
+              moeda: "USD",
+              intervalo: "monthly",
+              ativo: true,
+              ordem: 1,
+            };
+      const { data: createdProd, error: seedErr } = await (supabaseAdmin as any)
+        .from("addon_product")
+        .insert(seed)
+        .select("id")
+        .single();
+      if (seedErr) throw new Error(seedErr.message);
+      product = createdProd;
+    }
     if (!product) throw new Error("Produto de add-on não encontrado para este tipo");
 
     const { data: existing, error: eErr } = await supabaseAdmin

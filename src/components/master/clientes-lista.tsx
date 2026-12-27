@@ -1358,8 +1358,8 @@ function Field({ label, value, children }: { label: string; value?: string | nul
 }
 
 const CONEXAO_TIPOS = [
-  
-  { tipo: "whatsapp_meta" as const, nome: "API Oficial Meta", desc: "WhatsApp Cloud API oficial (add-on pago)." },
+  { tipo: "whatsapp_meta" as const, nome: "API Oficial Meta", desc: "WhatsApp Cloud API oficial (Meta)." },
+  { tipo: "whatsapp_uazapi" as const, nome: "Web Bridge", desc: "Canal alterno de conexión directa (oculto por defecto; aprobado solo desde Master)." },
 ];
 
 function ConexoesLiberadas({ companyId }: { companyId: string }) {

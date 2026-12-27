@@ -101,6 +101,25 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
       : existingQuery.order("updated_at", { ascending: false }));
 
     const existing = data.createNew ? null : (dRows?.[0] ?? null);
+
+    // Control de acceso por empresa desde Master: solo empresas aprobadas (company_addon whatsapp_uazapi)
+    // o que ya tienen una instancia existente pueden usar Web Bridge.
+    if (!existing && process.env.VITE_SHOW_UNOFFICIAL_WA !== "true") {
+      let webBridgeApproved = false;
+      try {
+        const { data: hasAddon } = await (sbAdminTok as any).rpc("has_active_addon", {
+          _company_id: companyId,
+          _tipo: "whatsapp_uazapi",
+        });
+        webBridgeApproved = Boolean(hasAddon);
+      } catch {
+        webBridgeApproved = false;
+      }
+      if (!webBridgeApproved) {
+        throw new Error("Este canal requiere habilitación previa por el administrador.");
+      }
+    }
+
     let instanceName = existing?.instance_name || `dapi_${companyId.replace(/-/g, "").slice(0, 8)}_${crypto.randomUUID().slice(0, 4)}`;
     let webhookToken = existing?.webhook_token || crypto.randomUUID();
     let webhookUrl = buildWebhookUrl(webhookToken, "dapi");
@@ -190,7 +209,7 @@ export const connectWhatsapp = createServerFn({ method: "POST" })
         company_id: companyId,
         user_id: userId,
         instance_name: instanceName,
-        display_name: data.displayName || "WhatsApp D-API",
+        display_name: data.displayName || "Web Bridge",
         status: "connecting",
         webhook_token: webhookToken,
         provider: "dapi",
@@ -365,7 +384,20 @@ export const listWhatsappInstances = createServerFn({ method: "POST" })
       });
     }
 
-    return { instances: sortInstances(validInstances) };
+    let webBridgeApproved = process.env.VITE_SHOW_UNOFFICIAL_WA === "true";
+    if (!webBridgeApproved) {
+      try {
+        const { data: hasAddon } = await (sbAdminTok as any).rpc("has_active_addon", {
+          _company_id: companyId,
+          _tipo: "whatsapp_uazapi",
+        });
+        webBridgeApproved = Boolean(hasAddon);
+      } catch {
+        webBridgeApproved = false;
+      }
+    }
+
+    return { instances: sortInstances(validInstances), webBridgeEnabled: webBridgeApproved };
   });
 
 export const setWhatsappPaused = createServerFn({ method: "POST" })
@@ -481,11 +513,22 @@ export const disconnectWhatsapp = createServerFn({ method: "POST" })
     if (targetName) {
       const prov = String(row?.provider || row?.provider_type || "dapi");
       if (prov === "oficial_meta") {
-        // Desuscribir webhook WABA (best-effort) y destruir el token activo en BD (nunca llamar /deregister en Coexistencia).
+        // Desuscribir webhook WABA solo si no quedan otros números activos bajo el mismo waba_id (nunca llamar /deregister en Coexistencia).
         if (row?.waba_id && row?.instance_token) {
           try {
-            const { metaWaUnsubscribeWaba } = await import("./meta-whatsapp.server");
-            await metaWaUnsubscribeWaba(String(row.waba_id), String(row.instance_token));
+            const { data: siblings } = await (sbAdminTok as any)
+              .from("whatsapp_instances")
+              .select("id")
+              .eq("company_id", companyId)
+              .eq("provider", "oficial_meta")
+              .eq("waba_id", row.waba_id)
+              .neq("status", "disconnected")
+              .neq("id", row.id)
+              .limit(1);
+            if (!siblings || siblings.length === 0) {
+              const { metaWaUnsubscribeWaba } = await import("./meta-whatsapp.server");
+              await metaWaUnsubscribeWaba(String(row.waba_id), String(row.instance_token));
+            }
           } catch (e) {
             console.warn("[oficial_meta.disconnect.unsubscribe]", e);
           }

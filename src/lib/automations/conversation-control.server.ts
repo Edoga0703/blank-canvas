@@ -421,7 +421,7 @@ export async function isContactPausedByHuman(params: {
       .maybeSingle();
     if (!data?.pausado) return false;
     const by = String(data.pausado_por || "");
-    return by === "humano" || by === "workflow_route_to_human";
+    return by === "humano" || by === "workflow_route_to_human" || by === "phone_echo";
   } catch {
     return false;
   }

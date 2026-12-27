@@ -114,11 +114,13 @@ async function handleContactsSync(phoneNumberId: string, value: any, deadlineMs:
 
   const rows = Array.from(dedupMap.values());
   const BATCH_SIZE = 150;
+  let truncated = false;
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     if (Date.now() > deadlineMs) {
       console.warn(
         `[meta-whatsapp-webhook] crm_cards sync cortado por presupuesto de tiempo (${i}/${rows.length} enviados)`,
       );
+      truncated = true;
       break;
     }
     const chunk = rows.slice(i, i + BATCH_SIZE);
@@ -133,6 +135,7 @@ async function handleContactsSync(phoneNumberId: string, value: any, deadlineMs:
       console.warn("[meta-whatsapp-webhook] crm_cards batch sync erro:", err?.message || err);
     }
   }
+  return truncated;
 }
 
 export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
@@ -234,8 +237,12 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
                 continue;
               }
               if (field === "smb_app_state_sync") {
-                await handleContactsSync(phoneNumberId, value, deadlineMs);
+                const syncTruncated = await handleContactsSync(phoneNumberId, value, deadlineMs);
                 processedChanges += 1;
+                if (syncTruncated) {
+                  truncatedByBudget = true;
+                  break;
+                }
                 continue;
               }
 
@@ -247,8 +254,24 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
                   .eq("phone_number_id", phoneNumberId);
               }
 
-              // Aplicar mutaciones en sitio (reaction / edit / revoke) sobre el mensaje original
-              if ((field === "messages" || field === "smb_message_echoes") && phoneNumberId) {
+              let ingestResult: any = null;
+              if (field === "messages" || field === "smb_message_echoes" || field === "history") {
+                const hash = createHash("sha256").update(JSON.stringify(change)).digest("hex").slice(0, 40);
+                ingestResult = await ingestMessagingEvent({
+                  provider: "oficial_meta",
+                  externalEventId: `meta_wa:${field}:${hash}`,
+                  externalConnectionId: phoneNumberId || wabaId,
+                  raw: change,
+                });
+              }
+
+              // Aplicar mutaciones en sitio (reaction / edit / revoke) DESPUÉS de ingestMessagingEvent
+              // (así un mensaje y su reacción en el mismo lote encuentran el destino, y reintentos duplicados no pisan cambios nuevos)
+              if (
+                (field === "messages" || field === "smb_message_echoes") &&
+                phoneNumberId &&
+                !ingestResult?.duplicate
+              ) {
                 const rawList: any[] = Array.isArray(value?.messages)
                   ? value.messages
                   : Array.isArray(value?.message_echoes)
@@ -315,16 +338,6 @@ export const Route = createFileRoute("/api/public/meta-whatsapp-webhook")({
                     }
                   }
                 }
-              }
-
-              if (field === "messages" || field === "smb_message_echoes" || field === "history") {
-                const hash = createHash("sha256").update(JSON.stringify(change)).digest("hex").slice(0, 40);
-                await ingestMessagingEvent({
-                  provider: "oficial_meta",
-                  externalEventId: `meta_wa:${field}:${hash}`,
-                  externalConnectionId: phoneNumberId || wabaId,
-                  raw: change,
-                });
               }
 
               if (field === "history" && phoneNumberId) {

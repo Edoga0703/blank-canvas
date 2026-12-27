@@ -129,9 +129,10 @@ export const completeMetaWhatsAppCoexistenceFn = createServerFn({ method: "POST"
     const isCoex = Boolean(phoneStatus?.is_on_biz_app);
     const nowIso = new Date().toISOString();
 
-    // Para números Cloud API estándar (NO Coexistencia), registrar el número para salir de PENDING
+    // Solo llamar /register cuando confirmamos explícitamente que NO es Coexistencia
+    // (evita llamar /register con PIN si metaWaGetPhoneStatus falló por timeout transitorio).
     let registerResult: { ok: boolean; error?: string } | null = null;
-    if (!isCoex) {
+    if (phoneStatus !== null && phoneStatus.is_on_biz_app === false) {
       registerResult = await metaWaRegisterPhoneNumber(resolvedPhoneNumberId, accessToken);
       if (!registerResult.ok) {
         console.warn("[completeMetaWhatsAppCoexistenceFn] /register warning:", registerResult.error);

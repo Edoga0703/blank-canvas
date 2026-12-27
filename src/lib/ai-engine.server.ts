@@ -617,7 +617,10 @@ export async function processAiResponse(
 
     if (pause?.pausado) {
       const pausedBy = String((pause as any).pausado_por || "");
-      const pausedByHuman = pausedBy === "humano" || pausedBy === "workflow_route_to_human";
+      const pausedByHuman =
+        pausedBy === "humano" ||
+        pausedBy === "workflow_route_to_human" ||
+        pausedBy === "phone_echo";
       const pausedByAudio = pausedBy === "audio_inbound";
       const pausedAt = (pause as any).pausado_em ? new Date((pause as any).pausado_em).getTime() : 0;
       const hoursSincePause = (Date.now() - pausedAt) / (3600 * 1000);
@@ -1347,7 +1350,11 @@ export async function processAiResponse(
       .eq("company_id", companyId)
       .eq("numero", number)
       .maybeSingle();
-    if ((pauseNow as any)?.pausado && (pauseNow as any)?.pausado_por === "humano") {
+    const pauseByNow = String((pauseNow as any)?.pausado_por || "");
+    if (
+      (pauseNow as any)?.pausado &&
+      (pauseByNow === "humano" || pauseByNow === "phone_echo" || pauseByNow === "workflow_route_to_human")
+    ) {
       console.log(`[ai-engine] Reply cancelled: atendente assumiu a conversa de ${number}`);
       await (supabaseAdmin as any).from("ai_message_processing").update({ status: "skipped", error_message: "human_took_over_during_generation" }).eq("id", processing.id);
       return;

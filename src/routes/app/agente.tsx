@@ -3034,7 +3034,7 @@ function AgentePage() {
                             </div>
                             <div>
                               <h4 className="text-sm font-bold">WhatsApp</h4>
-                              <p className="text-[10px] text-muted-foreground">{tr("D-API QR Code & API Oficial Meta", "D-API QR Code & API Oficial Meta", "D-API QR Code & Official Meta API")}</p>
+                              <p className="text-[10px] text-muted-foreground">{tr("WhatsApp Business API (Meta Cloud API)", "WhatsApp Business API (Meta Cloud API)", "WhatsApp Business API (Meta Cloud API)")}</p>
                             </div>
                           </div>
                           <Switch checked={channelStatus.whatsapp !== false} disabled={togglingChannels} onCheckedChange={(val) => void handleToggleChannel("whatsapp", val)} />

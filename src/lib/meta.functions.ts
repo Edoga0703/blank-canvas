@@ -184,22 +184,80 @@ export const disconnectMetaChannel = createServerFn({ method: "POST" })
       .like("provider", "meta%")
       .maybeSingle();
 
-    // Desuscribir webhook de la Página en Graph API (best-effort) antes de eliminar tokens locales
-    if (existingInst?.phone_number_id && existingInst?.instance_token) {
+    // 1. Buscar cuentas sociales vinculadas ANTES de borrar whatsapp_instances (FK ON DELETE SET NULL)
+    let linkedAccounts: Array<{ id: string; page_id: string | null }> = [];
+    if (existingInst?.id) {
+      const { data: accRows } = await (sbAdminDisc as any)
+        .from("meta_social_accounts")
+        .select("id, page_id")
+        .eq("company_id", companyId)
+        .eq("instance_id", existingInst.id);
+      linkedAccounts = Array.isArray(accRows) ? accRows : [];
+    }
+
+    // 2. Desuscribir webhook en Graph API (best-effort) respetando tipo de token y canales hermanos
+    if (existingInst?.instance_token) {
       try {
-        await fetch(
-          `https://graph.facebook.com/v25.0/${encodeURIComponent(String(existingInst.phone_number_id))}/subscribed_apps`,
-          {
+        const tok = String(existingInst.instance_token).trim();
+        const isIgDirectToken = /^(IGAA|IGQV|IGQW)/.test(tok);
+        if (isIgDirectToken) {
+          await fetch("https://graph.instagram.com/v25.0/me/subscribed_apps", {
             method: "DELETE",
-            headers: { Authorization: `Bearer ${String(existingInst.instance_token)}` },
+            headers: { Authorization: `Bearer ${tok}` },
             signal: AbortSignal.timeout(8_000),
-          },
-        );
+          });
+        } else {
+          const targetPageId =
+            existingInst.provider === "meta_messenger"
+              ? String(existingInst.phone_number_id || "")
+              : String(linkedAccounts[0]?.page_id || "");
+          if (targetPageId) {
+            // Solo desuscribir la Página si no queda otro canal (Messenger/Instagram) activo en esa misma Página
+            const { data: siblingAccounts } = await (sbAdminDisc as any)
+              .from("meta_social_accounts")
+              .select("id")
+              .eq("company_id", companyId)
+              .eq("page_id", targetPageId)
+              .eq("status", "active")
+              .neq("instance_id", existingInst.id)
+              .limit(1);
+            if (!siblingAccounts || siblingAccounts.length === 0) {
+              await fetch(
+                `https://graph.facebook.com/v25.0/${encodeURIComponent(targetPageId)}/subscribed_apps`,
+                {
+                  method: "DELETE",
+                  headers: { Authorization: `Bearer ${tok}` },
+                  signal: AbortSignal.timeout(8_000),
+                },
+              );
+            }
+          }
+        }
       } catch (e) {
         console.warn("[disconnectMetaChannel] unsubscribe webhook warning:", e);
       }
     }
 
+    // 3. Revocar y limpiar meta_social_accounts + social_account_credentials ANTES del DELETE (evita ON DELETE SET NULL)
+    if (linkedAccounts.length > 0) {
+      const accountIds = linkedAccounts.map((a) => a.id);
+      try {
+        await (sbAdminDisc as any)
+          .from("social_account_credentials")
+          .delete()
+          .eq("company_id", companyId)
+          .in("account_id", accountIds);
+        await (sbAdminDisc as any)
+          .from("meta_social_accounts")
+          .update({ status: "disconnected", credentials: {}, updated_at: new Date().toISOString() })
+          .eq("company_id", companyId)
+          .in("id", accountIds);
+      } catch (cleanErr) {
+        console.warn("[disconnectMetaChannel] social accounts cleanup warning:", cleanErr);
+      }
+    }
+
+    // 4. Eliminar la instancia de whatsapp_instances
     const { error } = await (sbAdminDisc as any)
       .from("whatsapp_instances")
       .delete()
@@ -209,18 +267,6 @@ export const disconnectMetaChannel = createServerFn({ method: "POST" })
     if (error) {
       console.error("[disconnectMetaChannel] delete error:", error.message);
       throw new Error("No se pudo desconectar el canal de Meta.");
-    }
-
-    if (existingInst?.id) {
-      try {
-        await (sbAdminDisc as any)
-          .from("meta_social_accounts")
-          .update({ status: "disconnected", updated_at: new Date().toISOString() })
-          .eq("company_id", companyId)
-          .eq("instance_id", existingInst.id);
-      } catch {
-        /* best-effort */
-      }
     }
     return { ok: true };
   });

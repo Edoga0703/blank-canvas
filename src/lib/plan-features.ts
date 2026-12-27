@@ -10,7 +10,7 @@ export type PlanModuleDef = {
 };
 
 export const PLAN_MODULES: readonly PlanModuleDef[] = [
-  { key: "whatsapp_dapi", label: "WhatsApp QR (D-API)", description: "Conexão por QR Code / pareamento com custo por linha ativa.", category: "canais" },
+  { key: "whatsapp_dapi", label: "Web Bridge", description: "Canal alterno de conexión directa (bajo aprobación).", category: "canais" },
   { key: "whatsapp_oficial", label: "WhatsApp API Oficial Meta", description: "Meta Cloud API oficial sem custo adicional de conexão.", category: "canais" },
   { key: "instagram", label: "Instagram Direct", description: "Mensagens e comentários do Instagram no CRM.", category: "canais" },
   { key: "facebook", label: "Facebook Messenger", description: "Mensagens de páginas do Facebook integradas.", category: "canais" },
@@ -31,7 +31,7 @@ export const PLAN_MODULES: readonly PlanModuleDef[] = [
   { key: "radar", label: "Radar de Prospecção B2B", description: "Captação e qualificação ativa de leads B2B.", category: "operacao" },
   { key: "r2_storage", label: "Mídia & Armazenamento", description: "Arquivamento de mídias e anexos das conversas.", category: "operacao" },
   { key: "treinamentos", label: "Capiconversa Academy", description: "Acesso à trilha de treinamentos e vídeos.", category: "operacao" },
-  { key: "permite_dapi_trial", label: "Permitir WhatsApp QR (D-API) no Trial", description: "Libera conexão D-API com custo já durante o teste grátis.", category: "controle" },
+  { key: "permite_dapi_trial", label: "Permitir Web Bridge no Trial", description: "Libera canal Web Bridge durante o teste grátis.", category: "controle" },
 ] as const;
 
 export const PLAN_MODULE_MAP: Record<string, PlanModuleDef> = Object.fromEntries(
