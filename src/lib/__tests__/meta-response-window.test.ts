@@ -110,4 +110,26 @@ describe("Meta response window (24h WA per-instance & 7d HUMAN_AGENT for IG/Mess
       }),
     ).rejects.toThrow(/Fuera de la ventana de respuesta de 7 días de Instagram/i);
   });
+
+  it("reconoce los errores en español de ventana 24h/7d como permanentes en isPermanentMetaSendError", async () => {
+    const { isPermanentMetaSendError } = await import("../whatsapp-helpers");
+    const { admin } = makeMockAdmin({ "inst-soporte": null });
+
+    let waErr = "";
+    try {
+      await assertMetaResponseWindow(admin, {
+        companyId: "c1",
+        provider: "oficial_meta",
+        contactId: "584141234567",
+        instanceId: "inst-soporte",
+        now,
+      });
+    } catch (e: any) {
+      waErr = String(e?.message || "");
+    }
+    expect(isPermanentMetaSendError("oficial_meta", waErr)).toBe(true);
+    expect(isPermanentMetaSendError("dapi_official", waErr)).toBe(true);
+    expect(isPermanentMetaSendError("meta_instagram", "Fuera de la ventana de respuesta de 7 días de Instagram")).toBe(true);
+    expect(isPermanentMetaSendError("dapi", waErr)).toBe(false);
+  });
 });

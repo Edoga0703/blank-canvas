@@ -1009,22 +1009,26 @@ registerNode({
     let messageId: string | null = null;
     const rawProv = String(target.instanceRow.provider || target.instanceRow.provider_type || "dapi").toLowerCase();
     const isUnofficialDapi = rawProv === "dapi";
-    const isOfficialMeta = rawProv === "oficial_meta";
+    const { isDirectMetaWaToken, metaWaSendInteractive } = await import("@/lib/meta-whatsapp.server");
+    const isOfficialMeta =
+      rawProv === "oficial_meta" ||
+      (rawProv === "dapi_official" && isDirectMetaWaToken(target.instanceRow.instance_token));
 
-    // 1. WhatsApp Oficial (Meta Cloud API): botones nativos (<=3 quick_reply), lista interactiva (4-5) o cta_url
+    // 1. WhatsApp Oficial (Meta Cloud API): botones nativos (<=3 quick_reply), lista interactiva (4-10) o cta_url
     if (
       target.isWhatsApp &&
       isOfficialMeta &&
       target.instanceRow.phone_number_id &&
       target.instanceRow.instance_token
     ) {
+      const { assertMetaResponseWindow } = await import("@/lib/meta-response-window.server");
+      await assertMetaResponseWindow(supabaseAdmin, {
+        companyId: ctx.companyId,
+        provider: rawProv === "dapi_official" ? "dapi_official" : "oficial_meta",
+        contactId: target.destination,
+        instanceId: target.instanceRow.id ?? null,
+      });
       try {
-        const { assertMetaResponseWindow } = await import("@/lib/meta-response-window.server");
-        await assertMetaResponseWindow(supabaseAdmin, {
-          companyId: ctx.companyId,
-          provider: "oficial_meta",
-          contactId: target.destination,
-        });
         let resolvedMetaImageUrl = imageUrl || undefined;
         if (resolvedMetaImageUrl && resolvedMetaImageUrl.includes("/api/public/catalog-media")) {
           try {
@@ -1037,7 +1041,6 @@ registerNode({
             // fallback sin imagen si falla firma R2
           }
         }
-        const { metaWaSendInteractive } = await import("@/lib/meta-whatsapp.server");
         const metaRes = await metaWaSendInteractive({
           phoneNumberId: target.instanceRow.phone_number_id,
           token: target.instanceRow.instance_token,
@@ -1052,7 +1055,7 @@ registerNode({
         sentNative = true;
       } catch (err: any) {
         if (err?.message !== "UNSUPPORTED_META_INTERACTIVE_MIX") {
-          console.warn("[messaging.send_interactive] Falha no envio Meta Cloud interativo, usando menu formatado:", err?.message);
+          console.warn("[messaging.send_interactive] Error en envío interactivo Meta Cloud, usando menú formateado:", err?.message);
         }
       }
     }

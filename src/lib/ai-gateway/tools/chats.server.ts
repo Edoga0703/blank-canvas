@@ -217,9 +217,10 @@ export const chatTools: ToolDefinition[] = [
             companyId: ctx.companyId,
             provider: inst.provider,
             contactId: numero,
+            instanceId: inst.id ?? null,
           });
         } catch (winErr: any) {
-          if (winErr instanceof Error && winErr.message.includes("janela de resposta")) {
+          if (winErr instanceof Error && /ventana de (?:respuesta de )?(?:24 horas|7 días)|janela de resposta/i.test(winErr.message)) {
             throw winErr;
           }
           throw new Error(
@@ -499,7 +500,7 @@ export const chatTools: ToolDefinition[] = [
           .limit(50),
         (supabaseAdmin as any)
           .from("message_hsm_template")
-          .select("id, nome, categoria, idioma, corpo, status")
+          .select("id, instance_id, nome, categoria, idioma, header_tipo, header_format, header_conteudo, corpo, rodape, botoes, variaveis, status, meta_template_id")
           .eq("company_id", ctx.companyId)
           .limit(50),
       ]);

@@ -443,8 +443,11 @@ export async function assertInstanceOpen(
 }
 
 export function isPermanentMetaSendError(provider: string | undefined, message: string | null): boolean {
-  if (!provider?.startsWith("meta") || !message) return false;
-  return /acesso avançado|advanced access|função no app|role on app|missing permissions|permission.*instagram_manage_messages|403|forbidden|janela de resposta de 24 horas|outside.*24.?hour|response window/i.test(message);
+  if (!provider || !message) return false;
+  const isMetaChannel =
+    provider.startsWith("meta") || provider === "oficial_meta" || provider === "dapi_official";
+  if (!isMetaChannel) return false;
+  return /acesso avançado|advanced access|função no app|role on app|missing permissions|permission.*instagram_manage_messages|403|forbidden|janela de resposta de 24 horas|ventana de (?:respuesta de )?(?:24 horas|7 días)|outside.*24.?hour|response window/i.test(message);
 }
 
 export async function resolveCompanyId(supabase: any, userId: string): Promise<string> {

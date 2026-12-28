@@ -155,6 +155,7 @@ async function handle(request: Request) {
             companyId,
             provider: inst.provider,
             contactId: numero,
+            instanceId: inst.id ?? null,
           });
         } catch (winErr: any) {
           const msg = String(winErr?.message || "Fuera de la ventana oficial de 24 horas de Meta. Usa una plantilla HSM.");
