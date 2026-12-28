@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T02:59:02.444670+00:00",
+  "generated_at": "2026-12-28T03:11:39.479186+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2587,11 +2587,11 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/chats.server.ts",
-      "bytes": 24296
+      "bytes": 52103
     },
     {
       "path": "src/lib/ai-gateway/__tests__/mcp-gateway.test.ts",
-      "bytes": 7552
+      "bytes": 9990
     },
     {
       "path": "src/assets/avatars/av-m2.png.asset.json",
@@ -15617,6 +15617,34 @@
     },
     {
       "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/br-phone"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/wa-dispatch.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/whatsapp-helpers"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/meta-response-window.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
     {
@@ -15630,6 +15658,34 @@
     {
       "source": "src/lib/ai-gateway/tools/chats.server.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/campaign-hsm"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/dapi.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/chats.server.ts",
+      "target": "@/lib/hsm-sync.server"
     },
     {
       "source": "src/lib/ai-gateway/__tests__/mcp-gateway.test.ts",
