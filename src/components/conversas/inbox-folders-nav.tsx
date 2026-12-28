@@ -34,6 +34,7 @@ export interface InboxFoldersNavProps {
   memberChatCounts: Record<string, number>;
   userId: string;
   conversationsCount: number;
+  initialLoading?: boolean;
 }
 
 export const InboxFoldersNav = memo(function InboxFoldersNav({
@@ -52,6 +53,7 @@ export const InboxFoldersNav = memo(function InboxFoldersNav({
   memberChatCounts,
   userId,
   conversationsCount,
+  initialLoading = false,
 }: InboxFoldersNavProps) {
   const { t, tr } = useLanguage();
 
@@ -229,14 +231,20 @@ export const InboxFoldersNav = memo(function InboxFoldersNav({
 
       {!foldersCollapsed ? (
         <div className="w-full border-t border-border px-2 py-3 text-[11px] text-muted-foreground">
-          {(tabCounts[filter] ?? conversationsCount)}{" "}{t("chat.conversations_count", undefined, tr("conversaciones", "conversas", "conversations"))}
+          {initialLoading && (tabCounts[filter] ?? conversationsCount) === 0 ? (
+            <span className="inline-block h-3 w-24 rounded bg-muted/70 animate-pulse align-middle" aria-label={tr("Cargando…", "Carregando…", "Loading…")} />
+          ) : (
+            <>
+              {(tabCounts[filter] ?? conversationsCount)}{" "}{t("chat.conversations_count", undefined, tr("conversaciones", "conversas", "conversations"))}
+            </>
+          )}
         </div>
       ) : (
         <div
           className="w-full border-t border-border pt-2.5 pb-1 text-center text-[10px] font-bold text-muted-foreground tabular-nums"
-          title={`${conversationsCount} ${t("chat.conversations_count", undefined, "conversaciones")}`}
+          title={initialLoading && conversationsCount === 0 ? tr("Cargando…", "Carregando…", "Loading…") : `${conversationsCount} ${t("chat.conversations_count", undefined, tr("conversaciones", "conversas", "conversations"))}`}
         >
-          {conversationsCount}
+          {initialLoading && conversationsCount === 0 ? "…" : conversationsCount}
         </div>
       )}
     </nav>

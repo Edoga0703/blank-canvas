@@ -1377,28 +1377,30 @@ function KanbanPage() {
           <Sparkles className="size-4 sm:mr-1.5 text-primary" /> <span className="hidden sm:inline">Reanálisis IA & Meta</span>
         </Button>
 
-        {/* Adicionar lead */}
+        {/* Agregar lead */}
         <Button
           size="sm"
           variant="outline"
-          title="Adicionar lead"
+          title={tr("Agregar lead", "Adicionar lead", "Add lead")}
+          aria-label={tr("Agregar lead", "Adicionar lead", "Add lead")}
           className="size-8 p-0 shrink-0 sm:size-auto sm:h-9 sm:px-3 rounded-full text-[13px]"
           disabled={!activePipelineId || stages.length === 0}
           onClick={() => setAdding(true)}
         >
-          <Plus className="size-4 sm:mr-1" /> <span className="hidden sm:inline">{t("crm.from_whatsapp", undefined, "Do WhatsApp")}</span>
+          <Plus className="size-4 sm:mr-1" /> <span className="hidden sm:inline">{t("crm.from_whatsapp", undefined, tr("Desde WhatsApp", "Do WhatsApp", "From WhatsApp"))}</span>
         </Button>
 
-        {/* Novo lead manual */}
+        {/* Nuevo lead manual */}
         <Button
           size="sm"
           variant="outline"
-          title="Novo lead"
+          title={tr("Nuevo lead", "Novo lead", "New lead")}
+          aria-label={tr("Nuevo lead", "Novo lead", "New lead")}
           className="size-8 p-0 shrink-0 sm:size-auto sm:h-9 sm:px-3 rounded-full text-[13px]"
           disabled={!activePipelineId || stages.length === 0}
           onClick={() => setManualOpen(true)}
         >
-          <UserPlus className="size-4 sm:mr-1" /> <span className="hidden sm:inline">{t("crm.new_lead", undefined, "Novo lead")}</span>
+          <UserPlus className="size-4 sm:mr-1" /> <span className="hidden sm:inline">{t("crm.new_lead", undefined, tr("Nuevo lead", "Novo lead", "New lead"))}</span>
         </Button>
 
         {/* Copilot del Embudo CRM */}

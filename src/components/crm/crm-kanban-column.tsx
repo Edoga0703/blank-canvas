@@ -26,7 +26,7 @@ export function Column({ stage, count, total, onToggleValor, children, onEdit, o
   { stage: KanbanStage; count: number; total?: number; onToggleValor?: (v: boolean) => void; children: React.ReactNode; onEdit: () => void; onDelete: () => void; onAutomacao: () => void; onSetTipo: (t: "normal" | "ganho" | "perda" | "formulario" | "sem-formulario") => void; onLimpar?: () => void; onRetorno?: () => void; allowAutomacao: boolean; onAdd: () => void; isDefault?: boolean; isEmpty: boolean; onOpenCopilot?: () => void; onReanalisar?: () => void }) {
   const { setNodeRef: setColRef, isOver } = useDroppable({ id: `col:${stage.id}` });
   const { attributes, listeners, setNodeRef: setHandleRef } = useDraggable({ id: `stage:${stage.id}` });
-  const { t, translateDefaultStageName, formatCurrency } = useLanguage();
+  const { t, tr, translateDefaultStageName, formatCurrency } = useLanguage();
   const tipo = (stage as any).tipo ?? "normal";
   const entradaForm = !!(stage as any).entrada_formulario;
   const mostrarValor = (stage as any).mostrar_valor !== false;
@@ -84,12 +84,12 @@ export function Column({ stage, count, total, onToggleValor, children, onEdit, o
             {allowAutomacao && tipo !== "ganho" && <DropdownMenuItem onClick={() => onSetTipo("ganho")}>🏆 {t("crm.mark_as_won", undefined, "Marcar como Ganado")}</DropdownMenuItem>}
             {allowAutomacao && tipo === "perda" && onRetorno && (
               <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onRetorno, 0); }}>
-                <RefreshCw className="size-3.5 mr-2" />Rota de retorno
+                <RefreshCw className="size-3.5 mr-2" />{tr("Ruta de retorno", "Rota de retorno", "Return route")}
               </DropdownMenuItem>
             )}
             {allowAutomacao && tipo === "perda" && onLimpar && (
               <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setTimeout(onLimpar, 0); }}>
-                <Trash2 className="size-3.5 mr-2" />Limpar coluna
+                <Trash2 className="size-3.5 mr-2" />{tr("Limpiar columna", "Limpar coluna", "Clear column")}
               </DropdownMenuItem>
             )}
             {allowAutomacao && tipo !== "perda" && <DropdownMenuItem onClick={() => onSetTipo("perda")}>❌ {t("crm.mark_as_lost", undefined, "Marcar como Pérdida")}</DropdownMenuItem>}
@@ -122,10 +122,12 @@ export function Column({ stage, count, total, onToggleValor, children, onEdit, o
         )}
       </div>
       <button
+        type="button"
         onClick={onAdd}
         onPointerDown={(e) => e.stopPropagation()}
+        aria-label={tr(`Agregar lead en la etapa ${translateDefaultStageName(stage.nome)}`, `Adicionar lead na etapa ${translateDefaultStageName(stage.nome)}`, `Add lead in stage ${translateDefaultStageName(stage.nome)}`)}
         className="flex items-center justify-center gap-1.5 text-[12px] text-muted-foreground hover:text-[var(--brand)] hover:bg-[var(--brand-soft)]/40 border-t border-[color:var(--hairline)] py-2.5 rounded-b-lg transition-colors">
-        <Plus className="size-3.5" /> {t("crm.new_opportunity", undefined, "Nueva oportunidad")}
+        <Plus className="size-3.5" /> {t("crm.new_opportunity", undefined, tr("Nueva oportunidad", "Nova oportunidade", "New opportunity"))}
       </button>
 
     </div>

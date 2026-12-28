@@ -452,13 +452,13 @@ function UsuariosPanel({
     <div className="space-y-4 sm:space-y-5">
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <KpiCard label="Total" value={kpis.total}
+        <KpiCard label="Total" value={kpis.total} loading={loading}
           icon={<UsersIcon className="size-4" />} tone="bg-muted text-muted-foreground" />
-        <KpiCard label="Online" value={kpis.online}
+        <KpiCard label={tr("En línea", "Online", "Online")} value={kpis.online} loading={loading}
           icon={<Circle className="size-3 fill-emerald-500 text-emerald-500" />} tone="bg-emerald-500/10 text-emerald-600" />
-        <KpiCard label="Admins" value={kpis.admins}
+        <KpiCard label="Admins" value={kpis.admins} loading={loading}
           icon={<ShieldCheck className="size-4" />} tone="bg-violet-500/10 text-violet-600" />
-        <KpiCard label={tr("Agentes", "Atendentes", "Agents")} value={kpis.atendentes}
+        <KpiCard label={tr("Agentes", "Atendentes", "Agents")} value={kpis.atendentes} loading={loading}
           icon={<User className="size-4" />} tone="bg-primary/10 text-primary" />
       </div>
 
@@ -1210,13 +1210,17 @@ function UsuariosPanel({
   );
 }
 
-function KpiCard({ label, value, icon, tone }: { label: string; value: number; icon: React.ReactNode; tone: string }) {
+function KpiCard({ label, value, icon, tone, loading = false }: { label: string; value: number; icon: React.ReactNode; tone: string; loading?: boolean }) {
   return (
     <Card className="p-4">
       <div className="flex items-center gap-3">
         <div className={`size-10 rounded-lg grid place-items-center ${tone}`}>{icon}</div>
         <div>
-          <div className="text-2xl font-bold leading-none">{value}</div>
+          {loading ? (
+            <div className="h-6 w-10 rounded bg-muted animate-pulse" />
+          ) : (
+            <div className="text-2xl font-bold leading-none">{value}</div>
+          )}
           <div className="text-xs text-muted-foreground mt-1">{label}</div>
         </div>
       </div>

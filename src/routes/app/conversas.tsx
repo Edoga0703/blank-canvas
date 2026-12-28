@@ -3564,6 +3564,7 @@ function ConversasPage() {
           memberChatCounts={memberChatCounts}
           userId={userId}
           conversationsCount={conversations.length}
+          initialLoading={initialLoading}
         />
 
         {/* ============ LEFT — INBOX ============ */}
