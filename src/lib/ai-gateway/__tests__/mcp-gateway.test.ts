@@ -187,4 +187,71 @@ describe("AI Gateway / MCP — Registry, Prompts & OpenAPI Parity", () => {
       }
     }
   });
+
+  it("exposes interactive buttons + HSM create/sync MCP tools with strict scopes and Meta validation", async () => {
+    const sendInteractive = getToolByName("send_interactive_message");
+    const createTpl = getToolByName("create_whatsapp_template");
+    const syncTpl = getToolByName("sync_whatsapp_templates");
+    const sendTpl = getToolByName("send_whatsapp_template");
+
+    expect(sendInteractive?.scope).toBe("chats:send");
+    expect(createTpl?.scope).toBe("chats:write");
+    expect(syncTpl?.scope).toBe("chats:write");
+    expect(sendTpl?.inputSchema.properties.header_media_url).toBeDefined();
+    expect(sendTpl?.inputSchema.properties.button_url_params).toBeDefined();
+
+    // trainer token (sin chats:send) no puede enviar directo a Meta
+    const trainerCtx: any = {
+      companyId: "c1",
+      userId: "u1",
+      scopes: [...MCP_SCOPE_PRESETS.trainer.scopes],
+    };
+    await expect(
+      createTpl!.handler(trainerCtx, {
+        nome: "promo_mansion_test",
+        corpo: "Hola {{1}}, conoce nuestros combos de pasapalos.",
+        submit_to_meta: true,
+      }),
+    ).rejects.toThrow(/chats:send/i);
+
+    // full token valida reglas Meta (#2388299 y footer sin variables) antes de tocar red/BD
+    const fullCtx: any = {
+      companyId: "c1",
+      userId: "u1",
+      scopes: [...MCP_SCOPE_PRESETS.full.scopes],
+    };
+    await expect(
+      createTpl!.handler(fullCtx, {
+        nome: "promo_borde_var",
+        corpo: "{{1}} te escribimos de la panadería",
+        submit_to_meta: true,
+      }),
+    ).rejects.toThrow(/empiece ni termine directamente con una variable/i);
+
+    await expect(
+      createTpl!.handler(fullCtx, {
+        nome: "promo_footer_var",
+        corpo: "Hola {{1}}, promo activa hoy.",
+        rodape: "Ref {{1}}",
+        submit_to_meta: false,
+      }),
+    ).rejects.toThrow(/pie de página/i);
+
+    // send_interactive_message valida opciones y URLs CTA
+    await expect(
+      sendInteractive!.handler(fullCtx, {
+        numero: "584249174586",
+        body: "Elige una opción:",
+        options: [],
+      }),
+    ).rejects.toThrow(/entre 1 y 10 opciones/i);
+
+    await expect(
+      sendInteractive!.handler(fullCtx, {
+        numero: "584249174586",
+        body: "Visita nuestro catálogo:",
+        options: [{ id: "cat", label: "Ver catálogo", type: "cta_url", url: "javascript:alert(1)" }],
+      }),
+    ).rejects.toThrow(/url http:\/\/ o https:\/\/ válida/i);
+  });
 });
