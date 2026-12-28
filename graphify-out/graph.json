@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T03:11:39.479186+00:00",
+  "generated_at": "2026-12-28T03:36:22.249617+00:00",
   "files": [
     {
       "path": "package.json",
@@ -71,7 +71,7 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 1419
+      "bytes": 1715
     },
     {
       "path": "vite-serverfn-warmup.ts",
@@ -152,6 +152,10 @@
     {
       "path": "docs/PROVIDERS_LEGACY.md",
       "bytes": 1456
+    },
+    {
+      "path": "docs/PROJECT_INDEX.md",
+      "bytes": 10313
     },
     {
       "path": "drizzle/migrations/meta/_journal.json",
