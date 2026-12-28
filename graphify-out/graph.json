@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T03:36:22.249617+00:00",
+  "generated_at": "2026-12-28T12:22:35.714254+00:00",
   "files": [
     {
       "path": "package.json",
@@ -446,6 +446,10 @@
       "bytes": 4804
     },
     {
+      "path": "docs/sql/20261228100000_dashboard_funnel_period_and_email_trgm.sql",
+      "bytes": 17923
+    },
+    {
       "path": "docs/sql/20261221210000_automation_security_scale_v22a.sql",
       "bytes": 9508
     },
@@ -859,7 +863,7 @@
     },
     {
       "path": "src/components/app-shell.tsx",
-      "bytes": 45419
+      "bytes": 45042
     },
     {
       "path": "src/components/onboarding-tour.tsx",
@@ -1343,7 +1347,7 @@
     },
     {
       "path": "src/lib/message-search.functions.ts",
-      "bytes": 22057
+      "bytes": 25538
     },
     {
       "path": "src/lib/billing.functions.ts",
@@ -1707,7 +1711,7 @@
     },
     {
       "path": "src/lib/campaigns.functions.ts",
-      "bytes": 42893
+      "bytes": 43351
     },
     {
       "path": "src/lib/outbound-queue.server.ts",
@@ -1719,7 +1723,7 @@
     },
     {
       "path": "src/lib/agenda.functions.ts",
-      "bytes": 65359
+      "bytes": 66430
     },
     {
       "path": "src/lib/department-menu.server.ts",
@@ -1887,7 +1891,7 @@
     },
     {
       "path": "src/lib/dashboard.functions.ts",
-      "bytes": 16233
+      "bytes": 16188
     },
     {
       "path": "src/lib/lead-name.ts",
@@ -2647,7 +2651,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 153293
+      "bytes": 155459
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2655,7 +2659,7 @@
     },
     {
       "path": "src/routes/app/respostas-rapidas.tsx",
-      "bytes": 36329
+      "bytes": 36466
     },
     {
       "path": "src/routes/app/checkout.tsx",
@@ -2667,11 +2671,11 @@
     },
     {
       "path": "src/routes/app/agendamentos.tsx",
-      "bytes": 29395
+      "bytes": 29553
     },
     {
       "path": "src/routes/app/automacoes.tsx",
-      "bytes": 853
+      "bytes": 865
     },
     {
       "path": "src/routes/app/onboarding.tsx",
@@ -2691,7 +2695,7 @@
     },
     {
       "path": "src/routes/app/contatos.tsx",
-      "bytes": 46299
+      "bytes": 49095
     },
     {
       "path": "src/routes/app/relatorios.tsx",
@@ -2703,11 +2707,11 @@
     },
     {
       "path": "src/routes/app/campanhas.tsx",
-      "bytes": 98733
+      "bytes": 100950
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 105729
+      "bytes": 105793
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
@@ -2723,7 +2727,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 196752
+      "bytes": 196799
     },
     {
       "path": "src/routes/app/conexao.tsx",
@@ -2731,7 +2735,7 @@
     },
     {
       "path": "src/routes/app/publicacoes.tsx",
-      "bytes": 25196
+      "bytes": 25406
     },
     {
       "path": "src/routes/master/crm-admin.tsx",
@@ -2863,7 +2867,7 @@
     },
     {
       "path": "src/routes/api/public/form-submit.ts",
-      "bytes": 10117
+      "bytes": 10119
     },
     {
       "path": "src/routes/api/public/meta-health.ts",
@@ -2939,7 +2943,7 @@
     },
     {
       "path": "src/routes/api/public/hooks/process-retry-queue.ts",
-      "bytes": 14640
+      "bytes": 16043
     },
     {
       "path": "src/routes/api/public/hooks/process-campaigns.ts",
@@ -3099,7 +3103,7 @@
     },
     {
       "path": "src/components/catalogo/produto-edit-dialog.tsx",
-      "bytes": 17019
+      "bytes": 17246
     },
     {
       "path": "src/components/content/omnichannel-publisher.tsx",
@@ -3195,11 +3199,11 @@
     },
     {
       "path": "src/components/crm/crm-kanban-column.tsx",
-      "bytes": 22364
+      "bytes": 22680
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
-      "bytes": 95270
+      "bytes": 95381
     },
     {
       "path": "src/components/crm/crm-bulk-analyzer-dialog.tsx",
@@ -3223,7 +3227,7 @@
     },
     {
       "path": "src/components/dashboard-v2/DashboardGrid.tsx",
-      "bytes": 22961
+      "bytes": 23446
     },
     {
       "path": "src/components/dashboard-v2/team-widgets.tsx",
@@ -3251,11 +3255,11 @@
     },
     {
       "path": "src/components/dashboard-v2/widgets-registry.tsx",
-      "bytes": 38963
+      "bytes": 39592
     },
     {
       "path": "src/components/dashboard-v2/ops-widgets.tsx",
-      "bytes": 22747
+      "bytes": 22857
     },
     {
       "path": "src/components/comercial/period-filter.tsx",
@@ -3323,7 +3327,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 62930
+      "bytes": 63383
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3431,7 +3435,7 @@
     },
     {
       "path": "src/components/chat/conversation-media-panel.tsx",
-      "bytes": 7900
+      "bytes": 8891
     },
     {
       "path": "src/components/chat/inbox.css",
@@ -3551,7 +3555,7 @@
     },
     {
       "path": "src/components/ui/sheet.tsx",
-      "bytes": 4248
+      "bytes": 4249
     },
     {
       "path": "src/components/ui/input.tsx",
@@ -3563,7 +3567,7 @@
     },
     {
       "path": "src/components/ui/dialog.tsx",
-      "bytes": 3852
+      "bytes": 3853
     },
     {
       "path": "src/components/ui/context-menu.tsx",
@@ -3727,7 +3731,7 @@
     },
     {
       "path": "src/components/conversas/chat-composer.tsx",
-      "bytes": 93519
+      "bytes": 98689
     },
     {
       "path": "src/components/conversas/create-group-dialog.tsx",
@@ -3747,7 +3751,7 @@
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
-      "bytes": 52416
+      "bytes": 54473
     },
     {
       "path": "src/components/conversas/inbox-filter-popover.tsx",
@@ -3755,7 +3759,7 @@
     },
     {
       "path": "src/components/conversas/chat-thread-header.tsx",
-      "bytes": 19610
+      "bytes": 20503
     },
     {
       "path": "src/components/conversas/chat-bubbles.tsx",
@@ -4332,6 +4336,10 @@
     {
       "path": "supabase/migrations/20261111030000_content_assets_and_durable_targets.sql",
       "bytes": 4804
+    },
+    {
+      "path": "supabase/migrations/20261228100000_dashboard_funnel_period_and_email_trgm.sql",
+      "bytes": 17923
     },
     {
       "path": "supabase/migrations/20261026120000_meta_capi_business_messaging.sql",
@@ -22574,6 +22582,10 @@
     {
       "source": "src/components/dashboard-v2/widgets-registry.tsx",
       "target": "react"
+    },
+    {
+      "source": "src/components/dashboard-v2/widgets-registry.tsx",
+      "target": "@tanstack/react-router"
     },
     {
       "source": "src/components/dashboard-v2/widgets-registry.tsx",
