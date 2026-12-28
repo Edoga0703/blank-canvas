@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T12:22:35.714254+00:00",
+  "generated_at": "2026-12-28T12:50:40.970718+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2651,7 +2651,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 155459
+      "bytes": 155501
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2711,7 +2711,7 @@
     },
     {
       "path": "src/routes/app/crm.tsx",
-      "bytes": 105793
+      "bytes": 106064
     },
     {
       "path": "src/routes/app/configuracoes.tsx",
@@ -3199,7 +3199,7 @@
     },
     {
       "path": "src/components/crm/crm-kanban-column.tsx",
-      "bytes": 22680
+      "bytes": 23059
     },
     {
       "path": "src/components/crm/lead-drawer.tsx",
@@ -3327,7 +3327,7 @@
     },
     {
       "path": "src/components/config/equipe-tab.tsx",
-      "bytes": 63383
+      "bytes": 63646
     },
     {
       "path": "src/components/config/distribuicao-tab.tsx",
@@ -3747,7 +3747,7 @@
     },
     {
       "path": "src/components/conversas/inbox-folders-nav.tsx",
-      "bytes": 9964
+      "bytes": 10510
     },
     {
       "path": "src/components/conversas/conversation-list-sidebar.tsx",
