@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T23:45:44.561310+00:00",
+  "generated_at": "2026-12-28T02:59:02.444670+00:00",
   "files": [
     {
       "path": "package.json",
@@ -2047,7 +2047,7 @@
     },
     {
       "path": "src/lib/whatsapp-helpers.ts",
-      "bytes": 16556
+      "bytes": 16742
     },
     {
       "path": "src/lib/agent-tools.server.ts",
@@ -2255,7 +2255,7 @@
     },
     {
       "path": "src/lib/automations/registry.server.ts",
-      "bytes": 135282
+      "bytes": 135494
     },
     {
       "path": "src/lib/automations/fallback.server.ts",
@@ -2407,7 +2407,7 @@
     },
     {
       "path": "src/lib/__tests__/meta-response-window.test.ts",
-      "bytes": 4030
+      "bytes": 4932
     },
     {
       "path": "src/lib/__tests__/comercial-range.test.ts",
@@ -2587,7 +2587,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/chats.server.ts",
-      "bytes": 24105
+      "bytes": 24296
     },
     {
       "path": "src/lib/ai-gateway/__tests__/mcp-gateway.test.ts",
@@ -3015,7 +3015,7 @@
     },
     {
       "path": "src/routes/api/public/v1/$.ts",
-      "bytes": 8982
+      "bytes": 9023
     },
     {
       "path": "src/routes/api/public/automations/webhook/$token.ts",
@@ -13957,15 +13957,15 @@
     },
     {
       "source": "src/lib/automations/registry.server.ts",
+      "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/meta-response-window.server"
     },
     {
       "source": "src/lib/automations/registry.server.ts",
       "target": "@/lib/storage/r2.server"
-    },
-    {
-      "source": "src/lib/automations/registry.server.ts",
-      "target": "@/lib/meta-whatsapp.server"
     },
     {
       "source": "src/lib/automations/registry.server.ts",
@@ -14718,6 +14718,10 @@
     {
       "source": "src/lib/__tests__/meta-response-window.test.ts",
       "target": "../meta-response-window.server"
+    },
+    {
+      "source": "src/lib/__tests__/meta-response-window.test.ts",
+      "target": "../whatsapp-helpers"
     },
     {
       "source": "src/lib/__tests__/comercial-range.test.ts",
