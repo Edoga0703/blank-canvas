@@ -483,7 +483,8 @@ export const deleteNote = createServerFn({ method: "POST" })
 export const getSupportConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: Record<string, any>) => d ?? {})
-  .handler(async () => {
+  .handler(async ({ context }) => {
+    await assertSuperAdmin(context.supabase, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { loadSupportConfig } = await import("@/lib/support-automation.server");
     return { config: await loadSupportConfig(supabaseAdmin) };

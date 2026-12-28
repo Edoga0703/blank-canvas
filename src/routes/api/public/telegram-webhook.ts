@@ -145,14 +145,24 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
                 return new Response("ok: in_flight", { status: 200 });
               }
 
-              await (supabaseAdmin as any)
+              const claimTgQuery = (supabaseAdmin as any)
                 .from("telegram_inbound_events")
                 .update({
                   state: "processing",
                   attempts: (existingEvent.attempts || 0) + 1,
                   updated_at: new Date().toISOString(),
                 })
-                .eq("id", existingEvent.id);
+                .eq("id", existingEvent.id)
+                .eq("state", existingEvent.state);
+              const { data: claimedTg } = await (existingEvent.updated_at
+                ? claimTgQuery.eq("updated_at", existingEvent.updated_at)
+                : claimTgQuery
+              )
+                .select("id")
+                .maybeSingle();
+              if (!claimedTg) {
+                return new Response("ok: in_flight", { status: 200 });
+              }
             } else {
               const { error: dedupeErr } = await (supabaseAdmin as any)
                 .from("telegram_inbound_events")
@@ -348,6 +358,7 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
             const { data: binding } = await (supabaseAdmin as any)
               .from("telegram_business_bindings")
               .select("business_user_id, can_reply")
+              .eq("company_id", companyId)
               .eq("business_connection_id", businessConnectionId)
               .maybeSingle();
 
@@ -710,6 +721,8 @@ export const Route = createFileRoute("/api/public/telegram-webhook")({
               console.warn("[telegram-webhook] Falha ao registrar estado failed no outbox:", failErr);
             }
           }
+          // Responder 500 para que Telegram reintente entregas fallidas en vez de descartar el mensaje
+          return new Response("error", { status: 500 });
         }
 
         return new Response("ok", { status: 200 });

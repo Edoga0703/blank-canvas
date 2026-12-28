@@ -70,8 +70,8 @@ async function validateCompanyPhone(
       for (const v of phoneVariants(String(r.numero))) allowed.add(v);
     }
   }
-  if (allowed.size > 0 && !phoneVariants(phone).some((v) => allowed.has(v))) {
-    return { phone, error: cors(new Response("Telefone não autorizado para esta empresa", { status: 400 })) };
+  if (allowed.size === 0 || !phoneVariants(phone).some((v) => allowed.has(v))) {
+    return { phone, error: cors(new Response("Teléfono no autorizado para esta empresa", { status: 400 })) };
   }
   return { phone };
 }

@@ -1,7 +1,13 @@
 // Servidor para publicação de conteúdo e leitura de feed na Meta (Instagram e Facebook).
 // Utiliza a Content Publishing API oficial da Meta (Graph API v25.0).
 
-const GRAPH = "https://graph.facebook.com/v25.0";
+const GRAPH_FB = "https://graph.facebook.com/v25.0";
+const GRAPH_IG = "https://graph.instagram.com/v25.0";
+
+export function resolveMetaPublishGraphBase(token: string): string {
+  const t = cleanToken(token);
+  return /^IG(AA|QV|QW)/i.test(t) ? GRAPH_IG : GRAPH_FB;
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -16,7 +22,8 @@ function cleanToken(token: string): string {
 
 async function graphPost(path: string, token: string, bodyParams: Record<string, any>) {
   const t = cleanToken(token);
-  const url = `${GRAPH}${path.startsWith("/") ? path : `/${path}`}`;
+  const base = resolveMetaPublishGraphBase(t);
+  const url = `${base}${path.startsWith("/") ? path : `/${path}`}`;
   const search = new URLSearchParams();
   for (const [k, v] of Object.entries(bodyParams)) {
     if (v !== undefined && v !== null) search.set(k, String(v));
@@ -41,7 +48,8 @@ async function graphPost(path: string, token: string, bodyParams: Record<string,
 
 async function graphGet(path: string, token: string, queryParams: Record<string, string> = {}) {
   const t = cleanToken(token);
-  const url = new URL(`${GRAPH}${path.startsWith("/") ? path : `/${path}`}`);
+  const base = resolveMetaPublishGraphBase(t);
+  const url = new URL(`${base}${path.startsWith("/") ? path : `/${path}`}`);
   for (const [k, v] of Object.entries(queryParams)) {
     url.searchParams.set(k, v);
   }
@@ -95,7 +103,8 @@ async function publishContainer(igUserId: string, containerId: string, token: st
 export async function metaFetchInstagramPermalink(token: string, mediaId: string): Promise<string | null> {
   try {
     const t = cleanToken(token);
-    const url = new URL(`${GRAPH}/${encodeURIComponent(mediaId)}`);
+    const base = resolveMetaPublishGraphBase(t);
+    const url = new URL(`${base}/${encodeURIComponent(mediaId)}`);
     url.searchParams.set("fields", "permalink");
     url.searchParams.set("access_token", t);
     const res = await fetch(url.toString(), {

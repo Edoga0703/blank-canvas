@@ -600,7 +600,8 @@ export function buildSystemPrompt(
   const currencySymbol = getCurrencyMeta(currencyCode).symbol;
   const fmtItem = (p: ProdutoBrief) => {
     const preco = p.preco !== undefined && p.preco !== null && p.preco !== "" ? ` — ${currencySymbol} ${p.preco} ${currencyCode}` : "";
-    const desc = p.descricao ? ` (${p.descricao})` : "";
+    const cleanDesc = p.descricao ? String(p.descricao).trim().slice(0, 220) : "";
+    const desc = cleanDesc ? ` (${cleanDesc})` : "";
     const sku = p.sku ? ` [sku:${p.sku}]` : "";
     const foto = p.foto_url ? (isEs ? " [tiene foto]" : isEn ? " [has photo]" : " [tem foto]") : "";
     const dur = p.duracao_min ? (isEs ? ` — duración ${p.duracao_min} min` : isEn ? ` — duration ${p.duracao_min} min` : ` — duração ${p.duracao_min} min`) : "";

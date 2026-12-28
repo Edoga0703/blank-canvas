@@ -106,22 +106,23 @@ export async function syncAgentKnowledgeChunks(
   const { companyId, agentId, files } = params;
   if (!companyId || !agentId) return { chunksCount: 0 };
 
-  const { error: deactErr } = await (admin as any)
+  // 1. Capturar IDs activos actuales ANTES de insertar nuevos chunks.
+  // Si falla la inserción a mitad de lote, los chunks previos permanecen intactos (cero pérdida RAG).
+  const { data: prevActiveRows, error: prevErr } = await (admin as any)
     .from("agent_knowledge_chunks")
-    .update({ active: false })
+    .select("id")
     .eq("company_id", companyId)
     .eq("agent_id", agentId)
     .eq("active", true);
 
-  if (deactErr) {
-    throw new Error(`Falha ao desativar chunks antigos: ${deactErr.message}`);
+  if (prevErr) {
+    throw new Error(`No se pudieron leer los chunks RAG actuales: ${prevErr.message}`);
   }
+  const previousActiveIds = (prevActiveRows ?? []).map((r: any) => r.id).filter(Boolean);
 
   const validFiles = (Array.isArray(files) ? files : []).filter(
     (f) => f?.textStatus === "ok" && typeof f?.text === "string" && f.text.trim().length >= 25,
   );
-
-  if (!validFiles.length) return { chunksCount: 0 };
 
   const rows: Array<Record<string, any>> = [];
   for (const file of validFiles) {
@@ -142,14 +143,49 @@ export async function syncAgentKnowledgeChunks(
     });
   }
 
+  // 2. Insertar primero los nuevos chunks (con rollback limpio de los insertados si falla un lote intermedio)
+  const insertedIds: string[] = [];
   const BATCH_SIZE = 50;
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    const { error: insErr } = await (admin as any)
-      .from("agent_knowledge_chunks")
-      .insert(batch);
-    if (insErr) {
-      throw new Error(`Falha ao inserir chunks RAG: ${insErr.message}`);
+  try {
+    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+      const batch = rows.slice(i, i + BATCH_SIZE);
+      const { data: inserted, error: insErr } = await (admin as any)
+        .from("agent_knowledge_chunks")
+        .insert(batch)
+        .select("id");
+      if (insErr) {
+        throw new Error(`No se pudieron insertar chunks RAG: ${insErr.message}`);
+      }
+      for (const r of inserted ?? []) {
+        if (r?.id) insertedIds.push(r.id);
+      }
+    }
+  } catch (err) {
+    if (insertedIds.length > 0) {
+      try {
+        await (admin as any)
+          .from("agent_knowledge_chunks")
+          .update({ active: false })
+          .eq("company_id", companyId)
+          .in("id", insertedIds);
+      } catch {}
+    }
+    throw err;
+  }
+
+  // 3. Desactivar chunks antiguos SOLO cuando toda la nueva versión ya está activa
+  if (previousActiveIds.length > 0) {
+    for (let i = 0; i < previousActiveIds.length; i += 200) {
+      const idBatch = previousActiveIds.slice(i, i + 200);
+      const { error: deactErr } = await (admin as any)
+        .from("agent_knowledge_chunks")
+        .update({ active: false })
+        .eq("company_id", companyId)
+        .eq("agent_id", agentId)
+        .in("id", idBatch);
+      if (deactErr) {
+        throw new Error(`No se pudieron desactivar los chunks anteriores: ${deactErr.message}`);
+      }
     }
   }
 

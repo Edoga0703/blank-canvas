@@ -27,6 +27,7 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
 
         try {
           const MAX_DEBOUNCE_ATTEMPTS = 3;
+          const staleNullLeaseIso = new Date(Date.now() - 2 * 60_000).toISOString();
 
           // 1. Marcar como failed filas huérfanas que ya agotaron reintentos
           await (supabaseAdmin as any)
@@ -41,39 +42,50 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
             .lt("lease_until", nowIso)
             .gte("attempts", MAX_DEBOUNCE_ATTEMPTS);
 
-          // 2. Seleccionar candidatos debouncing vencidos O processing con lease expirado
+          // 2. Seleccionar candidatos debouncing vencidos O processing con lease expirado (o lease_until NULL huérfano >2m)
           const { data: candidates, error: listErr } = await (supabaseAdmin as any)
             .from("ai_message_processing")
             .select(
-              "id,company_id,inbound_message_id,numero,instance_id,channel,provider,external_conversation_id,responder_em_audio,incoming_text,created_at,debounce_until,status,attempts",
+              "id,company_id,inbound_message_id,numero,instance_id,channel,provider,external_conversation_id,responder_em_audio,incoming_text,created_at,debounce_until,status,attempts,lease_until",
             )
             .or(
-              `and(status.eq.debouncing,debounce_until.lte.${nowIso}),and(status.eq.processing,lease_until.lt.${nowIso},attempts.lt.${MAX_DEBOUNCE_ATTEMPTS})`,
+              `and(status.eq.debouncing,debounce_until.lte.${nowIso}),and(status.eq.processing,lease_until.lt.${nowIso},attempts.lt.${MAX_DEBOUNCE_ATTEMPTS}),and(status.eq.processing,lease_until.is.null,created_at.lt.${staleNullLeaseIso},attempts.lt.${MAX_DEBOUNCE_ATTEMPTS})`,
             )
             .order("debounce_until", { ascending: true })
-            .limit(10);
+            .limit(16);
 
           if (listErr) throw listErr;
 
           const startedAt = Date.now();
           const maxTimeMs = 7_500;
+          const MAX_CONCURRENCY = 4;
           let claimedCount = 0;
           let executedCount = 0;
           let skippedCount = 0;
 
           const { processAiResponse } = await import("@/lib/ai-engine.server");
 
+          // Claim up to MAX_CONCURRENCY distinct contacts per tick so burst ad traffic runs concurrently
+          const claimedBatch: Array<{ row: any; expectedAttempts: number }> = [];
+          const seenContactKeys = new Set<string>();
+
           for (const row of candidates || []) {
-            if (Date.now() - startedAt >= maxTimeMs - 1_000) break;
+            if (claimedBatch.length >= MAX_CONCURRENCY) break;
+            if (Date.now() - startedAt >= 2_500) break;
+
+            const contactKey = `${row.company_id}:${row.numero}:${row.instance_id ?? ""}`;
+            if (seenContactKeys.has(contactKey)) continue;
 
             const claimIso = new Date().toISOString();
-            const leaseIso = new Date(Date.now() + 90_000).toISOString();
+            // Lease (150s) strictly exceeds max LLM turn (~65s), preventing concurrent lease steal & double replies
+            const leaseIso = new Date(Date.now() + 150_000).toISOString();
+            const nextAttempts = (row.attempts ?? 0) + 1;
             let claimQuery = (supabaseAdmin as any)
               .from("ai_message_processing")
               .update({
                 status: "processing",
                 lease_until: leaseIso,
-                attempts: (row.attempts ?? 0) + 1,
+                attempts: nextAttempts,
                 updated_at: claimIso,
               })
               .eq("id", row.id)
@@ -81,7 +93,11 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
               .eq("status", row.status);
 
             if (row.status === "processing") {
-              claimQuery = claimQuery.lt("lease_until", claimIso);
+              if (row.lease_until === null) {
+                claimQuery = claimQuery.is("lease_until", null);
+              } else {
+                claimQuery = claimQuery.lt("lease_until", claimIso);
+              }
             } else if (row.status === "debouncing") {
               claimQuery = claimQuery.lte("debounce_until", claimIso);
             }
@@ -95,79 +111,87 @@ export const Route = createFileRoute("/api/public/hooks/process-ai-debounce")({
               continue;
             }
             if (!claimed) continue;
+            seenContactKeys.add(contactKey);
             claimedCount += 1;
-
-            try {
-              let latestQuery = (supabaseAdmin as any)
-                .from("ai_message_processing")
-                .select("id, created_at")
-                .eq("company_id", row.company_id)
-                .eq("numero", row.numero);
-
-              if (row.instance_id) {
-                latestQuery = latestQuery.eq("instance_id", row.instance_id);
-              } else {
-                latestQuery = latestQuery.is("instance_id", null);
-              }
-
-              const { data: latestRow } = await latestQuery
-                .order("created_at", { ascending: false })
-                .limit(1)
-                .maybeSingle();
-
-              const isSuperseded = Boolean(
-                latestRow &&
-                  latestRow.id !== row.id &&
-                  new Date(latestRow.created_at).getTime() >= new Date(row.created_at).getTime(),
-              );
-
-              if (isSuperseded) {
-                await (supabaseAdmin as any)
-                  .from("ai_message_processing")
-                  .update({
-                    status: "skipped",
-                    error_message: "superseded_by_newer_message",
-                    lease_until: null,
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq("id", row.id)
-                  .eq("company_id", row.company_id);
-                skippedCount += 1;
-                continue;
-              }
-
-              await processAiResponse(
-                row.company_id,
-                row.numero,
-                row.incoming_text || "",
-                row.inbound_message_id,
-                {
-                  responderEmAudio: Boolean(row.responder_em_audio),
-                  channel: row.channel ?? null,
-                  provider: row.provider ?? null,
-                  instanceId: row.instance_id ?? null,
-                  externalConversationId: row.external_conversation_id ?? row.numero,
-                  skipDebounce: true,
-                  existingProcessingId: row.id,
-                },
-              );
-              executedCount += 1;
-            } catch (procErr: any) {
-              console.error("[process-ai-debounce] process error:", procErr?.message);
-              try {
-                await (supabaseAdmin as any)
-                  .from("ai_message_processing")
-                  .update({
-                    status: "failed",
-                    error_message: String(procErr?.message || procErr).slice(0, 500),
-                    lease_until: null,
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq("id", row.id)
-                  .eq("company_id", row.company_id);
-              } catch {}
-            }
+            claimedBatch.push({ row, expectedAttempts: nextAttempts });
           }
+
+          await Promise.allSettled(
+            claimedBatch.map(async ({ row, expectedAttempts }) => {
+              if (Date.now() - startedAt >= maxTimeMs) return;
+              try {
+                let latestQuery = (supabaseAdmin as any)
+                  .from("ai_message_processing")
+                  .select("id, created_at")
+                  .eq("company_id", row.company_id)
+                  .eq("numero", row.numero);
+
+                if (row.instance_id) {
+                  latestQuery = latestQuery.eq("instance_id", row.instance_id);
+                } else {
+                  latestQuery = latestQuery.is("instance_id", null);
+                }
+
+                const { data: latestRow } = await latestQuery
+                  .order("created_at", { ascending: false })
+                  .limit(1)
+                  .maybeSingle();
+
+                const isSuperseded = Boolean(
+                  latestRow &&
+                    latestRow.id !== row.id &&
+                    new Date(latestRow.created_at).getTime() >= new Date(row.created_at).getTime(),
+                );
+
+                if (isSuperseded) {
+                  await (supabaseAdmin as any)
+                    .from("ai_message_processing")
+                    .update({
+                      status: "skipped",
+                      error_message: "superseded_by_newer_message",
+                      lease_until: null,
+                      updated_at: new Date().toISOString(),
+                    })
+                    .eq("id", row.id)
+                    .eq("company_id", row.company_id);
+                  skippedCount += 1;
+                  return;
+                }
+
+                await processAiResponse(
+                  row.company_id,
+                  row.numero,
+                  row.incoming_text || "",
+                  row.inbound_message_id,
+                  {
+                    responderEmAudio: Boolean(row.responder_em_audio),
+                    channel: row.channel ?? null,
+                    provider: row.provider ?? null,
+                    instanceId: row.instance_id ?? null,
+                    externalConversationId: row.external_conversation_id ?? row.numero,
+                    skipDebounce: true,
+                    existingProcessingId: row.id,
+                    expectedAttempts,
+                  },
+                );
+                executedCount += 1;
+              } catch (procErr: any) {
+                console.error("[process-ai-debounce] process error:", procErr?.message);
+                try {
+                  await (supabaseAdmin as any)
+                    .from("ai_message_processing")
+                    .update({
+                      status: "failed",
+                      error_message: String(procErr?.message || procErr).slice(0, 500),
+                      lease_until: null,
+                      updated_at: new Date().toISOString(),
+                    })
+                    .eq("id", row.id)
+                    .eq("company_id", row.company_id);
+                } catch {}
+              }
+            }),
+          );
 
           return Response.json({
             ok: true,

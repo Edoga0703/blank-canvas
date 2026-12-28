@@ -179,6 +179,8 @@ export const saveGoal = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     
     // Check if user is admin/owner
     const { data: membership } = await context.supabase
@@ -260,6 +262,8 @@ export const updateSale = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { getUserEffectivePermissions } = await import("./permissions.server");
     const perms = await getUserEffectivePermissions(context.supabase, companyId, context.userId);
     const isPrivileged = perms.isSuperAdmin || perms.role === "owner" || perms.role === "admin";
@@ -278,19 +282,21 @@ export const updateSale = createServerFn({ method: "POST" })
     }
 
     const { id, ...patch } = data;
-    if (patch.owner_id !== undefined && patch.owner_id !== null && patch.owner_id !== existingSale.owner_id) {
+    if (patch.owner_id !== undefined && patch.owner_id !== existingSale.owner_id) {
       if (!isPrivileged) {
         throw new Error("Apenas administradores podem reatribuir o vendedor da venda.");
       }
-      const { data: targetMember } = await (context.supabase as any)
-        .from("company_user")
-        .select("user_id")
-        .eq("company_id", companyId)
-        .eq("user_id", patch.owner_id)
-        .eq("ativo", true)
-        .maybeSingle();
-      if (!targetMember) {
-        throw new Error("Vendedor informado não pertence a esta empresa.");
+      if (patch.owner_id !== null) {
+        const { data: targetMember } = await (context.supabase as any)
+          .from("company_user")
+          .select("user_id")
+          .eq("company_id", companyId)
+          .eq("user_id", patch.owner_id)
+          .eq("ativo", true)
+          .maybeSingle();
+        if (!targetMember) {
+          throw new Error("Vendedor informado não pertence a esta empresa.");
+        }
       }
     }
 
@@ -309,6 +315,8 @@ export const deleteSale = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
     const companyId = await resolveCompanyIdCached(context.supabase, context.userId);
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { getUserEffectivePermissions } = await import("./permissions.server");
     const perms = await getUserEffectivePermissions(context.supabase, companyId, context.userId);
     const isPrivileged = perms.isSuperAdmin || perms.role === "owner" || perms.role === "admin";

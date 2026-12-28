@@ -1,6 +1,6 @@
 import { getActiveInstance, getActiveInstanceForContact, waSendText } from "./wa-dispatch.server";
 
-const TIME_BUDGET_MS = 18_000;
+const TIME_BUDGET_MS = 7_500;
 const TRANSIENT_ERROR_RE =
   /desconectad|nenhuma conex[aã]o ativa|timeout|timed out|abort|econnreset|enotfound|fetch failed|network|502|503|504|429/i;
 
@@ -24,6 +24,7 @@ export async function executeAgendamentosDispatch() {
     .eq("status", "pendente")
     .eq("tipo", "mensagem")
     .lte("agendado_para", nowIso)
+    .order("agendado_para", { ascending: true })
     .limit(50);
   if (error) throw error;
 
@@ -47,6 +48,17 @@ export async function executeAgendamentosDispatch() {
     if (!claimed) continue;
 
     try {
+      const { companyCanWrite } = await import("@/lib/billing/access.server");
+      if (!(await companyCanWrite(row.company_id))) {
+        await (supabaseAdmin as any)
+          .from("mensagem_agendada")
+          .update({ status: "erro", erro: "Empresa con suscripción inactiva o bloqueada.", updated_at: new Date().toISOString() })
+          .eq("id", row.id)
+          .eq("company_id", row.company_id);
+        results.push({ id: row.id, status: "billing_blocked" });
+        continue;
+      }
+
       // Compliance: bloquear envío si el destinatario figura en opt-out o blocklist (incluyendo variantes BR)
       const { phoneVariants } = await import("@/lib/br-phone");
       const rawNum = String(row.numero || "").trim();

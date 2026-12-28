@@ -519,16 +519,17 @@ export async function syncMetaChannel(admin: Admin, instance: MetaInstance, opti
   return result;
 }
 
-const META_SYNC_TIME_BUDGET_MS = 18_000;
+const META_SYNC_TIME_BUDGET_MS = 10_000;
 
 export async function syncMetaChannels(admin: Admin, options?: { full?: boolean; limit?: number }) {
   const startedAt = Date.now();
   const { data: instances, error } = await admin
     .from("whatsapp_instances")
-    .select("id,company_id,user_id,instance_name,instance_token,provider,phone_number_id")
+    .select("id,company_id,user_id,instance_name,instance_token,provider,phone_number_id,updated_at")
     .in("provider", ["meta_instagram", "meta_messenger"])
     .eq("status", "connected")
     .not("instance_token", "is", null)
+    .order("updated_at", { ascending: true, nullsFirst: true })
     .limit(options?.limit ?? 50);
   if (error) throw error;
   const results: SyncResult[] = [];
@@ -536,7 +537,13 @@ export async function syncMetaChannels(admin: Admin, options?: { full?: boolean;
     if (results.length > 0 && Date.now() - startedAt > META_SYNC_TIME_BUDGET_MS) {
       break;
     }
-    results.push(await syncMetaChannel(admin, instance as MetaInstance, options));
+    const r = await syncMetaChannel(admin, instance as MetaInstance, options);
+    results.push(r);
+    // Advance round-robin cursor so subsequent ticks serve other tenants instead of starving them
+    await admin
+      .from("whatsapp_instances")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", instance.id);
   }
   return results;
 }

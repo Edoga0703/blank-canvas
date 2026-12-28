@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { saveGoal } from "@/lib/comercial.functions";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ export function MetaDialog({
   const [valor, setValor] = useState("");
   const [yearMonth, setYearMonth] = useState(currentYearMonth());
   const [saving, setSaving] = useState(false);
+  const saveGoalFn = useServerFn(saveGoal);
   const { t, tr, currencySymbol } = useLanguage();
 
   useEffect(() => {
@@ -77,16 +79,13 @@ export function MetaDialog({
     }
     setSaving(true);
     try {
-      const { error } = await supabase.from("crm_goals").upsert(
-        {
-          company_id: companyId,
-          user_id: userId === "geral" ? null : userId,
-          year_month: yearMonth,
-          value_cents: cents,
-        } as any,
-        { onConflict: "company_id,user_id,year_month" },
-      );
-      if (error) throw error;
+      await saveGoalFn({
+        data: {
+          userId: userId === "geral" ? null : userId,
+          yearMonth,
+          valueCents: cents,
+        },
+      });
       toast.success(tr("Meta guardada", "Meta salva", "Goal saved"));
       onOpenChange(false);
       onSaved();

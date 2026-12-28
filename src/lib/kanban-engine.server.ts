@@ -248,8 +248,45 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
     dias_sem_resposta: diasSemResposta,
   };
 
+  const mediaUrl = String(stage.mensagem_midia_url || "").trim();
+  const mediaType = stage.mensagem_midia_tipo as "image" | "video" | "audio" | "document" | null;
+  const willUseAi = stage.mensagem_tipo === "ia_leve" && Boolean(cleanStagePrompt);
+  if (!willUseAi && !stage.mensagem_texto && (!mediaUrl || !mediaType)) {
+    return { id: card.id, status: "sem_mensagem" };
+  }
+
+  // Verificar suscripción activa (y saldo de créditos si usa IA) antes de reclamar o llamar al LLM
+  const { companyCanWrite } = await import("@/lib/billing/access.server");
+  if (!(await companyCanWrite(card.company_id))) {
+    return { id: card.id, status: "billing_blocked" };
+  }
+  if (willUseAi) {
+    const { data: compCred } = await (admin as any)
+      .from("company")
+      .select("creditos_saldo")
+      .eq("id", card.company_id)
+      .maybeSingle();
+    if (Number(compCred?.creditos_saldo ?? 0) <= 0) {
+      return { id: card.id, status: "sem_creditos" };
+    }
+  }
+
+  // Claim atómico (CAS) sobre regua_ultimo_disparo_em ANTES de llamar al LLM para impedir doble gasto/disparo concurrente
+  const claimDisparoIso = new Date().toISOString();
+  const prevDisparoEm = card.regua_ultimo_disparo_em ?? null;
+  let claimCardQ = admin
+    .from("crm_cards")
+    .update({ regua_ultimo_disparo_em: claimDisparoIso } as any)
+    .eq("id", card.id)
+    .eq("company_id", card.company_id);
+  claimCardQ = prevDisparoEm
+    ? claimCardQ.eq("regua_ultimo_disparo_em", prevDisparoEm)
+    : claimCardQ.is("regua_ultimo_disparo_em", null);
+  const { data: claimedCard } = await claimCardQ.select("id").maybeSingle();
+  if (!claimedCard) return { id: card.id, status: "ja_enviado" };
+
   let texto = "";
-  if (stage.mensagem_tipo === "ia_leve" && cleanStagePrompt) {
+  if (willUseAi) {
     const [{ lovableAiChat }, { resolveCompanyAiLanguage, pickByAiLang }] = await Promise.all([
       import("./lovable-ai.server"),
       import("./ai-language.server"),
@@ -270,6 +307,8 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
         temperature: 0.35,
         maxTokens: 320,
         reasoningEffort: "low",
+        timeoutMs: 20_000,
+        poolMaxWaitMs: 10_000,
         telemetry: {
           companyId: card.company_id,
           feature: "kanban_regua_ai",
@@ -281,25 +320,9 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
     texto = renderTemplate(stage.mensagem_texto, vars);
   }
 
-  const mediaUrl = String(stage.mensagem_midia_url || "").trim();
-  const mediaType = stage.mensagem_midia_tipo as "image" | "video" | "audio" | "document" | null;
   if (!texto && (!mediaUrl || !mediaType)) {
     return { id: card.id, status: "sem_mensagem" };
   }
-
-  // Claim atómico (CAS) sobre regua_ultimo_disparo_em para impedir doble disparo concurrente
-  const claimDisparoIso = new Date().toISOString();
-  const prevDisparoEm = card.regua_ultimo_disparo_em ?? null;
-  let claimCardQ = admin
-    .from("crm_cards")
-    .update({ regua_ultimo_disparo_em: claimDisparoIso } as any)
-    .eq("id", card.id)
-    .eq("company_id", card.company_id);
-  claimCardQ = prevDisparoEm
-    ? claimCardQ.eq("regua_ultimo_disparo_em", prevDisparoEm)
-    : claimCardQ.is("regua_ultimo_disparo_em", null);
-  const { data: claimedCard } = await claimCardQ.select("id").maybeSingle();
-  if (!claimedCard) return { id: card.id, status: "ja_enviado" };
 
   const { extractWhatsappMessageId } = await import("@/lib/whatsapp-helpers");
   let signedMediaUrl = mediaUrl;
@@ -397,32 +420,37 @@ async function processKanbanReguaCard(admin: Admin, card: KanbanCardRow): Promis
 }
 
 /** Cron: processa cards prontos para disparo. */
-const KANBAN_REGUAS_TIME_BUDGET_MS = 18_000;
+const KANBAN_REGUAS_TIME_BUDGET_MS = 7_500;
 
 export async function processKanbanReguas(
   admin: Admin,
 ): Promise<{ processed: number; timeBudgetReached?: boolean; results: any[] }> {
   const startedAt = Date.now();
-  // Cards com régua ativa (limite pra não estourar)
-  // Só etapas com régua ativa entram na fila — evita gastar o limite do lote
-  // com cards parados em etapas sem automação (bug: leads novos nunca eram alcançados).
   const { data: activeStages } = await admin
     .from("crm_stage")
     .select("id")
-    .eq("regua_ativa", true);
+    .eq("regua_ativa", true)
+    .limit(500);
   const stageIds = (activeStages ?? []).map((s: any) => s.id);
   if (!stageIds.length) return { processed: 0, timeBudgetReached: false, results: [] };
 
-  const { data: cards, error } = await admin
-    .from("crm_cards")
-    .select("id, company_id, user_id, owner_id, numero, nome, valor, stage_id, entrou_stage_em, regua_ultimo_disparo_em")
-    .eq("regua_status", "ativa")
-    .in("stage_id", stageIds)
-    // Prioriza quem ainda não recebeu nada e quem entrou há mais tempo.
-    .order("regua_ultimo_disparo_em", { ascending: true, nullsFirst: true })
-    .order("entrou_stage_em", { ascending: true })
-    .limit(500);
-  if (error) throw error;
+  // Chunk stageIds (máx 100 por consulta) para evitar estourar limite de URL PostgREST em escala multi-tenant
+  const cards: any[] = [];
+  const STAGE_CHUNK = 100;
+  for (let i = 0; i < stageIds.length && cards.length < 250; i += STAGE_CHUNK) {
+    const chunk = stageIds.slice(i, i + STAGE_CHUNK);
+    const { data: chunkCards, error } = await admin
+      .from("crm_cards")
+      .select("id, company_id, user_id, owner_id, numero, nome, valor, stage_id, entrou_stage_em, regua_ultimo_disparo_em")
+      .eq("regua_status", "ativa")
+      .is("archived_at", null)
+      .in("stage_id", chunk)
+      .order("regua_ultimo_disparo_em", { ascending: true, nullsFirst: true })
+      .order("entrou_stage_em", { ascending: true })
+      .limit(250 - cards.length);
+    if (error) throw error;
+    if (chunkCards?.length) cards.push(...chunkCards);
+  }
 
   const results: any[] = [];
   let timeBudgetReached = false;

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { fetchAndProcessMetaLead } from "@/lib/meta-leads.server";
 
+const META_LEAD_DELIVERIES_BUDGET_MS = 7_500;
+
 export async function processMetaLeadDeliveries(limit = 3): Promise<number> {
+  const startedAt = Date.now();
   const nowIso = new Date().toISOString();
   const { data: rows, error: listErr } = await (supabaseAdmin as any)
     .from("meta_lead_deliveries")
@@ -12,6 +15,7 @@ export async function processMetaLeadDeliveries(limit = 3): Promise<number> {
   if (listErr) throw listErr;
   let processed = 0;
   for (const row of rows || []) {
+    if (processed > 0 && Date.now() - startedAt > META_LEAD_DELIVERIES_BUDGET_MS) break;
     const owner = randomUUID();
     const { data: claimed, error: claimErr } = await (supabaseAdmin as any)
       .from("meta_lead_deliveries")

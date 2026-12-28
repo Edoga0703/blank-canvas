@@ -281,7 +281,7 @@ export function ProdutoEditDialog({
                       
                       {isPrimary && (
                         <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[9px] font-bold px-1.5 py-0.5 rounded shadow flex items-center gap-0.5">
-                          <Star className="size-2.5 fill-current" /> Capa
+                          <Star className="size-2.5 fill-current" /> {tr("Portada", "Capa", "Cover")}
                         </span>
                       )}
 
@@ -290,7 +290,7 @@ export function ProdutoEditDialog({
                           <button
                             type="button"
                             onClick={() => handleSetPrincipal(url)}
-                            title="Tornar foto de capa"
+                            title={tr("Establecer como portada", "Tornar foto de capa", "Set as cover photo")}
                             className="size-7 rounded-full bg-background/90 text-foreground hover:bg-primary hover:text-white grid place-items-center transition"
                           >
                             <Star className="size-3.5" />
@@ -299,7 +299,7 @@ export function ProdutoEditDialog({
                         <button
                           type="button"
                           onClick={() => handleRemoveFoto(url)}
-                          title="Remover foto"
+                          title={tr("Eliminar foto", "Remover foto", "Remove photo")}
                           className="size-7 rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90 grid place-items-center transition"
                         >
                           <X className="size-3.5" />

@@ -940,10 +940,10 @@ export async function ingestMessagingEvent(request: IngestRequest) {
 
   if (insertError) {
     if (insertError.code === "23505") {
-      // Evento ya existe: consultar su estado para decidir si reintentar
+      // Evento ya existe: consultar su estado + received_at para evitar doble ejecución concurrente en vuelo
       const { data: existingEvent } = await (supabaseAdmin as any)
         .from("messaging_inbox_events")
-        .select("id, status")
+        .select("id, status, received_at")
         .eq("provider", request.provider)
         .eq("external_event_id", request.externalEventId)
         .maybeSingle();
@@ -957,12 +957,27 @@ export async function ingestMessagingEvent(request: IngestRequest) {
         return { ok: true, duplicate: true, processed: 0 };
       }
 
-      // Si estaba en 'failed' o 'received' pendiente, REPROCESARLO
-      inboxEventId = existingEvent.id;
-      await (supabaseAdmin as any)
+      const IN_FLIGHT_LEASE_MS = 60_000;
+      const nowIso = new Date().toISOString();
+      const staleIso = new Date(Date.now() - IN_FLIGHT_LEASE_MS).toISOString();
+      const receivedMs = existingEvent.received_at ? Date.parse(existingEvent.received_at) : 0;
+      if (existingEvent.status === "received" && receivedMs > 0 && Date.now() - receivedMs < IN_FLIGHT_LEASE_MS) {
+        return { ok: true, duplicate: true, processed: 0 };
+      }
+
+      // Reclamación atómica CAS: solo un worker puede reabrir una fila 'failed' o 'received' expirada (>60s)
+      const { data: reclaimed } = await (supabaseAdmin as any)
         .from("messaging_inbox_events")
-        .update({ status: "received", error_message: null })
-        .eq("id", inboxEventId);
+        .update({ status: "received", received_at: nowIso, error_message: null })
+        .eq("id", existingEvent.id)
+        .or(`status.eq.failed,and(status.eq.received,received_at.lt.${staleIso}),and(status.eq.received,received_at.is.null)`)
+        .select("id")
+        .maybeSingle();
+
+      if (!reclaimed) {
+        return { ok: true, duplicate: true, processed: 0 };
+      }
+      inboxEventId = reclaimed.id;
     } else {
       throw new Error(`No se pudo registrar el evento: ${insertError.message}`);
     }

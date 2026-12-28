@@ -9,11 +9,15 @@ export const Route = createFileRoute("/api/public/hooks/process-kanban-reguas")(
         const _cronDeny = assertCronRequest(request);
         if (_cronDeny) return _cronDeny;
         try {
+          const startedAt = Date.now();
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const { processKanbanReguas } = await import("@/lib/kanban-engine.server");
           const r = await processKanbanReguas(supabaseAdmin);
-          const { analyzePendingCompanyLeads } = await import("@/lib/crm-lead-analyzer.server");
-          const auditBatch = await analyzePendingCompanyLeads(null, 10);
+          let auditBatch: any = { skipped: true, reason: "time_budget" };
+          if (!r.timeBudgetReached && Date.now() - startedAt < 4_500) {
+            const { analyzePendingCompanyLeads } = await import("@/lib/crm-lead-analyzer.server");
+            auditBatch = await analyzePendingCompanyLeads(null, 3);
+          }
           return new Response(JSON.stringify({ ok: true, ...r, auditBatch }), {
             headers: { "Content-Type": "application/json" },
           });

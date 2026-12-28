@@ -138,18 +138,31 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const eventProvider = `meta_${channel}`;
           const { data: previous } = await (supabaseAdmin as any).from("messaging_inbox_events")
-            .select("id,status")
+            .select("id,status,received_at")
             .eq("provider", eventProvider)
             .eq("external_event_id", receivedEventId)
             .maybeSingle();
-          if (previous?.status === "processed") return new Response("duplicate", { status: 200 });
-          const inboxPayload: any = { external_event_id: receivedEventId, provider: eventProvider, raw_payload: payload, status: "received", received_at: new Date().toISOString(), processed_at: null, error_message: null };
+          if (previous?.status === "processed" || previous?.status === "ignored") {
+            return new Response("duplicate", { status: 200 });
+          }
+          const IN_FLIGHT_LEASE_MS = 60_000;
+          const nowIso = new Date().toISOString();
+          const staleIso = new Date(Date.now() - IN_FLIGHT_LEASE_MS).toISOString();
+          const inboxPayload: any = { external_event_id: receivedEventId, provider: eventProvider, raw_payload: payload, status: "received", received_at: nowIso, processed_at: null, error_message: null };
           if (previous?.id) {
-            const { error: inboxUpdateError } = await (supabaseAdmin as any)
+            const prevMs = previous.received_at ? Date.parse(previous.received_at) : 0;
+            if (previous.status === "received" && prevMs > 0 && Date.now() - prevMs < IN_FLIGHT_LEASE_MS) {
+              return new Response("duplicate", { status: 200 });
+            }
+            const { data: reclaimed, error: inboxUpdateError } = await (supabaseAdmin as any)
               .from("messaging_inbox_events")
               .update(inboxPayload)
-              .eq("id", previous.id);
+              .eq("id", previous.id)
+              .or(`status.eq.failed,and(status.eq.received,received_at.lt.${staleIso}),and(status.eq.received,received_at.is.null)`)
+              .select("id")
+              .maybeSingle();
             if (inboxUpdateError) throw new Error(`Falha ao reabrir evento Meta: ${inboxUpdateError.message}`);
+            if (!reclaimed) return new Response("duplicate", { status: 200 });
           } else {
             const { error: inboxInsertError } = await (supabaseAdmin as any)
               .from("messaging_inbox_events")
@@ -163,6 +176,8 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
             }
           }
 
+          const webhookStartedAt = Date.now();
+          const META_WEBHOOK_BUDGET_MS = 14_000;
           const publicOrigin = (process.env["PUBLIC_APP_URL"] || process.env["APP_URL"] || new URL(request.url).origin).replace(/\/+$/, "");
           let normalizedCount = 0;
           let companyId: string | null = null;
@@ -180,9 +195,14 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
             : [];
 
           for (const entry of entries) {
+            if (Date.now() - webhookStartedAt > META_WEBHOOK_BUDGET_MS) {
+              console.warn("[meta-webhook] Time budget reached; stopping early to avoid Worker timeout");
+              break;
+            }
             const messaging = [...(entry?.messaging ?? []), ...(entry?.standby ?? [])].map((ev: any) => ({ ev, field: "messaging", value: ev }));
             const changes = (entry?.changes ?? []).map((change: any) => ({ ev: change, field: String(change?.field ?? "change"), value: change?.value ?? {} }));
             for (const item of [...messaging, ...changes]) {
+              if (Date.now() - webhookStartedAt > META_WEBHOOK_BUDGET_MS) break;
               const ev = item.ev;
               const value = item.value ?? {};
               const isEcho = ev?.message?.is_echo === true;

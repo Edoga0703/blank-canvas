@@ -155,21 +155,22 @@ export async function reconcileSocialAccounts(admin: Admin, companyId: string): 
         warnings.push(`${inst.display_name ?? inst.instance_name}: ${c.kind} — ${c.message}`);
       }
     }
-    const row = {
+    const row: Record<string, any> = {
       company_id: companyId,
       instance_id: inst.id,
       network,
       provider: inst.provider,
       external_id: inst.phone_number_id,
-      page_id: pageId,
       ig_user_id: network === "instagram" ? inst.phone_number_id : null,
-      username,
       display_name: inst.display_name,
-      picture_url: picture,
       capabilities,
       status: inst.status === "expired" ? "expired" : "active",
       updated_at: new Date().toISOString(),
     };
+    // Solo sobrescribir metadatos cuando Graph respondió con valores reales (evita borrar datos en fallos transitorios)
+    if (pageId !== null) row.page_id = pageId;
+    if (username !== null) row.username = username;
+    if (picture !== null) row.picture_url = picture;
     const { error: upErr } = await admin.from("meta_social_accounts").upsert(row, { onConflict: "company_id,network,external_id" });
     if (upErr) {
       if (/does not exist|schema cache/i.test(upErr.message)) throw new Error("As tabelas do histórico Meta ainda não foram criadas no banco. Aplique o SQL da fase 1.");
@@ -1156,13 +1157,13 @@ export async function captureStoriesForAccount(admin: Admin, account: SocialAcco
 }
 
 /** Ejecución cron: un solo run a la vez, por lotes, registrando el resultado. */
-const STORIES_CRON_TIME_BUDGET_MS = 18_000;
+const STORIES_CRON_TIME_BUDGET_MS = 10_000;
 
 export async function runStoriesCron(admin: Admin, options: { batchSize?: number } = {}) {
   const startedAt = Date.now();
-  // Libera bloqueos huérfanos (> 20 min).
+  // Libera bloqueos huérfanos (> 3 min).
   await admin.from("meta_stories_sync_runs").update({ status: "stale", finished_at: new Date().toISOString() })
-    .eq("status", "running").lt("started_at", new Date(Date.now() - 20 * 60_000).toISOString());
+    .eq("status", "running").lt("started_at", new Date(Date.now() - 3 * 60_000).toISOString());
   const { data: run, error: lockErr } = await admin.from("meta_stories_sync_runs").insert({ status: "running" }).select("id").single();
   if (lockErr) {
     if (/duplicate key|unique/i.test(lockErr.message)) return { ok: true, skipped: "Outra captura de Stories já está em andamento." };
@@ -1183,8 +1184,13 @@ export async function runStoriesCron(admin: Admin, options: { batchSize?: number
         break;
       }
       const token = await tokenFor(admin, account);
-      if (!token) { errors.push({ accountId: account.id, kind: "token_expired", message: "sem token" }); continue; }
+      if (!token) {
+        errors.push({ accountId: account.id, kind: "token_expired", message: "sem token" });
+        await admin.from("meta_social_accounts").update({ last_synced_at: new Date().toISOString() }).eq("id", account.id);
+        continue;
+      }
       const r = await captureStoriesForAccount(admin, account, token);
+      await admin.from("meta_social_accounts").update({ last_synced_at: new Date().toISOString() }).eq("id", account.id);
       totals.accounts_processed += 1;
       totals.stories_found += r.found; totals.created += r.created; totals.updated += r.updated; totals.snapshots += r.snapshots; totals.archived += r.archived;
       if (r.error) errors.push({ accountId: account.id, kind: r.errorKind, message: r.error });

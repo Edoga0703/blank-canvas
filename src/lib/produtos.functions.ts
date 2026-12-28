@@ -71,6 +71,8 @@ export const saveProduto = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const nomeClean = (typeof data.nome === "string" ? data.nome : "").trim().slice(0, 200);
     if (!nomeClean) throw new Error("El nombre del ítem es obligatorio.");
     // Evitar duplicados exactos por nombre dentro de la misma empresa
@@ -149,6 +151,8 @@ export const deleteProduto = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { error } = await supabase.from("produto").delete().eq("id", id).eq("company_id", companyId);
     if (error) throw error;
     return { ok: true };
@@ -235,6 +239,8 @@ export const migrateCatalogMediaToR2 = createServerFn({ method: "POST" })
     const companyId = await resolveCompanyId(supabase, userId);
     const { assertPermission } = await import("./permissions.server");
     await assertPermission(supabase, companyId, userId, "catalogo.manage", "Sem permissão para gerenciar o catálogo.");
+    const { assertCompanyCanWrite } = await import("./billing/access.server");
+    await assertCompanyCanWrite(companyId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { storeMediaObject, buildCatalogMediaUrl } = await import("@/lib/storage/r2.server");
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");

@@ -132,7 +132,10 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
     await assertCompanyCanWrite(companyId);
     const { data: card } = await context.supabase.from("crm_cards")
       .select("id,owner_id,department_id,primeiro_contato_em")
-      .eq("company_id", companyId).eq("numero", data.numero).maybeSingle();
+      .eq("company_id", companyId).eq("numero", data.numero)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
     const { error } = await context.supabase.from("atendimento_relatorio").insert({
       company_id: companyId,
       card_id: card?.id ?? null,
@@ -158,17 +161,27 @@ export const salvarRelatorioAtendimento = createServerFn({ method: "POST" })
 
 export const listarRelatoriosAtendimento = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null }) => ({
+  .inputValidator((d: { de: string; ate: string; atendenteId?: string | null; situacao?: string | null; tzOffsetMin?: number | null }) => ({
     de: typeof d?.de === "string" ? d.de.trim().slice(0, 16) : "",
     ate: typeof d?.ate === "string" ? d.ate.trim().slice(0, 16) : "",
     atendenteId: typeof d?.atendenteId === "string" ? d.atendenteId.trim().slice(0, 64) || null : null,
     situacao: d?.situacao === "resolvido" || d?.situacao === "pendente" || d?.situacao === "em_atendimento" || d?.situacao === "aguardando" ? d.situacao : null,
+    tzOffsetMin:
+      typeof d?.tzOffsetMin === "number" && Number.isFinite(d.tzOffsetMin)
+        ? Math.max(-840, Math.min(840, Math.trunc(d.tzOffsetMin)))
+        : 0,
   }))
   .handler(async ({ context, data }) => {
-    const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "relatorios.view");
     const de = assertIsoDay(data?.de, "de");
     const ate = assertIsoDay(data?.ate, "ate");
+    const tzMs = (data.tzOffsetMin ?? 0) * 60_000;
+    const [y1, m1, d1] = de.split("-").map(Number);
+    const [y2, m2, d2] = ate.split("-").map(Number);
+    const inicio = new Date(Date.UTC(y1, m1 - 1, d1, 0, 0, 0, 0) + tzMs).toISOString();
+    const fim = new Date(Date.UTC(y2, m2 - 1, d2, 23, 59, 59, 999) + tzMs).toISOString();
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [rows, { data: members }, { data: departments }] = await Promise.all([
       fetchPagedRows<any>(
@@ -177,8 +190,8 @@ export const listarRelatoriosAtendimento = createServerFn({ method: "POST" })
             .from("atendimento_relatorio")
             .select("*")
             .eq("company_id", companyId)
-            .gte("finalizado_em", `${de}T00:00:00.000Z`)
-            .lte("finalizado_em", `${ate}T23:59:59.999Z`);
+            .gte("finalizado_em", inicio)
+            .lte("finalizado_em", fim);
           if (data.atendenteId) q = q.eq("atendente_id", data.atendenteId);
           if (data.situacao) q = q.eq("situacao", data.situacao);
           return q
@@ -233,8 +246,9 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
         : 0,
   }))
   .handler(async ({ context, data }) => {
-    const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "relatorios.view");
     const de = assertIsoDay(data?.de, "de");
     const ate = assertIsoDay(data?.ate, "ate");
     const tzMs = (data.tzOffsetMin ?? 0) * 60_000;
@@ -244,7 +258,7 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
     const fim = new Date(Date.UTC(y2, m2 - 1, d2, 23, 59, 59, 999) + tzMs).toISOString();
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
-    const [cards, { data: relatorios }, { data: analises }, { data: members }, { data: departments }] = await Promise.all([
+    const [cards, relatorios, { data: members }, { data: departments }] = await Promise.all([
       fetchPagedRows<any>(
         () =>
           context.supabase
@@ -257,12 +271,34 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
             .order("id", { ascending: true }),
         { maxRows: 50_000, pageSize: 1000 },
       ),
-      context.supabase.from("atendimento_relatorio").select("*").eq("company_id", companyId)
-        .gte("finalizado_em", inicio).lte("finalizado_em", fim).order("finalizado_em", { ascending: false }),
-      context.supabase.from("atendimento_live_analise").select("*").eq("company_id", companyId),
+      fetchPagedRows<any>(
+        () =>
+          context.supabase
+            .from("atendimento_relatorio")
+            .select("*")
+            .eq("company_id", companyId)
+            .gte("finalizado_em", inicio)
+            .lte("finalizado_em", fim)
+            .order("finalizado_em", { ascending: false })
+            .order("id", { ascending: false }),
+        { maxRows: 20_000, pageSize: 1000 },
+      ),
       context.supabase.from("company_user").select("user_id").eq("company_id", companyId).eq("ativo", true),
       context.supabase.from("department").select("id,nome").eq("company_id", companyId),
     ]);
+
+    // Consultar atendimento_live_analise por lotes de números dos cards do período (evita truncamiento de 1,000 filas)
+    const uniqueCardNums = Array.from(new Set((cards ?? []).map((c: any) => c.numero).filter(Boolean)));
+    const analises: any[] = [];
+    for (let i = 0; i < uniqueCardNums.length; i += 200) {
+      const slice = uniqueCardNums.slice(i, i + 200);
+      const { data: chunkAnalises } = await context.supabase
+        .from("atendimento_live_analise")
+        .select("*")
+        .eq("company_id", companyId)
+        .in("numero", slice);
+      if (chunkAnalises?.length) analises.push(...chunkAnalises);
+    }
 
     const ids = (members ?? []).map((m: any) => m.user_id).filter(Boolean);
     const { data: perfis } = ids.length
@@ -318,32 +354,51 @@ export const panoramaAtendimentos = createServerFn({ method: "POST" })
 
 export const analisarAtendimentosAtivos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { de?: string; ate?: string; offset?: number; limite?: number; somentePendentes?: boolean }) => ({
+  .inputValidator((d: { de?: string; ate?: string; offset?: number; limite?: number; somentePendentes?: boolean; tzOffsetMin?: number | null }) => ({
     de: typeof d?.de === "string" ? d.de.trim().slice(0, 16) || undefined : undefined,
     ate: typeof d?.ate === "string" ? d.ate.trim().slice(0, 16) || undefined : undefined,
     offset: Number.isFinite(Number(d?.offset)) ? Math.min(Math.max(Math.floor(Number(d?.offset)), 0), 100000) : 0,
     limite: Number.isFinite(Number(d?.limite ?? 10)) ? Math.min(Math.max(Math.floor(Number(d?.limite ?? 10)), 1), 20) : 10,
     somentePendentes: d?.somentePendentes === false ? false : true,
+    tzOffsetMin:
+      typeof d?.tzOffsetMin === "number" && Number.isFinite(d.tzOffsetMin)
+        ? Math.max(-840, Math.min(840, Math.trunc(d.tzOffsetMin)))
+        : 0,
   }))
   .handler(async ({ context, data }) => {
-    const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "relatorios.view");
     const { assertCompanyCanUseAi } = await import("./billing/access.server");
     await assertCompanyCanUseAi(companyId);
     const limite = Number.isFinite(Number(data?.limite ?? 10)) ? Math.min(Math.max(Math.floor(Number(data?.limite ?? 10)), 1), 20) : 10;
     const offset = Number.isFinite(Number(data?.offset ?? 0)) ? Math.max(Math.floor(Number(data?.offset ?? 0)), 0) : 0;
-    const inicio = data.de ? `${assertIsoDay(data.de, "de")}T00:00:00.000Z` : null;
-    const fim = data.ate ? `${assertIsoDay(data.ate, "ate")}T23:59:59.999Z` : null;
+    const tzMs = (data.tzOffsetMin ?? 0) * 60_000;
+    let inicio: string | null = null;
+    if (data.de) {
+      const [y1, m1, d1] = assertIsoDay(data.de, "de").split("-").map(Number);
+      inicio = new Date(Date.UTC(y1, m1 - 1, d1, 0, 0, 0, 0) + tzMs).toISOString();
+    }
+    let fim: string | null = null;
+    if (data.ate) {
+      const [y2, m2, d2] = assertIsoDay(data.ate, "ate").split("-").map(Number);
+      fim = new Date(Date.UTC(y2, m2 - 1, d2, 23, 59, 59, 999) + tzMs).toISOString();
+    }
 
     let cardsQuery = context.supabase.from("crm_cards")
       .select("numero,nome,ultima_em", { count: "exact" }).eq("company_id", companyId)
       .not("ultima_em", "is", null).order("ultima_em", { ascending: false });
     if (inicio) cardsQuery = cardsQuery.gte("ultima_em", inicio);
     if (fim) cardsQuery = cardsQuery.lte("ultima_em", fim);
-    const [{ data: cards, count }, { data: analises }] = await Promise.all([
-      cardsQuery.range(offset, offset + limite - 1),
-      context.supabase.from("atendimento_live_analise").select("numero,ultima_em_analisada").eq("company_id", companyId),
-    ]);
+    const { data: cards, count } = await cardsQuery.range(offset, offset + limite - 1);
+    const batchNums = Array.from(new Set((cards ?? []).map((c: any) => c.numero).filter(Boolean)));
+    const { data: analises } = batchNums.length
+      ? await context.supabase
+          .from("atendimento_live_analise")
+          .select("numero,ultima_em_analisada")
+          .eq("company_id", companyId)
+          .in("numero", batchNums)
+      : { data: [] as any[] };
     const analisado = new Map((analises ?? []).map((a: any) => [a.numero, a.ultima_em_analisada]));
     const selecionados = data.somentePendentes === false ? (cards ?? []) : (cards ?? []).filter((c: any) => {
       const prev = analisado.get(c.numero);
@@ -357,8 +412,9 @@ export const analisarAtendimentosAtivos = createServerFn({ method: "POST" })
 export const listarContatosEnvioRelatorio = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { companyId, role } = await operationalContext(context.supabase, context.userId);
-    if (!isManagementRole(role)) throw new Error("Acesso restrito à gestão.");
+    const { companyId } = await operationalContext(context.supabase, context.userId);
+    const { assertPermission } = await import("./permissions.server");
+    await assertPermission(context.supabase, companyId, context.userId, "relatorios.view");
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const data = await fetchPagedRows<any>(
       () =>

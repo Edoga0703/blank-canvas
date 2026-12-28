@@ -49,7 +49,7 @@ export const Route = createFileRoute("/app/comercial")({
 });
 
 function ComercialPage() {
-  const { t, language, currency, formatCurrency, formatDate, tr } = useLanguage();
+  const { t, language, localeCode, currency, formatCurrency, formatDate, tr } = useLanguage();
   const { confirm: confirmDialog, ConfirmModal } = useConfirmDialog();
   const fmtBRL = useCallback((cents: number) => formatCurrency((cents || 0) / 100), [formatCurrency]);
   const fmtDate = useCallback((iso?: string | null) => (iso ? formatDate(iso, { day: "2-digit", month: "short", year: "2-digit" }) : "—"), [formatDate]);
@@ -104,15 +104,24 @@ function ComercialPage() {
 
   const rangeGeral = periodoGeral.range;
   const rangeVendas = periodoVendas.range;
+  const clientTzOffsetMin = useMemo(() => new Date().getTimezoneOffset(), []);
+  const selectedYearMonth = useMemo(() => {
+    const d = new Date(new Date(rangeGeral.from).getTime() - clientTzOffsetMin * 60_000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  }, [rangeGeral.from, clientTzOffsetMin]);
+  const handlePeriodoGeralChange = useCallback((next: PeriodValue) => {
+    setPeriodoGeral(next);
+    setPeriodoVendas(next);
+  }, []);
 
   const statsQ = useQuery({
-    queryKey: ["comercial-stats", companyId, rangeGeral.from, rangeGeral.to],
-    queryFn: () => statsFn({ data: { companyId, from: rangeGeral.from, to: rangeGeral.to } }),
+    queryKey: ["comercial-stats", companyId, rangeGeral.from, rangeGeral.to, clientTzOffsetMin],
+    queryFn: () => statsFn({ data: { companyId, from: rangeGeral.from, to: rangeGeral.to, tzOffsetMin: clientTzOffsetMin } }),
     enabled: !!companyId,
   });
   const teamQ = useQuery({
-    queryKey: ["team-performance", companyId, rangeGeral.from, rangeGeral.to],
-    queryFn: () => teamFn({ data: { companyId, from: rangeGeral.from, to: rangeGeral.to } }),
+    queryKey: ["team-performance", companyId, rangeGeral.from, rangeGeral.to, clientTzOffsetMin],
+    queryFn: () => teamFn({ data: { companyId, from: rangeGeral.from, to: rangeGeral.to, tzOffsetMin: clientTzOffsetMin } }),
     enabled: !!companyId,
   });
   const productStatsQ = useQuery({
@@ -126,8 +135,8 @@ function ComercialPage() {
     enabled: !!companyId,
   });
   const reportsDataQ = useQuery({
-    queryKey: ["reports-data", companyId, rangeGeral.from, rangeGeral.to],
-    queryFn: () => reportsDataFn({ data: { companyId, from: rangeGeral.from, to: rangeGeral.to } }),
+    queryKey: ["reports-data", companyId, rangeGeral.from, rangeGeral.to, clientTzOffsetMin, localeCode],
+    queryFn: () => reportsDataFn({ data: { companyId, from: rangeGeral.from, to: rangeGeral.to, tzOffsetMin: clientTzOffsetMin, locale: localeCode } }),
     enabled: !!companyId,
   });
 
@@ -378,14 +387,14 @@ function ComercialPage() {
         <TabsContent value="visao-geral" className="space-y-6 pt-6">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("sales.period", undefined, "Período")}: {getPresetLabel(periodoGeral)}</p>
-            <PeriodFilter value={periodoGeral} onChange={setPeriodoGeral} />
+            <PeriodFilter value={periodoGeral} onChange={handlePeriodoGeralChange} />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiCard icon={<DollarSign />} label={t("sales.revenue", undefined, "Ingresos")} value={fmtBRL(stats.receitaMes)} variation={stats.variacaoReceita} hero />
             <KpiCard icon={<Receipt />} label={t("sales.sales_count", undefined, "Ventas")} value={String(stats.vendasRealizadas)} />
             <KpiCard icon={<TrendingUp />} label={t("sales.average_ticket", undefined, "Ticket promedio")} value={fmtBRL(stats.ticketMedio)} />
-            <MetaCard meta={stats.metaGeral} receitaMes={stats.receitaMes} pct={stats.metaAlcancada} onEdit={() => setMetaDialog({ open: true, target: { userId: null, valorCents: stats.metaGeral } })} />
+            <MetaCard meta={stats.metaGeral} receitaMes={stats.receitaMes} pct={stats.metaAlcancada} onEdit={() => setMetaDialog({ open: true, target: { userId: null, valorCents: stats.metaGeral, yearMonth: selectedYearMonth } })} />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -589,7 +598,7 @@ function ComercialPage() {
                           : tr("Meta cumplida 🎉", "Meta batida 🎉", "Goal achieved 🎉")}
                     </p>
                   </div>
-                  <Button variant="outline" className="gap-2" onClick={() => setMetaDialog({ open: true, target: { userId: null, valorCents: stats.metaGeral } })}>
+                  <Button variant="outline" className="gap-2" onClick={() => setMetaDialog({ open: true, target: { userId: null, valorCents: stats.metaGeral, yearMonth: selectedYearMonth } })}>
                     <Edit3 className="size-4" /> {tr("Editar definiciones", "Editar definições", "Edit settings")}
                   </Button>
                 </div>
@@ -617,7 +626,7 @@ function ComercialPage() {
                           <div className="h-full bg-[color:var(--brand)]" style={{ width: `${Math.min(100, m.progressoMeta || 0)}%` }} />
                         </div>
                       </div>
-                      <Button variant="ghost" size="icon" aria-label={tr("Editar meta del vendedor", "Editar meta do vendedor", "Edit seller goal")} className="size-9 rounded-lg" onClick={() => setMetaDialog({ open: true, target: { userId: m.user_id, nome: m.nome, valorCents: m.meta } })}>
+                      <Button variant="ghost" size="icon" aria-label={tr("Editar meta del vendedor", "Editar meta do vendedor", "Edit seller goal")} className="size-9 rounded-lg" onClick={() => setMetaDialog({ open: true, target: { userId: m.user_id, nome: m.nome, valorCents: m.meta, yearMonth: selectedYearMonth } })}>
                         <Edit3 className="size-4" />
                       </Button>
                     </div>
@@ -740,7 +749,7 @@ function ComercialPage() {
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{reportMeta.subtitulo}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <PeriodFilter value={periodoGeral} onChange={setPeriodoGeral} />
+                  <PeriodFilter value={periodoGeral} onChange={handlePeriodoGeralChange} />
                   <Button variant="outline" size="sm" className="rounded-xl gap-2 font-bold text-xs h-10" onClick={handleExport}><Download className="size-4" /> {tr("Exportar", "Exportar", "Export")}</Button>
                   <Button size="sm" className="rounded-xl gap-2 font-bold text-xs h-10" onClick={handlePDF} disabled={generatingPdf || !reportMeta.rows.length}>
                     {generatingPdf ? <Loader2 className="size-4 animate-spin" /> : <Receipt className="size-4" />} {tr("Descargar PDF", "Baixar PDF", "Download PDF")}

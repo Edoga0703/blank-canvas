@@ -48,6 +48,7 @@ export async function processAiResponse(
     externalConversationId?: string | null;
     skipDebounce?: boolean;
     existingProcessingId?: string | null;
+    expectedAttempts?: number | null;
   } = {},
 ) {
   console.log(`[ai-engine] EXECUTING for ${number} (Company: ${companyId}) at ${new Date().toISOString()}`);
@@ -96,6 +97,7 @@ export async function processAiResponse(
         responder_em_audio: !!opts.responderEmAudio,
         incoming_text: incomingText,
         status: "processing",
+        lease_until: new Date(Date.now() + 150_000).toISOString(),
       })
       .select("id, created_at")
       .maybeSingle();
@@ -480,23 +482,15 @@ export async function processAiResponse(
       .limit(30);
     const unrepliedMsgs = (unrepliedDesc ?? []).slice().reverse();
 
-    const { getOrAnalyzeMessageMedia } = await import("@/lib/media-understanding.server");
+    // Build text-only incoming text BEFORE eligibility guards so paused/blocked/off-hours chats never burn Vision/PDF tokens
     const unrepliedRawList = unrepliedMsgs ?? [];
-    const unrepliedTextParts: string[] = [];
-    for (const m of unrepliedRawList) {
-      let t = (m.texto || "").trim();
-      if (m.midia_tipo === "image" || m.midia_tipo === "document") {
-        const desc = await getOrAnalyzeMessageMedia(supabaseAdmin, m, companyId, { provider: cfg.ai_provider, model: cfg.ai_model });
-        if (desc) {
-          t = t ? `${t} [Archivo adjunto: ${desc}]` : `[Archivo adjunto: ${desc}]`;
-        }
-      }
-      if (t) unrepliedTextParts.push(t);
-    }
     const unrepliedList = unrepliedRawList.filter((m: any) => (m.texto && m.texto.trim().length > 0) || m.midia_url);
-    const effectiveIncomingText = unrepliedTextParts.length > 0
-      ? unrepliedTextParts.join("\n")
-      : incomingText;
+    const baseTextParts = unrepliedRawList
+      .map((m: any) => (m.texto || "").trim())
+      .filter(Boolean);
+    let effectiveIncomingText = (
+      baseTextParts.length > 0 ? baseTextParts.join("\n") : incomingText
+    ).slice(0, 6000);
 
     const unrepliedIdSet = new Set(unrepliedList.map((m: any) => m.id));
     console.log(`[ai-engine] Consolidated incoming text for ${number} (${unrepliedList.length} msgs): "${effectiveIncomingText.slice(0, 80)}..."`);
@@ -621,6 +615,8 @@ export async function processAiResponse(
         pausedBy === "humano" ||
         pausedBy === "workflow_route_to_human" ||
         pausedBy === "phone_echo";
+      // Handoff explícito de IA ("ia" / "ia_handoff") nunca debe ser revertido automáticamente por stageCfg="ia"
+      const pausedByIaHandoff = pausedBy === "ia" || pausedBy === "ia_handoff";
       const pausedByAudio = pausedBy === "audio_inbound";
       const pausedAt = (pause as any).pausado_em ? new Date((pause as any).pausado_em).getTime() : 0;
       const hoursSincePause = (Date.now() - pausedAt) / (3600 * 1000);
@@ -629,8 +625,8 @@ export async function processAiResponse(
       const isNowTextMessage = Boolean(effectiveIncomingText && !/^\[(ÁUDIO|AUDIO)\]/i.test(effectiveIncomingText.trim()));
       const shouldClearAudioPause = pausedByAudio && isNowTextMessage;
 
-      // 2. Si la etapa está configurada explícitamente en modo "ia" (y no fue pausada por humano), tiene prioridad
-      const isExplicitIaStage = !pausedByHuman && stageCfg?.modo_atendimento === "ia";
+      // 2. Si la etapa está configurada explícitamente en modo "ia" (y no fue pausada por humano ni por handoff explícito), tiene prioridad
+      const isExplicitIaStage = !pausedByHuman && !pausedByIaHandoff && stageCfg?.modo_atendimento === "ia";
 
       // 3. Si la pausa humana ocurrió hace más de 4 horas de inactividad, reactivar para no desatender al cliente
       // Solo si el lead NO tiene un operador humano asignado (si tiene dueño humano, se respeta la atención humana)
@@ -730,6 +726,39 @@ export async function processAiResponse(
       }
     }
 
+
+    // Analizar adjuntos (imagen/PDF) SOLO después de pasar todos los candados de horario, pausa, blocklist y etapa.
+    // Tope de 3 adjuntos en paralelo por turno para evitar latencia/gasto desbordado.
+    const { getOrAnalyzeMessageMedia } = await import("@/lib/media-understanding.server");
+    const mediaToAnalyze = unrepliedRawList
+      .filter((m: any) => (m.midia_tipo === "image" || m.midia_tipo === "document") && m.midia_url)
+      .slice(-3);
+    if (mediaToAnalyze.length > 0) {
+      const analyzedMap = new Map<string, string>();
+      await Promise.all(
+        mediaToAnalyze.map(async (m: any) => {
+          const desc = await getOrAnalyzeMessageMedia(supabaseAdmin, m, companyId, {
+            provider: cfg.ai_provider,
+            model: cfg.ai_model,
+          });
+          if (desc) analyzedMap.set(m.id, desc.slice(0, 800));
+        }),
+      );
+      if (analyzedMap.size > 0) {
+        const enrichedParts: string[] = [];
+        for (const m of unrepliedRawList) {
+          let t = (m.texto || "").trim();
+          const desc = analyzedMap.get(m.id);
+          if (desc) {
+            t = t ? `${t} [Archivo adjunto: ${desc}]` : `[Archivo adjunto: ${desc}]`;
+          }
+          if (t) enrichedParts.push(t);
+        }
+        if (enrichedParts.length > 0) {
+          effectiveIncomingText = enrichedParts.join("\n").slice(0, 6000);
+        }
+      }
+    }
 
     // Regra determinística imediata (Turno 1+): se o cliente pede explicitamente falar com uma pessoa/humano,
     // transfere na hora sem esperar 3 trocas nem chamar o LLM.
@@ -945,12 +974,22 @@ export async function processAiResponse(
 
     const rawHistoryItems = (historyMsgs ?? []).filter((m: any) => !unrepliedIdSet.has(m.id)).reverse();
     const history: ChatMsg[] = [];
+    let historyMediaLookups = 0;
     for (const m of rawHistoryItems) {
-      let content = m.texto || "";
+      let content = (m.texto || "").slice(0, 1500);
       if (m.midia_tipo === "image" || m.midia_tipo === "document") {
-        const desc = await getOrAnalyzeMessageMedia(supabaseAdmin, m, companyId, { provider: cfg.ai_provider, model: cfg.ai_model });
+        const cachedDesc =
+          typeof m.raw_payload === "object" && m.raw_payload !== null
+            ? (m.raw_payload as any).ai_media_description
+            : null;
+        let desc: string | null = typeof cachedDesc === "string" && cachedDesc.trim() ? cachedDesc.trim() : null;
+        if (!desc && historyMediaLookups < 2) {
+          historyMediaLookups++;
+          desc = await getOrAnalyzeMessageMedia(supabaseAdmin, m, companyId, { provider: cfg.ai_provider, model: cfg.ai_model });
+        }
         if (desc) {
-          content = content ? `${content}\n[Archivo adjunto: ${desc}]` : `[Archivo adjunto: ${desc}]`;
+          const clippedDesc = desc.slice(0, 600);
+          content = content ? `${content}\n[Archivo adjunto: ${clippedDesc}]` : `[Archivo adjunto: ${clippedDesc}]`;
         } else if (!content) {
           content = `[Archivo adjunto: ${m.midia_tipo}]`;
         }
@@ -1138,6 +1177,8 @@ export async function processAiResponse(
         provider: cfg.ai_provider || "gemini",
         model: cfg.ai_model || undefined,
         jsonMode: true,
+        timeoutMs: 45_000,
+        poolMaxWaitMs: 20_000,
         telemetry: {
           companyId,
           userId: card?.owner_id || card?.user_id || null,
@@ -1403,6 +1444,22 @@ export async function processAiResponse(
         .from("ai_message_processing")
         .update({ status: "skipped", error_message: "superseded_during_generation" })
         .eq("id", processing.id);
+      return;
+    }
+
+    // CAS final: garantiza que este worker sigue siendo el único propietario del turno antes de ejecutar efectos/waSendText
+    let finalClaimQ = (supabaseAdmin as any)
+      .from("ai_message_processing")
+      .update({ lease_until: new Date(Date.now() + 60_000).toISOString(), updated_at: new Date().toISOString() })
+      .eq("id", processing.id)
+      .eq("company_id", companyId)
+      .eq("status", "processing");
+    if (opts.expectedAttempts != null) {
+      finalClaimQ = finalClaimQ.eq("attempts", opts.expectedAttempts);
+    }
+    const { data: stillOwner } = await finalClaimQ.select("id").maybeSingle();
+    if (!stillOwner) {
+      console.warn(`[ai-engine] Reply aborted: processing lease lost for ${number} (${processing.id})`);
       return;
     }
 

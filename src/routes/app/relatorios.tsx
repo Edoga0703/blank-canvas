@@ -128,8 +128,9 @@ function RelatoriosPage() {
     let analisados = 0;
     let falhas = 0;
     try {
+      const tzOffsetMin = new Date().getTimezoneOffset();
       while (offset < total) {
-        const result: any = await analisarFn({ data: { de, ate, offset, limite: 10, somentePendentes: false } });
+        const result: any = await analisarFn({ data: { de, ate, offset, limite: 10, somentePendentes: false, tzOffsetMin } });
         total = result?.total ?? 0;
         offset = result?.proximoOffset ?? total;
         analisados += result?.analisados ?? 0;
@@ -137,10 +138,16 @@ function RelatoriosPage() {
         setProgresso(total ? Math.min(100, Math.round((offset / total) * 100)) : 100);
         if (!total || !result?.proximoOffset) break;
       }
-      toast.success(`${analisados} atendimentos analisados${falhas ? ` · ${falhas} não puderam ser analisados` : ""}.`);
+      toast.success(
+        tr(
+          `${analisados} atenciones analizadas${falhas ? ` · ${falhas} no pudieron analizarse` : ""}.`,
+          `${analisados} atendimentos analisados${falhas ? ` · ${falhas} não puderam ser analisados` : ""}.`,
+          `${analisados} conversations analyzed${falhas ? ` · ${falhas} failed` : ""}.`,
+        ),
+      );
       await load(true);
     } catch (e: any) {
-      toast.error(e?.message ?? "Falha na análise.");
+      toast.error(e?.message ?? tr("Error al analizar.", "Falha na análise.", "Analysis failed."));
     } finally {
       setAnalisando(false);
       setProgresso(0);
@@ -201,13 +208,17 @@ function RelatoriosPage() {
   async function excel() {
     const XLSX = await import("xlsx");
     const sheet = XLSX.utils.json_to_sheet(rows.map((r) => ({
-      "Última interação": r.ultima_em ? new Date(r.ultima_em).toLocaleString() : "—",
-      Cliente: r.cliente, Solicitação: r.solicitacao, "Andamento / solução": r.andamento,
-      Situação: LABEL[r.situacao] ?? r.situacao, "Responsável atual": r.responsavel_nome, Setor: r.setor_nome,
+      [tr("Última interacción", "Última interação", "Last interaction")]: r.ultima_em ? new Date(r.ultima_em).toLocaleString() : "—",
+      [tr("Cliente", "Cliente", "Customer")]: r.cliente,
+      [tr("Solicitud", "Solicitação", "Request")]: r.solicitacao,
+      [tr("Avance / solución", "Andamento / solução", "Progress / resolution")]: r.andamento,
+      [tr("Estado", "Situação", "Status")]: LABEL[r.situacao] ?? r.situacao,
+      [tr("Responsable actual", "Responsável atual", "Current owner")]: r.responsavel_nome,
+      [tr("Sector", "Setor", "Sector")]: r.setor_nome,
     })));
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, "Atendimentos");
-    XLSX.writeFile(book, `relatorio-atendimentos-${de}-${ate}.xlsx`);
+    XLSX.utils.book_append_sheet(book, sheet, tr("Atenciones", "Atendimentos", "Support"));
+    XLSX.writeFile(book, `${tr("reporte-atenciones", "relatorio-atendimentos", "support-report")}-${de}-${ate}.xlsx`);
   }
 
   async function makePdf() {
@@ -284,26 +295,30 @@ function RelatoriosPage() {
     if (contacts.length) return;
     setContactsLoading(true);
     try { setContacts(await contatosFn() as LeadOpt[]); }
-    catch (e: any) { toast.error(e?.message ?? "Não foi possível carregar os contatos."); }
+    catch (e: any) { toast.error(e?.message ?? tr("No se pudieron cargar los contactos.", "Não foi possível carregar os contatos.", "Could not load contacts.")); }
     finally { setContactsLoading(false); }
   }
 
   async function sendPdf() {
-    if (!recipient) { toast.error("Selecione um contato."); return; }
+    if (!recipient) { toast.error(tr("Selecciona un contacto.", "Selecione um contato.", "Select a contact.")); return; }
     setSending(true);
     try {
-      const filename = `relatorio-atendimentos-${de}-${ate}.pdf`;
+      const filename = `${tr("reporte-atenciones", "relatorio-atendimentos", "support-report")}-${de}-${ate}.pdf`;
       const doc = await makePdf();
       const media = doc.output("datauristring");
       const result: any = await enviarMidiaFn({ data: {
         numero: recipient.numero, contatoNome: recipient.nome, mediatype: "document",
         media, mimetype: "application/pdf", fileName: filename,
-        caption: `${t("reports.title", undefined, "Relatório de atendimentos")} · ${de} a ${ate}`,
+        caption: `${t("reports.title", undefined, tr("Reporte de atenciones", "Relatório de atendimentos", "Support report"))} · ${de} a ${ate}`,
       } });
-      if (!result?.ok && !result?.queued) throw new Error(result?.error || "Não foi possível enviar o relatório.");
-      toast.success(result?.queued ? "Relatório entrou na fila de envio." : "Relatório enviado pelo WhatsApp.");
+      if (!result?.ok && !result?.queued) throw new Error(result?.error || tr("No se pudo enviar el reporte.", "Não foi possível enviar o relatório.", "Could not send report."));
+      toast.success(
+        result?.queued
+          ? tr("El reporte entró en la cola de envío.", "Relatório entrou na fila de envio.", "Report queued for sending.")
+          : tr("Reporte enviado por WhatsApp.", "Relatório enviado pelo WhatsApp.", "Report sent via WhatsApp."),
+      );
       setSendOpen(false); setRecipient(null);
-    } catch (e: any) { toast.error(e?.message ?? "Não foi possível enviar o relatório."); }
+    } catch (e: any) { toast.error(e?.message ?? tr("No se pudo enviar el reporte.", "Não foi possível enviar o relatório.", "Could not send report.")); }
     finally { setSending(false); }
   }
 

@@ -10,7 +10,20 @@ const rangeInput = z.object({
   to: z.string().trim().max(64).optional(),
   companyId: z.string().trim().max(64).optional(),
   ownerId: z.string().trim().max(64).optional(),
+  tzOffsetMin: z.number().finite().int().min(-840).max(840).optional(),
+  locale: z.string().trim().max(16).optional(),
 });
+
+/** Shifts a UTC timestamp into client-local wall-clock space (read via getUTC* methods). */
+function toClientWallDate(isoOrDate: string | Date, tzOffsetMin = 0): Date {
+  const base = typeof isoOrDate === "string" ? new Date(isoOrDate) : isoOrDate;
+  return new Date(base.getTime() - tzOffsetMin * 60_000);
+}
+
+function yearMonthInClientTz(iso: string, tzOffsetMin = 0): string {
+  const d = toClientWallDate(iso, tzOffsetMin);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
 
 function safeRange(from?: string, to?: string): { from: string; to: string } {
   if (from && to) {
@@ -47,8 +60,7 @@ export const getComercialStats = createServerFn({ method: "GET" })
     const prev = previousOf(range);
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
-    const ref = new Date(range.from);
-    const yearMonth = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, "0")}`;
+    const yearMonth = yearMonthInClientTz(range.from, data.tzOffsetMin ?? 0);
 
     const [currentSales, prevSales, { data: goals }] = await Promise.all([
       fetchPagedRows<{ valor_cents: number }>(
@@ -114,8 +126,7 @@ export const getTeamPerformance = createServerFn({ method: "GET" })
     const scopedOwnerId = await resolveScopedOwnerId(supabase, companyId, userId);
 
     const range = safeRange(data.from, data.to);
-    const ref = new Date(range.from);
-    const yearMonth = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, "0")}`;
+    const yearMonth = yearMonthInClientTz(range.from, data.tzOffsetMin ?? 0);
 
     const { fetchPagedRows } = await import("@/lib/supabase-paging.server");
     const [{ data: memberRows }, sales, { data: goals }] = await Promise.all([
@@ -362,25 +373,35 @@ export const getReportsData = createServerFn({ method: "GET" })
       { maxRows: 50_000, pageSize: 1000 },
     );
 
-    const start = new Date(range.from);
-    const end = new Date(range.to);
-    // H-COM-5: agrupar por fecha ISO (con año), no por etiqueta "dd de mmm":
-    // rangos que cruzan años ya no fusionan el mismo día/mes de años distintos.
-    // La etiqueta suma el año solo cuando el rango cruza de año.
-    const multiYear = start.getFullYear() !== new Date(end.getTime() - 1).getFullYear();
-    const dayKey = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const dayLabel = (d: Date) =>
-      d.toLocaleDateString("pt-BR", multiYear ? { day: "2-digit", month: "short", year: "2-digit" } : { day: "2-digit", month: "short" });
+    const tzOffsetMin = data.tzOffsetMin ?? 0;
+    const chartLocale = data.locale || "es-ES";
+    const startWall = toClientWallDate(range.from, tzOffsetMin);
+    const endWall = toClientWallDate(range.to, tzOffsetMin);
+    // H-COM-5 + TZ fix: agrupar por fecha local del cliente (usando UTC tras desplazar por tzOffsetMin)
+    // para no perder ventas nocturnas de fin de mes ni correrlas al día siguiente.
+    const multiYear = startWall.getUTCFullYear() !== new Date(endWall.getTime() - 1).getUTCFullYear();
+    const dayKey = (wall: Date) =>
+      `${wall.getUTCFullYear()}-${String(wall.getUTCMonth() + 1).padStart(2, "0")}-${String(wall.getUTCDate()).padStart(2, "0")}`;
+    const dayLabel = (wall: Date) =>
+      wall.toLocaleDateString(
+        chartLocale,
+        multiYear
+          ? { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" }
+          : { day: "2-digit", month: "short", timeZone: "UTC" },
+      );
     const dayMap = new Map<string, { name: string; value: number }>();
     let daysGuard = 0;
-    for (let d = new Date(start); d < end && daysGuard < 730; d.setDate(d.getDate() + 1), daysGuard++) {
-      dayMap.set(dayKey(d), { name: dayLabel(d), value: 0 });
+    const cursor = new Date(Date.UTC(startWall.getUTCFullYear(), startWall.getUTCMonth(), startWall.getUTCDate()));
+    const endDayMs = new Date(endWall.getTime() - 1).getTime();
+    while (cursor.getTime() <= endDayMs && daysGuard < 730) {
+      dayMap.set(dayKey(cursor), { name: dayLabel(cursor), value: 0 });
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      daysGuard++;
     }
 
     (sales || []).forEach((v) => {
       if (!v.vendido_em) return;
-      const vd = new Date(v.vendido_em);
+      const vd = toClientWallDate(v.vendido_em, tzOffsetMin);
       if (isNaN(vd.getTime())) return;
       const entry = dayMap.get(dayKey(vd));
       if (entry) entry.value += v.valor_cents;

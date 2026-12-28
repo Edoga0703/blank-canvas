@@ -1,4 +1,12 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+
+function deterministicEventId(prefix: string, seed: unknown): string {
+  const hash = createHash("sha256")
+    .update(typeof seed === "string" ? seed : JSON.stringify(seed ?? ""))
+    .digest("hex")
+    .slice(0, 24);
+  return `${prefix}_${hash}`;
+}
 import { createFileRoute } from "@tanstack/react-router";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ingestMessagingEvent } from "@/lib/messaging/ingest.server";
@@ -743,7 +751,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                       if (!contactPhone) continue;
 
                       const parsedMsg = extractMetaRawMessageText(m);
-                      const msgId = String(m?.id || `coex_hist_${Date.now()}_${processedMetaCount}`);
+                      const msgId = String(m?.id || deterministicEventId("coex_hist", { i: inst.id, m }));
                       await ingestMessagingEvent({
                         provider: "dapi",
                         externalConnectionId: sessionId || inst.instance_name,
@@ -780,7 +788,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                     const toDigits = String(m?.to || "").replace(/\D/g, "");
                     if (!toDigits) continue;
                     const parsedMsg = extractMetaRawMessageText(m);
-                    const msgId = String(m?.id || `coex_echo_${Date.now()}_${processedMetaCount}`);
+                    const msgId = String(m?.id || deterministicEventId("coex_echo", { i: inst.id, m }));
                     const echoCheck = await isAutomatedOrExistingEcho({
                       companyId: inst.company_id,
                       phone: toDigits,
@@ -892,7 +900,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
                     const fromDigits = String(m?.from || "").replace(/\D/g, "");
                     if (!fromDigits) continue;
                     const parsedMsg = extractMetaRawMessageText(m);
-                    const msgId = String(m?.id || `meta_msg_${Date.now()}_${processedMetaCount}`);
+                    const msgId = String(m?.id || deterministicEventId("meta_msg", { i: inst.id, m }));
                     const resolvedMedia = await downloadMetaRawMediaIfPresent(
                       sessionId || inst.instance_name,
                       m,
@@ -1010,7 +1018,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
             }
             const histMsgs = Array.isArray(data.messages) ? data.messages : [];
             for (const m of histMsgs) {
-              const mId = String(m?.id || m?.message_id || m?.key?.id || `hsync_${Date.now()}_${syncedMsgs}`);
+              const mId = String(m?.id || m?.message_id || m?.key?.id || deterministicEventId("hsync", { s: sessionId, m }));
               try {
                 await ingestMessagingEvent({
                   provider: "dapi",
@@ -1406,7 +1414,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
               if (await isGroupInstanceEnabledServer(supabaseAdmin, inst.company_id, inst.id)) {
                 const groupJid = resolvedGroupJid;
                 if (groupJid) {
-                  const groupMsgId = String(data.id || data.message_id || data.key?.id || `grp_${Date.now()}`);
+                  const groupMsgId = String(data.id || data.message_id || data.key?.id || deterministicEventId("grp", { g: groupJid, data }));
                   const groupDataType = resolveDapiMediaType(data);
                   const groupText = extractDapiText(data);
 
@@ -1567,7 +1575,7 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
               });
             }
 
-            const messageId = String(data.id || data.message_id || data.key?.id || body.traceId || `dapi_${Date.now()}`);
+            const messageId = String(data.id || data.message_id || data.key?.id || body.traceId || deterministicEventId("dapi", { s: sessionId, data }));
             const activeParticipant = fromMe ? recipientPart : senderPart;
             const phone = activeParticipant.phone;
 

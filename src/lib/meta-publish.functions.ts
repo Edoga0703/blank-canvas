@@ -17,6 +17,8 @@ export const getConnectedPublishChannels = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<{ channels: PublishChannel[] }> => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyIdCached(supabase, userId);
+    const { assertPermission } = await import("@/lib/permissions.server");
+    await assertPermission(supabase, companyId, userId, "conteudo.publish");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: rows, error } = await (supabaseAdmin as any)
@@ -24,7 +26,7 @@ export const getConnectedPublishChannels = createServerFn({ method: "GET" })
       .select("id, instance_name, display_name, provider, phone_number_id, instance_token, status")
       .eq("company_id", companyId)
       .in("provider", ["meta_instagram", "meta_messenger"])
-      .eq("status", "connected");
+      .in("status", ["connected", "open", "active"]);
 
     if (error) {
       console.error("[getConnectedPublishChannels] Erro ao buscar instâncias:", error.message);

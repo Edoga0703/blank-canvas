@@ -38,6 +38,7 @@ export interface AiProviderConfig {
   jsonMode?: boolean;
   reasoningEffort?: "low" | "medium" | "high";
   timeoutMs?: number;
+  poolMaxWaitMs?: number;
   telemetry?: AiTelemetryContext;
 }
 
@@ -259,7 +260,7 @@ export async function lovableAiChat(
     }
   };
 
-  const runDraelWithPool = async (requestedModel?: string): Promise<string> => {
+  const runDraelWithPool = async (requestedModel?: string, skipGeminiFallback = false): Promise<string> => {
     const baseUrl = (gVal.drael_base_url || gVal.base_url || process.env.DRAEL_BASE_URL || "https://drael.sh/v1").trim();
     const model =
       requestedModel && requestedModel !== "default" && !requestedModel.startsWith("google/")
@@ -280,7 +281,7 @@ export async function lovableAiChat(
 
     for (let keyAttempt = 1; keyAttempt <= 3; keyAttempt++) {
       const slot = await acquirePoolSlotWithWait("drael", {
-        maxWaitMs: isBackground ? 25_000 : 180_000,
+        maxWaitMs: cfg.poolMaxWaitMs ?? (isBackground ? 25_000 : 120_000),
         excludeKeyIds,
         leaseSeconds: 90,
         priority: effectivePriority,
@@ -377,7 +378,7 @@ export async function lovableAiChat(
       throw new Error("Semáforo Drael ocupado en este momento; análisis de segundo plano pospuesto para priorizar atención activa.");
     }
 
-    if (globalGeminiKey) {
+    if (globalGeminiKey && !skipGeminiFallback) {
       console.warn("[ai-pool] Drael indisponível ou falhou. Acionando failover transparente para Gemini.");
       return runGeminiDirect(globalGeminiKey, "gemini-3.5-flash-lite", cfg.temperature ?? 0.2);
     }
@@ -472,7 +473,7 @@ export async function lovableAiChat(
       }
     }
     try {
-      return await runDraelWithPool("drael-v1");
+      return await runDraelWithPool("drael-v1", true);
     } catch (draelErr: any) {
       if (globalOpenAiKey && !globalOpenAiKey.startsWith("dk-")) {
         const t0 = Date.now();

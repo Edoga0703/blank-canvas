@@ -20,7 +20,16 @@ export function leadPhotoPath(companyId: string, numero: string) {
  * apenas conhecendo empresa + número.
  */
 export function leadPhotoSignature(companyId: string, numero: string) {
-  const secret = process.env["LEAD_PHOTO_SECRET"] || process.env["EXTERNAL_SERVICE_ROLE_KEY"] || process.env["APP_SERVICE_ROLE_KEY"] || process.env["SUPABASE_SERVICE_ROLE_KEY"] || "";
+  const secret = (
+    process.env["LEAD_PHOTO_SECRET"] ||
+    process.env["EXTERNAL_SERVICE_ROLE_KEY"] ||
+    process.env["APP_SERVICE_ROLE_KEY"] ||
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ||
+    ""
+  ).trim();
+  if (!secret) {
+    throw new Error("LEAD_PHOTO_SECRET no configurado en el servidor");
+  }
   const n = String(numero).replace(/\D/g, "");
   return createHmac("sha256", secret).update(`${companyId}:${n}`).digest("hex").slice(0, 24);
 }
@@ -39,15 +48,12 @@ export async function storeLeadPhoto(
   remoteUrl: string,
 ): Promise<string | null> {
   try {
-    const { isSafeUrl } = await import("@/lib/public-security.server");
-    if (!isSafeUrl(remoteUrl)) return null;
-    const res = await fetch(remoteUrl, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return null;
-    const buf = new Uint8Array(await res.arrayBuffer());
-    if (!buf.byteLength) return null;
+    const { fetchSafeWithRedirects, readResponseBytesCapped } = await import("@/lib/storage/media-fetch.server");
+    const fetched = await fetchSafeWithRedirects(remoteUrl, { timeoutMs: 10_000, maxHops: 3 });
+    const res = fetched.response;
+    if (!res || !res.ok) return null;
+    const buf = await readResponseBytesCapped(res, 5 * 1024 * 1024);
+    if (!buf || !buf.byteLength) return null;
     const { error } = await admin.storage.from(BUCKET).upload(leadPhotoPath(companyId, numero), buf, {
       contentType: res.headers.get("content-type") || "image/jpeg",
       upsert: true,

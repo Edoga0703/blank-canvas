@@ -382,7 +382,8 @@ export async function getOrAnalyzeMessageMedia(
     return cached.trim();
   }
 
-  // 2. Si no está en caché, analizar una única vez
+  // 2. Si no está en caché, analizar una única vez y registrar consumo en ai_pool/créditos
+  const startedAt = Date.now();
   try {
     const desc = await describeIncomingFile(
       msg.midia_url,
@@ -406,6 +407,26 @@ export async function getOrAnalyzeMessageMedia(
           .from("mensagens")
           .update({ raw_payload: currentPayload })
           .eq("id", msg.id);
+      }
+
+      if (companyId) {
+        try {
+          const { recordAiUsageEvent } = await import("./ai-pool.server");
+          await recordAiUsageEvent({
+            companyId,
+            provider: options?.provider || "vision",
+            model: options?.model || "media-understanding",
+            feature: "media_understanding",
+            status: "ok",
+            latencyMs: Date.now() - startedAt,
+            inputTokens: 0,
+            outputTokens: Math.ceil(cleanDesc.length / 4),
+            creditsCharged: 1,
+            creditRef: msg.id || null,
+          });
+        } catch (usageErr: any) {
+          console.warn("[media-understanding] usage telemetry error:", usageErr?.message);
+        }
       }
 
       if (msg.raw_payload && typeof msg.raw_payload === "object") {
