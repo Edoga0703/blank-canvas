@@ -321,10 +321,10 @@ function AgendamentosPage() {
         );
       }
       toast.success(form.id ? tr("Cita actualizada.", "Compromisso atualizado.", "Appointment updated.") : tr("Cita creada.", "Compromisso criado.", "Appointment created."));
-      await carregar();
+      setSalvando(false);
+      void carregar();
     } catch (e: any) {
-      toast.error(e?.message || "Erro ao salvar o compromisso.");
-    } finally {
+      toast.error(e?.message || tr("Error al guardar la cita.", "Erro ao salvar o compromisso.", "Failed to save appointment."));
       setSalvando(false);
     }
   }
@@ -682,6 +682,7 @@ function AgendamentosPage() {
 }
 
 function Skeleton() {
+  const { tr } = useLanguage();
   return (
     <div className="p-4 space-y-4">
       <div className="h-8 w-56 rounded bg-muted animate-pulse" />
@@ -689,7 +690,7 @@ function Skeleton() {
         {[0, 1, 2, 3].map((i) => <div key={i} className="h-20 rounded-lg bg-muted animate-pulse" />)}
       </div>
       <div className="h-[380px] rounded-lg bg-muted animate-pulse" />
-      <span className="sr-only">Carregando agenda…</span>
+      <span className="sr-only">{tr("Cargando agenda…", "Carregando agenda…", "Loading schedule…")}</span>
     </div>
   );
 }

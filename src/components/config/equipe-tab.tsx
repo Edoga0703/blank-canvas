@@ -77,16 +77,23 @@ function formatPhone(n: string | null): string {
   return `+${d}`;
 }
 
-function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return "Nunca";
+function timeAgo(
+  iso: string | null | undefined,
+  tr: (es: string, pt: string, en: string) => string,
+): string {
+  if (!iso) return tr("Nunca", "Nunca", "Never");
   const diff = Date.now() - new Date(iso).getTime();
-  if (diff < 60 * 1000) return "há menos de um minuto";
+  if (diff < 60 * 1000) return tr("hace menos de un minuto", "há menos de um minuto", "less than a minute ago");
   const m = Math.floor(diff / 60000);
-  if (m < 60) return `há ${m} min`;
+  if (m < 60) return tr(`hace ${m} min`, `há ${m} min`, `${m}m ago`);
   const h = Math.floor(m / 60);
-  if (h < 24) return `há ${h} h`;
+  if (h < 24) return tr(`hace ${h} h`, `há ${h} h`, `${h}h ago`);
   const d = Math.floor(h / 24);
-  return `há ${d} ${d === 1 ? "dia" : "dias"}`;
+  return tr(
+    `hace ${d} ${d === 1 ? "día" : "días"}`,
+    `há ${d} ${d === 1 ? "dia" : "dias"}`,
+    `${d} ${d === 1 ? "day" : "days"} ago`,
+  );
 }
 
 function initials(s: string) {
@@ -602,7 +609,7 @@ function UsuariosPanel({
                         <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">+{m.departments.length - 2}</span>
                       )}
                     </div>
-                    <div className="text-[11px] text-muted-foreground mt-1">{tr("Último acceso", "Último acesso", "Last login")}: {timeAgo(m.last_login_at)}</div>
+                    <div className="text-[11px] text-muted-foreground mt-1">{tr("Último acceso", "Último acesso", "Last login")}: {timeAgo(m.last_login_at, tr)}</div>
                   </div>
                   <div className="flex flex-col items-center gap-0.5 shrink-0">
                     {(userRole === "owner" || userRole === "admin") && (
@@ -727,14 +734,14 @@ function UsuariosPanel({
                                   ? <Shield className="size-3.5 text-amber-600" />
                                   : <User className="size-3.5 text-muted-foreground" />}
                                 {isOwnerRow
-                                  ? "Proprietário"
+                                  ? tr("Propietario", "Proprietário", "Owner")
                                   : m.role === "admin"
                                   ? "Admin"
                                   : pId === "supervisor"
                                   ? "Supervisor"
                                   : pId === "marketing"
                                   ? "Marketing"
-                                  : "Atendente"}
+                                  : tr("Agente", "Atendente", "Agent")}
                               </span>
                             );
                           })()}
@@ -752,11 +759,11 @@ function UsuariosPanel({
                           : "bg-red-500/10 text-red-600"
                         }`}>
                           <span className={`size-1.5 rounded-full ${online ? "bg-emerald-500" : m.ativo ? "bg-slate-400" : "bg-red-500"}`} />
-                          {online ? "Online" : m.ativo ? "Offline" : "Inativo"}
+                          {online ? tr("En línea", "Online", "Online") : m.ativo ? tr("Desconectado", "Offline", "Offline") : tr("Inactivo", "Inativo", "Inactive")}
                         </span>
                       </td>
                       <td className="px-5 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                        {timeAgo(m.last_login_at)}
+                        {timeAgo(m.last_login_at, tr)}
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex items-center justify-end gap-0.5">

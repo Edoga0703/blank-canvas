@@ -37,6 +37,12 @@ import { requirePermission } from "@/lib/route-guards";
 
 export const Route = createFileRoute("/app/publicacoes")({
   beforeLoad: ({ context }) => requirePermission(context, "conteudo.publish"),
+  head: () => ({
+    meta: [
+      { title: "Publicaciones — Capiconversa" },
+      { name: "description", content: "Crea y gestiona publicaciones en Instagram y Facebook desde Capiconversa." },
+    ],
+  }),
   component: PublicacoesPage,
 });
 

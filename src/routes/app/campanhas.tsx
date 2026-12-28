@@ -354,6 +354,7 @@ function CampanhasPage() {
       midia_tipo: c.midia_tipo ?? null,
       midia_nome: c.midia_nome ?? null,
       origem_destinatarios: c.origem_destinatarios === "csv" ? "csv" : "crm",
+      confirm_all_crm: c.origem_destinatarios !== "csv" && (!Array.isArray(c.filtro_tags) || c.filtro_tags.length === 0),
       custom_targets: Array.isArray(c.custom_targets) ? c.custom_targets : [],
       whatsapp_instance_id: c.whatsapp_instance_id ?? conns[0]?.id ?? null,
       velocidade_msg_seg: c.velocidade_msg_seg ?? 20,
@@ -390,7 +391,8 @@ function CampanhasPage() {
       midia_url_v2: null,
       midia_tipo: null,
       midia_nome: null,
-      origem_destinatarios: "crm",
+      origem_destinatarios: "csv",
+      confirm_all_crm: false,
       custom_targets: [],
       whatsapp_instance_id: conns[0]?.id ?? null,
       velocidade_msg_seg: 20,
@@ -734,11 +736,18 @@ function CampanhasPage() {
     confirmCampaign?.agendado_para && new Date(confirmCampaign.agendado_para).getTime() > Date.now(),
   );
 
+  const needsAllCrmConfirm = Boolean(
+    editing?.origem_destinatarios === "crm" &&
+      (!Array.isArray(editing?.filtro_tags) || editing.filtro_tags.length === 0),
+  );
+
   const canSave = Boolean(
     editing?.nome?.trim() &&
       editing?.whatsapp_instance_id &&
       (isOfficial ? Boolean(editing?.hsm_template_id) : Boolean(editing?.mensagem?.trim())) &&
-      (editing?.origem_destinatarios !== "csv" || (Array.isArray(editing?.custom_targets) && editing.custom_targets.length > 0)),
+      (editing?.origem_destinatarios === "csv"
+        ? Array.isArray(editing?.custom_targets) && editing.custom_targets.length > 0
+        : !needsAllCrmConfirm || Boolean(editing?.confirm_all_crm)),
   );
 
   return (
@@ -1458,6 +1467,24 @@ function CampanhasPage() {
                       </div>
                     )}
 
+                    {needsAllCrmConfirm && (
+                      <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-2.5 text-xs text-amber-900 dark:text-amber-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 accent-amber-600"
+                          checked={Boolean(editing.confirm_all_crm)}
+                          onChange={(e) => setEditing({ ...editing, confirm_all_crm: e.target.checked })}
+                        />
+                        <span>
+                          {tr(
+                            `Sin etiquetas seleccionadas: esta campaña se enviará a toda la base elegible (${audiencePreview?.total ?? "..."} contactos). Confirmo que deseo enviar a todos.`,
+                            `Sem tags selecionadas: esta campanha será enviada para toda a base elegível (${audiencePreview?.total ?? "..."} contatos). Confirmo que desejo enviar para todos.`,
+                            `No tags selected: this campaign will be sent to all eligible contacts (${audiencePreview?.total ?? "..."}). I confirm sending to everyone.`,
+                          )}
+                        </span>
+                      </label>
+                    )}
+
                     {/* Live CRM Audience Preview */}
                     <div className="rounded-lg border bg-background p-3 text-xs space-y-1.5">
                       <div className="flex items-center justify-between">
@@ -1834,7 +1861,9 @@ function CampanhasPage() {
                 <b>{tr("Modo:", "Modo:", "Mode:")}</b>{" "}
                 {confirmCampaign.origem_destinatarios === "csv"
                   ? tr(`Lista específica (${confirmCampaign.custom_targets?.length ?? 0} contactos)`, `Lista específica (${confirmCampaign.custom_targets?.length ?? 0} contatos)`, `Specific list (${confirmCampaign.custom_targets?.length ?? 0} contacts)`)
-                  : tr("Segmento CRM (WhatsApp)", "Segmento CRM (WhatsApp)", "CRM Segment (WhatsApp)")}
+                  : Array.isArray(confirmCampaign.filtro_tags) && confirmCampaign.filtro_tags.length > 0
+                    ? tr(`Segmento CRM por etiquetas: ${confirmCampaign.filtro_tags.join(", ")}`, `Segmento CRM por tags: ${confirmCampaign.filtro_tags.join(", ")}`, `CRM Segment by tags: ${confirmCampaign.filtro_tags.join(", ")}`)
+                    : tr("Segmento CRM — TODA la base elegible de WhatsApp (sin filtro de etiquetas)", "Segmento CRM — TODA a base elegível do WhatsApp (sem filtro de tags)", "CRM Segment — ALL eligible WhatsApp contacts (no tag filter)")}
               </div>
             </div>
           )}

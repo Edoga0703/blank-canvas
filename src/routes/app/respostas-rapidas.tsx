@@ -609,10 +609,12 @@ function EditDialog({
                 value={texto}
                 onChange={(e) => setTexto(e.target.value)}
                 rows={6}
-                placeholder={tr("¡Hola {{nome}}! ¿Cómo puedo ayudarte?", "Olá {{nome}}! Como posso ajudar?", "Hi {{nome}}! How can I help you?")}
+                placeholder={tr("¡Hola {{nombre}}! ¿Cómo puedo ayudarte?", "Olá {{nome}}! Como posso ajudar?", "Hi {{name}}! How can I help you?")}
               />
               <div className="text-[11px] text-muted-foreground mt-1">
-                {tr("Puedes usar variables:", "Você pode usar variáveis:", "You can use variables:")} <code>{"{{nome}}"}</code>
+                {tr("Puedes usar variables:", "Você pode usar variáveis:", "You can use variables:")}{" "}
+                <code>{tr("{{nombre}}", "{{nome}}", "{{name}}")}</code>{" "}
+                <code>{tr("{{telefono}}", "{{telefone}}", "{{phone}}")}</code>
               </div>
             </div>
           ) : tipo === "audio" ? (

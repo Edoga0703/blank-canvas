@@ -174,7 +174,10 @@ export interface ConversationListSidebarProps {
   onMarkUnread: (numero: string) => void;
   onRunAction: (numero: string, action: string) => void;
   onConfirmAction: (opts: { title: string; description: string; confirmLabel?: string; destructive?: boolean }) => Promise<boolean>;
+  initialLoading?: boolean;
   searching: boolean;
+  searchingContacts?: boolean;
+  searchingMessages?: boolean;
   globalContactResults: ContactSearchResult[];
   onSelectContactResult: (contact: ContactSearchResult) => Promise<void>;
   globalMessageResults: MessageSearchResult[];
@@ -261,7 +264,10 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
   onMarkUnread,
   onRunAction,
   onConfirmAction,
+  initialLoading = false,
   searching,
+  searchingContacts,
+  searchingMessages,
   globalContactResults,
   onSelectContactResult,
   globalMessageResults,
@@ -490,11 +496,13 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
                 ? waList
                     .map((i) => {
                       const label = i.display_name || (i.numero ? `+${i.numero}` : i.instance_name);
-                      if (i.paused) return `${label}: Pausada`;
-                      return isUp(i) ? `${label}: Conectada` : `${label}: Desconectada`;
+                      if (i.paused) return `${label}: ${tr("Pausada", "Pausada", "Paused")}`;
+                      return isUp(i)
+                        ? `${label}: ${tr("Conectada", "Conectada", "Connected")}`
+                        : `${label}: ${tr("Desconectada", "Desconectada", "Disconnected")}`;
                     })
                     .join("\n")
-                : "Status do WhatsApp";
+                : tr("Estado de WhatsApp", "Status do WhatsApp", "WhatsApp status");
 
             if (waList.length === 0) {
               return (
@@ -505,17 +513,17 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
                       <WhatsAppGlyph className="size-3 text-[#25D366]" />
                       <span className="text-foreground">WhatsApp</span>
                     </>
-                  ) : wppStatus === "connecting" ? (
+                  ) : (wppStatus === "connecting" || (initialLoading && wppStatus === "unknown")) ? (
                     <>
                       <span className="size-2 rounded-full bg-amber-500 animate-pulse" />
                       <WhatsAppGlyph className="size-3 text-[#25D366]" />
-                      <span>Conectando…</span>
+                      <span>{tr("Conectando…", "Conectando…", "Connecting…")}</span>
                     </>
                   ) : (
                     <>
                       <span className="size-2 rounded-full bg-amber-500/70" />
                       <WhatsAppGlyph className="size-3 text-muted-foreground" />
-                      <span>WhatsApp pendente</span>
+                      <span>{tr("WhatsApp pendiente", "WhatsApp pendente", "WhatsApp pending")}</span>
                     </>
                   )}
                 </div>
@@ -528,7 +536,9 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
                   <span className="size-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" />
                   <WhatsAppGlyph className="size-3" />
                   <span className="font-semibold">
-                    {wppStatus === "connecting" ? "Conectando…" : "WhatsApp desconectado"}
+                    {wppStatus === "connecting"
+                      ? tr("Conectando…", "Conectando…", "Connecting…")
+                      : tr("WhatsApp desconectado", "WhatsApp desconectado", "WhatsApp disconnected")}
                   </span>
                 </div>
               );
@@ -540,7 +550,10 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
                   <span className="size-2 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
                   <WhatsAppGlyph className="size-3 text-[#25D366]" />
                   <span className="font-semibold">
-                    WhatsApp · {downCount} {downCount === 1 ? "desconectada" : "desconectadas"}
+                    WhatsApp · {downCount}{" "}
+                    {downCount === 1
+                      ? tr("desconectada", "desconectada", "disconnected")
+                      : tr("desconectadas", "desconectadas", "disconnected")}
                   </span>
                 </div>
               );
@@ -626,7 +639,7 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
             >
               <Icon />
               <span className="cc-channel-label">{label}</span>
-              {(count > 0 || channelFilter === channel) && (
+              {(!initialLoading || count > 0) && (count > 0 || channelFilter === channel) && (
                 <span className="cc-channel-count">
                   {channelFilter !== channel && count > 99 ? "99+" : count}
                 </span>
@@ -800,17 +813,17 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
               <span>
                 {t("chat.contacts_label", undefined, "Contactos")} ({globalContactResults.length})
               </span>
-              {searching && (
+              {(searchingContacts ?? searching) && (
                 <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
                   <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
-                  buscando...
+                  {tr("buscando...", "buscando...", "searching...")}
                 </span>
               )}
             </div>
-            {searching && globalContactResults.length === 0 ? (
+            {(searchingContacts ?? searching) && globalContactResults.length === 0 ? (
               <div className="p-4 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
                 <Loader2 className="size-4 animate-spin text-[color:var(--brand)]" />
-                <span>Buscando contactos en la base...</span>
+                <span>{tr("Buscando contactos en la base...", "Buscando contatos na base...", "Searching contacts...")}</span>
               </div>
             ) : globalContactResults.length > 0 ? (
               <ul className="divide-y divide-border/50">
@@ -881,18 +894,18 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
                 {t("chat.messages_label", undefined, "Mensajes")} ({globalMessageResults.length}
                 {hasMoreSearchMessages ? "+" : ""})
               </span>
-              {(searching || loadingMoreSearch) && (
+              {((searchingMessages ?? searching) || loadingMoreSearch) && (
                 <span className="inline-flex items-center gap-1 text-[10px] lowercase font-normal text-muted-foreground">
                   <Loader2 className="size-3 animate-spin text-[color:var(--brand)]" />
-                  buscando...
+                  {tr("buscando...", "buscando...", "searching...")}
                 </span>
               )}
             </div>
 
-            {searching && globalMessageResults.length === 0 ? (
+            {(searchingMessages ?? searching) && globalMessageResults.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
                 <Loader2 className="size-5 animate-spin text-[color:var(--brand)]" />
-                <span>Buscando en todo el historial de mensajes...</span>
+                <span>{tr("Buscando en el historial de mensajes...", "Buscando no histórico de mensagens...", "Searching message history...")}</span>
               </div>
             ) : globalMessageResults.length === 0 && conversations.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
@@ -962,11 +975,26 @@ export const ConversationListSidebar = memo(function ConversationListSidebar({
         </div>
       ) : (
         <ul className="cc-list-results flex-1 overflow-auto pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-          {conversations.length === 0 && (
+          {initialLoading && conversations.length === 0 ? (
+            <li className="p-3 space-y-2.5" aria-busy="true" aria-label={tr("Cargando conversaciones…", "Carregando conversas…", "Loading conversations…")}>
+              {Array.from({ length: 7 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 px-2 py-2 rounded-xl animate-pulse">
+                  <div className="size-10 rounded-full bg-muted/70 shrink-0" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-3.5 w-28 rounded bg-muted/70" />
+                      <div className="h-2.5 w-10 rounded bg-muted/50" />
+                    </div>
+                    <div className="h-3 w-44 rounded bg-muted/50" />
+                  </div>
+                </div>
+              ))}
+            </li>
+          ) : conversations.length === 0 ? (
             <li className="p-8 text-sm text-muted-foreground text-center">
               {t("chat.no_conversations_in_filter", undefined, "Ninguna conversación en este filtro.")}
             </li>
-          )}
+          ) : null}
           {conversationRows}
         </ul>
       )}

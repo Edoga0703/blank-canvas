@@ -210,29 +210,40 @@ export const searchCampaignContacts = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
     const companyId = await resolveCompanyId(supabase, userId);
+    const fetchLimit = Math.min(data.limit * 3, 100);
     let q = supabase
       .from("crm_cards")
-      .select("id, numero, nome, tags, canal_chat")
+      .select("id, numero, nome, tags, canal_chat, tipo_contato")
       .eq("company_id", companyId)
       .is("archived_at", null)
       .not("numero", "like", "%@g.us%")
+      .or("tipo_contato.is.null,tipo_contato.neq.interno")
       .order("ultima_em", { ascending: false, nullsFirst: false })
-      .limit(data.limit);
+      .limit(fetchLimit);
     if (data.q) {
       const safe = data.q.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
       if (safe) q = q.or(`nome.ilike.%${safe}%,numero.ilike.%${safe}%`);
     }
     const { data: rows, error } = await q;
     if (error) throw new Error(error.message);
-    return (rows ?? [])
-      .filter((r: any) => (!r.canal_chat || String(r.canal_chat).toLowerCase() === "whatsapp") && Boolean(isValidCampaignNumber(r.numero)))
-      .map((r: any) => ({
+    const seen = new Set<string>();
+    const out: Array<{ id: string; numero: string; masked: string; nome: string | null; tags: string[] }> = [];
+    for (const r of (rows ?? []) as any[]) {
+      if (r.canal_chat && String(r.canal_chat).toLowerCase() !== "whatsapp") continue;
+      if (String(r.tipo_contato || "").toLowerCase() === "interno") continue;
+      const num = isValidCampaignNumber(r.numero);
+      if (!num || seen.has(num)) continue;
+      seen.add(num);
+      out.push({
         id: r.id,
-        numero: isValidCampaignNumber(r.numero),
-        masked: maskPhone(r.numero),
+        numero: num,
+        masked: maskPhone(num),
         nome: r.nome ?? null,
         tags: Array.isArray(r.tags) ? r.tags : [],
-      }));
+      });
+      if (out.length >= data.limit) break;
+    }
+    return out;
   });
 
 export const listCampaignConnections = createServerFn({ method: "GET" })

@@ -10,8 +10,16 @@ import { openMediaLightbox } from "@/components/chat/media-lightbox";
 const FILTER_KEYS = ["tudo", "image", "video", "audio", "document"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
-function resolveMediaType(item: ConversationMediaItem) {
-  return item.tipo === "unknown" && item.mime?.startsWith("image/") ? "image" : item.tipo;
+function resolveMediaType(item: ConversationMediaItem): Exclude<FilterKey, "tudo"> {
+  const t = String(item.tipo || "").toLowerCase();
+  if (t === "image" || t === "sticker") return "image";
+  if (t === "video") return "video";
+  if (t === "audio") return "audio";
+  if (t === "document") return "document";
+  if (item.mime?.startsWith("image/")) return "image";
+  if (item.mime?.startsWith("video/")) return "video";
+  if (item.mime?.startsWith("audio/")) return "audio";
+  return "document";
 }
 
 function fmtData(iso: string, locale: string) {
@@ -23,30 +31,31 @@ function fmtData(iso: string, locale: string) {
 function MediaThumb({
   item,
   locale,
-  imageAlt,
+  typeLabels,
   sentLabel,
   onClick,
 }: {
   item: ConversationMediaItem;
   locale: string;
-  imageAlt: string;
+  typeLabels: Record<Exclude<FilterKey, "tudo">, string>;
   sentLabel: string;
   onClick: () => void;
 }) {
   const tipo = resolveMediaType(item);
+  const fallbackLabel = typeLabels[tipo];
   return (
     <Button
       type="button"
       variant="ghost"
       onClick={onClick}
-      title={item.nome || undefined}
-      aria-label={item.nome || imageAlt}
+      title={item.nome || fallbackLabel}
+      aria-label={item.nome || fallbackLabel}
       className="group relative aspect-square h-auto w-full overflow-hidden rounded-lg border border-[color:var(--hairline)] bg-[color:var(--panel-2)] p-0"
     >
       {tipo === "image" ? (
         <img
           src={item.url}
-          alt={item.nome || imageAlt}
+          alt={item.nome || fallbackLabel}
           loading="lazy"
           className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
         />
@@ -58,12 +67,14 @@ function MediaThumb({
           </span>
         </>
       ) : tipo === "audio" ? (
-        <span className="grid h-full w-full place-items-center text-muted-foreground">
-          <Mic className="size-8" />
+        <span className="flex flex-col items-center justify-center gap-1 h-full w-full text-muted-foreground">
+          <Mic className="size-7" />
+          <span className="text-[10px] font-medium">{fallbackLabel}</span>
         </span>
       ) : (
-        <span className="grid h-full w-full place-items-center text-muted-foreground">
-          <FileText className="size-8" />
+        <span className="flex flex-col items-center justify-center gap-1 h-full w-full px-2 text-muted-foreground">
+          <FileText className="size-7 shrink-0" />
+          <span className="text-[10px] font-medium truncate max-w-full">{item.nome || fallbackLabel}</span>
         </span>
       )}
       <span className="absolute bottom-1 left-1 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">
@@ -125,7 +136,12 @@ export function ConversationMediaTab({
     return c;
   }, [items]);
 
-  const imageAlt = tr("Imagen", "Imagem", "Image");
+  const typeLabels: Record<Exclude<FilterKey, "tudo">, string> = {
+    image: tr("Imagen", "Imagem", "Image"),
+    video: tr("Video", "Vídeo", "Video"),
+    audio: tr("Audio", "Áudio", "Audio"),
+    document: tr("Documento", "Documento", "Document"),
+  };
   const sentLabel = tr("Enviado", "Enviado", "Sent");
 
   return (
@@ -138,9 +154,11 @@ export function ConversationMediaTab({
             </span>
           </div>
           <span className="shrink-0 text-xs text-muted-foreground">
-            {items.length === 1
-              ? tr("1 archivo", "1 arquivo", "1 file")
-              : tr(`${items.length} archivos`, `${items.length} arquivos`, `${items.length} files`)}
+            {loading
+              ? tr("Cargando…", "Carregando…", "Loading…")
+              : items.length === 1
+                ? tr("1 archivo", "1 arquivo", "1 file")
+                : tr(`${items.length} archivos`, `${items.length} arquivos`, `${items.length} files`)}
           </span>
         </div>
 
@@ -163,7 +181,7 @@ export function ConversationMediaTab({
                   : "border-[color:var(--hairline)] text-muted-foreground hover:text-foreground",
               )}
             >
-              {f.label} {counts[f.key] ? `(${counts[f.key]})` : ""}
+              {f.label} {!loading ? `(${counts[f.key] ?? 0})` : ""}
             </Button>
           ))}
         </div>
@@ -196,7 +214,7 @@ export function ConversationMediaTab({
                   key={item.id}
                   item={item}
                   locale={localeCode}
-                  imageAlt={imageAlt}
+                  typeLabels={typeLabels}
                   sentLabel={sentLabel}
                   onClick={() => openMediaLightbox({ url: item.url, tipo: resolveMediaType(item), nome: item.nome })}
                 />

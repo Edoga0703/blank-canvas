@@ -267,6 +267,43 @@ async function enqueueStalePendingAcceptedMessages(admin: any) {
   return enqueued;
 }
 
+/**
+ * Marca como 'falha' mensagens de saída que ficaram presas em 'pendente' sem whatsapp_message_id
+ * por mais de 15 minutos e sem entrada na outbound_queue, evitando rótulo '· enviando' eterno.
+ */
+async function cleanupOrphanedPendingMessages(admin: any) {
+  const cutoff = new Date(Date.now() - 15 * 60_000).toISOString();
+  const { data: orphans } = await admin
+    .from("mensagens")
+    .select("id,company_id")
+    .eq("direcao", "saida")
+    .eq("status_envio", "pendente")
+    .is("whatsapp_message_id", null)
+    .lt("created_at", cutoff)
+    .order("created_at", { ascending: true })
+    .limit(50);
+
+  if (!orphans?.length) return 0;
+
+  const { data: existingQueue } = await admin
+    .from("outbound_queue")
+    .select("mensagem_id")
+    .in("mensagem_id", orphans.map((m: any) => m.id));
+  const queuedIds = new Set((existingQueue ?? []).map((row: any) => row.mensagem_id).filter(Boolean));
+  const toFail = orphans.filter((m: any) => !queuedIds.has(m.id));
+  if (!toFail.length) return 0;
+
+  const ids = toFail.map((m: any) => m.id);
+  const { error } = await admin
+    .from("mensagens")
+    .update({ status_envio: "falha" })
+    .in("id", ids)
+    .eq("status_envio", "pendente")
+    .is("whatsapp_message_id", null);
+
+  return error ? 0 : ids.length;
+}
+
 export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
   server: {
     handlers: {
@@ -278,7 +315,10 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
           const maxTimeMs = 7_500;
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const admin = supabaseAdmin as any;
-          const staleRequeued = await enqueueStalePendingAcceptedMessages(admin);
+          const [staleRequeued, orphansFailed] = await Promise.all([
+            enqueueStalePendingAcceptedMessages(admin),
+            cleanupOrphanedPendingMessages(admin),
+          ]);
           const nowIso = new Date().toISOString();
           const staleProcessingIso = new Date(Date.now() - 3 * 60_000).toISOString();
 
@@ -357,7 +397,7 @@ export const Route = createFileRoute("/api/public/hooks/process-retry-queue")({
             }
           }
 
-          return Response.json({ ok: true, staleRequeued, processed: claimedCount, sent, requeued, failed });
+          return Response.json({ ok: true, staleRequeued, orphansFailed, processed: claimedCount, sent, requeued, failed });
         } catch (e: any) {
           console.error("[process-retry-queue]", e?.message);
           return Response.json({ ok: false, error: "Error interno procesando reintentos." }, { status: 500 });

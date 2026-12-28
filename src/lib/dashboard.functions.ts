@@ -218,7 +218,7 @@ export const getDashboardMetrics = createServerFn({ method: "POST" })
       .map((s: any) => ({
         stage: s.nome as string,
         count: s.tipo === "ganho"
-          ? Math.max(salesCount, stageCounts.get(s.id)?.count ?? 0)
+          ? salesCount
           : (stageCounts.get(s.id)?.count ?? 0),
       }));
 

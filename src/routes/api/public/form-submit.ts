@@ -105,7 +105,7 @@ export const Route = createFileRoute("/api/public/form-submit")({
               label: String(d.label ?? d.id),
               valor: clean[d.id] as string,
               campo_id: String(d.id),
-              origem: String(form.nome ?? "Formulário"),
+              origem: String(form.nome ?? "Formulario"),
             }));
 
           const { intakeLead } = await import("@/lib/lead-intake.server");
@@ -116,7 +116,7 @@ export const Route = createFileRoute("/api/public/form-submit")({
               numeroRaw,
               nome,
               email,
-              mensagem: `Lead pelo formulário "${form.nome}"`,
+              mensagem: `Lead desde el formulario "${form.nome}"`,
               canal: "formulario",
               origem: body.tracking?.["utm_source"] || "formulario",
               valor: form.valor_padrao ?? null,

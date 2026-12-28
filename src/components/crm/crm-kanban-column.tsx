@@ -302,8 +302,8 @@ export const CardBody = memo(function CardBody({
               {onMove && (
                 <button
                   type="button"
-                  title="Mover para outra etapa"
-                  aria-label="Mover para outra etapa"
+                  title={tr("Mover a otra etapa", "Mover para outra etapa", "Move to another stage")}
+                  aria-label={tr("Mover a otra etapa", "Mover para outra etapa", "Move to another stage")}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); onMove(); }}
                   className="lg:hidden grid place-items-center size-7 rounded-full text-muted-foreground hover:text-[var(--brand-text)] hover:bg-[var(--brand)]/12 transition-colors"
@@ -314,8 +314,8 @@ export const CardBody = memo(function CardBody({
               {card.numero && (
                 <button
                   type="button"
-                  title="Abrir conversa no WhatsApp"
-                  aria-label="Abrir conversa"
+                  title={tr("Abrir conversación", "Abrir conversa no WhatsApp", "Open conversation")}
+                  aria-label={tr("Abrir conversación", "Abrir conversa", "Open conversation")}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -340,8 +340,8 @@ export const CardBody = memo(function CardBody({
               </button>
               <button
                 type="button"
-                title="Encaminhar atendimento"
-                aria-label="Encaminhar atendimento"
+                title={tr("Transferir atención", "Encaminhar atendimento", "Transfer conversation")}
+                aria-label={tr("Transferir atención", "Encaminhar atendimento", "Transfer conversation")}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); setEncaminharOpen(true); }}
                 className="grid place-items-center size-7 rounded-full text-[var(--brand-text)] hover:bg-[var(--brand)]/12 transition-colors"

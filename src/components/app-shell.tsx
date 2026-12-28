@@ -131,26 +131,26 @@ const MODULOS_RESTRITOS: string[] = [];
 const MODULOS_OCULTOS_MODO_OPERACIONAL: string[] = [];
 
 const routeSubtitles: Record<string, string> = {
-  "/app/dashboard": "Visão geral do atendimento",
-  "/app/conversas": "Central de mensagens",
-  "/app/publicacoes": "Crie e gerencie postagens no Instagram e Facebook",
-  "/app/conteudo": "Publicações multicanal, comentários e redes sociais",
+  "/app/dashboard": "Visión general de la atención",
+  "/app/conversas": "Central de mensajes",
+  "/app/publicacoes": "Crea y gestiona publicaciones en Instagram y Facebook",
+  "/app/conteudo": "Publicaciones multicanal, comentarios y redes sociales",
   "/app/crm": "Pipeline de oportunidades",
-  "/app/automacoes": "Fluxos e automações de atendimento",
-  "/app/comercial": "Resultados, metas e desempenho da equipe",
-  "/app/contatos": "Sua base de leads e clientes",
-  "/app/agente": "Configuração da IA",
+  "/app/automacoes": "Flujos y automatizaciones de atención",
+  "/app/comercial": "Resultados, metas y desempeño del equipo",
+  "/app/contatos": "Tu base de leads y clientes",
+  "/app/agente": "Configuración de la IA",
   
-  "/app/respostas-rapidas": "Mensagens prontas para a equipe",
-  "/app/agendamentos": "Agenda e compromissos",
-  "/app/campanhas": "Disparos em massa",
-  "/app/templates": "Modelos HSM aprovados pela Meta",
-  "/app/catalogo": "Produtos e serviços",
-  "/app/treinamentos": "Centro de treinamento e vídeo aulas do Capiconversa Academy",
-  "/app/conexao": "Status do WhatsApp",
-  "/app/usuarios": "Gerencie usuários, funções e permissões",
-  "/app/configuracoes": "Preferências da conta",
-  "/app/relatorios": "Relatório diário dos atendimentos",
+  "/app/respostas-rapidas": "Mensajes listos para el equipo",
+  "/app/agendamentos": "Agenda y citas",
+  "/app/campanhas": "Envíos masivos",
+  "/app/templates": "Plantillas HSM aprobadas por Meta",
+  "/app/catalogo": "Productos y servicios",
+  "/app/treinamentos": "Centro de entrenamiento y clases en video de Capiconversa Academy",
+  "/app/conexao": "Estado de conexiones",
+  "/app/usuarios": "Gestiona usuarios, roles y permisos",
+  "/app/configuracoes": "Preferencias de la cuenta",
+  "/app/relatorios": "Reporte diario de atenciones",
 };
 
 function getNavLabel(path: string) {
@@ -732,11 +732,6 @@ function Sidebar({
                       (userName || "U").slice(0, 1).toUpperCase()
                     )}
                   </div>
-                )}
-                {unreadConversations > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold grid place-items-center ring-2 ring-card">
-                    {unreadConversations > 9 ? "9+" : unreadConversations}
-                  </span>
                 )}
               </div>
               {!collapsed && (

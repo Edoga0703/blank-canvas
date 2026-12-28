@@ -17,7 +17,7 @@ import { ContactsImportDialog } from "@/components/crm/contacts-import-dialog";
 import { Plus, Upload, Search, Filter, MoreVertical, ShieldOff, Shield, Users, UserCheck, UserX, ChevronsUpDown, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, MessageSquare } from "lucide-react";
 import Papa from "papaparse";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { createContact } from "@/lib/plan.functions";
@@ -93,6 +93,8 @@ function ContatosPage() {
   const [novoNome, setNovoNome] = useState("");
   const [novoNumero, setNovoNumero] = useState("");
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [confirmExportMode, setConfirmExportMode] = useState<"meta" | "completo" | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -232,6 +234,7 @@ function ContatosPage() {
       setTotalActive(act ?? 0);
     } finally {
       setLoading(false);
+      setHasLoadedOnce(true);
     }
   }, [companyId, metaLoaded, blockedRawNumbers, stageId, ownerId, debounced, statusFilter, sortKey, sortDir, page]);
 
@@ -528,9 +531,15 @@ function ContatosPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <KpiCard icon={<Users className="size-4" />} label={tr("Total", "Total", "Total")} value={displayTotal} tone="brand" />
-        <KpiCard icon={<UserCheck className="size-4" />} label={tr("Activos (30d)", "Ativos (30d)", "Active (30d)")} value={totalActive} tone="ok" />
-        <KpiCard icon={<UserX className="size-4" />} label={tr("Bloqueados", "Bloqueados", "Blocked")} value={blockedCount} tone="warn" />
+        <KpiCard
+          icon={<Users className="size-4" />}
+          label={activeFilters > 0 || debounced.trim().length > 0 ? tr("En filtro", "No filtro", "Filtered") : tr("Total", "Total", "Total")}
+          value={displayTotal}
+          loading={!hasLoadedOnce && loading}
+          tone="brand"
+        />
+        <KpiCard icon={<UserCheck className="size-4" />} label={tr("Activos (30d)", "Ativos (30d)", "Active (30d)")} value={totalActive} loading={!hasLoadedOnce && loading} tone="ok" />
+        <KpiCard icon={<UserX className="size-4" />} label={tr("Bloqueados", "Bloqueados", "Blocked")} value={blockedCount} loading={!metaLoaded} tone="warn" />
       </div>
 
       {/* Toolbar */}
@@ -607,16 +616,16 @@ function ContatosPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onClick={() => exportar("meta")}>
+                <DropdownMenuItem onClick={() => setConfirmExportMode("meta")}>
                   <div>
                     <div className="font-medium">Meta Ads (remarketing)</div>
                     <div className="text-[11px] text-muted-foreground">
-                      {tr("CSV listo para Público Personalizado", "CSV pronto para Público Personalizado", "CSV ready for Custom Audiences")}
+                      {tr("Planilla (.xlsx) lista para Público Personalizado", "Planilha (.xlsx) pronta para Público Personalizado", "Spreadsheet (.xlsx) ready for Custom Audiences")}
                     </div>
                   </div>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => exportar("completo")}>
+                <DropdownMenuItem onClick={() => setConfirmExportMode("completo")}>
                   <div>
                     <div className="font-medium">{tr("Planilla completa", "Planilha completa", "Full spreadsheet")}</div>
                     <div className="text-[11px] text-muted-foreground">
@@ -836,11 +845,47 @@ function ContatosPage() {
           await Promise.all([loadPage(), plan.refresh()]);
         }}
       />
+      <Dialog open={confirmExportMode !== null} onOpenChange={(o) => { if (!o) setConfirmExportMode(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{tr("Confirmar exportación de contactos", "Confirmar exportação de contatos", "Confirm contacts export")}</DialogTitle>
+            <DialogDescription>
+              {confirmExportMode === "meta"
+                ? tr(
+                    `Se descargará una planilla (.xlsx) para Meta Ads con hasta ${formatNumber(displayTotal)} contactos del filtro actual.`,
+                    `Será baixada uma planilha (.xlsx) para Meta Ads com até ${formatNumber(displayTotal)} contatos do filtro atual.`,
+                    `An .xlsx spreadsheet for Meta Ads will be downloaded with up to ${formatNumber(displayTotal)} contacts from the current filter.`,
+                  )
+                : tr(
+                    `Se descargará la planilla completa (.xlsx) con ${formatNumber(displayTotal)} contactos del filtro actual (datos personales incluidos).`,
+                    `Será baixada a planilha completa (.xlsx) com ${formatNumber(displayTotal)} contatos do filtro atual (dados pessoais incluídos).`,
+                    `The full spreadsheet (.xlsx) with ${formatNumber(displayTotal)} contacts from the current filter (including personal data) will be downloaded.`,
+                  )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmExportMode(null)}>
+              {tr("Cancelar", "Cancelar", "Cancel")}
+            </Button>
+            <Button
+              disabled={exportBusy}
+              onClick={() => {
+                const mode = confirmExportMode;
+                setConfirmExportMode(null);
+                if (mode) void exportar(mode);
+              }}
+            >
+              <Download className="size-4 mr-1.5" />
+              {tr("Descargar .xlsx", "Baixar .xlsx", "Download .xlsx")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function KpiCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: "brand" | "ok" | "warn" }) {
+function KpiCard({ icon, label, value, tone, loading = false }: { icon: React.ReactNode; label: string; value: number; tone: "brand" | "ok" | "warn"; loading?: boolean }) {
   const { formatNumber } = useLanguage();
   const styles = {
     brand: "bg-primary/10 text-primary",
@@ -852,7 +897,11 @@ function KpiCard({ icon, label, value, tone }: { icon: React.ReactNode; label: s
       <div className={`size-7 sm:size-10 rounded-lg sm:rounded-xl grid place-items-center shrink-0 ${styles}`}>{icon}</div>
       <div className="min-w-0">
         <div className="text-[10px] sm:text-xs text-muted-foreground truncate">{label}</div>
-        <div className="text-lg sm:text-2xl font-extrabold tabular-nums leading-tight">{formatNumber(value)}</div>
+        {loading ? (
+          <div className="h-6 sm:h-7 w-14 mt-0.5 rounded bg-muted animate-pulse" />
+        ) : (
+          <div className="text-lg sm:text-2xl font-extrabold tabular-nums leading-tight">{formatNumber(value)}</div>
+        )}
       </div>
 
     </div>

@@ -1812,7 +1812,7 @@ function AgentePage() {
                     onClick={() => openCorrect(i)}
                     className="self-start inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-[var(--brand-text)] opacity-0 group-hover:opacity-100 transition mt-1"
                   >
-                    <Pencil className="size-2.5" /> Corrigir resposta
+                    <Pencil className="size-2.5" /> {tr("Corregir respuesta", "Corrigir resposta", "Correct reply")}
                   </button>
                 </div>
               </div>

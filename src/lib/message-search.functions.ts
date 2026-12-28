@@ -63,10 +63,12 @@ export async function requireConversationAccess(
 
 export const searchMessagesGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
+  .inputValidator((d: { query: string; limit?: number; offset?: number; channel?: string | null; folder?: string | null }) => ({
     query: (typeof d?.query === "string" ? d?.query : "").trim().slice(0, 200),
     limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 35, 5), 100),
     offset: Math.min(Math.max(Number(d?.offset ?? 0) || 0, 0), 100000),
+    channel: typeof d?.channel === "string" && d.channel.trim() ? d.channel.trim().toLowerCase() : null,
+    folder: typeof d?.folder === "string" && d.folder.trim() ? d.folder.trim().toLowerCase() : null,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -75,6 +77,10 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
     const query = data.query;
     const limit = data.limit;
     const offset = data.offset;
+    const channelFilter = data.channel;
+    const folderFilter = data.folder;
+    const hasFilter = Boolean(channelFilter || (folderFilter && folderFilter !== "todas"));
+    const fetchLimit = hasFilter ? Math.min(limit * 3, 120) : limit;
 
     if (!query || query.length < 2) {
       return { results: [], hasMore: false };
@@ -102,7 +108,7 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
       p_company_id: companyId,
       p_user_id: userId,
       p_query: query,
-      p_limit: limit + 1,
+      p_limit: fetchLimit + 1,
       p_is_restricted: isRestricted,
       p_offset: offset,
     });
@@ -187,24 +193,60 @@ export const searchMessagesGlobal = createServerFn({ method: "POST" })
       }
     }
 
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const hasMoreRaw = rows.length > fetchLimit;
+    const pageRows = hasMoreRaw ? rows.slice(0, fetchLimit) : rows;
 
     const uniqueNumeros = Array.from(new Set(pageRows.map((r: any) => r.numero)));
     const { data: cards } = uniqueNumeros.length
       ? await supabaseAdmin
           .from("crm_cards")
-          .select("numero,nome,foto_url")
+          .select("numero,nome,foto_url,canal_chat,archived_at,owner_id,ultima_direcao")
           .eq("company_id", companyId)
           .in("numero", uniqueNumeros)
       : { data: [] };
 
-    const cardMap = new Map<string, { nome: string | null; foto_url: string | null }>();
+    const cardMap = new Map<
+      string,
+      {
+        nome: string | null;
+        foto_url: string | null;
+        canal_chat: string | null;
+        archived_at: string | null;
+        owner_id: string | null;
+        ultima_direcao: string | null;
+      }
+    >();
     (cards || []).forEach((c: any) => {
-      cardMap.set(c.numero, { nome: c.nome || null, foto_url: c.foto_url || null });
+      cardMap.set(c.numero, {
+        nome: c.nome || null,
+        foto_url: c.foto_url || null,
+        canal_chat: c.canal_chat || null,
+        archived_at: c.archived_at || null,
+        owner_id: c.owner_id || null,
+        ultima_direcao: c.ultima_direcao || null,
+      });
     });
 
-    const results: MessageSearchResult[] = pageRows.map((r: any) => {
+    const filteredRows = pageRows.filter((r: any) => {
+      const card = cardMap.get(r.numero);
+      const isGroup = String(r.numero || "").endsWith("@g.us");
+      const effChannel = (card?.canal_chat || (String(r.numero || "").startsWith("ig_") ? "instagram" : String(r.numero || "").startsWith("fb_") ? "messenger" : String(r.numero || "").startsWith("tg_") ? "telegram" : "whatsapp")).toLowerCase();
+      if (channelFilter && effChannel !== channelFilter) return false;
+      if (folderFilter === "grupos") return isGroup;
+      if (isGroup && folderFilter && folderFilter !== "todas") return false;
+      if (folderFilter === "arquivadas") return Boolean(card?.archived_at);
+      if (card?.archived_at) return false;
+      if (folderFilter === "minhas") return card?.owner_id === userId;
+      if (folderFilter === "sem_responsavel") return !card?.owner_id;
+      if (folderFilter === "nao_lidas") return card?.ultima_direcao === "in" || card?.ultima_direcao === "entrada";
+      if (folderFilter === "equipe") return Boolean(card?.owner_id && card.owner_id !== userId);
+      return true;
+    });
+
+    const hasMore = hasMoreRaw || filteredRows.length > limit;
+    const slicedRows = filteredRows.slice(0, limit);
+
+    const results: MessageSearchResult[] = slicedRows.map((r: any) => {
       const card = cardMap.get(r.numero);
       return {
         id: r.id,
@@ -241,10 +283,12 @@ export interface ContactSearchResult {
 
 export const searchContactsGlobal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { query: string; limit?: number; offset?: number }) => ({
+  .inputValidator((d: { query: string; limit?: number; offset?: number; channel?: string | null; folder?: string | null }) => ({
     query: (typeof d?.query === "string" ? d?.query : "").trim().slice(0, 200),
     limit: Math.min(Math.max(Number.isFinite(Number(d?.limit)) && d?.limit != null ? Number(d.limit) : 35, 5), 100),
     offset: Math.min(Math.max(Number(d?.offset ?? 0) || 0, 0), 100000),
+    channel: typeof d?.channel === "string" && d.channel.trim() ? d.channel.trim().toLowerCase() : null,
+    folder: typeof d?.folder === "string" && d.folder.trim() ? d.folder.trim().toLowerCase() : null,
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -252,6 +296,8 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
     const query = data.query;
     const limit = data.limit;
     const offset = data.offset;
+    const channelFilter = data.channel;
+    const folderFilter = data.folder;
 
     if (!query || query.length < 2) {
       return { contacts: [], hasMore: false };
@@ -275,13 +321,36 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
     const sanitized = query.replace(/[,()*]/g, " ").trim().replace(/[\\%_]/g, (m: string) => `\\${m}`);
     if (!sanitized) return { contacts: [], hasMore: false };
 
-    let cardQuery = supabaseAdmin
+    let cardQuery = (supabaseAdmin as any)
       .from("crm_cards")
-      .select("id,numero,nome,foto_url,email,ultima_mensagem,ultima_direcao,ultima_em,owner_id,stage_id,department_id,canal_chat,tags")
+      .select("id,numero,nome,foto_url,email,ultima_mensagem,ultima_direcao,ultima_em,owner_id,stage_id,department_id,canal_chat,tags,archived_at")
       .eq("company_id", companyId)
       .or(`nome.ilike.%${sanitized}%,numero.ilike.%${sanitized}%,email.ilike.%${sanitized}%`)
       .order("ultima_em", { ascending: false, nullsFirst: false })
       .range(offset, offset + limit);
+
+    if (channelFilter === "whatsapp") {
+      cardQuery = cardQuery.or("canal_chat.is.null,canal_chat.eq.whatsapp");
+    } else if (channelFilter) {
+      cardQuery = cardQuery.eq("canal_chat", channelFilter);
+    }
+
+    if (folderFilter === "arquivadas") {
+      cardQuery = cardQuery.not("archived_at", "is", null);
+    } else if (folderFilter === "grupos") {
+      cardQuery = cardQuery.like("numero", "%@g.us");
+    } else {
+      cardQuery = cardQuery.is("archived_at", null);
+      if (folderFilter === "minhas") {
+        cardQuery = cardQuery.eq("owner_id", userId);
+      } else if (folderFilter === "sem_responsavel") {
+        cardQuery = cardQuery.is("owner_id", null);
+      } else if (folderFilter === "nao_lidas") {
+        cardQuery = cardQuery.in("ultima_direcao", ["in", "entrada"]);
+      } else if (folderFilter === "equipe") {
+        cardQuery = cardQuery.not("owner_id", "is", null).neq("owner_id", userId);
+      }
+    }
 
     if (!canViewAllChats) {
       if (isOperational) {
@@ -298,7 +367,7 @@ export const searchContactsGlobal = createServerFn({ method: "POST" })
       return { contacts: [], hasMore: false };
     }
 
-    const rows = (cards || []) as ContactSearchResult[];
+    const rows = (cards || []) as unknown as ContactSearchResult[];
     const hasMore = rows.length > limit;
     return { contacts: hasMore ? rows.slice(0, limit) : rows, hasMore };
   });

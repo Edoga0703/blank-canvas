@@ -6,10 +6,10 @@ export const Route = createFileRoute("/app/automacoes")({
   beforeLoad: ({ context }) => requirePermission(context, "automacoes.manage"),
   head: () => ({
     meta: [
-      { title: "Automações & Workflows — Capiconversa" },
-      { name: "description", content: "Crie salesbots e fluxos visuais automáticos multicanal (WhatsApp, Instagram, Telegram e CRM)." },
-      { property: "og:title", content: "Automações & Workflows — Capiconversa" },
-      { property: "og:description", content: "Crie salesbots e fluxos visuais automáticos multicanal (WhatsApp, Instagram, Telegram e CRM)." },
+      { title: "Flujos & Automatizaciones — Capiconversa" },
+      { name: "description", content: "Crea flujos visuales y automatizaciones omnicanal (WhatsApp, Instagram, Messenger, Telegram y CRM)." },
+      { property: "og:title", content: "Flujos & Automatizaciones — Capiconversa" },
+      { property: "og:description", content: "Crea flujos visuales y automatizaciones omnicanal (WhatsApp, Instagram, Messenger, Telegram y CRM)." },
       { name: "theme-color", content: "#050505" },
     ],
   }),

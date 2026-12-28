@@ -555,43 +555,57 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
       if (row) await logHistorico(supabase, c, "compromisso", row.id, "criado", null, row);
     }
 
+    // Post-save side effects in parallel so saving an appointment finishes in <1s
+    const postSaveTasks: Promise<unknown>[] = [];
+
     // Participantes internos
     if (row && Array.isArray(data.participantes)) {
-      await supabase
-        .from("agenda_participante")
-        .delete()
-        .eq("appointment_id", row.id)
-        .eq("company_id", c.companyId);
-      if (data.participantes.length) {
-        await supabase.from("agenda_participante").insert(
-          data.participantes.map((uid) => ({
-            company_id: c.companyId,
-            appointment_id: row.id,
-            user_id: uid,
-            tipo: "interno",
-          })),
-        );
-      }
+      postSaveTasks.push(
+        (async () => {
+          await supabase
+            .from("agenda_participante")
+            .delete()
+            .eq("appointment_id", row.id)
+            .eq("company_id", c.companyId);
+          if (data.participantes!.length) {
+            await supabase.from("agenda_participante").insert(
+              data.participantes!.map((uid) => ({
+                company_id: c.companyId,
+                appointment_id: row.id,
+                user_id: uid,
+                tipo: "interno",
+              })),
+            );
+          }
+        })(),
+      );
     }
 
-    // Google Agenda
+    // Google Agenda (bounded 2.5s timeout so slow OAuth/Google API never stalls saving for 15s)
     if (row) {
-      try {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { upsertCalendarEvent } = await import("./google.server");
-        await upsertCalendarEvent(supabaseAdmin as any, c.companyId, {
-          id: row.id,
-          google_event_id: row.google_event_id ?? null,
-          titulo: row.titulo,
-          mensagem: row.mensagem,
-          agendado_para: row.agendado_para,
-          duracao_min: duracao,
-          local: row.local,
-          link_reuniao: row.link_reuniao,
-        });
-      } catch (err) {
-        console.error("Google Calendar sync:", err);
-      }
+      postSaveTasks.push(
+        (async () => {
+          try {
+            const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+            const { upsertCalendarEvent } = await import("./google.server");
+            await Promise.race([
+              upsertCalendarEvent(supabaseAdmin as any, c.companyId, {
+                id: row.id,
+                google_event_id: row.google_event_id ?? null,
+                titulo: row.titulo,
+                mensagem: row.mensagem,
+                agendado_para: row.agendado_para,
+                duracao_min: duracao,
+                local: row.local,
+                link_reuniao: row.link_reuniao,
+              }),
+              new Promise((resolve) => setTimeout(resolve, 2500)),
+            ]);
+          } catch (err) {
+            console.error("Google Calendar sync:", err);
+          }
+        })(),
+      );
     }
 
     // Lembrete automático
@@ -605,47 +619,61 @@ const clampMin=(v:unknown,min:number,max:number)=>{const n=Number(v);return Numb
       if (data.local) partes.push(`Lugar: ${data.local}`);
       if (data.link_reuniao) partes.push(`Enlace: ${data.link_reuniao}`);
       const textoLembrete = (typeof data.lembrete_mensagem === "string" ? data.lembrete_mensagem : "").trim() || partes.join("\n");
-      await supabase.from("mensagem_agendada").insert({
-        company_id: c.companyId,
-        tipo: "mensagem",
-        parent_id: row.id,
-        appointment_id: row.id,
-        card_id: cardId,
-        canal: "whatsapp",
-        numero: base.numero,
-        nome_lead: data.nome_lead ?? null,
-        titulo: `Recordatorio: ${data.titulo || quando}`,
-        mensagem: textoLembrete,
-        agendado_para: lembreteEm.toISOString(),
-        status: "pendente",
-        created_by: c.userId,
-      } as any);
+      postSaveTasks.push(
+        Promise.resolve(
+          supabase.from("mensagem_agendada").insert({
+            company_id: c.companyId,
+            tipo: "mensagem",
+            parent_id: row.id,
+            appointment_id: row.id,
+            card_id: cardId,
+            canal: "whatsapp",
+            numero: base.numero,
+            nome_lead: data.nome_lead ?? null,
+            titulo: `Recordatorio: ${data.titulo || quando}`,
+            mensagem: textoLembrete,
+            agendado_para: lembreteEm.toISOString(),
+            status: "pendente",
+            created_by: c.userId,
+          } as any),
+        ),
+      );
     }
 
     if (row && !data.id) {
-      try {
-        const { dispatchDomainEvent, drainImmediateAutomationJobs } = await import(
-          "@/lib/automations/events.server"
-        );
-        await dispatchDomainEvent({
-          name: "appointment.created.v1",
-          companyId: c.companyId,
-          entity: { type: "appointment", id: row.id },
-          source: "agenda",
-          payload: {
-            appointmentId: row.id,
-            cardId: cardId || null,
-            phone: base.numero || "",
-            name: data.nome_lead || row.nome_lead || "",
-            service: data.tipo_id || null,
-            startsAt: row.agendado_para,
-            status: row.status || "agendado",
-          },
-        });
-        await drainImmediateAutomationJobs({ workerId: "hot_agenda", maxJobs: 8, maxTimeMs: 3000 });
-      } catch (autoErr) {
-        console.warn("[agenda.automation.created]", autoErr);
-      }
+      postSaveTasks.push(
+        (async () => {
+          try {
+            const { dispatchDomainEvent, drainImmediateAutomationJobs } = await import(
+              "@/lib/automations/events.server"
+            );
+            const dispatchRes = await dispatchDomainEvent({
+              name: "appointment.created.v1",
+              companyId: c.companyId,
+              entity: { type: "appointment", id: row.id },
+              source: "agenda",
+              payload: {
+                appointmentId: row.id,
+                cardId: cardId || null,
+                phone: base.numero || "",
+                name: data.nome_lead || row.nome_lead || "",
+                service: data.tipo_id || null,
+                startsAt: row.agendado_para,
+                status: row.status || "agendado",
+              },
+            });
+            if (dispatchRes?.triggered > 0) {
+              await drainImmediateAutomationJobs({ workerId: "hot_agenda", maxJobs: 4, maxTimeMs: 1000 });
+            }
+          } catch (autoErr) {
+            console.warn("[agenda.automation.created]", autoErr);
+          }
+        })(),
+      );
+    }
+
+    if (postSaveTasks.length > 0) {
+      await Promise.allSettled(postSaveTasks);
     }
 
     return { ok: true as const, row };

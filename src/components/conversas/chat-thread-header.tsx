@@ -1,6 +1,8 @@
 import { lazy, memo, Suspense } from "react";
 import {
   AlertCircle,
+  Archive,
+  ArchiveRestore,
   Bot,
   CheckCircle2,
   ChevronDown,
@@ -74,6 +76,7 @@ export interface ChatThreadHeaderProps {
   setInChatMatchIndex: (v: number) => void;
   inChatMatchesCount: number;
   onScrollToInChatMatch: (idx: number) => void;
+  onToggleArchive?: () => void;
 }
 
 export const ChatThreadHeader = memo(function ChatThreadHeader({
@@ -116,6 +119,7 @@ export const ChatThreadHeader = memo(function ChatThreadHeader({
   setInChatMatchIndex,
   inChatMatchesCount,
   onScrollToInChatMatch,
+  onToggleArchive,
 }: ChatThreadHeaderProps) {
   const { t, tr } = useLanguage();
 
@@ -276,6 +280,21 @@ export const ChatThreadHeader = memo(function ChatThreadHeader({
                   <DropdownMenuItem onClick={() => setEncaminharOpen(true)} className="flex items-center gap-2 cursor-pointer py-2">
                     <Forward className="size-4 text-primary" />
                     <span>{t("chat.forward_conversation", undefined, "Transferir conversación")}</span>
+                  </DropdownMenuItem>
+                )}
+                {onToggleArchive && (
+                  <DropdownMenuItem onClick={onToggleArchive} className="flex items-center gap-2 cursor-pointer py-2">
+                    {(activeCard as any)?.archived_at ? (
+                      <>
+                        <ArchiveRestore className="size-4 text-emerald-600" />
+                        <span>{tr("Desarchivar conversación", "Desarquivar conversa", "Unarchive conversation")}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="size-4 text-muted-foreground" />
+                        <span>{tr("Archivar conversación", "Arquivar conversa", "Archive conversation")}</span>
+                      </>
+                    )}
                   </DropdownMenuItem>
                 )}
                 {resumoAtivo && (

@@ -1631,13 +1631,13 @@ export function LeadTagsInline({
             type="button"
             className="inline-flex shrink-0 items-center gap-1 rounded-md border border-dashed border-[var(--border)] px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-primary/50 hover:text-primary"
           >
-            <TagIcon className="size-2.5" /> tag
+            <TagIcon className="size-2.5" /> {tr("etiqueta", "tag", "tag")}
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-56 p-2">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tags</div>
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{tr("Etiquetas", "Tags", "Tags")}</div>
           <div className="flex flex-wrap gap-1">
-            {catalog.length === 0 && <span className="text-xs text-muted-foreground">Nenhuma tag cadastrada</span>}
+            {catalog.length === 0 && <span className="text-xs text-muted-foreground">{tr("No hay etiquetas creadas", "Nenhuma tag cadastrada", "No tags created")}</span>}
             {catalog.map((t) => {
               const on = value.includes(t.nome);
               return (

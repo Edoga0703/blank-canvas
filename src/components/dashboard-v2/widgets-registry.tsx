@@ -1,4 +1,5 @@
 import type React from "react";
+import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -84,10 +85,10 @@ function Delta({ value, suffix = "" }: { value: number | null | undefined; suffi
 }
 
 function KpiBig({
-  label, labelKey, value, numericValue, currencyAmount, delta, range, color: _color, Icon,
+  label, labelKey, value, numericValue, currencyAmount, delta, range, color: _color, Icon, to,
 }: {
   label: string; labelKey?: string; value?: string; numericValue?: number; currencyAmount?: number; delta: React.ReactNode; range: Range;
-  color: "cyan" | "emerald" | "amber" | "primary"; Icon: LucideIcon;
+  color: "cyan" | "emerald" | "amber" | "primary"; Icon: LucideIcon; to?: string;
 }) {
   const { t, currency, localeCode, formatNumber } = useLanguage();
   const rLabel = useLocalizedRangeLabel(range);
@@ -99,9 +100,13 @@ function KpiBig({
     const num = Number(currencyAmount || 0);
     const safe = Number.isFinite(num) ? num : 0;
     const isCompact = Math.abs(safe) >= 1000;
+    const hasCents = !Number.isInteger(Math.round(safe * 100) / 100);
     const numText = isCompact
       ? `${(safe / 1000).toLocaleString(meta.localeDefault || localeCode, { maximumFractionDigits: 1 })}k`
-      : safe.toLocaleString(meta.localeDefault || localeCode, { maximumFractionDigits: 0 });
+      : safe.toLocaleString(meta.localeDefault || localeCode, {
+          minimumFractionDigits: hasCents ? 2 : 0,
+          maximumFractionDigits: hasCents ? 2 : 0,
+        });
     renderedValue = (
       <>
         <span style={{ fontSize: "0.55em" }} className="font-semibold opacity-80">{meta.symbol}</span>
@@ -114,8 +119,11 @@ function KpiBig({
     renderedValue = value ?? "0";
   }
 
-  return (
-     <div className="h-full flex flex-col justify-between p-4 sm:p-5 bg-card border border-border rounded-[20px] overflow-hidden shadow-sm">
+  const content = (
+    <div className={cn(
+      "h-full flex flex-col justify-between p-4 sm:p-5 bg-card border border-border rounded-[20px] overflow-hidden shadow-sm",
+      to && "transition hover:border-primary/40 hover:shadow-md cursor-pointer",
+    )}>
       <Header title={titleText} Icon={Icon} />
       <div className="flex-1 flex flex-col justify-center min-w-0">
         <div
@@ -131,6 +139,15 @@ function KpiBig({
       </div>
     </div>
   );
+
+  if (to) {
+    return (
+      <Link to={to as any} className="block h-full no-underline focus:outline-none">
+        {content}
+      </Link>
+    );
+  }
+  return content;
 }
 
 function ChartCard({
@@ -146,7 +163,8 @@ function ChartCard({
 }
 
 function AreaBig({ data }: { data: { date: string; value: number }[] }) {
-  const { currency } = useLanguage();
+  const { currency, tr } = useLanguage();
+  const seriesLabel = tr("Ingresos", "Receita", "Revenue");
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 10, right: 6, left: -20, bottom: 0 }}>
@@ -163,15 +181,17 @@ function AreaBig({ data }: { data: { date: string; value: number }[] }) {
           cursor={{ stroke: "var(--chart-1)", strokeOpacity: 0.35, strokeWidth: 1 }}
           wrapperStyle={{ zIndex: 50, outline: "none" }}
           contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 12 }}
-          formatter={(v: any) => formatCurrencyCode(Number(v), currency)}
+          formatter={(v: any) => [formatCurrencyCode(Number(v), currency), seriesLabel]}
         />
-         <Line type="monotone" dataKey="value" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ fill: "#BFEFCF", stroke: "var(--chart-1)", strokeWidth: 1, r: 4 }} activeDot={{ fill: "#BFEFCF", stroke: "var(--chart-1)", r: 6 }} />
+         <Line type="monotone" dataKey="value" name={seriesLabel} stroke="var(--chart-1)" strokeWidth={2.5} dot={{ fill: "#BFEFCF", stroke: "var(--chart-1)", strokeWidth: 1, r: 4 }} activeDot={{ fill: "#BFEFCF", stroke: "var(--chart-1)", r: 6 }} />
       </LineChart>
     </ResponsiveContainer>
   );
 }
 
 function BarBig({ data }: { data: { stage: string; count: number }[] }) {
+  const { tr } = useLanguage();
+  const countLabel = tr("Cantidad", "Quantidade", "Count");
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ top: 10, right: 6, left: -20, bottom: 0 }}>
@@ -182,8 +202,9 @@ function BarBig({ data }: { data: { stage: string; count: number }[] }) {
            cursor={{ fill: "rgba(37, 99, 235, 0.06)" }}
           wrapperStyle={{ zIndex: 50, outline: "none" }}
           contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 12, boxShadow: "0 6px 20px -8px rgba(0,0,0,0.25)" }}
+          formatter={(v: any) => [v, countLabel]}
         />
-         <Bar dataKey="count" fill="var(--chart-1)" radius={[8, 8, 0, 0]} maxBarSize={48} />
+         <Bar dataKey="count" name={countLabel} fill="var(--chart-1)" radius={[8, 8, 0, 0]} maxBarSize={48} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -342,6 +363,88 @@ function SalesByItemWidget({ chart, metrics }: { chart: ChartKind; metrics: Dash
 function TeamRankEmpty() {
   const { t } = useLanguage();
   return <div className="py-8 text-center text-xs text-muted-foreground">{t("dashboard.no_sales_period", undefined, "Sin datos de ventas en el período.")}</div>;
+}
+
+function TeamRankingContent({ ranking }: { ranking: DashboardMetrics["ranking"] }) {
+  const { tr } = useLanguage();
+  const fmtSales = (n: number) =>
+    n === 1
+      ? tr("1 venta", "1 venda", "1 sale")
+      : tr(`${n} ventas`, `${n} vendas`, `${n} sales`);
+
+  return (
+    <div className="space-y-4">
+      {ranking.length > 0 && (
+        <div className="flex items-end justify-center gap-2 sm:gap-4 px-2 pt-8 pb-4 border-b border-[color:var(--hairline)]">
+          {ranking[1] && (
+            <div className="flex flex-1 flex-col items-center">
+              <div className="relative mb-2">
+                <InitialsAvatar
+                  name={ranking[1].name}
+                  src={ranking[1].avatar_url}
+                  className="h-10 w-10 sm:h-12 sm:w-12 border-2 border-[#8b93a1]"
+                />
+                <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-[#8b93a1] text-white text-[10px] font-bold grid place-items-center border-2 border-[color:var(--panel)]">2º</div>
+              </div>
+              <div className="text-[11px] font-bold truncate max-w-[80px]">{ranking[1].name}</div>
+              <div className="text-[10px] text-muted-foreground">{fmtSales(ranking[1].value)}</div>
+            </div>
+          )}
+
+          {ranking[0] && (
+            <div className="flex flex-1 flex-col items-center pb-2">
+              <div className="relative mb-3">
+                <InitialsAvatar
+                  name={ranking[0].name}
+                  src={ranking[0].avatar_url}
+                  className="h-14 w-14 sm:h-16 sm:w-16 border-2 border-[#e0a800]"
+                />
+                <div className="absolute -bottom-1 -right-1 size-6 rounded-full bg-[#e0a800] text-white text-[11px] font-bold grid place-items-center border-2 border-[color:var(--panel)]">1º</div>
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 text-[#e0a800]">
+                  <Crown className="size-5" />
+                </div>
+              </div>
+              <div className="text-[13px] font-extrabold truncate max-w-[100px] text-primary">{ranking[0].name}</div>
+              <div className="text-[11px] font-bold text-muted-foreground">{fmtSales(ranking[0].value)}</div>
+            </div>
+          )}
+
+          {ranking[2] && (
+            <div className="flex flex-1 flex-col items-center">
+              <div className="relative mb-2">
+                <InitialsAvatar
+                  name={ranking[2].name}
+                  src={ranking[2].avatar_url}
+                  className="h-10 w-10 sm:h-12 sm:w-12 border-2 border-[#a86b3d]"
+                />
+                <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-[#a86b3d] text-white text-[10px] font-bold grid place-items-center border-2 border-[color:var(--panel)]">3º</div>
+              </div>
+              <div className="text-[11px] font-bold truncate max-w-[80px]">{ranking[2].name}</div>
+              <div className="text-[10px] text-muted-foreground">{fmtSales(ranking[2].value)}</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="divide-y divide-[color:var(--hairline)] max-h-[160px] overflow-auto pr-1 custom-scrollbar">
+        {ranking.length === 0 ? (
+          <TeamRankEmpty />
+        ) : (
+          ranking.map((r, i) => (
+            <div key={i} className="flex items-center gap-3 py-2 px-1 hover:bg-[color:var(--panel-2)] transition-colors rounded-lg group">
+              <div className="w-4 text-[10px] font-bold text-muted-foreground">{i + 1}º</div>
+              <InitialsAvatar name={r.name} src={r.avatar_url} className="h-7 w-7 text-[10px]" />
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-semibold truncate group-hover:text-primary transition-colors">{r.name}</div>
+                <div className="text-[10px] text-muted-foreground">{fmtSales(r.value)}</div>
+              </div>
+              <div className="text-xs font-bold tabular-nums text-primary">{r.value}</div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
 }
 
 function LeadsPerUserEmpty() {
@@ -517,7 +620,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
       if (size === 2 && (chart === "area" || chart === "kpi")) {
         return <ChartCard label="Receita ganha" labelKey="dashboard.revenue_won" Icon={DollarSign}><AreaBig data={metrics.revenueSeries} /></ChartCard>;
       }
-      return <KpiBig label="Receita ganha" labelKey="dashboard.revenue_won" currencyAmount={metrics.revenueWon} delta={<Delta value={metrics.revenueDelta} />} range={range} color="emerald" Icon={DollarSign} />;
+      return <KpiBig label="Receita ganha" labelKey="dashboard.revenue_won" currencyAmount={metrics.revenueWon} delta={<Delta value={metrics.revenueDelta} />} range={range} color="emerald" Icon={DollarSign} to="/app/comercial" />;
     },
   },
   {
@@ -547,7 +650,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     supportedCharts: ["kpi"],
 
     render: ({ metrics, range }) => (
-      <KpiBig label="Novos leads" labelKey="dashboard.new_leads" numericValue={metrics.newLeads} delta={<Delta value={metrics.leadsDelta} />} range={range} color="cyan" Icon={Users} />
+      <KpiBig label="Novos leads" labelKey="dashboard.new_leads" numericValue={metrics.newLeads} delta={<Delta value={metrics.leadsDelta} />} range={range} color="cyan" Icon={Users} to="/app/crm" />
     ),
   },
   {
@@ -574,7 +677,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Pipeline" labelKey="dashboard.pipeline" currencyAmount={metrics.pipelineValue} delta={<RangeText id="dashboard.open_status" fallback="en curso" />} range={range} color="cyan" Icon={Wallet} />
+      <KpiBig label="Pipeline" labelKey="dashboard.pipeline" currencyAmount={metrics.pipelineValue} delta={<RangeText id="dashboard.open_status" fallback="en curso" />} range={range} color="cyan" Icon={Wallet} to="/app/crm" />
     ),
 
   },
@@ -671,7 +774,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="No leídos" labelKey="dashboard.unread" numericValue={metrics.unreadMessages} delta={<RangeText id="dashboard.unread_sub" fallback="sin leer" />} range={range} color="amber" Icon={MessageSquare} />
+      <KpiBig label="No leídos" labelKey="dashboard.unread" numericValue={metrics.unreadMessages} delta={<RangeText id="dashboard.unread_sub" fallback="sin leer" />} range={range} color="amber" Icon={MessageSquare} to="/app/conversas" />
     ),
   },
   {
@@ -695,7 +798,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Vendas" labelKey="dashboard.sales" numericValue={metrics.salesCount} delta={<Delta value={0} />} range={range} color="emerald" Icon={Receipt} />
+      <KpiBig label="Vendas" labelKey="dashboard.sales" numericValue={metrics.salesCount} delta={<Delta value={0} />} range={range} color="emerald" Icon={Receipt} to="/app/comercial" />
     ),
   },
   {
@@ -731,7 +834,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Agendados" labelKey="dashboard.scheduled" numericValue={metrics.scheduledCount} delta={<Delta value={0} />} range={range} color="cyan" Icon={CalendarClock} />
+      <KpiBig label="Agendados" labelKey="dashboard.scheduled" numericValue={metrics.scheduledCount} delta={<Delta value={0} />} range={range} color="cyan" Icon={CalendarClock} to="/app/agendamentos" />
     ),
   },
   {
@@ -743,7 +846,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     defaultChart: "kpi",
     supportedCharts: ["kpi"],
     render: ({ metrics, range }) => (
-      <KpiBig label="Sem responsável" labelKey="dashboard.unassigned" numericValue={metrics.unassignedLeads} delta={<Delta value={0} />} range={range} color="amber" Icon={UserX} />
+      <KpiBig label="Sem responsável" labelKey="dashboard.unassigned" numericValue={metrics.unassignedLeads} delta={<Delta value={0} />} range={range} color="amber" Icon={UserX} to="/app/conversas" />
     ),
   },
   {
@@ -756,82 +859,7 @@ export const WIDGETS_V2: WidgetMeta[] = [
     supportedCharts: ["bar"],
     render: ({ metrics }) => (
       <ChartCard label="Ranking do time" labelKey="dashboard.sales_ranking" Icon={Trophy}>
-        <div className="space-y-4">
-          {/* Top 3 Podium */}
-          {metrics.ranking.length > 0 && (
-            <div className="flex items-end justify-center gap-2 sm:gap-4 px-2 pt-8 pb-4 border-b border-[color:var(--hairline)]">
-              {/* 2nd Place */}
-              {metrics.ranking[1] && (
-                <div className="flex flex-1 flex-col items-center">
-                  <div className="relative mb-2">
-                    <InitialsAvatar 
-                      name={metrics.ranking[1].name} 
-                      src={metrics.ranking[1].avatar_url} 
-                      className="h-10 w-10 sm:h-12 sm:w-12 border-2 border-[#8b93a1]" 
-                    />
-                    <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-[#8b93a1] text-white text-[10px] font-bold grid place-items-center border-2 border-[color:var(--panel)]">2º</div>
-                  </div>
-                  <div className="text-[11px] font-bold truncate max-w-[80px]">{metrics.ranking[1].name}</div>
-                  <div className="text-[10px] text-muted-foreground">{metrics.ranking[1].value} vendas</div>
-                </div>
-              )}
-              
-              {/* 1st Place */}
-              {metrics.ranking[0] && (
-                <div className="flex flex-1 flex-col items-center pb-2">
-                  <div className="relative mb-3">
-                    <InitialsAvatar 
-                      name={metrics.ranking[0].name} 
-                      src={metrics.ranking[0].avatar_url} 
-                      className="h-14 w-14 sm:h-16 sm:w-16 border-2 border-[#e0a800]" 
-                    />
-                    <div className="absolute -bottom-1 -right-1 size-6 rounded-full bg-[#e0a800] text-white text-[11px] font-bold grid place-items-center border-2 border-[color:var(--panel)]">1º</div>
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 text-[#e0a800]">
-                      <Crown className="size-5" />
-                    </div>
-                  </div>
-                  <div className="text-[13px] font-extrabold truncate max-w-[100px] text-primary">{metrics.ranking[0].name}</div>
-                  <div className="text-[11px] font-bold text-muted-foreground">{metrics.ranking[0].value} vendas</div>
-                </div>
-              )}
-
-              {/* 3rd Place */}
-              {metrics.ranking[2] && (
-                <div className="flex flex-1 flex-col items-center">
-                  <div className="relative mb-2">
-                    <InitialsAvatar 
-                      name={metrics.ranking[2].name} 
-                      src={metrics.ranking[2].avatar_url} 
-                      className="h-10 w-10 sm:h-12 sm:w-12 border-2 border-[#a86b3d]" 
-                    />
-                    <div className="absolute -bottom-1 -right-1 size-5 rounded-full bg-[#a86b3d] text-white text-[10px] font-bold grid place-items-center border-2 border-[color:var(--panel)]">3º</div>
-                  </div>
-                  <div className="text-[11px] font-bold truncate max-w-[80px]">{metrics.ranking[2].name}</div>
-                  <div className="text-[10px] text-muted-foreground">{metrics.ranking[2].value} vendas</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* List for others or all */}
-          <div className="divide-y divide-[color:var(--hairline)] max-h-[160px] overflow-auto pr-1 custom-scrollbar">
-            {metrics.ranking.length === 0 ? (
-              <TeamRankEmpty />
-            ) : (
-              metrics.ranking.map((r, i) => (
-                <div key={i} className="flex items-center gap-3 py-2 px-1 hover:bg-[color:var(--panel-2)] transition-colors rounded-lg group">
-                  <div className="w-4 text-[10px] font-bold text-muted-foreground">{i + 1}º</div>
-                  <InitialsAvatar name={r.name} src={r.avatar_url} className="h-7 w-7 text-[10px]" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-semibold truncate group-hover:text-primary transition-colors">{r.name}</div>
-                    <div className="text-[10px] text-muted-foreground">{r.value} vendas</div>
-                  </div>
-                  <div className="text-xs font-bold tabular-nums text-primary">{r.value}</div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <TeamRankingContent ranking={metrics.ranking} />
       </ChartCard>
     ),
   },

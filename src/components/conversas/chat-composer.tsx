@@ -260,23 +260,33 @@ export const Composer = memo(function Composer({
     channel === "whatsapp" &&
     Boolean(activeSendInstance?.id) &&
     (activeSendInstance?.provider === "oficial_meta" || activeSendInstance?.provider === "dapi_official");
+  const isMetaSocialChannel =
+    !isGroup && (channel === "instagram" || channel === "messenger");
 
   const [windowNowMs, setWindowNowMs] = useState(() => Date.now());
   useEffect(() => {
-    if (!isOfficialWaLine) return;
+    if (!isOfficialWaLine && !isMetaSocialChannel) return;
     setWindowNowMs(Date.now());
     const id = setInterval(() => setWindowNowMs(Date.now()), 60_000);
     return () => clearInterval(id);
-  }, [isOfficialWaLine, lastIncomingAt, activeSendInstance?.id]);
+  }, [isOfficialWaLine, isMetaSocialChannel, lastIncomingAt, activeSendInstance?.id]);
 
   const windowRemainingMs = useMemo(() => {
-    if (!isOfficialWaLine || !lastIncomingAt) return 0;
+    if ((!isOfficialWaLine && !isMetaSocialChannel) || !lastIncomingAt) return 0;
     const ts = Date.parse(lastIncomingAt);
     if (!Number.isFinite(ts)) return 0;
     return Math.max(0, ts + 24 * 60 * 60 * 1000 - windowNowMs);
-  }, [isOfficialWaLine, lastIncomingAt, windowNowMs]);
+  }, [isOfficialWaLine, isMetaSocialChannel, lastIncomingAt, windowNowMs]);
+
+  const social7dRemainingMs = useMemo(() => {
+    if (!isMetaSocialChannel || !lastIncomingAt) return 0;
+    const ts = Date.parse(lastIncomingAt);
+    if (!Number.isFinite(ts)) return 0;
+    return Math.max(0, ts + 7 * 24 * 60 * 60 * 1000 - windowNowMs);
+  }, [isMetaSocialChannel, lastIncomingAt, windowNowMs]);
 
   const isOutside24hWindow = windowRemainingMs <= 0;
+  const isOutsideSocial7dWindow = isMetaSocialChannel && social7dRemainingMs <= 0;
   const windowRemainingLabel = useMemo(() => {
     if (windowRemainingMs <= 0) return "";
     const totalMin = Math.ceil(windowRemainingMs / 60_000);
@@ -285,6 +295,14 @@ export const Composer = memo(function Composer({
     if (h <= 0) return `${m}m`;
     return m > 0 ? `${h}h ${m}m` : `${h}h`;
   }, [windowRemainingMs]);
+  const social7dRemainingLabel = useMemo(() => {
+    if (social7dRemainingMs <= 0) return "";
+    const totalHours = Math.ceil(social7dRemainingMs / 3_600_000);
+    const days = Math.floor(totalHours / 24);
+    const hrs = totalHours % 24;
+    if (days <= 0) return `${hrs}h`;
+    return hrs > 0 ? `${days}d ${hrs}h` : `${days}d`;
+  }, [social7dRemainingMs]);
   const isWindowClosingSoon = windowRemainingMs > 0 && windowRemainingMs <= 4 * 60 * 60 * 1000;
 
   const [produtos, setProdutos] = useState<Produto[]>([]);
@@ -367,6 +385,14 @@ export const Composer = memo(function Composer({
       if ((e.ctrlKey || e.metaKey) && e.key === "/") {
         e.preventDefault();
         setShowQuickPanel((v) => !v);
+      } else if (e.key === "Escape") {
+        setShowTpl((prev) => {
+          if (prev) {
+            e.preventDefault();
+            return false;
+          }
+          return prev;
+        });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1387,6 +1413,55 @@ export const Composer = memo(function Composer({
               )}
             </button>
           )}
+          {isMetaSocialChannel && (
+            <span
+              title={
+                !isOutside24hWindow
+                  ? trLang(
+                      `Ventana estándar de 24 h abierta (quedan ${windowRemainingLabel}). Después podrás responder hasta 7 días con etiqueta HUMAN_AGENT.`,
+                      `Janela padrão de 24h aberta (restam ${windowRemainingLabel}). Depois você poderá responder até 7 dias com a tag HUMAN_AGENT.`,
+                      `Standard 24h window open (${windowRemainingLabel} left). Afterwards you can reply for up to 7 days via HUMAN_AGENT.`,
+                    )
+                  : !isOutsideSocial7dWindow
+                    ? trLang(
+                        `Ventana de 24 h vencida. Respuesta humana activa con etiqueta HUMAN_AGENT (quedan ${social7dRemainingLabel}).`,
+                        `Janela de 24h expirada. Resposta humana ativa com tag HUMAN_AGENT (restam ${social7dRemainingLabel}).`,
+                        `24h window expired. Human reply active via HUMAN_AGENT (${social7dRemainingLabel} left).`,
+                      )
+                    : trLang(
+                        "Ventana de 7 días de Meta cerrada. El cliente debe escribir primero para reabrir la conversación.",
+                        "Janela de 7 dias da Meta encerrada. O cliente precisa escrever primeiro para reabrir a conversa.",
+                        "Meta 7-day window closed. The customer must message first to reopen the thread.",
+                      )
+              }
+              className={`inline-flex items-center gap-1.5 h-8 shrink-0 rounded-full px-3 text-[11.5px] font-medium border ${
+                !isOutside24hWindow
+                  ? isWindowClosingSoon
+                    ? "border-amber-400/50 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                    : "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                  : !isOutsideSocial7dWindow
+                    ? "border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-200"
+                    : "border-amber-500/50 bg-amber-500/15 text-amber-900 dark:text-amber-200"
+              }`}
+            >
+              <span className="whitespace-nowrap">
+                {!isOutside24hWindow
+                  ? trLang("Ventana 24h", "Janela 24h", "24h window")
+                  : !isOutsideSocial7dWindow
+                    ? "HUMAN_AGENT"
+                    : trLang("Ventana 7d vencida", "Janela 7d expirada", "7d window expired")}
+              </span>
+              {!isOutside24hWindow ? (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-emerald-500/20 whitespace-nowrap">
+                  {windowRemainingLabel}
+                </span>
+              ) : !isOutsideSocial7dWindow ? (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums bg-sky-500/20 whitespace-nowrap">
+                  {social7dRemainingLabel}
+                </span>
+              ) : null}
+            </span>
+          )}
           <button type="button" onClick={() => favoritesRef.current?.scrollBy({ left: -220, behavior: "smooth" })} className={`size-7 shrink-0 rounded-full grid place-items-center border border-[color:var(--hairline)] text-muted-foreground hover:bg-[color:var(--panel-2)] ${favoriteScroll.left ? "visible" : "invisible"}`} aria-label="Ver favoritos anteriores" tabIndex={favoriteScroll.left ? 0 : -1}>
             <ChevronLeft className="size-4" />
           </button>
@@ -1518,6 +1593,21 @@ export const Composer = memo(function Composer({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {isMetaSocialChannel && isOutsideSocial7dWindow && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-[11.5px] text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AlertTriangle className="size-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  {trLang(
+                    "Ventana de 7 días (HUMAN_AGENT) cerrada en Meta. Espera un nuevo mensaje del cliente para responder.",
+                    "Janela de 7 dias (HUMAN_AGENT) encerrada na Meta. Aguarde uma nova mensagem do cliente para responder.",
+                    "Meta 7-day (HUMAN_AGENT) window closed. Wait for a new message from the customer to reply.",
+                  )}
+                </span>
+              </div>
             </div>
           )}
 

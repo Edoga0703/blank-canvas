@@ -375,18 +375,25 @@ function ConversasPage() {
   const searchContactsGlobalFn = useServerFn(searchContactsGlobal);
   const fetchMessagesForContactFn = useServerFn(fetchMessagesForContact);
   const fetchInboxCardsPageFn = useServerFn(fetchInboxCardsPage);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [globalResults, setGlobalResults] = useState<{
+    key: string;
     query: string;
     messages: MessageSearchResult[];
     contacts: ContactSearchResult[];
     hasMoreMessages: boolean;
     hasMoreContacts: boolean;
+    contactsDone: boolean;
+    messagesDone: boolean;
   } | null>(null);
-  const results = globalResults?.query === search ? globalResults : null;
+  const searchKey = `${search}||${channelFilter ?? "all"}||${filter}`;
+  const results = globalResults?.key === searchKey ? globalResults : null;
   const globalMessageResults = results?.messages ?? [];
   const globalContactResults = results?.contacts ?? [];
   const hasMoreSearchMessages = results?.hasMoreMessages ?? false;
-  const searching = search.length >= 2 && !results;
+  const searchingContacts = search.length >= 2 && !(results?.contactsDone);
+  const searchingMessages = search.length >= 2 && !(results?.messagesDone);
+  const searching = searchingContacts || searchingMessages;
   const [loadingMoreSearch, setLoadingMoreSearch] = useState(false);
   const loadingMoreSearchRef = useRef(false);
   const searchMoreSentinelRef = useRef<HTMLDivElement>(null);
@@ -422,46 +429,83 @@ function ConversasPage() {
   const [inChatMatchIndex, setInChatMatchIndex] = useState(0);
 
   // The input already debounces. A slow response must never replace a newer search.
+  // Contacts & messages resolve independently so fast contact results render immediately
+  // without waiting for full-text message search, and both honor active channel & folder filters.
   useEffect(() => {
     if (search.length < 2) {
       setGlobalResults(null);
       return;
     }
     let cancelled = false;
-    const data = { query: search, limit: 35, offset: 0 };
-    void Promise.all([
-      searchMessagesGlobalFn({ data }).catch(() => ({ results: [], hasMore: false })),
-      searchContactsGlobalFn({ data }).catch(() => ({ contacts: [], hasMore: false })),
-    ]).then(([messages, contacts]) => {
-      if (cancelled) return;
-      startTransition(() => {
-        setGlobalResults({
-          query: search,
-          messages: messages?.results ?? [],
-          contacts: contacts?.contacts ?? [],
-          hasMoreMessages: Boolean((messages as any)?.hasMore),
-          hasMoreContacts: Boolean((contacts as any)?.hasMore),
+    const key = `${search}||${channelFilter ?? "all"}||${filter}`;
+    const data = { query: search, limit: 35, offset: 0, channel: channelFilter, folder: filter };
+
+    setGlobalResults({
+      key,
+      query: search,
+      messages: [],
+      contacts: [],
+      hasMoreMessages: false,
+      hasMoreContacts: false,
+      contactsDone: false,
+      messagesDone: false,
+    });
+
+    void searchContactsGlobalFn({ data })
+      .catch(() => ({ contacts: [], hasMore: false }))
+      .then((contacts) => {
+        if (cancelled) return;
+        startTransition(() => {
+          setGlobalResults((prev) =>
+            prev && prev.key === key
+              ? {
+                  ...prev,
+                  contacts: contacts?.contacts ?? [],
+                  hasMoreContacts: Boolean((contacts as any)?.hasMore),
+                  contactsDone: true,
+                }
+              : prev,
+          );
         });
       });
-    });
+
+    void searchMessagesGlobalFn({ data })
+      .catch(() => ({ results: [], hasMore: false }))
+      .then((messages) => {
+        if (cancelled) return;
+        startTransition(() => {
+          setGlobalResults((prev) =>
+            prev && prev.key === key
+              ? {
+                  ...prev,
+                  messages: messages?.results ?? [],
+                  hasMoreMessages: Boolean((messages as any)?.hasMore),
+                  messagesDone: true,
+                }
+              : prev,
+          );
+        });
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [search, searchMessagesGlobalFn, searchContactsGlobalFn]);
+  }, [search, channelFilter, filter, searchMessagesGlobalFn, searchContactsGlobalFn]);
 
   const loadMoreSearchMessages = useCallback(async () => {
     if (search.length < 2 || !hasMoreSearchMessages || loadingMoreSearchRef.current) return;
     loadingMoreSearchRef.current = true;
     setLoadingMoreSearch(true);
+    const activeKey = `${search}||${channelFilter ?? "all"}||${filter}`;
     const activeQuery = search;
     const nextOffset = globalMessageResults.length;
     try {
       const res: any = await searchMessagesGlobalFn({
-        data: { query: activeQuery, limit: 35, offset: nextOffset },
+        data: { query: activeQuery, limit: 35, offset: nextOffset, channel: channelFilter, folder: filter },
       });
       const incoming = (res?.results ?? []) as MessageSearchResult[];
       setGlobalResults((prev) => {
-        if (!prev || prev.query !== activeQuery) return prev;
+        if (!prev || prev.key !== activeKey) return prev;
         const existingIds = new Set(prev.messages.map((m) => m.id));
         const merged = [...prev.messages, ...incoming.filter((m) => !existingIds.has(m.id))];
         return {
@@ -1240,8 +1284,12 @@ function ConversasPage() {
       if (e.key === "Escape" && active && !e.defaultPrevented) {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
-        // No cerrar el hilo si hay un diálogo/lightbox/popover o menú del compositor abierto, o si hay borrador/adjunto pendiente
+        // No cerrar el hilo si hay un diálogo/lightbox/popover o menú del compositor abierto
         if (document.querySelector('[role="dialog"], [data-radix-popper-content-wrapper], [data-composer-popover="open"]')) return;
+        if (showDetails) {
+          setShowDetails(false);
+          return;
+        }
         if (composerHasDraftRef.current) return;
         setActive(null);
         (document.activeElement as HTMLElement | null)?.blur();
@@ -1249,7 +1297,7 @@ function ConversasPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active]);
+  }, [active, showDetails]);
 
   // Hide mobile bottom nav while a chat is open on mobile/tablet
   useEffect(() => {
@@ -1372,6 +1420,7 @@ function ConversasPage() {
       if ((quick[0] as any)?.created_at) lastMsgIsoRef.current = (quick[0] as any).created_at;
       setMsgs(quick as Msg[]);
     }
+    setInitialLoading(false);
     if (agents?.[0]) setAgentConfig({ avatar_traits: agents[0].avatar_traits, avatar_url: agents[0].avatar_url || undefined, nome_agente: agents[0].nome_agente });
 
     const ids = ((cu ?? []) as any[]).map((r) => r.user_id).filter(Boolean);
@@ -1448,7 +1497,17 @@ function ConversasPage() {
       toast.success(tr("Acción completada con éxito", "Ação concluída com sucesso", "Action completed successfully"));
       if (action === "excluir" || action === "excluir_local") {
         setMsgs(prev => prev.filter(m => m.numero !== numero));
-        if (active === numero) setActive(null);
+        setCards((prev) => {
+          if (!prev[numero]) return prev;
+          const next = { ...prev };
+          delete next[numero];
+          return next;
+        });
+        setDrawerCard((cur) => (cur?.numero === numero ? null : cur));
+        if (active === numero) {
+          setShowDetails(false);
+          setActive(null);
+        }
       }
     } catch (e: any) {
       toast.error(e.message || tr("Error al ejecutar la acción", "Erro ao executar ação", "Failed to execute action"));
@@ -3585,7 +3644,10 @@ function ConversasPage() {
           onMarkUnread={markUnread}
           onRunAction={onRunActionStable}
           onConfirmAction={confirmInboxAction}
+          initialLoading={initialLoading}
           searching={searching}
+          searchingContacts={searchingContacts}
+          searchingMessages={searchingMessages}
           globalContactResults={globalContactResults}
           onSelectContactResult={onSelectContactResultStable}
           globalMessageResults={globalMessageResults}
@@ -3658,6 +3720,7 @@ function ConversasPage() {
                 setInChatMatchIndex={setInChatMatchIndex}
                 inChatMatchesCount={inChatMatches.length}
                 onScrollToInChatMatch={scrollToInChatMatch}
+                onToggleArchive={() => onRunActionStable(active, (activeCard as any)?.archived_at ? "desarquivar" : "arquivar")}
               />
 
               <ChatThreadBody

@@ -324,7 +324,7 @@ export function ProdutoEditDialog({
 
           <div>
             <Label>{t("catalog.name", undefined, "Nome")} *</Label>
-            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: Pneu Aro 15 175/65" />
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder={tr("Ej: Plan Premium Anual", "Ex: Pneu Aro 15 175/65", "e.g. Annual Premium Plan")} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -334,7 +334,7 @@ export function ProdutoEditDialog({
             </div>
             <div>
               <Label>{t("catalog.category", undefined, "Categoria")}</Label>
-              <Input value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex: Pneus" />
+              <Input value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder={tr("Ej: Servicios", "Ex: Pneus", "e.g. Services")} />
             </div>
           </div>
 
@@ -358,7 +358,7 @@ export function ProdutoEditDialog({
 
           <div>
             <Label>{t("catalog.description", undefined, "Descrição")}</Label>
-            <Textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} rows={3} placeholder="Detalhes do produto, medidas, marca, garantia..." />
+            <Textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} rows={3} placeholder={tr("Detalles del producto, características, beneficios, garantía...", "Detalhes do produto, medidas, marca, garantia...", "Product details, features, benefits, warranty...")} />
           </div>
 
           <div className="flex items-center justify-between rounded-lg border border-[color:var(--hairline)] px-3 py-2">

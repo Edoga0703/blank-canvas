@@ -271,8 +271,8 @@ export const OPS_WIDGETS: WidgetMeta[] = [
             <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.25} />
             <XAxis dataKey="name" tick={{ fontSize: 9 }} interval={2} />
             <YAxis tick={{ fontSize: 9 }} allowDecimals={false} />
-            <Tooltip />
-            <Bar dataKey="value" fill="#0b22fe" radius={[4, 4, 0, 0]} />
+            <Tooltip formatter={(v: any) => [v, tr("Entradas", "Entradas", "Intake")]} />
+            <Bar dataKey="value" name={tr("Entradas", "Entradas", "Intake")} fill="#0b22fe" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       )}

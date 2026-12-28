@@ -96,7 +96,21 @@ export function DashboardGrid({ workspaceId, operationalMode = false, userId = n
 
   const [items, setItems] = useState<WidgetState[] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [range, setRange] = useState<Range>("30d");
+  const [range, setRange] = useState<Range>(() => {
+    if (typeof window === "undefined") return "30d";
+    try {
+      const saved = window.localStorage.getItem("capiconversa_dashboard_range");
+      if (saved === "today" || saved === "7d" || saved === "30d" || saved === "90d" || (saved && saved.startsWith("custom:"))) {
+        return saved as Range;
+      }
+    } catch {}
+    return "30d";
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("capiconversa_dashboard_range", range);
+    } catch {}
+  }, [range]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerCell, setPickerCell] = useState<{ x: number; y: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);

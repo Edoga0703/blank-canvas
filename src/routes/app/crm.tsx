@@ -479,6 +479,7 @@ function KanbanPage() {
         const oldStage = (ev.old as any).stage_id;
         const oldVal = Number((ev.old as any).valor) || 0;
         setAllCards((prev) => prev.filter((c) => c.id !== oldId));
+        setSelected((cur) => (cur?.id === oldId ? null : cur));
         if (oldStage) {
           setStageStats((st) => {
             if (!st[oldStage]) return st;
