@@ -10,6 +10,7 @@ import { resolveEffectivePermissions } from "@/lib/permissions";
 import { registerTenantCacheReset, resetTenantClientCaches } from "@/lib/tenant-cache-reset";
 import { withJitter } from "@/lib/conversas-helpers";
 import { clearMediaSession, syncMediaSession } from "@/lib/media-session";
+import { MediaLightbox } from "@/components/chat/media-lightbox";
 
 type Ctx = {
   user: { id: string; email?: string | null };
@@ -385,6 +386,8 @@ function AppLayout() {
       >
         <Outlet />
       </AppShell>
+      {/* Sempre montado no layout /app para abrir imagens/vídeos/PDFs de Conversas, CRM Kanban, Contatos e Conteúdo */}
+      <MediaLightbox />
     </>
   );
 }

@@ -1792,8 +1792,12 @@ export const Route = createFileRoute("/api/public/dapi-webhook")({
 
             const externalAdReply =
               data.externalAdReply ||
+              data.external_ad_reply ||
               contextInfo?.externalAdReply ||
+              contextInfo?.external_ad_reply ||
+              data.context_info?.external_ad_reply ||
               data.message?.extendedTextMessage?.contextInfo?.externalAdReply ||
+              data.message?.extendedTextMessage?.contextInfo?.external_ad_reply ||
               null;
 
             const referral =

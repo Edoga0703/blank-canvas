@@ -1,9 +1,10 @@
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Bot, Check, CheckCheck, CheckCircle2, ChevronDown, Download, ExternalLink, Forward,
-  Lock, Pencil, Phone, Plus, Reply, RotateCcw, Smile, Smartphone, ThumbsDown, ThumbsUp, Trash2, UserCheck, UserRound, X,
+  Lock, Megaphone, Pencil, Phone, Plus, Reply, RotateCcw, Smile, Smartphone, ThumbsDown, ThumbsUp, Trash2, UserCheck, UserRound, X,
 } from "lucide-react";
+import { extractAdContext } from "@/lib/tracking-utils";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/lib/i18n/context";
@@ -58,6 +59,7 @@ export const Bubble = memo(function Bubble({
   senderName,
   isMine = false,
   canDeleteMessage = true,
+  cardAdReferral = null,
 }: {
   m: Msg;
   quotedSnippet?: { sender: string; text: string; id?: string | null; wamid?: string | null; mediaUrl?: string | null; mediaType?: string | null } | null;
@@ -76,6 +78,7 @@ export const Bubble = memo(function Bubble({
   senderName?: string | null;
   isMine?: boolean;
   canDeleteMessage?: boolean;
+  cardAdReferral?: any;
 }) {
   const instanceMeta = getInstanceVisualMeta(m.instance_id, m.provider, instances);
   const { t, tr, language } = useLanguage();
@@ -96,6 +99,55 @@ export const Bubble = memo(function Bubble({
   const [showAllReactions, setShowAllReactions] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(m.texto);
+  const [adThumbFailed, setAdThumbFailed] = useState(false);
+
+  // Vista previa de anuncio Meta Ads (CTWA / IG / Messenger) en mensajes entrantes
+  const adPreview = useMemo(() => {
+    if (isOut) return null;
+    const rawPayload = (m as any).raw_payload;
+    if (!rawPayload || typeof rawPayload !== "object") return null;
+    const rawData = rawPayload.data || rawPayload;
+    const hasReferralCandidate = Boolean(
+      rawData?.referral ||
+      rawData?.externalAdReply ||
+      rawData?.external_ad_reply ||
+      rawData?.contextInfo?.externalAdReply ||
+      rawData?.contextInfo?.external_ad_reply ||
+      rawData?.context_info?.external_ad_reply ||
+      rawPayload?.referral,
+    );
+    if (!hasReferralCandidate) return null;
+    const ctx = extractAdContext(rawPayload);
+    if (!ctx) return null;
+    const welcomeText = rawData?.referral?.welcome_message?.text || null;
+    const headline = ctx.title || null;
+    const body = ctx.body || welcomeText || null;
+    const sourceId = ctx.sourceId || null;
+    const sourceUrl =
+      ctx.sourceUrl ||
+      (sourceId ? `https://facebook.com/ads/experience/preview/?source_id=${sourceId}` : null);
+    const sameCardAd = Boolean(
+      cardAdReferral &&
+      ((sourceId && cardAdReferral.source_id && String(cardAdReferral.source_id) === String(sourceId)) ||
+        (ctx.ctwaClid && cardAdReferral.ctwa_clid && String(cardAdReferral.ctwa_clid) === String(ctx.ctwaClid)) ||
+        (!sourceId && cardAdReferral.thumbnail_url)),
+    );
+    const cardThumb = sameCardAd
+      ? cardAdReferral.thumbnail_url || cardAdReferral.media_url || cardAdReferral.image_url || null
+      : null;
+    // Priorizar URL permanente archivada en R2 del card sobre la URL temporal de fbcdn en raw_payload
+    const isCardThumbPermanent =
+      typeof cardThumb === "string" &&
+      (cardThumb.includes("/api/public/catalog-media") ||
+        (!cardThumb.includes("fbcdn.net") && !cardThumb.includes("cdninstagram.com") && cardThumb.startsWith("http")));
+    const thumbnailUrl = isCardThumbPermanent ? cardThumb : ctx.thumbnailUrl || cardThumb || null;
+    if (!headline && !body && !thumbnailUrl && !sourceId) return null;
+    return { headline, body, thumbnailUrl, sourceUrl, sourceId };
+  }, [isOut, (m as any).raw_payload, cardAdReferral]);
+
+  useEffect(() => {
+    setAdThumbFailed(false);
+  }, [adPreview?.thumbnailUrl]);
 
   const reactFn = useServerFn(reactMessage);
   const editFn = useServerFn(editMessage);
@@ -369,6 +421,62 @@ export const Bubble = memo(function Bubble({
               </div>
             );
           })()}
+          {adPreview && (
+            <div className="mb-1.5 flex items-start gap-2.5 rounded-lg border border-black/10 dark:border-white/10 bg-black/[0.04] dark:bg-white/[0.06] p-2">
+              {adPreview.thumbnailUrl && !adThumbFailed ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openMediaLightbox({
+                      url: adPreview.thumbnailUrl!,
+                      tipo: "image",
+                      nome: adPreview.headline || tr("Anuncio Meta Ads", "Anúncio Meta Ads", "Meta Ads Ad"),
+                    })
+                  }
+                  title={tr("Ampliar imagen del anuncio", "Ampliar imagem do anúncio", "Expand ad image")}
+                  className="group relative size-12 shrink-0 overflow-hidden rounded-md border border-black/10 dark:border-white/10 bg-muted"
+                >
+                  <img
+                    src={adPreview.thumbnailUrl}
+                    alt={adPreview.headline || tr("Anuncio", "Anúncio", "Ad")}
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    onError={() => setAdThumbFailed(true)}
+                  />
+                </button>
+              ) : (
+                <div className="size-12 shrink-0 rounded-md border border-black/10 dark:border-white/10 bg-black/[0.05] dark:bg-white/[0.08] flex items-center justify-center opacity-70">
+                  <Megaphone className="size-4" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                    <Megaphone className="size-2.5 shrink-0" />
+                    <span>{tr("Anuncio Meta", "Anúncio Meta", "Meta Ad")}</span>
+                  </span>
+                  {adPreview.sourceUrl && (
+                    <a
+                      href={adPreview.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+                    >
+                      <span>{tr("Ver anuncio", "Ver anúncio", "View ad")}</span>
+                      <ExternalLink className="size-2.5" />
+                    </a>
+                  )}
+                </div>
+                {adPreview.headline && (
+                  <div className="text-[12px] font-semibold leading-tight truncate">{adPreview.headline}</div>
+                )}
+                {adPreview.body && (
+                  <div className="text-[11px] opacity-80 line-clamp-2 leading-snug">{adPreview.body}</div>
+                )}
+              </div>
+            </div>
+          )}
           {media && (
             <ChatMedia messageId={m.id} tipo={media.tipo} url={media.url} nome={media.nome} outbound={isOut} onOpen={openMediaLightbox} />
           )}
@@ -378,7 +486,7 @@ export const Bubble = memo(function Bubble({
           {!media && !m.midia_tipo && (m.texto === "Sticker" || (m as any).raw_payload?.data?.type === "sticker") && (
             <ChatMedia messageId={m.id} tipo="sticker" url={(m as any).raw_payload?.data?.media_url || null} nome="Sticker" outbound={isOut} onOpen={openMediaLightbox} />
           )}
-          {!media && !m.midia_tipo && !m.texto && (() => {
+          {!media && !m.midia_tipo && !m.texto && !adPreview && (() => {
             const rawData = (m as any).raw_payload?.data || {};
             const rawType = String(rawData?.type || rawData?.raw_type || "").toLowerCase();
             const rawReferral = rawData?.referral;

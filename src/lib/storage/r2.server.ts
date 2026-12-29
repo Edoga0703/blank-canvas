@@ -88,6 +88,7 @@ export async function storeMediaObject(input: {
   occurredAt?: string | Date | null;
   storageAccountId?: string | null;
   prefix?: string | null;
+  fixedStorageKey?: string | null;
 }): Promise<StoredMediaObject> {
   const bytes = input.bytes instanceof ArrayBuffer ? new Uint8Array(input.bytes) : input.bytes;
   if (bytes.byteLength === 0) throw new Error("El archivo recibido esta vacio.");
@@ -110,7 +111,14 @@ export async function storeMediaObject(input: {
   const month = String(occurredAt.getUTCMonth() + 1).padStart(2, "0");
   const cleanPrefix = (input.prefix || "").replace(/[^a-zA-Z0-9_-]/g, "");
   const pathBase = cleanPrefix ? `${input.companyId}/${cleanPrefix}/${year}/${month}` : `${input.companyId}/${year}/${month}`;
-  const storageKey = `${pathBase}/${digest.slice(0, 20)}-${randomUUID().slice(0, 8)}-${fileName}`;
+  let storageKey = `${pathBase}/${digest.slice(0, 20)}-${randomUUID().slice(0, 8)}-${fileName}`;
+  if (input.fixedStorageKey) {
+    const trimmedFixed = input.fixedStorageKey.replace(/^\/+/, "");
+    if (!trimmedFixed.startsWith(`${input.companyId}/`) || trimmedFixed.includes("..")) {
+      throw new Error("fixedStorageKey inválido.");
+    }
+    storageKey = trimmedFixed;
+  }
   const { host, canonicalUri, endpoint } = objectParts(config, storageKey);
   const payloadHash = digest;
   const now = new Date();
@@ -562,13 +570,18 @@ export function signCatalogMediaKey(storageKey: string, storageAccountId?: strin
     .digest("hex");
 }
 
+function isAllowedPublicMediaKey(storageKey: string): boolean {
+  if (!storageKey || storageKey.includes("..")) return false;
+  return storageKey.includes("/catalog/") || storageKey.includes("/ad-creatives/");
+}
+
 export function verifyCatalogMediaSignature(
   storageKey: string,
   storageAccountId: string | null | undefined,
   sig: string,
 ): boolean {
   if (!storageKey || !sig || !/^[a-f0-9]{64}$/i.test(sig)) return false;
-  if (!storageKey.includes("/catalog/") || storageKey.includes("..")) return false;
+  if (!isAllowedPublicMediaKey(storageKey)) return false;
   const candidates = getCatalogSigningSecrets();
   if (candidates.length === 0) return false;
   const sigBuf = Buffer.from(sig, "hex");
@@ -608,7 +621,7 @@ export function parseCatalogMediaUrl(
     const parsed = url.startsWith("http") ? new URL(url) : new URL(url, "https://local.invalid");
     if (!parsed.pathname.endsWith("/api/public/catalog-media")) return null;
     const key = parsed.searchParams.get("key") || "";
-    if (!key || !key.includes("/catalog/") || key.includes("..")) return null;
+    if (!isAllowedPublicMediaKey(key)) return null;
     const sa = parsed.searchParams.get("sa") || null;
     const sig = parsed.searchParams.get("sig") || "";
     if (!verifyCatalogMediaSignature(key, sa, sig)) return null;

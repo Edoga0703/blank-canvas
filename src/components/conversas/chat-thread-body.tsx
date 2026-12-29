@@ -106,6 +106,7 @@ export const ChatThreadBody = memo(function ChatThreadBody({
       ),
     [instances],
   );
+  const cardAdReferral = (activeCard as any)?.campos_extras?.ad_referral ?? null;
 
   // Precalcula quotedSnippet por mensaje con referencias estables para que React.memo(Bubble) funcione
   const quotedSnippetsByMsgId = useMemo(() => {
@@ -256,6 +257,7 @@ export const ChatThreadBody = memo(function ChatThreadBody({
               highlightText={inChatSearchOpen ? inChatQuery : undefined}
               isFlashing={flashingMessageId === m.id}
               canDeleteMessage={canDeleteChats}
+              cardAdReferral={cardAdReferral}
             />
           </div>
         );

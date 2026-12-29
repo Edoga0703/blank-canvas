@@ -68,10 +68,18 @@ export function extractCtwaFromPayload(payload: any): string | null {
     const msg = data?.message ?? data?.messages?.[0] ?? data ?? {};
     const ctx =
       data?.contextInfo ??
+      data?.context_info ??
       msg?.contextInfo ??
+      msg?.context_info ??
       msg?.extendedTextMessage?.contextInfo ??
+      msg?.extendedTextMessage?.context_info ??
       msg?.imageMessage?.contextInfo ??
       msg?.videoMessage?.contextInfo;
+    const extAd =
+      data?.externalAdReply ??
+      data?.external_ad_reply ??
+      ctx?.externalAdReply ??
+      ctx?.external_ad_reply;
     const referral =
       data?.referral ??
       msg?.referral ??
@@ -81,8 +89,8 @@ export function extractCtwaFromPayload(payload: any): string | null {
     const direct =
       referral?.ctwa_clid ||
       referral?.ctwaClid ||
-      ctx?.externalAdReply?.ctwaClid ||
-      ctx?.externalAdReply?.ctwa_clid ||
+      extAd?.ctwaClid ||
+      extAd?.ctwa_clid ||
       ctx?.ctwaClid ||
       ctx?.ctwa_clid ||
       data?.ctwa_clid ||
@@ -97,8 +105,8 @@ export function extractCtwaFromPayload(payload: any): string | null {
 
     // Buscar en sourceUrl o source_url si venía como parámetro
     const sourceUrl =
-      ctx?.externalAdReply?.sourceUrl ||
-      ctx?.externalAdReply?.source_url ||
+      extAd?.sourceUrl ||
+      extAd?.source_url ||
       referral?.source_url ||
       referral?.sourceUrl ||
       null;
@@ -140,30 +148,42 @@ export function extractAdContext(payload: any): AdContext | null {
   const msg = data?.message ?? data?.messages?.[0] ?? data ?? {};
   const ctx =
     data?.contextInfo ??
+    data?.context_info ??
     msg?.contextInfo ??
+    msg?.context_info ??
     msg?.extendedTextMessage?.contextInfo ??
+    msg?.extendedTextMessage?.context_info ??
     msg?.imageMessage?.contextInfo ??
     msg?.videoMessage?.contextInfo;
 
   const ad =
     data?.externalAdReply ||
+    data?.external_ad_reply ||
     ctx?.externalAdReply ||
+    ctx?.external_ad_reply ||
     data?.referral ||
     msg?.referral ||
     payload?.referral ||
     deepFind(payload, "externalAdReply") ||
+    deepFind(payload, "external_ad_reply") ||
     deepFind(payload, "referral") ||
     deepFind(payload, "ads_context_data");
 
   const ctwaClid = extractCtwaFromPayload(payload);
   if (!ad && !ctwaClid) return null;
 
-  const clean = (v: any) => {
+  const cleanText = (v: any) => {
     const s = String(v ?? "").trim();
     return s ? s.slice(0, 500) : null;
   };
 
-  const title = clean(
+  // URLs de Meta (fbcdn.net / cdninstagram.com) con firma &oh=&oe= pueden superar 500 chars.
+  const cleanUrl = (v: any) => {
+    const s = String(v ?? "").trim();
+    return s ? s.slice(0, 2000) : null;
+  };
+
+  const title = cleanText(
     ad?.title ||
     ad?.headline ||
     ad?.name ||
@@ -171,27 +191,27 @@ export function extractAdContext(payload: any): AdContext | null {
     ad?.ad_title
   );
 
-  const sourceId = clean(
+  const sourceId = cleanText(
     ad?.sourceId ||
     ad?.source_id ||
     ad?.ad_id ||
     ad?.campaign_id
   );
 
-  const sourceUrl = clean(
+  const sourceUrl = cleanUrl(
     ad?.sourceUrl ||
     ad?.source_url ||
     ad?.sourceURL ||
     ad?.url
   );
 
-  const body = clean(
+  const body = cleanText(
     ad?.body ||
     ad?.description ||
     ad?.ads_context_data?.ad_body
   );
 
-  const thumbnailUrl = clean(
+  const thumbnailUrl = cleanUrl(
     ad?.thumbnailUrl ||
     ad?.thumbnail_url ||
     ad?.image_url ||
@@ -207,7 +227,7 @@ export function extractAdContext(payload: any): AdContext | null {
     title,
     body,
     thumbnailUrl,
-    ctwaClid: clean(ctwaClid),
+    ctwaClid: cleanText(ctwaClid),
   };
 }
 

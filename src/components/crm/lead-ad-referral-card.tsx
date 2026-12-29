@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { sendManualLeadConversionFn } from "@/lib/meta-capi.functions";
 import { useLanguage } from "@/lib/i18n/context";
+import { openMediaLightbox } from "@/components/chat/media-lightbox";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -14,6 +15,7 @@ import {
   ChevronUp,
   Tag,
   Radio,
+  Megaphone,
 } from "lucide-react";
 
 interface LeadAdReferralCardProps {
@@ -27,9 +29,15 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
   const [sending, setSending] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<string>("QualifiedLead");
   const [expanded, setExpanded] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
 
   const extras = card?.campos_extras || {};
   const adRef = extras.ad_referral || null;
+  const mediaUrl = adRef?.media_url || adRef?.thumbnail_url || adRef?.image_url || "";
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [mediaUrl]);
   const ctwaClid = card?.ctwa_clid || adRef?.ctwa_clid || extras.ctwa_clid || null;
   const fbclid = card?.fbclid || extras.fbclid || extras.browser_tracking?.fbc || null;
   const gclid = card?.gclid || extras.gclid || null;
@@ -130,7 +138,6 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
 
   const headline = adRef?.headline || adRef?.title || "";
   const body = adRef?.body || adRef?.description || "";
-  const mediaUrl = adRef?.media_url || adRef?.thumbnail_url || adRef?.image_url || "";
   const sourceUrl = adRef?.source_url || (adRef?.source_id ? `https://facebook.com/ads/experience/preview/?source_id=${adRef.source_id}` : "");
 
   return (
@@ -183,13 +190,35 @@ export function LeadAdReferralCard({ card, onConversionSent }: LeadAdReferralCar
       {/* Ad Preview Card */}
       {adRef && (
         <div className="flex gap-3 rounded-md border border-border bg-background p-2.5 items-start">
-          {mediaUrl && (
-            <img
-              src={mediaUrl}
-              alt={tr("Anuncio", "Anúncio", "Ad")}
-              className="size-14 rounded object-cover border border-border shrink-0 bg-muted"
-              onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
-            />
+          {mediaUrl && !imgFailed ? (
+            <button
+              type="button"
+              onClick={() =>
+                openMediaLightbox({
+                  url: mediaUrl,
+                  tipo: "image",
+                  nome: headline || tr("Anuncio Meta Ads", "Anúncio Meta Ads", "Meta Ads Ad"),
+                })
+              }
+              title={tr("Ampliar imagen del anuncio", "Ampliar imagem do anúncio", "Expand ad image")}
+              className="group relative size-14 shrink-0 overflow-hidden rounded border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+            >
+              <img
+                src={mediaUrl}
+                alt={headline || tr("Anuncio", "Anúncio", "Ad")}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                onError={() => setImgFailed(true)}
+              />
+            </button>
+          ) : (
+            <div
+              className="size-14 shrink-0 rounded border border-border bg-muted/70 flex items-center justify-center text-muted-foreground/70"
+              title={tr("Vista previa del anuncio no disponible", "Prévia do anúncio indisponível", "Ad preview unavailable")}
+            >
+              <Megaphone className="size-5" />
+            </div>
           )}
           <div className="min-w-0 flex-1 space-y-1">
             {headline && <div className="text-xs font-semibold text-foreground truncate">{headline}</div>}

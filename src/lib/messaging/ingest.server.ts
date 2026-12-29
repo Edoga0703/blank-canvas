@@ -578,14 +578,52 @@ async function persistMessage(
               (currentCard.campos_extras && typeof currentCard.campos_extras === "object"
                 ? currentCard.campos_extras
                 : {});
+            const prevAdRef =
+              prevExtras.ad_referral && typeof prevExtras.ad_referral === "object"
+                ? prevExtras.ad_referral
+                : null;
+            const sameSourceAsPrev = Boolean(
+              adCtx.sourceId &&
+              prevAdRef?.source_id &&
+              String(prevAdRef.source_id) === String(adCtx.sourceId),
+            );
+            let archivedThumb: { url: string | null; storageKey: string | null; archived: boolean } = {
+              url: adCtx.thumbnailUrl,
+              storageKey: null,
+              archived: false,
+            };
+            if (adCtx.thumbnailUrl || adCtx.sourceId) {
+              try {
+                const { archiveAdCreativeThumbnail } = await import("@/lib/ad-creative-media.server");
+                archivedThumb = await archiveAdCreativeThumbnail({
+                  companyId: connection.company_id,
+                  sourceId: adCtx.sourceId,
+                  remoteUrl: adCtx.thumbnailUrl,
+                });
+              } catch {
+                // fallback silencioso a thumbnailUrl original
+              }
+            }
+            const resolvedThumbUrl =
+              archivedThumb.url ||
+              (sameSourceAsPrev ? prevAdRef?.thumbnail_url : null) ||
+              adCtx.thumbnailUrl ||
+              null;
+            const resolvedThumbKey =
+              archivedThumb.storageKey ||
+              (sameSourceAsPrev ? prevAdRef?.archived_thumbnail_key : null) ||
+              null;
             patch.campos_extras = {
               ...prevExtras,
               ad_referral: {
+                ...(sameSourceAsPrev ? prevAdRef : {}),
                 source_id: adCtx.sourceId,
                 source_url: adCtx.sourceUrl,
                 headline: adCtx.title,
                 body: adCtx.body,
-                thumbnail_url: adCtx.thumbnailUrl,
+                thumbnail_url: resolvedThumbUrl,
+                ...(adCtx.thumbnailUrl && archivedThumb.archived ? { original_thumbnail_url: adCtx.thumbnailUrl } : {}),
+                ...(resolvedThumbKey ? { archived_thumbnail_key: resolvedThumbKey } : {}),
                 ctwa_clid: adCtx.ctwaClid,
                 captured_at: new Date().toISOString(),
               },

@@ -57,7 +57,6 @@ import { useFeatureEnabled } from "@/hooks/use-feature-flags";
 import { hasPermission } from "@/lib/permissions";
 import { salvarRelatorioAtendimento, sugerirRelatorioAtendimento } from "@/lib/atendimento-relatorios.functions";
 import type { RelatorioState } from "@/components/conversas/conversas-dialogs";
-import { MediaLightbox } from "@/components/chat/media-lightbox";
 import { syncMetaNow } from "@/lib/meta-content.functions";
 import { backfillMetaProfiles } from "@/lib/meta.functions";
 
@@ -3827,9 +3826,6 @@ function ConversasPage() {
           onRefreshLeadData={onRefreshLeadDataStable}
         />
       </div>
-
-      {/* Sempre montado para abrir imagens/vídeos/PDFs no primeiro clique */}
-      <MediaLightbox />
 
       {(Boolean(drawerCard) ||
         newConvOpen ||

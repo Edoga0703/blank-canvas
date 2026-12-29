@@ -889,12 +889,32 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                       refCard?.campos_extras && typeof refCard.campos_extras === "object"
                         ? refCard.campos_extras
                         : {};
+                    const rawThumbRef = adContextDataRef.photo_url || adContextDataRef.video_url || null;
+                    let archivedThumbRef: { url: string | null; storageKey: string | null; archived: boolean } = {
+                      url: rawThumbRef,
+                      storageKey: null,
+                      archived: false,
+                    };
+                    if (rawThumbRef || referral?.ad_id) {
+                      try {
+                        const { archiveAdCreativeThumbnail } = await import("@/lib/ad-creative-media.server");
+                        archivedThumbRef = await archiveAdCreativeThumbnail({
+                          companyId: inst.company_id,
+                          sourceId: referral?.ad_id ? String(referral.ad_id) : null,
+                          remoteUrl: rawThumbRef,
+                        });
+                      } catch {
+                        // fallback a URL original
+                      }
+                    }
                     refPatch.campos_extras = {
                       ...prevExtrasRef,
                       ad_referral: {
                         source_id: referral?.ad_id ? String(referral.ad_id) : null,
                         headline: adContextDataRef.ad_title || null,
-                        thumbnail_url: adContextDataRef.photo_url || adContextDataRef.video_url || null,
+                        thumbnail_url: archivedThumbRef.url || rawThumbRef,
+                        ...(rawThumbRef && archivedThumbRef.archived ? { original_thumbnail_url: rawThumbRef } : {}),
+                        ...(archivedThumbRef.storageKey ? { archived_thumbnail_key: archivedThumbRef.storageKey } : {}),
                         post_id: adContextDataRef.post_id || null,
                         channel,
                         captured_at: new Date().toISOString(),
@@ -1082,12 +1102,32 @@ export const Route = createFileRoute("/api/public/meta-webhook")({
                 }
                 const adContextData = referral?.ads_context_data || {};
                 const prevExtras = currentCard?.campos_extras && typeof currentCard.campos_extras === "object" ? currentCard.campos_extras : {};
+                const rawThumb = adContextData.photo_url || adContextData.video_url || null;
+                let archivedThumb: { url: string | null; storageKey: string | null; archived: boolean } = {
+                  url: rawThumb,
+                  storageKey: null,
+                  archived: false,
+                };
+                if (rawThumb || referral?.ad_id) {
+                  try {
+                    const { archiveAdCreativeThumbnail } = await import("@/lib/ad-creative-media.server");
+                    archivedThumb = await archiveAdCreativeThumbnail({
+                      companyId: inst.company_id,
+                      sourceId: referral?.ad_id ? String(referral.ad_id) : null,
+                      remoteUrl: rawThumb,
+                    });
+                  } catch {
+                    // fallback a URL original
+                  }
+                }
                 patch.campos_extras = {
                   ...prevExtras,
                   ad_referral: {
                     source_id: referral?.ad_id ? String(referral.ad_id) : null,
                     headline: adContextData.ad_title || null,
-                    thumbnail_url: adContextData.photo_url || adContextData.video_url || null,
+                    thumbnail_url: archivedThumb.url || rawThumb,
+                    ...(rawThumb && archivedThumb.archived ? { original_thumbnail_url: rawThumb } : {}),
+                    ...(archivedThumb.storageKey ? { archived_thumbnail_key: archivedThumb.storageKey } : {}),
                     post_id: adContextData.post_id || null,
                     channel,
                     captured_at: new Date().toISOString(),
