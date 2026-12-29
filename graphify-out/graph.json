@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T13:50:02.568284+00:00",
+  "generated_at": "2026-12-29T07:54:40.144284+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1067,7 +1067,7 @@
     },
     {
       "path": "src/routes/app.tsx",
-      "bytes": 15117
+      "bytes": 15330
     },
     {
       "path": "src/routes/reembolso.tsx",
@@ -1538,6 +1538,10 @@
       "bytes": 12598
     },
     {
+      "path": "src/lib/ad-creative-media.server.ts",
+      "bytes": 6116
+    },
+    {
       "path": "src/lib/meta-sync.server.ts",
       "bytes": 22847
     },
@@ -1955,7 +1959,7 @@
     },
     {
       "path": "src/lib/tracking-utils.ts",
-      "bytes": 7661
+      "bytes": 8287
     },
     {
       "path": "src/lib/lovable-error-reporting.ts",
@@ -2323,7 +2327,7 @@
     },
     {
       "path": "src/lib/messaging/ingest.server.ts",
-      "bytes": 45725
+      "bytes": 47495
     },
     {
       "path": "src/lib/messaging/contracts.ts",
@@ -2359,7 +2363,7 @@
     },
     {
       "path": "src/lib/storage/r2.server.ts",
-      "bytes": 23231
+      "bytes": 23707
     },
     {
       "path": "src/lib/storage/media-session.server.ts",
@@ -2424,6 +2428,10 @@
     {
       "path": "src/lib/__tests__/meta-review-and-capi.test.ts",
       "bytes": 5381
+    },
+    {
+      "path": "src/lib/__tests__/ad-referral-media.test.ts",
+      "bytes": 9773
     },
     {
       "path": "src/lib/__tests__/conversas-helpers.test.ts",
@@ -2655,7 +2663,7 @@
     },
     {
       "path": "src/routes/app/conversas.tsx",
-      "bytes": 155501
+      "bytes": 155330
     },
     {
       "path": "src/routes/app/agente-avancado.tsx",
@@ -2843,7 +2851,7 @@
     },
     {
       "path": "src/routes/api/public/meta-webhook.ts",
-      "bytes": 66614
+      "bytes": 68883
     },
     {
       "path": "src/routes/api/public/telegram-webhook.ts",
@@ -2887,7 +2895,7 @@
     },
     {
       "path": "src/routes/api/public/dapi-webhook.ts",
-      "bytes": 84928
+      "bytes": 85153
     },
     {
       "path": "src/routes/api/public/track-click.ts",
@@ -3191,7 +3199,7 @@
     },
     {
       "path": "src/components/crm/lead-ad-referral-card.tsx",
-      "bytes": 12843
+      "bytes": 14144
     },
     {
       "path": "src/components/crm/lead-ai-analyzer-dialog.tsx",
@@ -3727,7 +3735,7 @@
     },
     {
       "path": "src/components/conversas/chat-thread-body.tsx",
-      "bytes": 8965
+      "bytes": 9093
     },
     {
       "path": "src/components/conversas/chat-details-sidebar.tsx",
@@ -3767,7 +3775,7 @@
     },
     {
       "path": "src/components/conversas/chat-bubbles.tsx",
-      "bytes": 39669
+      "bytes": 45246
     },
     {
       "path": "src/components/conversas/hsm-send-dialog.tsx",
@@ -6238,6 +6246,10 @@
     {
       "source": "src/routes/app.tsx",
       "target": "@/lib/media-session"
+    },
+    {
+      "source": "src/routes/app.tsx",
+      "target": "@/components/chat/media-lightbox"
     },
     {
       "source": "src/routes/app.tsx",
@@ -9294,6 +9306,22 @@
     {
       "source": "src/lib/hsm-sync.server.ts",
       "target": "@/lib/meta-whatsapp.server"
+    },
+    {
+      "source": "src/lib/ad-creative-media.server.ts",
+      "target": "node:crypto"
+    },
+    {
+      "source": "src/lib/ad-creative-media.server.ts",
+      "target": "@/lib/storage/media-fetch.server"
+    },
+    {
+      "source": "src/lib/ad-creative-media.server.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/ad-creative-media.server.ts",
+      "target": "@/lib/storage/storage-pool.server"
     },
     {
       "source": "src/lib/meta-sync.server.ts",
@@ -14445,6 +14473,10 @@
     },
     {
       "source": "src/lib/messaging/ingest.server.ts",
+      "target": "@/lib/ad-creative-media.server"
+    },
+    {
+      "source": "src/lib/messaging/ingest.server.ts",
       "target": "@/lib/meta-capi.server"
     },
     {
@@ -14834,6 +14866,42 @@
     {
       "source": "src/lib/__tests__/meta-review-and-capi.test.ts",
       "target": "@/config/beta"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/tracking-utils"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/storage/storage-pool.server"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/storage/r2.server"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/ad-creative-media.server"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/ad-creative-media.server"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/ad-creative-media.server"
+    },
+    {
+      "source": "src/lib/__tests__/ad-referral-media.test.ts",
+      "target": "@/lib/ad-creative-media.server"
     },
     {
       "source": "src/lib/__tests__/conversas-helpers.test.ts",
@@ -16158,10 +16226,6 @@
     {
       "source": "src/routes/app/conversas.tsx",
       "target": "@/components/conversas/conversas-dialogs"
-    },
-    {
-      "source": "src/routes/app/conversas.tsx",
-      "target": "@/components/chat/media-lightbox"
     },
     {
       "source": "src/routes/app/conversas.tsx",
@@ -19273,6 +19337,10 @@
     },
     {
       "source": "src/routes/api/public/meta-webhook.ts",
+      "target": "@/lib/ad-creative-media.server"
+    },
+    {
+      "source": "src/routes/api/public/meta-webhook.ts",
       "target": "@/lib/meta-capi.server"
     },
     {
@@ -19298,6 +19366,10 @@
     {
       "source": "src/routes/api/public/meta-webhook.ts",
       "target": "@/lib/tracking-utils"
+    },
+    {
+      "source": "src/routes/api/public/meta-webhook.ts",
+      "target": "@/lib/ad-creative-media.server"
     },
     {
       "source": "src/routes/api/public/meta-webhook.ts",
@@ -21890,6 +21962,10 @@
     {
       "source": "src/components/crm/lead-ad-referral-card.tsx",
       "target": "@/lib/i18n/context"
+    },
+    {
+      "source": "src/components/crm/lead-ad-referral-card.tsx",
+      "target": "@/components/chat/media-lightbox"
     },
     {
       "source": "src/components/crm/lead-ad-referral-card.tsx",
@@ -26554,6 +26630,10 @@
     {
       "source": "src/components/conversas/chat-bubbles.tsx",
       "target": "lucide-react"
+    },
+    {
+      "source": "src/components/conversas/chat-bubbles.tsx",
+      "target": "@/lib/tracking-utils"
     },
     {
       "source": "src/components/conversas/chat-bubbles.tsx",
