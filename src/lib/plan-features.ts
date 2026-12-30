@@ -291,6 +291,9 @@ export function featuresFor(slug?: string | null): PlanFeatures {
 }
 
 export function allowsProvider(slug: string | null | undefined, provider: string): boolean {
+  if (String(provider || "").toLowerCase() === "capigpu") {
+    return true;
+  }
   if (
     !slug ||
     slug === "undefined" ||

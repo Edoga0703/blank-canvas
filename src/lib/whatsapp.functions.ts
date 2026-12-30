@@ -1926,6 +1926,8 @@ export const testAiReply = createServerFn({ method: "POST" })
             .map((m) => ({ role: m.role, content: m.content }))
         : [];
 
+      let actualProvider = provider;
+      let actualModel = model;
       const raw = await lovableAiChat(
         [
           { role: "system", content: system },
@@ -1937,6 +1939,10 @@ export const testAiReply = createServerFn({ method: "POST" })
           model,
           jsonMode: true,
           reasoningEffort: "low",
+          onResolved: (meta) => {
+            actualProvider = meta.provider;
+            actualModel = meta.model;
+          },
           telemetry: {
             companyId,
             userId,
@@ -1981,8 +1987,10 @@ export const testAiReply = createServerFn({ method: "POST" })
         xray: {
           route: turnPlan.route,
           latencyMs,
-          provider,
-          model,
+          provider: actualProvider,
+          model: actualModel,
+          requestedProvider: provider,
+          requestedModel: model,
           ragChunksUsed,
           verifiedToolsAvailable,
           receiptDetected: turnPlan.receiptDetected,

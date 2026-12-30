@@ -41,6 +41,7 @@ export interface AiProviderConfig {
   timeoutMs?: number;
   poolMaxWaitMs?: number;
   telemetry?: AiTelemetryContext;
+  onResolved?: (meta: { provider: string; model: string }) => void;
 }
 
 interface ChatCompletionResult {
@@ -221,8 +222,11 @@ export async function lovableAiChat(
     res: ChatCompletionResult,
     startedAt: number,
     meta?: { keyId?: string | null; keyAlias?: string | null },
-  ) =>
-    recordAiUsageEvent({
+  ) => {
+    try {
+      cfg.onResolved?.({ provider: usedProvider, model: usedModel });
+    } catch {}
+    return recordAiUsageEvent({
       companyId: telemetry.companyId,
       userId: telemetry.userId,
       agentId: telemetry.agentId,
@@ -239,6 +243,7 @@ export async function lovableAiChat(
       creditRef: telemetry.creditRef,
       skipCreditDebit: telemetry.skipCreditDebit,
     });
+  };
 
   const recordFail = (
     usedProvider: string,

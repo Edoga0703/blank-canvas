@@ -207,6 +207,8 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
     system: meta.systemPrompt || "",
     xray: {
       ...(meta.xrayBase || {}),
+      provider: meta.actualProvider || meta.xrayBase?.provider || input.provider || "unknown",
+      model: meta.actualModel || meta.xrayBase?.model || input.model || "unknown",
       latencyMs,
       proposedToolCall: parsed.toolCall ?? null,
       proposedMemoryUpdate: parsed.clientMemoryUpdate ?? null,
