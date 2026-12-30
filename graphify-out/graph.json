@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T07:54:40.144284+00:00",
+  "generated_at": "2026-12-30T23:03:35.478819+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1211,7 +1211,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 90852
+      "bytes": 88076
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1283,7 +1283,7 @@
     },
     {
       "path": "src/lib/transcribe.functions.ts",
-      "bytes": 15923
+      "bytes": 19667
     },
     {
       "path": "src/lib/conversas-helpers.ts",
@@ -1563,11 +1563,11 @@
     },
     {
       "path": "src/lib/lovable-ai.server.ts",
-      "bytes": 27427
+      "bytes": 33147
     },
     {
       "path": "src/lib/agent-async-jobs.server.ts",
-      "bytes": 7742
+      "bytes": 11872
     },
     {
       "path": "src/lib/company-reset.functions.ts",
@@ -1618,6 +1618,10 @@
       "bytes": 1216
     },
     {
+      "path": "src/lib/agent-tools-loop.server.ts",
+      "bytes": 12597
+    },
+    {
       "path": "src/lib/crm-lead-analyzer.server.ts",
       "bytes": 36796
     },
@@ -1631,7 +1635,7 @@
     },
     {
       "path": "src/lib/whatsapp.functions.ts",
-      "bytes": 107814
+      "bytes": 109499
     },
     {
       "path": "src/lib/agendamentos-dispatch.server.ts",
@@ -1643,7 +1647,7 @@
     },
     {
       "path": "src/lib/ai-pool.server.ts",
-      "bytes": 15111
+      "bytes": 15278
     },
     {
       "path": "src/lib/support-constants.ts",
@@ -1671,7 +1675,7 @@
     },
     {
       "path": "src/lib/agent-copilot.functions.ts",
-      "bytes": 68124
+      "bytes": 68190
     },
     {
       "path": "src/lib/meta-capi.server.ts",
@@ -1851,7 +1855,7 @@
     },
     {
       "path": "src/lib/knowledge-extract.server.ts",
-      "bytes": 5268
+      "bytes": 6682
     },
     {
       "path": "src/lib/error-capture.ts",
@@ -1911,7 +1915,7 @@
     },
     {
       "path": "src/lib/master.functions.ts",
-      "bytes": 70778
+      "bytes": 74987
     },
     {
       "path": "src/lib/ai-admin.functions.ts",
@@ -1955,7 +1959,7 @@
     },
     {
       "path": "src/lib/media-understanding.server.ts",
-      "bytes": 15962
+      "bytes": 19269
     },
     {
       "path": "src/lib/tracking-utils.ts",
@@ -1972,6 +1976,10 @@
     {
       "path": "src/lib/google-marketing.functions.ts",
       "bytes": 7535
+    },
+    {
+      "path": "src/lib/gpu-gateway.server.ts",
+      "bytes": 7587
     },
     {
       "path": "src/lib/plugin-gate.server.ts",
@@ -2055,7 +2063,7 @@
     },
     {
       "path": "src/lib/plan-features.ts",
-      "bytes": 10529
+      "bytes": 10610
     },
     {
       "path": "src/lib/whatsapp-helpers.ts",
@@ -2095,7 +2103,7 @@
     },
     {
       "path": "src/lib/ai-prompt.ts",
-      "bytes": 79771
+      "bytes": 88907
     },
     {
       "path": "src/lib/message-actions.functions.ts",
@@ -2135,7 +2143,7 @@
     },
     {
       "path": "src/lib/ai-limiter.server.ts",
-      "bytes": 2702
+      "bytes": 2833
     },
     {
       "path": "src/lib/audio-remux-browser.ts",
@@ -2430,6 +2438,10 @@
       "bytes": 5381
     },
     {
+      "path": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "bytes": 10188
+    },
+    {
       "path": "src/lib/__tests__/ad-referral-media.test.ts",
       "bytes": 9773
     },
@@ -2444,6 +2456,10 @@
     {
       "path": "src/lib/__tests__/ai-pool-cache.test.ts",
       "bytes": 5840
+    },
+    {
+      "path": "src/lib/__tests__/agent-tools-loop.test.ts",
+      "bytes": 3730
     },
     {
       "path": "src/lib/__tests__/tenant-cache-reset.test.ts",
@@ -2571,7 +2587,7 @@
     },
     {
       "path": "src/lib/ai-gateway/tools/agents.server.ts",
-      "bytes": 41595
+      "bytes": 43568
     },
     {
       "path": "src/lib/ai-gateway/tools/finance.server.ts",
@@ -2739,7 +2755,7 @@
     },
     {
       "path": "src/routes/app/agente.tsx",
-      "bytes": 196799
+      "bytes": 201311
     },
     {
       "path": "src/routes/app/conexao.tsx",
@@ -2783,7 +2799,7 @@
     },
     {
       "path": "src/routes/master/sistema.tsx",
-      "bytes": 35006
+      "bytes": 45141
     },
     {
       "path": "src/routes/master/nova-empresa.tsx",
@@ -2911,7 +2927,7 @@
     },
     {
       "path": "src/routes/api/public/ai-health.ts",
-      "bytes": 2285
+      "bytes": 3771
     },
     {
       "path": "src/routes/api/auth/media-session.ts",
@@ -3171,7 +3187,7 @@
     },
     {
       "path": "src/components/agente/agent-ui-primitives.tsx",
-      "bytes": 5698
+      "bytes": 6166
     },
     {
       "path": "src/components/agente/agent-analytics-panel.tsx",
@@ -6577,7 +6593,7 @@
     },
     {
       "source": "src/lib/ai-engine.server.ts",
-      "target": "@/lib/agent-tools.server"
+      "target": "@/lib/agent-tools-loop.server"
     },
     {
       "source": "src/lib/ai-engine.server.ts",
@@ -7193,6 +7209,10 @@
     },
     {
       "source": "src/lib/transcribe.functions.ts",
+      "target": "./gpu-gateway.server"
+    },
+    {
+      "source": "src/lib/transcribe.functions.ts",
       "target": "./ai-pool.server"
     },
     {
@@ -7238,6 +7258,10 @@
     {
       "source": "src/lib/transcribe.functions.ts",
       "target": "./chat-media.functions"
+    },
+    {
+      "source": "src/lib/transcribe.functions.ts",
+      "target": "./gpu-gateway.server"
     },
     {
       "source": "src/lib/transcribe.functions.ts",
@@ -9428,6 +9452,10 @@
       "target": "./ai-limiter.server"
     },
     {
+      "source": "src/lib/lovable-ai.server.ts",
+      "target": "./gpu-gateway.server"
+    },
+    {
       "source": "src/lib/agent-async-jobs.server.ts",
       "target": "@/integrations/supabase/client.server"
     },
@@ -9438,6 +9466,18 @@
     {
       "source": "src/lib/agent-async-jobs.server.ts",
       "target": "./ai-prompt"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.server.ts",
+      "target": "./agent-tools.server"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.server.ts",
+      "target": "./agent-tools-loop.server"
+    },
+    {
+      "source": "src/lib/agent-async-jobs.server.ts",
+      "target": "./lovable-ai.server"
     },
     {
       "source": "src/lib/company-reset.functions.ts",
@@ -9678,6 +9718,14 @@
     {
       "source": "src/lib/cron-auth.server.ts",
       "target": "./public-security.server"
+    },
+    {
+      "source": "src/lib/agent-tools-loop.server.ts",
+      "target": "./ai-prompt"
+    },
+    {
+      "source": "src/lib/agent-tools-loop.server.ts",
+      "target": "./agent-tools.server"
     },
     {
       "source": "src/lib/crm-lead-analyzer.server.ts",
@@ -10110,6 +10158,10 @@
     {
       "source": "src/lib/whatsapp.functions.ts",
       "target": "./agent-tools.server"
+    },
+    {
+      "source": "src/lib/whatsapp.functions.ts",
+      "target": "./agent-tools-loop.server"
     },
     {
       "source": "src/lib/whatsapp.functions.ts",
@@ -11849,6 +11901,10 @@
     },
     {
       "source": "src/lib/knowledge-extract.server.ts",
+      "target": "./gpu-gateway.server"
+    },
+    {
+      "source": "src/lib/knowledge-extract.server.ts",
       "target": "mammoth"
     },
     {
@@ -12201,6 +12257,22 @@
     },
     {
       "source": "src/lib/master.functions.ts",
+      "target": "@/lib/ai-limiter.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
+      "target": "@/lib/ai-pool.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
+      "target": "@/lib/gpu-gateway.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
+      "target": "@/lib/gpu-gateway.server"
+    },
+    {
+      "source": "src/lib/master.functions.ts",
       "target": "@/lib/lovable-ai.server"
     },
     {
@@ -12497,7 +12569,11 @@
     },
     {
       "source": "src/lib/media-understanding.server.ts",
-      "target": "@/integrations/supabase/client.server"
+      "target": "./ai-pool.server"
+    },
+    {
+      "source": "src/lib/media-understanding.server.ts",
+      "target": "./gpu-gateway.server"
     },
     {
       "source": "src/lib/media-understanding.server.ts",
@@ -14868,6 +14944,30 @@
       "target": "@/config/beta"
     },
     {
+      "source": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "target": "../gpu-gateway.server"
+    },
+    {
+      "source": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "target": "../ai-pool.server"
+    },
+    {
+      "source": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "target": "../lovable-ai.server"
+    },
+    {
+      "source": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "target": "../ai-prompt"
+    },
+    {
+      "source": "src/lib/__tests__/gpu-gateway-integration.test.ts",
+      "target": "../ai-limiter.server"
+    },
+    {
       "source": "src/lib/__tests__/ad-referral-media.test.ts",
       "target": "vitest"
     },
@@ -14930,6 +15030,18 @@
     {
       "source": "src/lib/__tests__/ai-pool-cache.test.ts",
       "target": "../ai-pool.server"
+    },
+    {
+      "source": "src/lib/__tests__/agent-tools-loop.test.ts",
+      "target": "vitest"
+    },
+    {
+      "source": "src/lib/__tests__/agent-tools-loop.test.ts",
+      "target": "../ai-prompt"
+    },
+    {
+      "source": "src/lib/__tests__/agent-tools-loop.test.ts",
+      "target": "../agent-tools-loop.server"
     },
     {
       "source": "src/lib/__tests__/tenant-cache-reset.test.ts",
@@ -15322,6 +15434,10 @@
     {
       "source": "src/lib/ai-gateway/tools/agents.server.ts",
       "target": "@/lib/agent-tools.server"
+    },
+    {
+      "source": "src/lib/ai-gateway/tools/agents.server.ts",
+      "target": "@/lib/agent-tools-loop.server"
     },
     {
       "source": "src/lib/ai-gateway/tools/agents.server.ts",
@@ -18709,6 +18825,10 @@
     },
     {
       "source": "src/routes/master/sistema.tsx",
+      "target": "@/components/ui/switch"
+    },
+    {
+      "source": "src/routes/master/sistema.tsx",
       "target": "@/config/brand"
     },
     {
@@ -19790,6 +19910,14 @@
     {
       "source": "src/routes/api/public/ai-health.ts",
       "target": "@/integrations/supabase/client.server"
+    },
+    {
+      "source": "src/routes/api/public/ai-health.ts",
+      "target": "@/lib/gpu-gateway.server"
+    },
+    {
+      "source": "src/routes/api/public/ai-health.ts",
+      "target": "@/lib/ai-limiter.server"
     },
     {
       "source": "src/routes/api/public/ai-health.ts",
