@@ -214,7 +214,7 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
           name: meta.simulatedName || null,
         },
         simulationMode: true,
-        maxRounds: 2,
+        maxRounds: 3,
         callFollowUpLlm: (msgs) =>
           lovableAiChat(msgs, {
             provider: String(meta.actualProvider || input.provider || "capigpu"),

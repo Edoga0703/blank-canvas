@@ -1233,7 +1233,7 @@ export async function processAiResponse(
           name: card?.nome ?? null,
         },
         simulationMode: false,
-        maxRounds: 2,
+        maxRounds: 3,
         callFollowUpLlm: (msgs) =>
           lovableAiChat(msgs, {
             provider: cfg.ai_provider || "gemini",
