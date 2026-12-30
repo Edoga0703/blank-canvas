@@ -260,9 +260,11 @@ describe("CapiGPU Gateway integration, circuit breaker & prefix-cache prompt", (
     const enToolOut = parseAiOutput(
       JSON.stringify({
         respuesta_cliente: { messages: [] },
+        acciones_crm: { cambiar_etapa: "null" },
         tool_call: { name: "estado_envio", args: { guia: "ENV-55421" } },
       }),
     );
     expect(enToolOut.toolCall).toEqual({ nombre: "estado_envio", argumentos: { guia: "ENV-55421" } });
+    expect(enToolOut.stage).toBeNull();
   });
 });

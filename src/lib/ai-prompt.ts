@@ -1372,13 +1372,18 @@ export function parseAiOutput(
       parts = [String(structured.mensaje ?? structured.mensagem ?? structured.message).trim()].filter(Boolean);
     }
 
-    const stageCandidate =
+    const rawStageCandidate =
       structured.acciones_crm?.cambiar_etapa ||
       structured.acciones_crm?.alterar_etapa ||
       structured.acciones_crm?.mudar_etapa ||
       structured.acciones_crm?.stage ||
       structured.stage ||
       null;
+    const stageCandidate =
+      typeof rawStageCandidate === "string" &&
+      ["", "null", "none", "n/a", "ninguna"].includes(rawStageCandidate.trim().toLowerCase())
+        ? null
+        : rawStageCandidate;
     let resolvedStage: string | null = null;
     if (stageCandidate && stages && stages.length) {
       const found = stages.find((s) => s.nome.toLowerCase() === String(stageCandidate).toLowerCase());
