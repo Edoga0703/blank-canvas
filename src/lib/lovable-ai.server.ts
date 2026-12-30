@@ -450,7 +450,7 @@ export async function lovableAiChat(
               msgs,
               cfg.temperature ?? 0.6,
               gpuCfg.v1Url,
-              Math.min(cfg.maxTokens ?? 6144, 6144),
+              cfg.maxTokens ?? 12288,
               cfg.jsonMode ?? false,
               {
                 disable429InternalRetries: true,

@@ -973,7 +973,8 @@ DIRECTIVAS ESTRICTAS DE CADA CAMPO:
 9. "tarea_activa":
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } si hay una tarea en curso o se completó, o null si no aplica.
 10. "usar_herramienta":
-   - Usa { "nombre": "slug", "argumentos": {} } de forma PROACTIVA cuando el cliente pida datos dinámicos en vivo cubiertos por una herramienta HTTP verificada, de lo contrario null.
+   - Usa SIEMPRE el objeto { "nombre": "slug", "argumentos": {} } de forma PROACTIVA cuando el cliente pida datos dinámicos en vivo cubiertos por una herramienta HTTP verificada, de lo contrario null.
+   - CRÍTICO: Cuando invoques "usar_herramienta", deja "respuesta_cliente.mensajes": [] (vacío) y NUNCA inventes ni supongas el valor antes de recibir el resultado real de la herramienta.
 11. "webhook_saliente":
    - Opcional: si necesitas emitir un evento hacia un webhook_out verificado y capacidades_activas.disparar_webhooks es true, usa { "disparar": true, "evento": "slug_o_evento", "payload": {} }, de lo contrario null.
 ═══════════════════════════════════════════════════════`
@@ -1036,13 +1037,14 @@ STRICT FIELD DIRECTIVES:
 9. "tarea_activa":
    - Optional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } if a task is in progress or completed, otherwise null.
 10. "usar_herramienta":
-   - Proactively call { "nombre": "slug", "argumentos": {} } when the customer asks for live dynamic data covered by a verified HTTP tool, otherwise null.
+   - Proactively call the object { "nombre": "slug", "argumentos": {} } when the customer asks for live dynamic data covered by a verified HTTP tool, otherwise null.
+   - CRITICAL: Whenever invoking "usar_herramienta", set "respuesta_cliente.mensajes": [] (empty) and NEVER invent or guess the tool result before receiving the real response.
 11. "webhook_saliente":
    - Optional: if you need to emit an event to a verified webhook_out and capacidades_activas.disparar_webhooks is true, use { "disparar": true, "evento": "slug_or_event", "payload": {} }, otherwise null.
 ═══════════════════════════════════════════════════════`
       : `═══════════════════════════════════════════════════════
 FORMATO DA RESPOSTA OBRIGATÓRIO (PROTOCOLO JSON CANÔNICO):
-Sua resposta DEVE ser SEMPRE e EXCLUSIVAMENTE um objeto JSON válido, sem texto fora do JSON. Seja breve e objetivo no raciocínio interno.
+Sua resposta DEVE ser SEMPRE e EXCLUSIVAMENTE um objeto JSON válido, sem texto fora do JSON. Mantenha os nomes exatos das chaves JSON do esquema ("mensajes", "agendamiento", "usar_herramienta", etc.), respondendo em português dentro dos valores de texto. Seja breve e objetivo no raciocínio interno.
 
 ESQUEMA OBRIGATÓRIO:
 {
@@ -1098,7 +1100,8 @@ DIRETIVAS ESTRITAS DE CADA CAMPO:
 9. "tarea_activa":
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } se houver tarefa em curso/concluída, ou null.
 10. "usar_herramienta":
-   - Use { "nombre": "slug", "argumentos": {} } de forma PROATIVA quando o cliente pedir dados dinâmicos em tempo real cobertos por uma ferramenta HTTP verificada, senão null.
+   - Use SEMPRE o objeto { "nombre": "slug", "argumentos": {} } de forma PROATIVA quando o cliente pedir dados dinâmicos em tempo real cobertos por uma ferramenta HTTP verificada, senão null.
+   - CRÍTICO: Ao chamar "usar_herramienta", deixe "respuesta_cliente.mensajes": [] (vazio) e NUNCA invente nem adivinhe o dado antes de receber o resultado real da ferramenta.
 11. "webhook_saliente":
    - Opcional: se precisar disparar um webhook_out verificado e capacidades_activas.disparar_webhooks for true, use { "disparar": true, "evento": "slug_ou_evento", "payload": {} }, senão null.
 ═══════════════════════════════════════════════════════`
@@ -1254,11 +1257,11 @@ function extractStructuredJson(raw: string): any | null {
   }
 
   // 4. Extracción resiliente para JSON truncado o incompleto (ej: cortado en "tono": ")
-  if (raw.includes('"respuesta_cliente"') || raw.includes('"mensajes"')) {
+  if (raw.includes('"respuesta_cliente"') || raw.includes('"resposta_cliente"') || raw.includes('"mensajes"') || raw.includes('"mensagens"') || raw.includes('"messages"')) {
     const extracted: any = { respuesta_cliente: { mensajes: [] } };
 
-    // Intenta extraer el array de mensajes: "mensajes": [ "..." ]
-    const msgArrayMatch = raw.match(/"mensajes"\s*:\s*\[([\s\S]*?)\]/i);
+    // Intenta extraer el array de mensajes: "mensajes" / "mensagens" / "messages": [ "..." ]
+    const msgArrayMatch = raw.match(/"(?:mensajes|mensagens|messages)"\s*:\s*\[([\s\S]*?)\]/i);
     if (msgArrayMatch) {
       const stringMatches = Array.from(msgArrayMatch[1].matchAll(/"((?:\\.|[^"\\])*)"/g));
       if (stringMatches.length > 0) {
@@ -1268,7 +1271,7 @@ function extractStructuredJson(raw: string): any | null {
       }
     } else {
       // Si el array quedó sin cerrar: "mensajes": [ "mensaje..."
-      const unclosedMsgMatch = raw.match(/"mensajes"\s*:\s*\[\s*"((?:\\.|[^"\\])*)"/i);
+      const unclosedMsgMatch = raw.match(/"(?:mensajes|mensagens|messages)"\s*:\s*\[\s*"((?:\\.|[^"\\])*)"/i);
       if (unclosedMsgMatch) {
         try {
           extracted.respuesta_cliente.mensajes = [JSON.parse(`"${unclosedMsgMatch[1]}"`)];
@@ -1348,23 +1351,34 @@ export function parseAiOutput(
 
   // 1. Detección y extracción de JSON estructurado canónico (Drael Protocol)
   const structured = extractStructuredJson(text);
-  if (structured && (structured.respuesta_cliente || structured.intencion || structured.acciones_crm || structured.mensajes)) {
+  const rcObj = structured?.respuesta_cliente ?? structured?.resposta_cliente ?? structured?.customer_reply;
+  if (structured && (rcObj || structured.intencion || structured.acciones_crm || structured.mensajes || structured.mensagens || structured.messages || structured.usar_herramienta || structured.tool_call)) {
     let parts: string[] = [];
-    if (Array.isArray(structured.respuesta_cliente?.mensajes)) {
-      parts = structured.respuesta_cliente.mensajes.map((m: any) => String(m).trim()).filter(Boolean);
-    } else if (Array.isArray(structured.respuesta_cliente)) {
-      parts = structured.respuesta_cliente.map((m: any) => String(m).trim()).filter(Boolean);
-    } else if (typeof structured.respuesta_cliente?.mensajes === "string") {
-      parts = [structured.respuesta_cliente.mensajes.trim()];
-    } else if (typeof structured.respuesta_cliente === "string") {
-      parts = [structured.respuesta_cliente.trim()];
-    } else if (Array.isArray(structured.mensajes)) {
-      parts = structured.mensajes.map((m: any) => String(m).trim()).filter(Boolean);
-    } else if (typeof structured.mensaje === "string") {
-      parts = [structured.mensaje.trim()];
+    const nestedMsgs =
+      rcObj && typeof rcObj === "object" && !Array.isArray(rcObj)
+        ? (rcObj.mensajes ?? rcObj.mensagens ?? rcObj.messages ?? rcObj.mensaje ?? rcObj.mensagem ?? rcObj.message)
+        : null;
+    if (Array.isArray(nestedMsgs)) {
+      parts = nestedMsgs.map((m: any) => String(m).trim()).filter(Boolean);
+    } else if (typeof nestedMsgs === "string") {
+      parts = [nestedMsgs.trim()].filter(Boolean);
+    } else if (Array.isArray(rcObj)) {
+      parts = rcObj.map((m: any) => String(m).trim()).filter(Boolean);
+    } else if (typeof rcObj === "string") {
+      parts = [rcObj.trim()].filter(Boolean);
+    } else if (Array.isArray(structured.mensajes ?? structured.mensagens ?? structured.messages)) {
+      parts = (structured.mensajes ?? structured.mensagens ?? structured.messages).map((m: any) => String(m).trim()).filter(Boolean);
+    } else if (typeof (structured.mensaje ?? structured.mensagem ?? structured.message) === "string") {
+      parts = [String(structured.mensaje ?? structured.mensagem ?? structured.message).trim()].filter(Boolean);
     }
 
-    const stageCandidate = structured.acciones_crm?.cambiar_etapa || structured.stage || null;
+    const stageCandidate =
+      structured.acciones_crm?.cambiar_etapa ||
+      structured.acciones_crm?.alterar_etapa ||
+      structured.acciones_crm?.mudar_etapa ||
+      structured.acciones_crm?.stage ||
+      structured.stage ||
+      null;
     let resolvedStage: string | null = null;
     if (stageCandidate && stages && stages.length) {
       const found = stages.find((s) => s.nome.toLowerCase() === String(stageCandidate).toLowerCase());
@@ -1377,28 +1391,33 @@ export function parseAiOutput(
     const intent = intentRaw ? String(intentRaw).toUpperCase() : null;
     const handoff = Boolean(structured.acciones_crm?.pausar_ia_para_humano ?? structured.handoff ?? false);
     const qualified = Boolean(structured.intencion?.calificado ?? structured.qualified ?? false);
-    const agendar = structured.agendamiento || structured.acciones_crm?.agendamiento || structured.agendar || null;
+    const rawAgendar =
+      structured.agendamiento ||
+      structured.agendamento ||
+      structured.appointment ||
+      structured.acciones_crm?.agendamiento ||
+      structured.acciones_crm?.agendamento ||
+      structured.agendar ||
+      null;
+    const agendar = rawAgendar && typeof rawAgendar === "object" ? rawAgendar : null;
     const pixelTracking = structured.tracking_pixel || structured.pixel_tracking || null;
     const codeExecution = structured.ejecucion_codigo || structured.code_execution || null;
     const webhookSaliente = structured.webhook_saliente || structured.outbound_webhook || null;
 
     const rawToolCall = structured.usar_herramienta ?? structured.tool_call;
-    const toolCall =
-      rawToolCall &&
-      typeof rawToolCall === "object" &&
-      !Array.isArray(rawToolCall) &&
-      typeof rawToolCall.nombre === "string" &&
-      rawToolCall.nombre.trim()
-        ? {
-            nombre: rawToolCall.nombre.trim(),
-            argumentos:
-              rawToolCall.argumentos &&
-              typeof rawToolCall.argumentos === "object" &&
-              !Array.isArray(rawToolCall.argumentos)
-                ? rawToolCall.argumentos
-                : {},
-          }
-        : null;
+    let toolCall: { nombre: string; argumentos: Record<string, any> } | null = null;
+    if (typeof rawToolCall === "string" && rawToolCall.trim() && rawToolCall.trim().toLowerCase() !== "null") {
+      toolCall = { nombre: rawToolCall.trim(), argumentos: {} };
+    } else if (rawToolCall && typeof rawToolCall === "object" && !Array.isArray(rawToolCall)) {
+      const toolName = String(rawToolCall.nombre ?? rawToolCall.name ?? rawToolCall.slug ?? "").trim();
+      if (toolName) {
+        const rawArgs = rawToolCall.argumentos ?? rawToolCall.args ?? rawToolCall.arguments;
+        toolCall = {
+          nombre: toolName,
+          argumentos: rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {},
+        };
+      }
+    }
 
     const rawMem = structured.memoria_cliente ?? structured.client_memory;
     const clientMemoryUpdate =

@@ -37,7 +37,7 @@ import {
 } from "../gpu-gateway.server";
 import { invalidateGlobalAiConfigCache } from "../ai-pool.server";
 import { lovableAiChat } from "../lovable-ai.server";
-import { buildBilingual14DayCalendar, buildSystemPrompt } from "../ai-prompt";
+import { buildBilingual14DayCalendar, buildSystemPrompt, parseAiOutput } from "../ai-prompt";
 import { gpuAiLimiter } from "../ai-limiter.server";
 
 describe("CapiGPU Gateway integration, circuit breaker & prefix-cache prompt", () => {
@@ -231,5 +231,38 @@ describe("CapiGPU Gateway integration, circuit breaker & prefix-cache prompt", (
     expect(cal).toContain("2026-12-30");
     expect(cal).toContain("(HOY)");
     expect(cal).not.toMatch(/\.\d{3}Z/);
+  });
+
+  it("parseAiOutput soporta alias PT-BR (mensagens/agendamento) y usar_herramienta como string o {name,args}", () => {
+    const ptOut = parseAiOutput(
+      JSON.stringify({
+        respuesta_cliente: { mensagens: ["Agendamento confirmado para amanhã às 14:00!"] },
+        acciones_crm: { alterar_etapa: "Agendado", pausar_ia_para_humano: false },
+        agendamento: { inicio: "2026-12-31T14:00", fim: "2026-12-31T15:00", titulo: "Limpeza de Pele" },
+      }),
+    );
+    expect(ptOut.parts).toEqual(["Agendamento confirmado para amanhã às 14:00!"]);
+    expect(ptOut.stage).toBe("Agendado");
+    expect(ptOut.agendar).toEqual({
+      inicio: "2026-12-31T14:00",
+      fim: "2026-12-31T15:00",
+      titulo: "Limpeza de Pele",
+    });
+
+    const strToolOut = parseAiOutput(
+      JSON.stringify({
+        respuesta_cliente: { mensajes: [] },
+        usar_herramienta: "consultar_tasa_bcv",
+      }),
+    );
+    expect(strToolOut.toolCall).toEqual({ nombre: "consultar_tasa_bcv", argumentos: {} });
+
+    const enToolOut = parseAiOutput(
+      JSON.stringify({
+        respuesta_cliente: { messages: [] },
+        tool_call: { name: "estado_envio", args: { guia: "ENV-55421" } },
+      }),
+    );
+    expect(enToolOut.toolCall).toEqual({ nombre: "estado_envio", argumentos: { guia: "ENV-55421" } });
   });
 });
