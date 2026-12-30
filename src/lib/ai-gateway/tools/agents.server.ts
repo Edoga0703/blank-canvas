@@ -440,6 +440,18 @@ export const agentTools: ToolDefinition[] = [
           type: "number",
           description: "Tiempo máximo de espera síncrona en ms (default 12000, máx 20000).",
         },
+        simulated_phone: {
+          type: "string",
+          description: "Teléfono E.164 real a simular (ej. '+584121234567'). Se inyecta como {{phone}} en herramientas sin enviar mensajes reales.",
+        },
+        execute_tools: {
+          type: "boolean",
+          description: "Si true, ejecuta en vivo solo herramientas read_only (en paralelo hasta 3 por ronda) y devuelve la traza completa en xray.toolsExecuted. Por defecto false.",
+        },
+        load_card_context: {
+          type: "boolean",
+          description: "Si true junto con simulated_phone, carga etapa, client_memory y active_task del cliente en modo solo lectura (sin modificar la tarjeta).",
+        },
       },
       required: ["agent_id", "message"],
       additionalProperties: false,
@@ -452,6 +464,8 @@ export const agentTools: ToolDefinition[] = [
       const target = args.target === "published" ? "published" : "draft";
       const rawWait = Number(args.sync_wait_ms ?? 12000);
       const syncWaitMs = Number.isFinite(rawWait) ? Math.max(0, Math.min(20000, Math.floor(rawWait))) : 12000;
+      const executeTools = Boolean(args.execute_tools);
+      const loadCardContext = Boolean(args.load_card_context);
 
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { resolveEffectiveAgentRow } = await import("@/lib/agent-versions.server");
@@ -459,11 +473,17 @@ export const agentTools: ToolDefinition[] = [
       const { planTurnContext } = await import("@/lib/ai-router.server");
       const { retrieveKnowledgeChunks } = await import("@/lib/knowledge-rag.server");
       const { listVerifiedToolsForAgent } = await import("@/lib/agent-tools.server");
+      const { loadReadOnlySimulationContext, normalizeSimulatedPhone } = await import("@/lib/agent-tools-loop.server");
       const { getCompanyPlan } = await import("@/lib/plan-limits.server");
       const { allowsProvider, PLAN_LABEL } = await import("@/lib/plan-features");
       const { finalizeAgentAsyncJob } = await import("@/lib/agent-async-jobs.server");
 
       const startedAtMs = Date.now();
+      const simulatedPhone = normalizeSimulatedPhone(typeof args.simulated_phone === "string" ? args.simulated_phone : null);
+      const simCardCtx =
+        loadCardContext && simulatedPhone
+          ? await loadReadOnlySimulationContext(supabaseAdmin, ctx.companyId, simulatedPhone)
+          : null;
 
       const [{ data: dbCfg }, { data: stagesRows }, { data: prodRows }, { data: fbRows }] = await Promise.all([
         (supabaseAdmin as any)
@@ -545,6 +565,11 @@ export const agentTools: ToolDefinition[] = [
         ragChunks,
         hasIndexedRagChunks,
         receiptDetected: turnPlan.receiptDetected,
+        estagioAtual: simCardCtx?.estagioAtual ?? undefined,
+        resumoContato: simCardCtx?.resumoContato ?? undefined,
+        clientMemory: simCardCtx?.clientMemory ?? undefined,
+        activeTask: simCardCtx?.activeTask ?? undefined,
+        canal: simCardCtx?.canal ?? undefined,
         verifiedTools: verifiedTools.map((t: any) => ({
           name: t.name,
           display_name: t.display_name,
@@ -605,6 +630,11 @@ export const agentTools: ToolDefinition[] = [
               inboundText: message,
               historyTail: history.slice(-6),
               systemPrompt: system,
+              executeTools,
+              simulatedPhone: simulatedPhone || null,
+              simulatedCardId: simCardCtx?.cardId ?? null,
+              simulatedName: simCardCtx?.nome ?? null,
+              simulatedChannel: simCardCtx?.canal || "whatsapp",
               xrayBase: {
                 route: turnPlan.route,
                 provider,
@@ -613,6 +643,9 @@ export const agentTools: ToolDefinition[] = [
                 ragChunksUsed,
                 verifiedToolsAvailable,
                 receiptDetected: turnPlan.receiptDetected,
+                simulatedPhone: simulatedPhone || null,
+                simulationMode: Boolean(executeTools || simulatedPhone),
+                loadedCardFound: Boolean(simCardCtx?.found),
               },
             },
           },

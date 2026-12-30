@@ -22,6 +22,21 @@ export type ChatMsg = {
     verifiedToolsAvailable?: string[];
     receiptDetected?: boolean;
     proposedToolCall?: { nombre: string; argumentos: any } | null;
+    proposedToolCalls?: Array<{ nombre: string; argumentos: any }>;
+    toolsExecuted?: Array<{
+      name: string;
+      ok: boolean;
+      status: number | string | null;
+      latencyMs: number;
+      args?: Record<string, any>;
+      requiresApproval?: boolean;
+      requiresConfirmation?: boolean;
+      blockedInSimulation?: boolean;
+      round?: number;
+      preview?: string | null;
+    }>;
+    simulatedPhone?: string | null;
+    simulationMode?: boolean;
     proposedMemoryUpdate?: Record<string, any> | null;
     proposedActiveTask?: Record<string, any> | null;
   };

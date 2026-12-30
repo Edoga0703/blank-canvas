@@ -1195,130 +1195,74 @@ export async function processAiResponse(
     let parsed = parseAiOutput(finalResponse, stages as any);
     let pendingOwnerToolApproval: Record<string, any> | null = null;
 
-    if (parsed.toolCall?.nombre && cfg.id) {
-      const requestedToolName = parsed.toolCall.nombre;
-      const matchedTool = verifiedTools.find(
-        (t) => t.name === requestedToolName && t.kind === "http",
-      );
+    if ((parsed.toolCall?.nombre || (parsed.toolCalls && parsed.toolCalls.length > 0)) && cfg.id) {
+      const { runAgentToolFollowUpLoop } = await import("@/lib/agent-tools-loop.server");
+      const isMetaChannel = inst.provider === "meta_instagram" || inst.provider === "meta_messenger";
+      const memObj =
+        card?.client_memory && typeof card.client_memory === "object" && !Array.isArray(card.client_memory)
+          ? (card.client_memory as Record<string, any>)
+          : null;
+      const memoryPhoneRaw = memObj
+        ? (memObj.telefono ?? memObj.telefone ?? memObj.phone ?? memObj.whatsapp ?? null)
+        : null;
+      const cleanMemoryPhone = memoryPhoneRaw ? String(memoryPhoneRaw).replace(/\D/g, "") : "";
+      const looksLikePhone = /^\d{10,15}$/.test(String(number || "").replace(/\D/g, ""));
+      const resolvedToolPhone =
+        (isMetaChannel || !looksLikePhone) && cleanMemoryPhone.length >= 8
+          ? cleanMemoryPhone
+          : number;
 
-      if (matchedTool) {
-        if (matchedTool.permission_level === "write_require_owner_approval") {
-          traceToolsUsed.push({
-            name: matchedTool.name,
-            ok: false,
-            status: "awaiting_owner_approval",
-            requiresApproval: true,
-          });
-          pendingOwnerToolApproval = {
-            tipo: "tool_approval",
-            estado: "awaiting_owner_approval",
-            tool: matchedTool.name,
-            args: parsed.toolCall.argumentos || {},
-            updated_at: new Date().toISOString(),
-          };
-        } else {
-          try {
-            const { executeVerifiedTool } = await import("@/lib/agent-tools.server");
-            const isMetaChannel = inst.provider === "meta_instagram" || inst.provider === "meta_messenger";
-            const memObj =
-              card?.client_memory && typeof card.client_memory === "object" && !Array.isArray(card.client_memory)
-                ? (card.client_memory as Record<string, any>)
-                : null;
-            const memoryPhoneRaw = memObj
-              ? (memObj.telefono ?? memObj.telefone ?? memObj.phone ?? memObj.whatsapp ?? null)
-              : null;
-            const cleanMemoryPhone = memoryPhoneRaw ? String(memoryPhoneRaw).replace(/\D/g, "") : "";
-            const looksLikePhone = /^\d{10,15}$/.test(String(number || "").replace(/\D/g, ""));
-            const resolvedToolPhone =
-              (isMetaChannel || !looksLikePhone) && cleanMemoryPhone.length >= 8
-                ? cleanMemoryPhone
-                : number;
-
-            const toolRes = await executeVerifiedTool(supabaseAdmin, {
+      const loopOut = await runAgentToolFollowUpLoop({
+        admin: supabaseAdmin,
+        companyId,
+        agentId: cfg.id,
+        verifiedTools,
+        stages: stages as any,
+        initialResponse: finalResponse,
+        initialParsed: parsed,
+        systemPrompt: fullSystemPrompt,
+        history,
+        incomingText: effectiveIncomingText,
+        toolContext: {
+          phone: resolvedToolPhone,
+          numero: resolvedToolPhone,
+          sender_id: number,
+          cardId: card?.id ?? null,
+          companyId,
+          channel: opts.channel ?? null,
+          name: card?.nome ?? null,
+        },
+        simulationMode: false,
+        maxRounds: 2,
+        callFollowUpLlm: (msgs) =>
+          lovableAiChat(msgs, {
+            provider: cfg.ai_provider || "gemini",
+            model: cfg.ai_model || undefined,
+            jsonMode: true,
+            telemetry: {
               companyId,
-              agentId: cfg.id,
-              toolName: matchedTool.name,
-              args: parsed.toolCall.argumentos || {},
-              context: {
-                phone: resolvedToolPhone,
-                numero: resolvedToolPhone,
-                sender_id: number,
-                cardId: card?.id ?? null,
-                companyId,
-                channel: opts.channel ?? null,
-                name: card?.nome ?? null,
-              },
-            });
+              userId: card?.owner_id || card?.user_id || null,
+              agentId: cfg.id || null,
+              feature: "chat_agent_tool_followup",
+              creditsCharged: 0,
+              creditRef: number,
+            },
+          }),
+      });
 
-            traceToolsUsed.push({
-              name: matchedTool.name,
-              ok: toolRes.ok,
-              status: toolRes.status ?? (toolRes.requiresConfirmation ? 409 : null),
-              latencyMs: toolRes.latencyMs ?? 0,
-            });
-
-            const safeToolPayload = JSON.stringify({
-              tool: matchedTool.name,
-              ok: toolRes.ok,
-              status: toolRes.status ?? null,
-              requiresConfirmation: Boolean(toolRes.requiresConfirmation),
-              reason: toolRes.reason ?? null,
-              data: toolRes.data ?? null,
-              error: toolRes.error ?? null,
-            }).slice(0, 4200);
-
-            const followUpResponse = await lovableAiChat(
-              [
-                { role: "system", content: fullSystemPrompt },
-                ...history,
-                { role: "user", content: effectiveIncomingText },
-                { role: "assistant", content: response },
-                {
-                  role: "user",
-                  content: `Resultado real de la herramienta "${matchedTool.name}": ${safeToolPayload}\n\nRedacta ahora la respuesta final para el cliente usando exactamente el mismo protocolo JSON canónico (con "usar_herramienta": null). Nunca reveles credenciales ni URLs internas.`,
-                },
-              ],
-              {
-                provider: cfg.ai_provider || "gemini",
-                model: cfg.ai_model || undefined,
-                jsonMode: true,
-                telemetry: {
-                  companyId,
-                  userId: card?.owner_id || card?.user_id || null,
-                  agentId: cfg.id || null,
-                  feature: "chat_agent_tool_followup",
-                  creditsCharged: 0,
-                  creditRef: number,
-                },
-              },
-            );
-
-            if (followUpResponse) {
-              const secondParsed = parseAiOutput(followUpResponse, stages as any);
-              if (secondParsed.parts.length > 0 || secondParsed.handoff) {
-                finalResponse = followUpResponse;
-                parsed = {
-                  ...secondParsed,
-                  stage: secondParsed.stage ?? parsed.stage,
-                  intent: secondParsed.intent ?? parsed.intent,
-                  qualified: secondParsed.qualified || parsed.qualified,
-                  handoff: secondParsed.handoff || parsed.handoff,
-                  webhookSaliente: secondParsed.webhookSaliente ?? parsed.webhookSaliente,
-                  clientMemoryUpdate: secondParsed.clientMemoryUpdate ?? parsed.clientMemoryUpdate,
-                  activeTaskUpdate: secondParsed.activeTaskUpdate ?? parsed.activeTaskUpdate,
-                };
-              }
-            }
-          } catch (toolErr: any) {
-            traceToolsUsed.push({
-              name: matchedTool.name,
-              ok: false,
-              status: 500,
-              latencyMs: 0,
-            });
-            console.warn(`[ai-engine] Verified tool execution error (${matchedTool.name}):`, toolErr?.message);
-          }
-        }
+      finalResponse = loopOut.finalResponse;
+      parsed = loopOut.parsed;
+      if (loopOut.pendingOwnerToolApproval) {
+        pendingOwnerToolApproval = loopOut.pendingOwnerToolApproval;
+      }
+      for (const tr of loopOut.toolsExecuted) {
+        traceToolsUsed.push({
+          name: tr.name,
+          ok: tr.ok,
+          status: tr.status,
+          latencyMs: tr.latencyMs,
+          ...(tr.requiresApproval ? { requiresApproval: true } : {}),
+        });
       }
     }
 

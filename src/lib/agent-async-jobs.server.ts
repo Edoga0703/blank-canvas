@@ -169,12 +169,108 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
   // kind === "agent_playground"
   const { parseAiOutput } = await import("./ai-prompt");
   const stages = Array.isArray(meta.stages) ? meta.stages : [];
-  const parsed = parseAiOutput(rawOutput, stages);
+  let parsed = parseAiOutput(rawOutput, stages);
+  let toolsExecuted: any[] = [];
   const startedAtMs = Number(meta.startedAtMs || Date.now());
+
+  // Simulación real de herramientas (SOLO read_only; nunca altera tarjetas ni envía mensajes reales)
+  if (
+    meta.executeTools === true &&
+    claimed.agent_id &&
+    (parsed.toolCall?.nombre || (Array.isArray(parsed.toolCalls) && parsed.toolCalls.length > 0))
+  ) {
+    try {
+      const [{ listVerifiedToolsForAgent }, { runAgentToolFollowUpLoop }, { lovableAiChat }] = await Promise.all([
+        import("./agent-tools.server"),
+        import("./agent-tools-loop.server"),
+        import("./lovable-ai.server"),
+      ]);
+      const verifiedTools = await listVerifiedToolsForAgent(supabaseAdmin, claimed.company_id, claimed.agent_id);
+      const simPhone = meta.simulatedPhone ? String(meta.simulatedPhone) : "";
+      const inputMessages = Array.isArray(input.messages) ? input.messages : [];
+      const historyMsgs = inputMessages
+        .slice(1, Math.max(1, inputMessages.length - 1))
+        .filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+        .map((m: any) => ({ role: m.role as "user" | "assistant", content: m.content }));
+
+      const loopRes = await runAgentToolFollowUpLoop({
+        admin: supabaseAdmin,
+        companyId: claimed.company_id,
+        agentId: claimed.agent_id,
+        verifiedTools,
+        stages,
+        initialResponse: rawOutput,
+        initialParsed: parsed,
+        systemPrompt: String(meta.systemPrompt || ""),
+        history: historyMsgs,
+        incomingText: String(meta.inboundText || ""),
+        toolContext: {
+          phone: simPhone,
+          numero: simPhone,
+          sender_id: simPhone || "playground",
+          cardId: meta.simulatedCardId || null,
+          companyId: claimed.company_id,
+          channel: meta.simulatedChannel || "whatsapp",
+          name: meta.simulatedName || null,
+        },
+        simulationMode: true,
+        maxRounds: 2,
+        callFollowUpLlm: (msgs) =>
+          lovableAiChat(msgs, {
+            provider: String(meta.actualProvider || input.provider || "capigpu"),
+            model: String(meta.actualModel || input.model || "Qwen/Qwen3-VL-4B-Thinking-FP8"),
+            jsonMode: true,
+            maxTokens: 8192,
+            telemetry: {
+              companyId: claimed.company_id,
+              userId: claimed.user_id || null,
+              agentId: claimed.agent_id || null,
+              feature: "agent_playground_tool_followup",
+              priority: 1,
+            },
+          }),
+      });
+      parsed = loopRes.parsed;
+      toolsExecuted = loopRes.toolsExecuted;
+    } catch (simToolErr: any) {
+      toolsExecuted = [
+        {
+          name: parsed.toolCall?.nombre || "tool_loop",
+          ok: false,
+          status: 500,
+          latencyMs: 0,
+          args: parsed.toolCall?.argumentos || {},
+          round: 1,
+          preview: String(simToolErr?.message || "simulation_tool_error").slice(0, 200),
+        },
+      ];
+    }
+  }
+
   const latencyMs = Math.max(
     0,
-    (claimed.completed_at ? new Date(claimed.completed_at).getTime() : Date.now()) - startedAtMs,
+    (meta.executeTools === true && toolsExecuted.length > 0 ? Date.now() : (claimed.completed_at ? new Date(claimed.completed_at).getTime() : Date.now())) - startedAtMs,
   );
+
+  if (meta.executeTools === true || meta.simulatedPhone) {
+    try {
+      await (supabaseAdmin as any).from("audit_log").insert({
+        company_id: claimed.company_id,
+        acao: "agent_simulation_test",
+        detalhes: {
+          simulation: true,
+          agent_id: claimed.agent_id,
+          simulated_phone: meta.simulatedPhone || null,
+          execute_tools: Boolean(meta.executeTools),
+          tools_executed: toolsExecuted.map((t) => ({ name: t.name, ok: t.ok, status: t.status, latencyMs: t.latencyMs })),
+          inbound_text: String(meta.inboundText || "").slice(0, 300),
+          created_at: nowIso,
+        },
+      });
+    } catch {
+      // best-effort
+    }
+  }
 
   if (parsed.sugestao) {
     try {
@@ -182,7 +278,7 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
         company_id: claimed.company_id,
         acao: "ai_prompt_suggestion",
         detalhes: {
-          numero: "Playground Test",
+          numero: meta.simulatedPhone || "Playground Test",
           inbound_text: String(meta.inboundText || "").slice(0, 500),
           previous_reply: parsed.parts.join("\n\n").slice(0, 500),
           history: Array.isArray(meta.historyTail) ? meta.historyTail : [],
@@ -211,6 +307,10 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
       model: meta.actualModel || meta.xrayBase?.model || input.model || "unknown",
       latencyMs,
       proposedToolCall: parsed.toolCall ?? null,
+      proposedToolCalls: parsed.toolCalls ?? [],
+      toolsExecuted,
+      simulatedPhone: meta.simulatedPhone || null,
+      simulationMode: Boolean(meta.executeTools || meta.simulatedPhone),
       proposedMemoryUpdate: parsed.clientMemoryUpdate ?? null,
       proposedActiveTask: parsed.activeTaskUpdate ?? null,
     },

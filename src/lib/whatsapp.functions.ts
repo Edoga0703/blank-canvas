@@ -2020,10 +2020,16 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
     agentId?: string | null;
     draftCfg?: Record<string, any>;
     history?: { role: "user" | "assistant"; content: string }[];
+    simulatedPhone?: string | null;
+    executeTools?: boolean;
+    loadCardContext?: boolean;
   }) => ({
     ...d,
     message: typeof d?.message === "string" ? d.message : "",
     history: Array.isArray(d?.history) ? d.history : undefined,
+    simulatedPhone: typeof d?.simulatedPhone === "string" ? d.simulatedPhone.trim() : null,
+    executeTools: Boolean(d?.executeTools),
+    loadCardContext: Boolean(d?.loadCardContext),
   }))
   .handler(async ({ context, data }) => {
     const { supabase, userId } = context;
@@ -2040,8 +2046,14 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
     const { planTurnContext } = await import("./ai-router.server");
     const { retrieveKnowledgeChunks } = await import("./knowledge-rag.server");
     const { listVerifiedToolsForAgent } = await import("./agent-tools.server");
+    const { loadReadOnlySimulationContext, normalizeSimulatedPhone } = await import("./agent-tools-loop.server");
     const startedAtMs = Date.now();
     const tipo = data.tipo || "qualificacao";
+    const simulatedPhone = normalizeSimulatedPhone(data.simulatedPhone);
+    const simCardCtx =
+      data.loadCardContext && simulatedPhone
+        ? await loadReadOnlySimulationContext(supabaseAdmin, companyId, simulatedPhone)
+        : null;
 
     let agentQuery = supabase.from("agent_config").select("*");
     if (data.agentId) agentQuery = agentQuery.eq("id", data.agentId);
@@ -2100,6 +2112,11 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
       ragChunks,
       hasIndexedRagChunks,
       receiptDetected: turnPlan.receiptDetected,
+      estagioAtual: simCardCtx?.estagioAtual ?? undefined,
+      resumoContato: simCardCtx?.resumoContato ?? undefined,
+      clientMemory: simCardCtx?.clientMemory ?? undefined,
+      activeTask: simCardCtx?.activeTask ?? undefined,
+      canal: simCardCtx?.canal ?? undefined,
       verifiedTools: verifiedTools.map((t) => ({
         name: t.name,
         display_name: t.display_name,
@@ -2156,6 +2173,11 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
             inboundText: data.message,
             historyTail: history.slice(-6),
             systemPrompt: system,
+            executeTools: Boolean(data.executeTools),
+            simulatedPhone: simulatedPhone || null,
+            simulatedCardId: simCardCtx?.cardId ?? null,
+            simulatedName: simCardCtx?.nome ?? null,
+            simulatedChannel: simCardCtx?.canal || "whatsapp",
             xrayBase: {
               route: turnPlan.route,
               provider,
@@ -2163,6 +2185,9 @@ export const enqueueAgentPlaygroundJob = createServerFn({ method: "POST" })
               ragChunksUsed,
               verifiedToolsAvailable,
               receiptDetected: turnPlan.receiptDetected,
+              simulatedPhone: simulatedPhone || null,
+              simulationMode: Boolean(data.executeTools || simulatedPhone),
+              loadedCardFound: Boolean(simCardCtx?.found),
             },
           },
         },

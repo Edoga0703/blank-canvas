@@ -974,6 +974,7 @@ DIRECTIVAS ESTRICTAS DE CADA CAMPO:
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } si hay una tarea en curso o se completó, o null si no aplica.
 10. "usar_herramienta":
    - Usa SIEMPRE el objeto { "nombre": "<slug_exacto_de_la_herramienta>", "argumentos": {} } (copiando el slug exacto listado en HERRAMIENTAS EXTERNAS VERIFICADAS, nunca escribas literalmente "slug") de forma PROACTIVA cuando el cliente pida datos dinámicos en vivo cubiertos por una herramienta HTTP verificada, de lo contrario null.
+   - Si necesitas 2 herramientas independientes en el mismo turno (máx. 3), puedes pasar un array [{ "nombre": "...", "argumentos": {} }, ...]; el sistema las ejecutará en paralelo en una sola ronda.
    - CRÍTICO: Cuando invoques "usar_herramienta", deja "respuesta_cliente.mensajes": [] (vacío) y NUNCA inventes ni supongas el valor antes de recibir el resultado real de la herramienta.
 11. "webhook_saliente":
    - Opcional: si necesitas emitir un evento hacia un webhook_out verificado y capacidades_activas.disparar_webhooks es true, usa { "disparar": true, "evento": "slug_o_evento", "payload": {} }, de lo contrario null.
@@ -1038,6 +1039,7 @@ STRICT FIELD DIRECTIVES:
    - Optional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } if a task is in progress or completed, otherwise null.
 10. "usar_herramienta":
    - Proactively call the object { "nombre": "<exact_tool_slug>", "argumentos": {} } (using the exact slug listed under VERIFIED EXTERNAL TOOLS, never literally "slug") when the customer asks for live dynamic data covered by a verified HTTP tool, otherwise null.
+   - If you need 2 independent tools in the same turn (max 3), you may pass an array [{ "nombre": "...", "argumentos": {} }, ...]; the system executes them in parallel.
    - CRITICAL: Whenever invoking "usar_herramienta", set "respuesta_cliente.mensajes": [] (empty) and NEVER invent or guess the tool result before receiving the real response.
 11. "webhook_saliente":
    - Optional: if you need to emit an event to a verified webhook_out and capacidades_activas.disparar_webhooks is true, use { "disparar": true, "evento": "slug_or_event", "payload": {} }, otherwise null.
@@ -1101,6 +1103,7 @@ DIRETIVAS ESTRITAS DE CADA CAMPO:
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } se houver tarefa em curso/concluída, ou null.
 10. "usar_herramienta":
    - Use SEMPRE o objeto { "nombre": "<slug_exato_da_ferramenta>", "argumentos": {} } (copiando o slug exato listado em FERRAMENTAS EXTERNAS VERIFICADAS, nunca escreva literalmente "slug") de forma PROATIVA quando o cliente pedir dados dinâmicos em tempo real cobertos por uma ferramenta HTTP verificada, senão null.
+   - Se precisar de 2 ferramentas independentes no mesmo turno (máx. 3), passe um array [{ "nombre": "...", "argumentos": {} }, ...]; o sistema executará em paralelo.
    - CRÍTICO: Ao chamar "usar_herramienta", deixe "respuesta_cliente.mensajes": [] (vazio) e NUNCA invente nem adivinhe o dado antes de receber o resultado real da ferramenta.
 11. "webhook_saliente":
    - Opcional: se precisar disparar um webhook_out verificado e capacidades_activas.disparar_webhooks for true, use { "disparar": true, "evento": "slug_ou_evento", "payload": {} }, senão null.
@@ -1344,6 +1347,10 @@ export function parseAiOutput(
     nombre: string;
     argumentos: Record<string, any>;
   } | null;
+  toolCalls?: Array<{
+    nombre: string;
+    argumentos: Record<string, any>;
+  }>;
   clientMemoryUpdate?: Record<string, any> | null;
   activeTaskUpdate?: Record<string, any> | null;
 } {
@@ -1352,7 +1359,7 @@ export function parseAiOutput(
   // 1. Detección y extracción de JSON estructurado canónico (Drael Protocol)
   const structured = extractStructuredJson(text);
   const rcObj = structured?.respuesta_cliente ?? structured?.resposta_cliente ?? structured?.customer_reply;
-  if (structured && (rcObj || structured.intencion || structured.acciones_crm || structured.mensajes || structured.mensagens || structured.messages || structured.usar_herramienta || structured.tool_call)) {
+  if (structured && (rcObj || structured.intencion || structured.acciones_crm || structured.mensajes || structured.mensagens || structured.messages || structured.usar_herramienta || structured.usar_herramientas || structured.tool_call || structured.tool_calls)) {
     let parts: string[] = [];
     const nestedMsgs =
       rcObj && typeof rcObj === "object" && !Array.isArray(rcObj)
@@ -1409,20 +1416,36 @@ export function parseAiOutput(
     const codeExecution = structured.ejecucion_codigo || structured.code_execution || null;
     const webhookSaliente = structured.webhook_saliente || structured.outbound_webhook || null;
 
-    const rawToolCall = structured.usar_herramienta ?? structured.tool_call;
-    let toolCall: { nombre: string; argumentos: Record<string, any> } | null = null;
-    if (typeof rawToolCall === "string" && rawToolCall.trim() && rawToolCall.trim().toLowerCase() !== "null") {
-      toolCall = { nombre: rawToolCall.trim(), argumentos: {} };
-    } else if (rawToolCall && typeof rawToolCall === "object" && !Array.isArray(rawToolCall)) {
-      const toolName = String(rawToolCall.nombre ?? rawToolCall.name ?? rawToolCall.slug ?? "").trim();
-      if (toolName) {
-        const rawArgs = rawToolCall.argumentos ?? rawToolCall.args ?? rawToolCall.arguments;
-        toolCall = {
-          nombre: toolName,
-          argumentos: rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {},
-        };
+    const rawToolInput =
+      structured.usar_herramientas ?? structured.tool_calls ?? structured.usar_herramienta ?? structured.tool_call;
+    const normalizeSingleTool = (item: any): { nombre: string; argumentos: Record<string, any> } | null => {
+      if (typeof item === "string" && item.trim() && item.trim().toLowerCase() !== "null") {
+        return { nombre: item.trim(), argumentos: {} };
       }
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const toolName = String(item.nombre ?? item.name ?? item.slug ?? "").trim();
+        if (toolName) {
+          const rawArgs = item.argumentos ?? item.args ?? item.arguments;
+          return {
+            nombre: toolName,
+            argumentos: rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {},
+          };
+        }
+      }
+      return null;
+    };
+    const toolCalls: Array<{ nombre: string; argumentos: Record<string, any> }> = [];
+    if (Array.isArray(rawToolInput)) {
+      for (const entry of rawToolInput) {
+        const norm = normalizeSingleTool(entry);
+        if (norm) toolCalls.push(norm);
+        if (toolCalls.length >= 3) break;
+      }
+    } else {
+      const single = normalizeSingleTool(rawToolInput);
+      if (single) toolCalls.push(single);
     }
+    const toolCall = toolCalls[0] ?? null;
 
     const rawMem = structured.memoria_cliente ?? structured.client_memory;
     const clientMemoryUpdate =
@@ -1471,6 +1494,7 @@ export function parseAiOutput(
       codeExecution,
       webhookSaliente,
       toolCall,
+      toolCalls,
       clientMemoryUpdate,
       activeTaskUpdate,
     };

@@ -171,6 +171,10 @@ function AgentePage() {
   const [switchingMode, setSwitchingMode] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [showXray, setShowXray] = useState(true);
+  const [showSimBar, setShowSimBar] = useState(false);
+  const [simPhone, setSimPhone] = useState("");
+  const [simExecuteTools, setSimExecuteTools] = useState(false);
+  const [simLoadCardCtx, setSimLoadCardCtx] = useState(false);
   const [ragChunksCount, setRagChunksCount] = useState<number>(0);
   const [planCaps, setPlanCaps] = useState<{ slug: string; nome: string; modules: Record<string, boolean> }>({
     slug: "business",
@@ -998,7 +1002,18 @@ function AgentePage() {
         olist_catalogo: olistCatalogo,
       };
       const activeSimCfg = testTarget === "live" && liveCfg ? liveCfg : liveDraft;
-      const queued = await enqueuePlayground({ data: { message: msg, tipo, agentId: activeAgentId, draftCfg: activeSimCfg, history } });
+      const queued = await enqueuePlayground({
+        data: {
+          message: msg,
+          tipo,
+          agentId: activeAgentId,
+          draftCfg: activeSimCfg,
+          history,
+          simulatedPhone: simPhone.trim() || null,
+          executeTools: simExecuteTools,
+          loadCardContext: simLoadCardCtx,
+        },
+      });
       if ((queued as any)?.ok === false || !(queued as any)?.jobId) {
         throw new Error((queued as any)?.error || "No se pudo encolar la simulación.");
       }
@@ -1690,6 +1705,20 @@ function AgentePage() {
             >
               <CpuIcon className="size-3" /> {tr("Rayos X", "Raio-X", "X-Ray")}
             </Button>
+            <Button
+              type="button"
+              variant={showSimBar || simPhone.trim() || simExecuteTools ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setShowSimBar((v) => !v)}
+              className="h-7 text-[10px] gap-1"
+              title={tr(
+                "Simular un cliente real (teléfono E.164 + ejecución segura read-only de herramientas)",
+                "Simular um cliente real (telefone E.164 + execução segura read-only de ferramentas)",
+                "Simulate a real customer (E.164 phone + safe read-only tool execution)",
+              )}
+            >
+              <UserCircle2 className="size-3" /> {tr("Sandbox", "Sandbox", "Sandbox")}
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => setChat([])} className="h-7 text-[10px] gap-1">
               <RefreshCcw className="size-3" /> {t("ai.new_test", undefined, "Nueva prueba")}
             </Button>
@@ -1724,6 +1753,46 @@ function AgentePage() {
             </DropdownMenu>
           </div>
         </div>
+
+        {(showSimBar || simPhone.trim() || simExecuteTools) && (
+          <div className="mb-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                value={simPhone}
+                onChange={(e) => setSimPhone(e.target.value)}
+                placeholder="+584121234567"
+                className="h-7 w-44 text-[11px] font-mono bg-background"
+              />
+              <label className="inline-flex items-center gap-1.5 text-[10.5px] font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simExecuteTools}
+                  onChange={(e) => setSimExecuteTools(e.target.checked)}
+                  className="rounded border-border"
+                />
+                {tr("Ejecutar tools (solo lectura)", "Executar tools (somente leitura)", "Run tools (read-only)")}
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-[10.5px] font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simLoadCardCtx}
+                  onChange={(e) => setSimLoadCardCtx(e.target.checked)}
+                  className="rounded border-border"
+                />
+                {tr("Cargar contexto CRM", "Carregar contexto CRM", "Load CRM context")}
+              </label>
+            </div>
+            {(simPhone.trim() || simExecuteTools) && (
+              <div className="text-[10px] text-amber-800 dark:text-amber-300 font-medium">
+                {tr(
+                  `Simulando${simPhone.trim() ? ` como ${simPhone.trim()}` : ""} · Solo lectura (sin envíos reales ni cambios al CRM)`,
+                  `Simulando${simPhone.trim() ? ` como ${simPhone.trim()}` : ""} · Somente leitura (sem envios reais nem mudanças no CRM)`,
+                  `Simulating${simPhone.trim() ? ` as ${simPhone.trim()}` : ""} · Read-only (no live sends or CRM edits)`,
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         <div ref={scrollRef} className="rounded-xl border border-[var(--border)] bg-[var(--panel-2)]/50 p-4 space-y-4 h-[440px] overflow-y-auto mb-3">
           {chat.length === 0 && !testing && (
@@ -1790,10 +1859,30 @@ function AgentePage() {
                           RAG: {m.xray.ragChunksUsed.map((c) => c.source_name).slice(0, 2).join(", ")}
                         </Badge>
                       )}
-                      {m.xray.proposedToolCall?.nombre && (
-                        <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                          Tool: {m.xray.proposedToolCall.nombre}
-                        </Badge>
+                      {Array.isArray(m.xray.toolsExecuted) && m.xray.toolsExecuted.length > 0 ? (
+                        m.xray.toolsExecuted.map((te, tidx) => (
+                          <Badge
+                            key={tidx}
+                            variant="outline"
+                            title={te.preview ? `${te.name} (${te.status}): ${te.preview}` : `${te.name} (${te.status})`}
+                            className={cn(
+                              "text-[9px] font-mono",
+                              te.blockedInSimulation
+                                ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                : te.ok
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                  : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",
+                            )}
+                          >
+                            ⚡ {te.name} · {String(te.status ?? "?")} ({te.latencyMs}ms)
+                          </Badge>
+                        ))
+                      ) : (
+                        m.xray.proposedToolCall?.nombre && (
+                          <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
+                            Tool: {m.xray.proposedToolCall.nombre}
+                          </Badge>
+                        )
                       )}
                       {m.xray.proposedMemoryUpdate && (
                         <Badge variant="outline" className="text-[9px] bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30">
