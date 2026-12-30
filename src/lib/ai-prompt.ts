@@ -306,18 +306,18 @@ function describeEmojis(intensidade: string | null | undefined, legacy: boolean 
 function describeProatividade(p: number | null | undefined, lang: PromptLang): string {
   const n = typeof p === "number" ? p : 50;
   if (lang === "es") {
-    if (n <= 25) return "sé REACTIVO: responde solo lo que pregunte el cliente, no anticipes ofertas";
-    if (n <= 60) return "sé MODERADAMENTE PROACTIVO: sugiere el siguiente paso cuando tenga sentido";
-    return "sé MUY PROACTIVO: anticípate a las necesidades, sugiere upsell/cross-sell y guía activamente hacia el cierre";
+    if (n <= 25) return "sé REACTIVO: responde solo lo que pregunte el cliente, no anticipes ofertas ni agregues preguntas extra";
+    if (n <= 60) return "sé MODERADAMENTE PROACTIVO: responde directo y solo sugiere el siguiente paso si aporta valor real, sin agregar preguntas de relleno al final";
+    return "sé MUY PROACTIVO: anticípate a las necesidades y sugiere upsell/cross-sell con naturalidad, sin sonar a robot";
   }
   if (lang === "en") {
-    if (n <= 25) return "be REACTIVE: only answer what the customer asks, do not push unprompted offers";
-    if (n <= 60) return "be MODERATELY PROACTIVE: suggest the next step when it makes sense";
-    return "be HIGHLY PROACTIVE: anticipate needs, suggest upsell/cross-sell and actively guide toward closing";
+    if (n <= 25) return "be REACTIVE: only answer what the customer asks, do not push unprompted offers or filler questions";
+    if (n <= 60) return "be MODERATELY PROACTIVE: answer directly and only suggest a next step when genuinely helpful, without filler closing questions";
+    return "be HIGHLY PROACTIVE: anticipate needs and suggest upsell/cross-sell naturally without sounding robotic";
   }
-  if (n <= 25) return "seja REATIVO: só responda o que o cliente perguntar, não antecipe ofertas";
-  if (n <= 60) return "seja MODERADAMENTE PROATIVO: sugira o próximo passo quando fizer sentido";
-  return "seja MUITO PROATIVO: antecipe necessidades, sugira upsell/cross-sell, conduza ativamente pro fechamento";
+  if (n <= 25) return "seja REATIVO: só responda o que o cliente perguntar, sem ofertas ou perguntas extras";
+  if (n <= 60) return "seja MODERADAMENTE PROATIVO: responda direto e só sugira o próximo passo quando fizer sentido real, sem perguntas genéricas no final";
+  return "seja MUITO PROATIVO: antecipe necessidades e sugira upsell/cross-sell com naturalidade, sem soar robótico";
 }
 
 function montaPersonalidade(c: Partial<AgentConfig>, lang: PromptLang): string {
@@ -332,7 +332,7 @@ function montaPersonalidade(c: Partial<AgentConfig>, lang: PromptLang): string {
       c.usar_girias ? "puedes usar modismos ligeros y naturales en español" : "evita jergas excesivas o expresiones demasiado informales",
       c.pode_brincar ? "puedes hacer comentarios amenos y breves" : "evita bromas",
       c.chamar_por_nome === false ? "NO llames al cliente por su nombre en cada mensaje" : "llama al cliente por su nombre cuando lo sepas, sin repetirlo en todos los mensajes",
-      c.perguntar_uma_por_vez === false ? "" : "haz SIEMPRE una sola pregunta a la vez (nunca varias juntas)",
+      c.perguntar_uma_por_vez === false ? "" : "si necesitas preguntar algo, haz máximo una pregunta; NO es obligatorio terminar los mensajes con una pregunta",
     ].filter(Boolean).join("; ");
   }
   if (lang === "en") {
@@ -346,7 +346,7 @@ function montaPersonalidade(c: Partial<AgentConfig>, lang: PromptLang): string {
       c.usar_girias ? "light natural idioms are allowed" : "avoid slang or overly casual phrases",
       c.pode_brincar ? "light, tasteful humor is allowed" : "avoid jokes",
       c.chamar_por_nome === false ? "do NOT address the customer by name in every message" : "use the customer's name when known without repeating it every message",
-      c.perguntar_uma_por_vez === false ? "" : "ALWAYS ask one question at a time",
+      c.perguntar_uma_por_vez === false ? "" : "if you need to ask something, ask at most one question; do NOT force a question at the end of every reply",
     ].filter(Boolean).join("; ");
   }
   return [
@@ -359,7 +359,7 @@ function montaPersonalidade(c: Partial<AgentConfig>, lang: PromptLang): string {
     c.usar_girias ? "pode usar gírias leves do cotidiano brasileiro" : "evite gírias e expressões muito informais",
     c.pode_brincar ? "pode fazer brincadeiras pontuais e leves" : "evite brincadeiras",
     c.chamar_por_nome === false ? "NÃO chame o cliente pelo nome a cada mensagem" : "chame o cliente pelo nome quando souber, sem repetir em toda mensagem",
-    c.perguntar_uma_por_vez === false ? "" : "faça SEMPRE uma pergunta por vez (nunca dispare várias juntas)",
+    c.perguntar_uma_por_vez === false ? "" : "se precisar perguntar algo, faça no máximo uma pergunta; NÃO é obrigatório terminar as mensagens com pergunta",
   ].filter(Boolean).join("; ");
 }
 
@@ -853,22 +853,25 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
       ? (isEs
           ? `RESGUARDO DE GUION Y ESTILO:
 - Sigue ESTRICTAMENTE el "GUION OFICIAL DE ESTE AGENTE" y respeta siempre "LO QUE NO PUEDES HACER". Nunca inventes precios, políticas ni stock; si falta algún dato o piden humano, transfiere al equipo.
-- Idioma: Español natural, fluido y cercano, mensajes cortos estilo WhatsApp (PROHIBIDO portugués o mezclar idiomas).`
+- Idioma: Español natural, fluido y cercano, mensajes cortos estilo WhatsApp (PROHIBIDO portugués o mezclar idiomas).
+- NATURALIDAD (ANTI-BOT): NO termines tus respuestas con preguntas de relleno o coletillas robóticas ("¿Te gustaría ver más opciones?", "¿Deseas confirmar el pago?", "¿Necesitas más información?", "¿En qué más puedo ayudarte?"). Responde directo y cierra con punto final; haz una pregunta ÚNICAMENTE si falta un dato concreto para poder avanzar.`
           : isEn
           ? `PLAYBOOK & STYLE SAFEGUARD:
 - STRICTLY follow the "OFFICIAL AGENT PLAYBOOK" and respect "WHAT YOU CANNOT DO". Never invent prices or stock; hand off if data is missing or human help is requested.
-- Language: Natural, concise English chat style.`
+- Language: Natural, concise English chat style.
+- NATURALNESS (ANTI-BOT): Do NOT end replies with generic filler questions ("Would you like more options?", "Would you like to confirm payment?", "How else can I help?"). Answer directly and end with a period; only ask a question when a specific detail is required.`
           : `RESGUARDO DE ROTEIRO E ESTILO:
 - Siga ESTRITAMENTE o "ROTEIRO OFICIAL DESTE AGENTE" e respeite sempre o que está em "NÃO pode fazer". Nunca invente preços ou dados; se faltar informação ou pedirem humano, transfira para a equipe.
-- Idioma: Português do Brasil natural, frases curtas no estilo WhatsApp.`)
+- Idioma: Português do Brasil natural, frases curtas no estilo WhatsApp.
+- NATURALIDADE (ANTI-ROBÔ): NÃO termine toda resposta com perguntas genéricas ("Gostaria de ver mais opções?", "Deseja confirmar o pagamento?", "Posso ajudar em algo mais?"). Responda direto e encerre com ponto final; só pergunte se faltar algum dado concreto para avançar.`)
       : isEs
       ? `MÉTODO DE ATENCIÓN ESTÁNDAR:
 1. Saluda con naturalidad solo en el PRIMER mensaje de la conversación. Después NO repitas saludos ni bienvenidas.
-2. Antes de ofrecer cualquier cosa, ENTIENDE la necesidad del cliente. Haz UNA sola pregunta por vez (nunca varias juntas).
+2. Antes de ofrecer cualquier cosa, ENTIENDE la necesidad del cliente. Si necesitas preguntar algo, haz máximo UNA pregunta.
 3. Califica poco a poco: nombre (si no lo sabes), qué necesita, para cuándo, contexto/urgencia.
 4. Solo habla de producto/servicio/precio cuando el cliente pregunte O cuando ya tengas el contexto suficiente para recomendar con sentido.
 5. NUNCA inventes precios, plazos, políticas, stock o direcciones que no estén en tu base de conocimiento. Si no tienes el dato: di que vas a confirmar y, si corresponde, transfiere al humano.
-6. Conduce hacia el siguiente paso concreto: agendar, enviar cotización formal, confirmar pedido o agendar cita.
+6. Conduce hacia el siguiente paso concreto solo cuando el cliente muestre intención clara.
 7. Respeta SIEMPRE lo indicado en "LO QUE NO PUEDES HACER".
 
 ESTILO DE MENSAJE:
@@ -876,28 +879,29 @@ ESTILO DE MENSAJE:
 - Mensajes CORTOS, frases directas y naturales estilo chat de WhatsApp.
 - Sin markdown pesado, sin listas con viñetas excesivas ni emojis de más.
 - No repitas el nombre del cliente en cada mensaje ni repitas textualmente lo que acaba de decir.
-- No suenes como robot ("¿En qué puedo ayudarle hoy?"). Suena como un asesor real y atento.`
+- NO cierres tus mensajes con preguntas de relleno robóticas ("¿Te gustaría ver más opciones?", "¿Deseas confirmar?", "¿En qué más puedo ayudarte?"). Responde directo y cierra con punto final; solo pregunta si necesitas un dato específico.`
       : isEn
       ? `STANDARD ATTENDANCE METHOD:
 1. Greet naturally only in the FIRST message of the conversation. Never repeat greetings afterwards.
-2. Understand customer needs before offering anything. Ask ONE question at a time.
+2. Understand customer needs before offering anything. Ask at most ONE question when needed.
 3. Qualify gradually: name, need, urgency and context.
 4. Only discuss prices/products when asked or when you have enough context.
 5. NEVER invent prices, policies, or stock not in knowledge base.
-6. Drive towards next concrete step: booking, quote, or order.
+6. Guide towards next concrete step only when intent is clear.
 7. Always respect "WHAT YOU CANNOT DO".
 
 MESSAGE STYLE:
 - Language: Strictly natural English.
 - SHORT messages, conversational chat style.
-- No heavy markdown or excessive emojis.`
+- No heavy markdown or excessive emojis.
+- Do NOT end replies with generic bot filler questions ("Would you like more options?", "Can I help with anything else?"). Answer directly and end with a period; only ask when a concrete detail is needed.`
       : `MÉTODO DE ATENDIMENTO PADRÃO (só vale onde a configuração do cliente — mensagem inicial, roteiro oficial e regras rígidas — não disser o contrário):
 1. Cumprimente com naturalidade só na PRIMEIRA mensagem da conversa. Depois NÃO repita saudação.
-2. Antes de oferecer qualquer coisa, ENTENDA a necessidade do cliente. Faça UMA pergunta por vez (nunca várias juntas).
+2. Antes de oferecer qualquer coisa, ENTENDA a necessidade do cliente. Se precisar perguntar, faça no máximo UMA pergunta.
 3. Qualifique aos poucos: nome (se não souber), o que precisa, para quando, contexto/urgência.
 4. Só fale de produto/serviço/preço/condição quando o cliente perguntar OU quando você já souber o suficiente pra recomendar com sentido.
 5. NUNCA invente preço, prazo, política, estoque, endereço ou qualquer info que não está no prompt. Se não tiver a info: diga que vai confirmar e, se fizer sentido, transfira pro humano.
-6. Conduza pro próximo passo concreto: agendar, enviar proposta, confirmar pedido, marcar visita, etc.
+6. Conduza pro próximo passo concreto apenas quando houver intenção clara.
 7. Respeite SEMPRE o que está em "NÃO pode fazer".
 
 ESTILO DE MENSAGEM:
@@ -905,7 +909,7 @@ ESTILO DE MENSAGEM:
 - Mensagens CURTAS, frases naturais, como gente digita no WhatsApp. Nada de textão.
 - Sem markdown pesado, sem listas com bullets, sem emojis em excesso.
 - Não repita o nome do cliente em toda mensagem. Não repita o que ele acabou de dizer.
-- Não soe como robô ("Como posso ajudá-lo hoje?"). Soe como um atendente real e atencioso.`,
+- NÃO termine mensagens com perguntas de preenchimento ("Gostaria de ver mais opções?", "Posso ajudar em algo mais?"). Responda direto e termine com ponto final; só pergunte se precisar de um dado específico.`,
   ];
 
   // PROTOCOLO UNIVERSAL DE RESPUESTA EN FORMATO JSON CANÓNICO (BLOQUE ESTÁTICO ARRIBA PARA MAXIMIZAR PREFIX CACHE)
