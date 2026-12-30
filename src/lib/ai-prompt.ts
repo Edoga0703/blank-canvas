@@ -798,7 +798,7 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
 
     opts?.verifiedTools && opts.verifiedTools.length > 0
       ? (isEs
-          ? "HERRAMIENTAS EXTERNAS VERIFICADAS (úsala PROACTIVAMENTE con \"usar_herramienta\": {\"nombre\":\"slug\",\"argumentos\":{}} cuando el cliente pida un dato dinámico en vivo que no está fijo en el prompt; para tipo='webhook_out', usa \"webhook_saliente\"; si permission_level='write_confirm_customer' pide confirmación primero y envía customer_confirmed:true; si es 'write_require_owner_approval' NO inventes ejecución y avisa que requiere aprobación del dueño):\n"
+          ? "HERRAMIENTAS EXTERNAS VERIFICADAS (úsala PROACTIVAMENTE con \"usar_herramienta\": {\"nombre\":\"<slug_exacto>\",\"argumentos\":{}} reemplazando <slug_exacto> por el slug real de la lista abajo — nunca escribas literalmente \"slug\" — cuando el cliente pida un dato dinámico en vivo que no está fijo en el prompt; para tipo='webhook_out', usa \"webhook_saliente\"; si permission_level='write_confirm_customer' pide confirmación primero y envía customer_confirmed:true; si es 'write_require_owner_approval' NO inventes ejecución y avisa que requiere aprobación del dueño):\n"
           : isEn
             ? "VERIFIED EXTERNAL TOOLS (call proactively with \"usar_herramienta\" for kind='http' when live dynamic data is needed, or \"webhook_saliente\" for kind='webhook_out'):\n"
             : "FERRAMENTAS EXTERNAS VERIFICADAS (use proativamente \"usar_herramienta\" para tipo='http' quando precisar de dados em tempo real, ou \"webhook_saliente\" para tipo='webhook_out'):\n") +
@@ -973,7 +973,7 @@ DIRECTIVAS ESTRICTAS DE CADA CAMPO:
 9. "tarea_activa":
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } si hay una tarea en curso o se completó, o null si no aplica.
 10. "usar_herramienta":
-   - Usa SIEMPRE el objeto { "nombre": "slug", "argumentos": {} } de forma PROACTIVA cuando el cliente pida datos dinámicos en vivo cubiertos por una herramienta HTTP verificada, de lo contrario null.
+   - Usa SIEMPRE el objeto { "nombre": "<slug_exacto_de_la_herramienta>", "argumentos": {} } (copiando el slug exacto listado en HERRAMIENTAS EXTERNAS VERIFICADAS, nunca escribas literalmente "slug") de forma PROACTIVA cuando el cliente pida datos dinámicos en vivo cubiertos por una herramienta HTTP verificada, de lo contrario null.
    - CRÍTICO: Cuando invoques "usar_herramienta", deja "respuesta_cliente.mensajes": [] (vacío) y NUNCA inventes ni supongas el valor antes de recibir el resultado real de la herramienta.
 11. "webhook_saliente":
    - Opcional: si necesitas emitir un evento hacia un webhook_out verificado y capacidades_activas.disparar_webhooks es true, usa { "disparar": true, "evento": "slug_o_evento", "payload": {} }, de lo contrario null.
@@ -1037,7 +1037,7 @@ STRICT FIELD DIRECTIVES:
 9. "tarea_activa":
    - Optional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } if a task is in progress or completed, otherwise null.
 10. "usar_herramienta":
-   - Proactively call the object { "nombre": "slug", "argumentos": {} } when the customer asks for live dynamic data covered by a verified HTTP tool, otherwise null.
+   - Proactively call the object { "nombre": "<exact_tool_slug>", "argumentos": {} } (using the exact slug listed under VERIFIED EXTERNAL TOOLS, never literally "slug") when the customer asks for live dynamic data covered by a verified HTTP tool, otherwise null.
    - CRITICAL: Whenever invoking "usar_herramienta", set "respuesta_cliente.mensajes": [] (empty) and NEVER invent or guess the tool result before receiving the real response.
 11. "webhook_saliente":
    - Optional: if you need to emit an event to a verified webhook_out and capacidades_activas.disparar_webhooks is true, use { "disparar": true, "evento": "slug_or_event", "payload": {} }, otherwise null.
@@ -1100,7 +1100,7 @@ DIRETIVAS ESTRITAS DE CADA CAMPO:
 9. "tarea_activa":
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } se houver tarefa em curso/concluída, ou null.
 10. "usar_herramienta":
-   - Use SEMPRE o objeto { "nombre": "slug", "argumentos": {} } de forma PROATIVA quando o cliente pedir dados dinâmicos em tempo real cobertos por uma ferramenta HTTP verificada, senão null.
+   - Use SEMPRE o objeto { "nombre": "<slug_exato_da_ferramenta>", "argumentos": {} } (copiando o slug exato listado em FERRAMENTAS EXTERNAS VERIFICADAS, nunca escreva literalmente "slug") de forma PROATIVA quando o cliente pedir dados dinâmicos em tempo real cobertos por uma ferramenta HTTP verificada, senão null.
    - CRÍTICO: Ao chamar "usar_herramienta", deixe "respuesta_cliente.mensajes": [] (vazio) e NUNCA invente nem adivinhe o dado antes de receber o resultado real da ferramenta.
 11. "webhook_saliente":
    - Opcional: se precisar disparar um webhook_out verificado e capacidades_activas.disparar_webhooks for true, use { "disparar": true, "evento": "slug_ou_evento", "payload": {} }, senão null.
