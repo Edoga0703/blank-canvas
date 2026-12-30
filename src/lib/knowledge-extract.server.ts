@@ -45,6 +45,34 @@ async function extractPdfWithAi(bytes: Uint8Array, name: string): Promise<string
   const gVal = (globalSettings?.value as any) || {};
   const geminiKey = (gVal.gemini_api_key || process.env.GEMINI_API_KEY || "").trim();
 
+  // 2a. Camada GPU própria para PDF escaneado (pypdfium2 + Qwen3-VL Vision) antes do fallback Gemini
+  try {
+    const { buildGpuAuthHeaders, gpuCircuitBreaker, resolveGpuGatewayConfig } = await import("./gpu-gateway.server");
+    const gpuCfg = resolveGpuGatewayConfig(gVal);
+    if (gpuCfg.configured && gpuCfg.mediaEnabled && gpuCircuitBreaker.canAttempt()) {
+      const form = new FormData();
+      form.append("file", new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }), name || "documento.pdf");
+      form.append(
+        "prompt",
+        `Extrae de forma clara, detallada y organizada toda la información relevante de este documento PDF titulado "${name}" para ser usada como base de conocimiento de atención al cliente (productos, servicios, precios, preguntas frecuentes, políticas).`,
+      );
+      form.append("max_pages", "3");
+      const res = await fetch(`${gpuCfg.v1Url}/pdf/extract`, {
+        method: "POST",
+        headers: buildGpuAuthHeaders(gpuCfg.apiKey),
+        body: form,
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (res.ok) {
+        const data: any = await res.json().catch(() => null);
+        const text = String(data?.analysis || data?.text || "").trim();
+        if (text.length >= 20) return text.slice(0, MAX_CHARS_PER_FILE);
+      }
+    }
+  } catch (gpuErr) {
+    console.warn("[extractPdfWithAi] Fallback GPU PDF:", gpuErr);
+  }
+
   if (geminiKey) {
     try {
       const b64 = toBase64(bytes);

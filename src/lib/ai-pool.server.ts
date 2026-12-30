@@ -67,6 +67,11 @@ export function estimateCostUsdMicros(
     return secs > 0 ? Math.max(100, Math.round((secs / 60) * 6000)) : 0;
   }
 
+  if (p === "capigpu" || m.includes("qwen3-vl")) {
+    // GPU própria dedicada (~$0.12-0.18/h): custo amortizado simbólico por turno (~$0.00005)
+    return 50;
+  }
+
   if (p === "drael" || m.startsWith("drael")) {
     // Assinatura fixa (~$40 / 4 semanas), custo amortizado aproximado por turno
     return 700;

@@ -1,4 +1,4 @@
-// Multi-provider AI chat: Drael AI (drael.sh + Pool PostgreSQL), OpenAI direto, Anthropic direto, ou Google Gemini direto.
+// Multi-provider AI chat: CapiGPU (self-hosted vLLM), Drael AI (drael.sh + Pool PostgreSQL), OpenAI direto, Anthropic direto, ou Google Gemini direto.
 // Conexão ao gateway do Lovable permanentemente bloqueada para eliminar dependências e consumo de créditos.
 
 import {
@@ -9,7 +9,8 @@ import {
   releasePoolSlot,
   startPoolLeaseHeartbeat,
 } from "./ai-pool.server";
-import { globalAiLimiter } from "./ai-limiter.server";
+import { globalAiLimiter, gpuAiLimiter } from "./ai-limiter.server";
+import { gpuCircuitBreaker, resolveGpuGatewayConfig } from "./gpu-gateway.server";
 
 export interface ChatMsg {
   role: "system" | "user" | "assistant";
@@ -28,7 +29,7 @@ export interface AiTelemetryContext {
 }
 
 export interface AiProviderConfig {
-  provider?: "gemini" | "openai" | "anthropic" | "drael" | string;
+  provider?: "capigpu" | "gemini" | "openai" | "anthropic" | "drael" | string;
   model?: string;
   openaiKey?: string;
   anthropicKey?: string;
@@ -193,11 +194,25 @@ export async function lovableAiChat(
     gVal.drael_api_key ||
     (globalOpenAiKey?.startsWith("dk-") ? globalOpenAiKey : "") ||
     process.env.DRAEL_API_KEY;
+  const gpuCfg = resolveGpuGatewayConfig(gVal);
+
+  const requestedProvider = (cfg.provider || "").trim().toLowerCase();
+  const hasExplicitCustomKey = Boolean(cfg.openaiKey?.trim() || cfg.geminiKey?.trim() || cfg.anthropicKey?.trim());
+  const shouldForceGlobalGpu =
+    globalProvider === "capigpu" &&
+    gpuCfg.configured &&
+    gpuCfg.overrideAgents &&
+    !hasExplicitCustomKey &&
+    telemetry.feature !== "agent_copilot";
 
   const provider = (
-    cfg.provider && cfg.provider !== "default"
-      ? cfg.provider
-      : globalProvider || (globalDraelKey ? "drael" : globalOpenAiKey ? "openai" : "drael")
+    requestedProvider === "capigpu"
+      ? "capigpu"
+      : shouldForceGlobalGpu
+        ? "capigpu"
+        : requestedProvider && requestedProvider !== "default"
+          ? requestedProvider
+          : globalProvider || (gpuCfg.configured ? "capigpu" : globalDraelKey ? "drael" : globalOpenAiKey ? "openai" : "drael")
   ).toLowerCase();
 
   const recordOk = (
@@ -407,6 +422,118 @@ export async function lovableAiChat(
     throw new Error("Chave Drael (dk-...) não configurada no painel Master (Sistema > Inteligência Artificial ou Pool Drael).");
   };
 
+  const runCapiGpuWithCircuitBreaker = async (requestedModel?: string): Promise<string> => {
+    const isBackground = effectivePriority >= 3 || feature === "crm_lead_analyzer";
+    const model =
+      requestedModel &&
+      requestedModel !== "default" &&
+      !/^(drael|gemini|gpt-|claude|google\/|openai\/)/i.test(requestedModel)
+        ? requestedModel
+        : gpuCfg.model;
+
+    let gpuError: Error | null = null;
+    if (gpuCfg.configured && gpuCircuitBreaker.canAttempt()) {
+      gpuAiLimiter.setMaxConcurrency(gpuCfg.maxConcurrency);
+      const t0 = Date.now();
+      try {
+        const gpuTimeoutMs = Math.max(cfg.timeoutMs ?? 0, gpuCfg.timeoutMs);
+        const res = await gpuAiLimiter.schedule(
+          () =>
+            openAiChat(
+              gpuCfg.apiKey || "capigpu-local",
+              model,
+              msgs,
+              cfg.temperature ?? 0.6,
+              gpuCfg.v1Url,
+              cfg.maxTokens ?? 12288,
+              cfg.jsonMode ?? false,
+              {
+                disable429InternalRetries: true,
+                timeoutMs: gpuTimeoutMs,
+                maxAttempts: 1,
+                isSelfHostedGpu: true,
+              },
+            ),
+          effectivePriority,
+        );
+        gpuCircuitBreaker.recordSuccess();
+        await recordOk("capigpu", model, res, t0, { keyAlias: "self-hosted-gpu" });
+        return res.text;
+      } catch (err: any) {
+        gpuError = err;
+        const statusCode = err?.status;
+        const shouldTripBreaker =
+          !statusCode ||
+          statusCode >= 500 ||
+          statusCode === 429 ||
+          /timeout|aborted|AbortError|fetch failed|ECONN|ENOTFOUND|socket/i.test(String(err?.message || ""));
+        if (shouldTripBreaker) {
+          gpuCircuitBreaker.recordFailure(String(err?.message || `HTTP ${statusCode ?? 0}`));
+        }
+        await recordFail("capigpu", model, err, t0, {
+          keyAlias: "self-hosted-gpu",
+          status: statusCode === 429 ? "rate_limited" : "error",
+        });
+      }
+    } else if (!gpuCfg.configured) {
+      gpuError = new Error("Gateway GPU próprio não configurado (gpu_gateway_url ausente no Master).");
+    } else {
+      const snap = gpuCircuitBreaker.getSnapshot();
+      gpuError = new Error(
+        `Circuit breaker CapiGPU aberto (${snap.consecutiveFailures} falhas consecutivas; nova sonda em ${Math.ceil(snap.retryInMs / 1000)}s).`,
+      );
+    }
+
+    // Failover automático para nuvem em turnos interativos (prioridade 1/2), preservando cota em análises background (prioridade 3)
+    if (isBackground) {
+      throw gpuError ?? new Error("Gateway GPU indisponível; análise em segundo plano adiada.");
+    }
+
+    if (globalGeminiKey) {
+      console.warn("[capigpu] Indisponível/circuito aberto. Acionando failover automático para Gemini:", gpuError?.message);
+      return runGeminiDirect(globalGeminiKey, "gemini-3.5-flash-lite", cfg.temperature ?? 0.2);
+    }
+
+    if (globalOpenAiKey && !globalOpenAiKey.startsWith("dk-")) {
+      console.warn("[capigpu] Indisponível/circuito aberto. Acionando failover automático para OpenAI:", gpuError?.message);
+      const t0 = Date.now();
+      try {
+        const res = await openAiChat(
+          globalOpenAiKey,
+          "gpt-4o-mini",
+          msgs,
+          cfg.temperature ?? 0.1,
+          "https://api.openai.com/v1",
+          cfg.maxTokens ?? 8192,
+          cfg.jsonMode ?? false,
+        );
+        await recordOk("openai", "gpt-4o-mini", res, t0);
+        return res.text;
+      } catch (err: any) {
+        await recordFail("openai", "gpt-4o-mini", err, t0);
+        throw err;
+      }
+    }
+
+    if (globalDraelKey) {
+      console.warn("[capigpu] Indisponível/circuito aberto. Acionando failover automático para Drael:", gpuError?.message);
+      return runDraelWithPool("drael-v1", true);
+    }
+
+    throw gpuError ?? new Error("Gateway GPU indisponível e nenhum provedor de backup configurado.");
+  };
+
+  // 0. Provedor CapiGPU (vLLM + Whisper + PDF self-hosted com Circuit Breaker e Pool 10x)
+  if (provider === "capigpu") {
+    const reqModel =
+      cfg.model && cfg.model !== "default" && !/^(drael|gemini|gpt-|claude|google\/|openai\/)/i.test(cfg.model)
+        ? cfg.model
+        : globalModel && !/^(drael|gemini|gpt-|claude|google\/|openai\/)/i.test(globalModel)
+          ? globalModel
+          : gpuCfg.model;
+    return runCapiGpuWithCircuitBreaker(reqModel);
+  }
+
   // 1. Provedor Drael AI (drael.sh / pool por turnos)
   if (provider === "drael") {
     const reqModel =
@@ -610,18 +737,26 @@ async function openAiChat(
     reasoningEffort?: "low" | "medium" | "high";
     timeoutMs?: number;
     maxAttempts?: number;
+    isSelfHostedGpu?: boolean;
   },
 ): Promise<ChatCompletionResult> {
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const isDrael = baseUrl.includes("drael.sh") || key.startsWith("dk-");
-  const payload: Record<string, any> = {
-    model,
-    messages,
-    temperature,
-    max_tokens: maxTokens,
-    presence_penalty: 0.2,
-    frequency_penalty: 0.1,
-  };
+  const isSelfHostedGpu = Boolean(opts?.isSelfHostedGpu);
+  const isDrael = !isSelfHostedGpu && (baseUrl.includes("drael.sh") || key.startsWith("dk-"));
+  const payload: Record<string, any> = isSelfHostedGpu
+    ? {
+        model,
+        messages,
+        max_tokens: maxTokens,
+      }
+    : {
+        model,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+        presence_penalty: 0.2,
+        frequency_penalty: 0.1,
+      };
   if (jsonMode) {
     payload.response_format = { type: "json_object" };
   }
@@ -635,7 +770,12 @@ async function openAiChat(
   const MAX_RETRIES = opts?.maxAttempts ?? 3;
   const reqTimeoutMs = opts?.timeoutMs ?? 300_000;
   let lastError: Error | null = null;
-  const providerName = isDrael ? "Drael" : "OpenAI";
+  const providerName = isSelfHostedGpu ? "CapiGPU" : isDrael ? "Drael" : "OpenAI";
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (key && key !== "capigpu-local") {
+    headers.Authorization = `Bearer ${key}`;
+  }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -643,7 +783,7 @@ async function openAiChat(
         url,
         {
           method: "POST",
-          headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify(payload),
         },
         reqTimeoutMs,

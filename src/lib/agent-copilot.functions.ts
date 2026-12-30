@@ -138,6 +138,8 @@ async function extractCopilotAttachmentText(
 
 function defaultModelForProvider(provider: string): string {
   switch (provider.toLowerCase()) {
+    case "capigpu":
+      return "Qwen/Qwen3-VL-4B-Thinking-FP8";
     case "drael":
       return "drael-v1";
     case "openai":

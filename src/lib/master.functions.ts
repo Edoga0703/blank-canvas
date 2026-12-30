@@ -1000,19 +1000,21 @@ function buildKeysStatus(val: Record<string, any>) {
   ).trim();
   const geminiKey = String(val.gemini_api_key || process.env.GEMINI_API_KEY || "").trim();
   const anthropicKey = String(val.anthropic_api_key || process.env.ANTHROPIC_API_KEY || "").trim();
+  const gpuKey = String(val.gpu_gateway_api_key || process.env.CRM_GPU_GATEWAY_API_KEY || "").trim();
 
   return {
     drael: maskAiKeyPreview(draelKey),
     openai: maskAiKeyPreview(openKey),
     gemini: maskAiKeyPreview(geminiKey),
     anthropic: maskAiKeyPreview(anthropicKey),
+    capigpu: maskAiKeyPreview(gpuKey),
   };
 }
 
 const GlobalAiConfigSchema = z.object({
-  ai_provider: z.enum(["drael", "gemini", "openai", "anthropic"]).default("drael"),
+  ai_provider: z.enum(["capigpu", "drael", "gemini", "openai", "anthropic"]).default("drael"),
   ai_model: z.string().trim().max(120).optional().default("drael-v1"),
-  copilot_provider: z.enum(["", "drael", "gemini", "openai", "anthropic"]).optional().default(""),
+  copilot_provider: z.enum(["", "capigpu", "drael", "gemini", "openai", "anthropic"]).optional().default(""),
   copilot_model: z.string().trim().max(120).optional().default(""),
   drael_api_key: z.string().trim().max(512).optional(),
   openai_api_key: z.string().trim().max(512).optional(),
@@ -1020,6 +1022,13 @@ const GlobalAiConfigSchema = z.object({
   anthropic_api_key: z.string().trim().max(512).optional(),
   drael_base_url: z.string().trim().max(300).optional(),
   base_url: z.string().trim().max(300).optional(),
+  gpu_gateway_url: z.string().trim().max(300).optional(),
+  gpu_gateway_api_key: z.string().trim().max(512).optional(),
+  gpu_gateway_model: z.string().trim().max(140).optional(),
+  gpu_max_concurrency: z.number().int().min(1).max(15).optional(),
+  gpu_timeout_ms: z.number().int().min(15_000).max(300_000).optional(),
+  gpu_media_enabled: z.boolean().optional(),
+  gpu_override_agents: z.boolean().optional(),
 });
 
 export const getGlobalAiConfig = createServerFn({ method: "GET" })
@@ -1039,6 +1048,12 @@ export const getGlobalAiConfig = createServerFn({ method: "GET" })
       ai_model: val.ai_model || process.env.GLOBAL_AI_MODEL || "drael-v1",
       copilot_provider: val.copilot_provider || "",
       copilot_model: val.copilot_model || "",
+      gpu_gateway_url: val.gpu_gateway_url || process.env.CRM_GPU_GATEWAY_URL || "",
+      gpu_gateway_model: val.gpu_gateway_model || process.env.CRM_GPU_GATEWAY_MODEL || "Qwen/Qwen3-VL-4B-Thinking-FP8",
+      gpu_max_concurrency: Number(val.gpu_max_concurrency ?? process.env.CRM_GPU_MAX_CONCURRENCY ?? 10),
+      gpu_timeout_ms: Number(val.gpu_timeout_ms ?? process.env.CRM_GPU_TIMEOUT_MS ?? 120_000),
+      gpu_media_enabled: val.gpu_media_enabled !== false,
+      gpu_override_agents: val.gpu_override_agents !== false,
       keys_status: buildKeysStatus(val),
     };
   });
@@ -1067,13 +1082,20 @@ export const saveGlobalAiConfig = createServerFn({ method: "POST" })
     const nextValue = {
       ...currentVal,
       ai_provider: data.ai_provider,
-      ai_model: data.ai_model || "drael-v1",
+      ai_model: data.ai_model || (data.ai_provider === "capigpu" ? "Qwen/Qwen3-VL-4B-Thinking-FP8" : "drael-v1"),
       copilot_provider: data.copilot_provider || "",
       copilot_model: data.copilot_model || "",
       drael_api_key: resolveKey(data.drael_api_key, "drael_api_key"),
       openai_api_key: resolveKey(data.openai_api_key, "openai_api_key"),
       gemini_api_key: resolveKey(data.gemini_api_key, "gemini_api_key"),
       anthropic_api_key: resolveKey(data.anthropic_api_key, "anthropic_api_key"),
+      gpu_gateway_api_key: resolveKey(data.gpu_gateway_api_key, "gpu_gateway_api_key"),
+      ...(data.gpu_gateway_url !== undefined ? { gpu_gateway_url: data.gpu_gateway_url.trim().replace(/\/+$/, "") } : {}),
+      ...(data.gpu_gateway_model !== undefined ? { gpu_gateway_model: data.gpu_gateway_model.trim() || "Qwen/Qwen3-VL-4B-Thinking-FP8" } : {}),
+      ...(data.gpu_max_concurrency !== undefined ? { gpu_max_concurrency: data.gpu_max_concurrency } : {}),
+      ...(data.gpu_timeout_ms !== undefined ? { gpu_timeout_ms: data.gpu_timeout_ms } : {}),
+      ...(data.gpu_media_enabled !== undefined ? { gpu_media_enabled: data.gpu_media_enabled } : {}),
+      ...(data.gpu_override_agents !== undefined ? { gpu_override_agents: data.gpu_override_agents } : {}),
       ...(data.drael_base_url ? { drael_base_url: data.drael_base_url } : {}),
       ...(data.base_url ? { base_url: data.base_url } : {}),
     };
@@ -1089,17 +1111,61 @@ export const saveGlobalAiConfig = createServerFn({ method: "POST" })
     if (error) throw error;
     const { invalidateGlobalAiConfigCache } = await import("@/lib/ai-pool.server");
     invalidateGlobalAiConfigCache();
+    const { gpuAiLimiter } = await import("@/lib/ai-limiter.server");
+    if (typeof nextValue.gpu_max_concurrency === "number") {
+      gpuAiLimiter.setMaxConcurrency(nextValue.gpu_max_concurrency);
+    }
     return {
       ok: true,
       ai_provider: nextValue.ai_provider,
       ai_model: nextValue.ai_model,
       copilot_provider: nextValue.copilot_provider,
       copilot_model: nextValue.copilot_model,
+      gpu_gateway_url: nextValue.gpu_gateway_url || "",
+      gpu_gateway_model: nextValue.gpu_gateway_model || "Qwen/Qwen3-VL-4B-Thinking-FP8",
+      gpu_max_concurrency: Number(nextValue.gpu_max_concurrency ?? 10),
+      gpu_timeout_ms: Number(nextValue.gpu_timeout_ms ?? 120_000),
+      gpu_media_enabled: nextValue.gpu_media_enabled !== false,
+      gpu_override_agents: nextValue.gpu_override_agents !== false,
       keys_status: buildKeysStatus(nextValue),
     };
   });
 
-/** Testa a configuração global de IA fazendo uma chamada real ao provedor. */
+/** Verifica o endpoint /health do Gateway GPU próprio e retorna telemetria do vLLM, Whisper, PDF e Circuit Breaker. */
+export const checkGpuGatewayHealthFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        url: z.string().trim().max(300).optional(),
+        apiKey: z.string().trim().max(512).optional(),
+      })
+      .optional()
+      .parse(data),
+  )
+  .handler(async ({ context, data }) => {
+    await assertSuper(context.supabase, context.userId);
+    const { getGlobalAiConfigCached } = await import("@/lib/ai-pool.server");
+    const { checkGpuGatewayHealth, resolveGpuGatewayConfig } = await import("@/lib/gpu-gateway.server");
+    const gVal = await getGlobalAiConfigCached();
+    const cfg = resolveGpuGatewayConfig(gVal);
+    const url = data?.url?.trim() || cfg.rootUrl;
+    const rawKey = data?.apiKey?.trim() || "";
+    const apiKey = rawKey && !rawKey.includes("••••") ? rawKey : cfg.apiKey;
+    return checkGpuGatewayHealth(url, apiKey);
+  });
+
+/** Reseta manualmente o Circuit Breaker do CapiGPU após recuperação do servidor. */
+export const resetGpuCircuitBreakerFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertSuper(context.supabase, context.userId);
+    const { gpuCircuitBreaker } = await import("@/lib/gpu-gateway.server");
+    gpuCircuitBreaker.reset();
+    return { ok: true, circuit: gpuCircuitBreaker.getSnapshot() };
+  });
+
+/** Testa a configuração global de IA fazendo uma chamada real ao provedor ativo. */
 export const testGlobalAiConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -1107,10 +1173,17 @@ export const testGlobalAiConfig = createServerFn({ method: "POST" })
     const { lovableAiChat } = await import("@/lib/lovable-ai.server");
     const t0 = Date.now();
     try {
-      const txt = await lovableAiChat([
-        { role: "system", content: "Responda apenas: OK" },
-        { role: "user", content: "teste de conexão" },
-      ], "drael-v1", { userId: context.userId, feature: "master_ai_tool", priority: 2 });
+      const txt = await lovableAiChat(
+        [
+          { role: "system", content: "Responda apenas: OK" },
+          { role: "user", content: "teste de conexão" },
+        ],
+        {
+          provider: "default",
+          maxTokens: 64,
+          telemetry: { userId: context.userId, feature: "master_ai_tool", priority: 2 },
+        },
+      );
       return { ok: true, ms: Date.now() - t0, sample: txt.slice(0, 120) };
     } catch (e: any) {
       return { ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300) };

@@ -6,14 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2, AlertTriangle, CheckCircle2, Plus, Trash2, Upload, Eye, EyeOff,
-  Settings as SettingsIcon, Sparkles, Key, Save, Power, ShieldCheck,
+  Settings as SettingsIcon, Sparkles, Key, Save, Power, ShieldCheck, Cpu, RotateCcw,
 } from "lucide-react";
 
 import {
   listAllAnnouncements, createAnnouncement, deleteAnnouncement,
   updateAnnouncement, setAnnouncementActive,
 } from "@/lib/announcements.functions";
-import { getGlobalAiConfig, saveGlobalAiConfig, testGlobalAiConfig } from "@/lib/master.functions";
+import {
+  getGlobalAiConfig, saveGlobalAiConfig, testGlobalAiConfig,
+  checkGpuGatewayHealthFn, resetGpuCircuitBreakerFn,
+} from "@/lib/master.functions";
+import { Switch } from "@/components/ui/switch";
 import { brand } from "@/config/brand";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -66,6 +70,8 @@ function SistemaPage() {
   const loadGlobalAi = useServerFn(getGlobalAiConfig);
   const saveGlobalAi = useServerFn(saveGlobalAiConfig);
   const testAi = useServerFn(testGlobalAiConfig);
+  const checkGpuHealth = useServerFn(checkGpuGatewayHealthFn);
+  const resetGpuBreaker = useServerFn(resetGpuCircuitBreakerFn);
 
   const loc = useLocation();
   const search = loc.search as Record<string, unknown> | undefined;
@@ -92,17 +98,27 @@ function SistemaPage() {
     ai_model: "drael-v1",
     copilot_provider: "",
     copilot_model: "",
+    gpu_gateway_url: "",
+    gpu_gateway_api_key: "",
+    gpu_gateway_model: "Qwen/Qwen3-VL-4B-Thinking-FP8",
+    gpu_max_concurrency: 10,
+    gpu_timeout_ms: 120_000,
+    gpu_media_enabled: true,
+    gpu_override_agents: true,
   });
   const [keysStatus, setKeysStatus] = useState({
     openai: { configured: false, preview: "" },
     drael: { configured: false, preview: "" },
     anthropic: { configured: false, preview: "" },
     gemini: { configured: false, preview: "" },
+    capigpu: { configured: false, preview: "" },
   });
   const [testing, setTesting] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
   const [testResult, setTestResult] = useState<any>(null);
-  const [showKeys, setShowKeys] = useState({ openai: false, drael: false, anthropic: false, gemini: false });
+  const [gpuHealth, setGpuHealth] = useState<any>(null);
+  const [checkingGpu, setCheckingGpu] = useState(false);
+  const [showKeys, setShowKeys] = useState({ openai: false, drael: false, anthropic: false, gemini: false, capigpu: false });
 
   const [newAnn, setNewAnn] = useState({
     title: "", content: "", image_url: "", button_text: "", button_link: "", size: "md" as any,
@@ -132,6 +148,13 @@ function SistemaPage() {
           ai_model: cfg.ai_model || "drael-v1",
           copilot_provider: cfg.copilot_provider || "",
           copilot_model: cfg.copilot_model || "",
+          gpu_gateway_url: cfg.gpu_gateway_url || "",
+          gpu_gateway_api_key: "",
+          gpu_gateway_model: cfg.gpu_gateway_model || "Qwen/Qwen3-VL-4B-Thinking-FP8",
+          gpu_max_concurrency: Number(cfg.gpu_max_concurrency ?? 10),
+          gpu_timeout_ms: Number(cfg.gpu_timeout_ms ?? 120_000),
+          gpu_media_enabled: cfg.gpu_media_enabled !== false,
+          gpu_override_agents: cfg.gpu_override_agents !== false,
           drael_api_key: "",
           openai_api_key: "",
           gemini_api_key: "",
@@ -143,6 +166,7 @@ function SistemaPage() {
             openai: cfg.keys_status.openai ?? { configured: false, preview: "" },
             gemini: cfg.keys_status.gemini ?? { configured: false, preview: "" },
             anthropic: cfg.keys_status.anthropic ?? { configured: false, preview: "" },
+            capigpu: cfg.keys_status.capigpu ?? { configured: false, preview: "" },
           });
         }
       }).catch(() => {});
@@ -251,11 +275,40 @@ function SistemaPage() {
         openai_api_key: "",
         gemini_api_key: "",
         anthropic_api_key: "",
+        gpu_gateway_api_key: "",
       }));
       toast.success("Configuração de IA salva com sucesso");
     } catch (e: any) {
       toast.error(e?.message ?? "Erro ao salvar");
     } finally { setSavingAi(false); }
+  }
+
+  async function handleCheckGpuHealth() {
+    setCheckingGpu(true);
+    try {
+      const res: any = await checkGpuHealth({
+        data: {
+          url: globalAi.gpu_gateway_url || undefined,
+          apiKey: globalAi.gpu_gateway_api_key || undefined,
+        },
+      });
+      setGpuHealth(res);
+      res?.ok ? toast.success(`GPU online (${res.ms}ms)`) : toast.error(res?.error || "Gateway GPU offline");
+    } catch (e: any) {
+      setGpuHealth({ ok: false, error: e?.message ?? "Erro ao consultar /health" });
+    } finally {
+      setCheckingGpu(false);
+    }
+  }
+
+  async function handleResetGpuBreaker() {
+    try {
+      const res: any = await resetGpuBreaker();
+      setGpuHealth((prev: any) => (prev ? { ...prev, circuit: res.circuit } : { circuit: res.circuit }));
+      toast.success("Circuit Breaker CapiGPU reiniciado");
+    } catch (e: any) {
+      toast.error(e?.message ?? "Erro ao reiniciar circuit breaker");
+    }
   }
 
   async function handleTestAi() {
@@ -270,6 +323,7 @@ function SistemaPage() {
         openai_api_key: "",
         gemini_api_key: "",
         anthropic_api_key: "",
+        gpu_gateway_api_key: "",
       }));
       const r: any = await testAi();
       setTestResult(r);
@@ -441,12 +495,22 @@ function SistemaPage() {
               <Select
                 value={globalAi.ai_provider}
                 onValueChange={(v) => {
-                  const defaultModel = v === "drael" ? "drael-v1" : v === "openai" ? "gpt-4o-mini" : v === "gemini" ? "gemini-3.5-flash-lite" : "claude-3-5-sonnet-latest";
+                  const defaultModel =
+                    v === "capigpu"
+                      ? globalAi.gpu_gateway_model || "Qwen/Qwen3-VL-4B-Thinking-FP8"
+                      : v === "drael"
+                        ? "drael-v1"
+                        : v === "openai"
+                          ? "gpt-4o-mini"
+                          : v === "gemini"
+                            ? "gemini-3.5-flash-lite"
+                            : "claude-3-5-sonnet-latest";
                   setGlobalAi({ ...globalAi, ai_provider: v, ai_model: defaultModel });
                 }}
               >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="capigpu">{mt("CapiGPU Próprio (vLLM Qwen3-VL CRM-v2.2 + Whisper + PDF)")}</SelectItem>
                   <SelectItem value="drael">{mt("Drael AI (drael.sh / drael-v1 — Base Independente Recomendada)")}</SelectItem>
                   <SelectItem value="gemini">{mt("Google Gemini Direto (generativelanguage.googleapis.com — Gemini 3.5 Flash Lite)")}</SelectItem>
                   <SelectItem value="openai">{mt("OpenAI Direto (api.openai.com / GPT-4o mini)")}</SelectItem>
@@ -459,10 +523,11 @@ function SistemaPage() {
               <Input
                 value={globalAi.ai_model}
                 onChange={e => setGlobalAi({ ...globalAi, ai_model: e.target.value })}
-                placeholder={mt("ex: gemini-3.5-flash-lite, gemini-3.8-flash ou drael-v1")}
+                placeholder={mt("ex: Qwen/Qwen3-VL-4B-Thinking-FP8, gemini-3.5-flash-lite ou drael-v1")}
                 list="ai-models"
               />
               <datalist id="ai-models">
+                <option value="Qwen/Qwen3-VL-4B-Thinking-FP8" />
                 <option value="gemini-3.5-flash-lite" />
                 <option value="gemini-3.8-flash" />
                 <option value="gemini-3.5-flash" />
@@ -486,19 +551,22 @@ function SistemaPage() {
                     return;
                   }
                   const defaultModel =
-                    v === "drael"
-                      ? "drael-v1"
-                      : v === "openai"
-                        ? "gpt-4o"
-                        : v === "gemini"
-                          ? "gemini-2.5-pro"
-                          : "claude-3-5-sonnet-latest";
+                    v === "capigpu"
+                      ? globalAi.gpu_gateway_model || "Qwen/Qwen3-VL-4B-Thinking-FP8"
+                      : v === "drael"
+                        ? "drael-v1"
+                        : v === "openai"
+                          ? "gpt-4o"
+                          : v === "gemini"
+                            ? "gemini-2.5-pro"
+                            : "claude-3-5-sonnet-latest";
                   setGlobalAi({ ...globalAi, copilot_provider: v, copilot_model: defaultModel });
                 }}
               >
                 <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__global__">{mt("Usar el mismo modelo global")}</SelectItem>
+                  <SelectItem value="capigpu">CapiGPU Próprio (Qwen3-VL CRM)</SelectItem>
                   <SelectItem value="drael">Drael AI (drael-v1)</SelectItem>
                   <SelectItem value="gemini">Google Gemini (gemini-2.5-pro / 3.5-pro)</SelectItem>
                   <SelectItem value="openai">OpenAI (gpt-4o)</SelectItem>
@@ -516,6 +584,7 @@ function SistemaPage() {
                 list="copilot-models"
               />
               <datalist id="copilot-models">
+                <option value="Qwen/Qwen3-VL-4B-Thinking-FP8" />
                 <option value="drael-v1" />
                 <option value="gemini-2.5-pro" />
                 <option value="gemini-3.5-pro" />
@@ -524,6 +593,141 @@ function SistemaPage() {
                 <option value="claude-3-5-sonnet-latest" />
               </datalist>
             </div>
+          </div>
+
+          {/* CapiGPU Self-Hosted Gateway */}
+          <div className="pt-4 border-t space-y-3 rounded-xl bg-muted/30 p-4 border">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cpu className="size-4 text-emerald-600" />
+                <span className="text-sm font-semibold">{mt("Gateway GPU Próprio (CapiGPU · vLLM + Whisper + PDF)")}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1.5"
+                  onClick={handleCheckGpuHealth}
+                  disabled={checkingGpu}
+                >
+                  {checkingGpu ? <Loader2 className="size-3 animate-spin" /> : <Cpu className="size-3" />}
+                  {mt("Verificar /health")}
+                </Button>
+                {gpuHealth?.circuit?.state && gpuHealth.circuit.state !== "closed" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs gap-1"
+                    onClick={handleResetGpuBreaker}
+                  >
+                    <RotateCcw className="size-3" /> Reset Circuit
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs">{mt("URL do Gateway GPU")}</Label>
+                <Input
+                  value={globalAi.gpu_gateway_url}
+                  onChange={e => setGlobalAi({ ...globalAi, gpu_gateway_url: e.target.value })}
+                  placeholder="https://gpu.capiconversa.com"
+                  className="font-mono text-xs h-9"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs flex items-center gap-1.5">
+                  {mt("API Key do Gateway (opcional)")}
+                  {keysStatus.capigpu.configured && (
+                    <span className="text-[10px] text-emerald-700 font-semibold">({keysStatus.capigpu.preview})</span>
+                  )}
+                </Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type={showKeys.capigpu ? "text" : "password"}
+                    value={globalAi.gpu_gateway_api_key}
+                    onChange={e => setGlobalAi({ ...globalAi, gpu_gateway_api_key: e.target.value })}
+                    placeholder={keysStatus.capigpu.configured ? `Manter ${keysStatus.capigpu.preview} ou nova chave...` : "Bearer token (opcional)"}
+                    className="flex-1 font-mono text-xs h-9"
+                  />
+                  <Button
+                    type="button" variant="ghost" size="icon" className="size-9 shrink-0"
+                    onClick={() => setShowKeys(s => ({ ...s, capigpu: !s.capigpu }))}
+                  >
+                    {showKeys.capigpu ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">{mt("Modelo vLLM")}</Label>
+                <Input
+                  value={globalAi.gpu_gateway_model}
+                  onChange={e => setGlobalAi({ ...globalAi, gpu_gateway_model: e.target.value })}
+                  placeholder="Qwen/Qwen3-VL-4B-Thinking-FP8"
+                  className="font-mono text-xs h-9"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">{mt("Pool simultâneo (1–15)")}</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={15}
+                  value={globalAi.gpu_max_concurrency}
+                  onChange={e => setGlobalAi({ ...globalAi, gpu_max_concurrency: Math.max(1, Math.min(15, Number(e.target.value) || 10)) })}
+                  className="font-mono text-xs h-9"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">{mt("Timeout (ms)")}</Label>
+                <Input
+                  type="number"
+                  min={15000}
+                  max={300000}
+                  step={5000}
+                  value={globalAi.gpu_timeout_ms}
+                  onChange={e => setGlobalAi({ ...globalAi, gpu_timeout_ms: Math.max(15000, Math.min(300000, Number(e.target.value) || 120000)) })}
+                  className="font-mono text-xs h-9"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2 pt-1">
+              <label className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs cursor-pointer">
+                <span>{mt("Usar GPU para Áudio (Whisper), Imagens e PDF")}</span>
+                <Switch
+                  checked={globalAi.gpu_media_enabled}
+                  onCheckedChange={(v) => setGlobalAi({ ...globalAi, gpu_media_enabled: v })}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-xs cursor-pointer">
+                <span>{mt("Aplicar CapiGPU a todos os agentes quando ativo")}</span>
+                <Switch
+                  checked={globalAi.gpu_override_agents}
+                  onCheckedChange={(v) => setGlobalAi({ ...globalAi, gpu_override_agents: v })}
+                />
+              </label>
+            </div>
+
+            {gpuHealth && (
+              <div className={`rounded-lg border px-3 py-2 text-[11px] flex flex-wrap items-center gap-x-3 gap-y-1 ${gpuHealth.ok ? "bg-emerald-50/70 border-emerald-200 text-emerald-900" : "bg-red-50/70 border-red-200 text-red-900"}`}>
+                <strong>{gpuHealth.ok ? "GPU Online" : "GPU Offline"}</strong>
+                {gpuHealth.ms !== undefined && <span>{gpuHealth.ms}ms</span>}
+                {gpuHealth.vllm_ok !== undefined && <span>vLLM: {gpuHealth.vllm_ok ? "OK" : "OFF"}</span>}
+                {gpuHealth.whisper_ok !== undefined && <span>Whisper: {gpuHealth.whisper_ok ? "OK" : "OFF"}</span>}
+                {gpuHealth.pdf_ok !== undefined && <span>PDF: {gpuHealth.pdf_ok ? "OK" : "OFF"}</span>}
+                {gpuHealth.kv_cache_usage_perc !== undefined && <span>KV: {(gpuHealth.kv_cache_usage_perc * 100).toFixed(1)}%</span>}
+                {gpuHealth.prefix_cache_hit_rate_pct !== undefined && <span>Cache Hit: {gpuHealth.prefix_cache_hit_rate_pct}%</span>}
+                {gpuHealth.circuit?.state && <span>Circuit: {gpuHealth.circuit.state}</span>}
+                {gpuHealth.error && <span className="truncate max-w-full">{gpuHealth.error}</span>}
+              </div>
+            )}
           </div>
 
           <div className="pt-4 border-t space-y-4">

@@ -398,6 +398,52 @@ function buildKnowledgeFilesBloco(knowledgeFiles: unknown, lang: PromptLang): st
 }
 
 
+function formatMinuteIso(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}Z`;
+}
+
+export function buildBilingual14DayCalendar(now: Date = new Date(), lang: PromptLang = "es"): string {
+  // Huso operativo base -03:00 sin segundos ni milisegundos para preservar prefix cache
+  const localMs = now.getTime() - 3 * 3600 * 1000;
+  const base = new Date(localMs);
+  const daysEs = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const daysPt = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  const daysEn = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  const lines: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + i));
+    const ymd = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    const dow = d.getUTCDay();
+    const label = lang === "en" ? daysEn[dow] : `${daysEs[dow]} / ${daysPt[dow]}`;
+    const tag =
+      i === 0
+        ? lang === "en"
+          ? " (TODAY)"
+          : lang === "es"
+            ? " (HOY)"
+            : " (HOJE)"
+        : i === 1
+          ? lang === "en"
+            ? " (TOMORROW)"
+            : lang === "es"
+              ? " (MAÑANA)"
+              : " (AMANHÃ)"
+          : "";
+    lines.push(`${ymd}: ${label}${tag}`);
+  }
+  const hhmm = `${pad(base.getUTCHours())}:${pad(base.getUTCMinutes())}`;
+  const header =
+    lang === "es"
+      ? `REFERENCIA DE FECHAS (hora actual aproximada ${hhmm} -03:00 — usa estas fechas exactas para "agendamiento"):`
+      : lang === "en"
+        ? `DATE REFERENCE (current approx time ${hhmm} -03:00 — use these exact dates for "agendamiento"):`
+        : `REFERÊNCIA DE DATAS (hora atual aproximada ${hhmm} -03:00 — use estas datas exatas para "agendamiento"):`;
+  return `${header}\n${lines.join("\n")}`;
+}
+
 export interface StructuredContextParams {
   canal?: string;
   instanciaNome?: string;
@@ -429,7 +475,7 @@ export function buildStructuredContextBlock(params: StructuredContextParams): st
     entorno: {
       canal: params.canal || "WhatsApp",
       instancia: params.instanciaNome || "Canal Principal",
-      timestamp: new Date().toISOString(),
+      timestamp: formatMinuteIso(new Date()),
       capacidades_activas: {
         ejecucion_sandbox: false,
         lookup_cliente: true,
@@ -455,7 +501,7 @@ export function buildStructuredContextBlock(params: StructuredContextParams): st
       origen_anuncio: card.origem || null,
       ctwa_clid: card.ctwa_clid || card.campos_extras?.ad_referral?.ctwa_clid || null,
       fbclid: card.fbclid || null,
-      fbc: browserTrack.fbc || (card.fbclid ? `fb.1.${Date.now()}.${card.fbclid}` : null),
+      fbc: browserTrack.fbc || (card.fbclid ? `fb.1.${Math.floor(Date.now() / 1000)}.${card.fbclid}` : null),
       fbp: browserTrack.fbp || null,
       gclid: card.gclid || null,
       utm_source: card.utm_source || null,
@@ -748,44 +794,14 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
     c.reativar_cliente ? (isEs ? "Puedes reactivar clientes inactivos con mensajes ligeros y de valor." : isEn ? "You can reactivate inactive customers with light, valuable messages." : "Pode reativar clientes inativos com mensagens leves e relevantes.") : "",
     c.pode_fazer ? (isEs ? `LO QUE PUEDES HACER:\n${c.pode_fazer}` : isEn ? `WHAT YOU CAN DO:\n${c.pode_fazer}` : `O QUE VOCÊ PODE FAZER:\n${c.pode_fazer}`) : "",
     c.nao_pode_fazer ? (isEs ? `LO QUE NO PUEDES HACER:\n${c.nao_pode_fazer}` : isEn ? `WHAT YOU CANNOT DO:\n${c.nao_pode_fazer}` : `O QUE VOCÊ NÃO PODE FAZER:\n${c.nao_pode_fazer}`) : "",
-    opts?.ragChunks && opts.ragChunks.length > 0
-      ? (isEs
-          ? "FRAGMENTOS RELEVANTES DE LA BASE DE CONOCIMIENTO (fuente oficial — úsalos y cita la fuente si ayuda):\n"
-          : isEn
-            ? "RELEVANT KNOWLEDGE BASE EXCERPTS (official source — use them accurately):\n"
-            : "TRECHOS RELEVANTES DA BASE DE CONHECIMENTO (fonte oficial — use para responder com precisão):\n") +
-        opts.ragChunks.map((ch) => `[Fuente: ${ch.source_name}]\n${ch.content}`).join("\n\n")
-      : !opts?.hasIndexedRagChunks
-        ? buildKnowledgeFilesBloco(c.knowledge_files, lang)
-        : "",
-    opts?.clientMemory && typeof opts.clientMemory === "object" && Object.keys(opts.clientMemory).length > 0
-      ? (isEs
-          ? `MEMORIA PERSISTENTE DEL CLIENTE (hechos ya confirmados — no vuelvas a preguntar esto):\n${JSON.stringify(opts.clientMemory)}`
-          : isEn
-            ? `PERSISTENT CLIENT MEMORY (confirmed facts — do not re-ask):\n${JSON.stringify(opts.clientMemory)}`
-            : `MEMÓRIA PERSISTENTE DO CLIENTE (fatos já confirmados — não pergunte novamente):\n${JSON.stringify(opts.clientMemory)}`)
-      : "",
-    opts?.activeTask && typeof opts.activeTask === "object" && Object.keys(opts.activeTask).length > 0
-      ? (isEs
-          ? `TAREA EN CURSO CON ESTE CLIENTE:\n${JSON.stringify(opts.activeTask)}`
-          : isEn
-            ? `ACTIVE TASK IN PROGRESS:\n${JSON.stringify(opts.activeTask)}`
-            : `TAREFA EM ANDAMENTO COM ESTE CLIENTE:\n${JSON.stringify(opts.activeTask)}`)
-      : "",
-    opts?.receiptDetected
-      ? (isEs
-          ? "DIRECTIVA OBLIGATORIA DE COMPROBANTE DE PAGO: El cliente envió un posible comprobante de pago. NUNCA confirmes ni apruebes el pago por tu cuenta; agradece el envío e indica que el equipo lo verificará en breve."
-          : isEn
-            ? "MANDATORY PAYMENT RECEIPT DIRECTIVE: The customer sent a possible payment receipt. NEVER confirm or approve payment yourself; thank them and let them know the team will verify it shortly."
-            : "DIRETIVA OBRIGATÓRIA DE COMPROVANTE: O cliente enviou um possível comprovante de pagamento. NUNCA confirme nem aprove o pagamento por conta própria; agradeça o envio e informe que a equipe irá verificar em breve.")
-      : "",
+    !opts?.hasIndexedRagChunks ? buildKnowledgeFilesBloco(c.knowledge_files, lang) : "",
 
     opts?.verifiedTools && opts.verifiedTools.length > 0
       ? (isEs
-          ? "HERRAMIENTAS EXTERNAS VERIFICADAS (úsalas SOLO si necesitas consultar o ejecutar datos reales en sistemas externos; si tipo='http', devuelve \"usar_herramienta\": {\"nombre\":\"slug\",\"argumentos\":{}}; si tipo='webhook_out', usa \"webhook_saliente\"; si permission_level='write_confirm_customer' pide confirmación primero y envía customer_confirmed:true; si es 'write_require_owner_approval' NO inventes ejecución y avisa que requiere aprobación del dueño):\n"
+          ? "HERRAMIENTAS EXTERNAS VERIFICADAS (úsala PROACTIVAMENTE con \"usar_herramienta\": {\"nombre\":\"slug\",\"argumentos\":{}} cuando el cliente pida un dato dinámico en vivo que no está fijo en el prompt; para tipo='webhook_out', usa \"webhook_saliente\"; si permission_level='write_confirm_customer' pide confirmación primero y envía customer_confirmed:true; si es 'write_require_owner_approval' NO inventes ejecución y avisa que requiere aprobación del dueño):\n"
           : isEn
-            ? "VERIFIED EXTERNAL TOOLS (call with \"usar_herramienta\" for kind='http' or \"webhook_saliente\" for kind='webhook_out'):\n"
-            : "FERRAMENTAS EXTERNAS VERIFICADAS (use \"usar_herramienta\" para tipo='http' ou \"webhook_saliente\" para tipo='webhook_out'):\n") +
+            ? "VERIFIED EXTERNAL TOOLS (call proactively with \"usar_herramienta\" for kind='http' when live dynamic data is needed, or \"webhook_saliente\" for kind='webhook_out'):\n"
+            : "FERRAMENTAS EXTERNAS VERIFICADAS (use proativamente \"usar_herramienta\" para tipo='http' quando precisar de dados em tempo real, ou \"webhook_saliente\" para tipo='webhook_out'):\n") +
         opts.verifiedTools
           .map((t) => {
             const schemaStr = t.input_schema && Object.keys(t.input_schema).length > 0 ? JSON.stringify(t.input_schema) : "{}";
@@ -832,9 +848,6 @@ Você deve agir EXATAMENTE como instruído abaixo. Houve mudanças no motor de I
           : isEn
           ? "If the customer asks for human assistance (even on the first message), politely say you will connect them with someone on the team."
           : "Se o cliente pedir atendimento humano (mesmo na primeira mensagem), diga educadamente que vai chamar alguém do time."),
-
-    opts?.resumoContato ? (isEs ? `Contexto del contacto: ${opts.resumoContato}` : isEn ? `Contact context: ${opts.resumoContato}` : `Contexto do contato: ${opts.resumoContato}`) : "",
-    opts?.estagioAtual ? (isEs ? `Etapa actual en el CRM: ${opts.estagioAtual}.` : isEn ? `Current CRM stage: ${opts.estagioAtual}.` : `Estágio atual no CRM: ${opts.estagioAtual}.`) : "",
 
     hasCustomPlaybook
       ? (isEs
@@ -895,23 +908,12 @@ ESTILO DE MENSAGEM:
 - Não soe como robô ("Como posso ajudá-lo hoje?"). Soe como um atendente real e atencioso.`,
   ];
 
-  if (c.agendamento_ativo && opts?.googleConectado) {
-    const nowIso = new Date().toISOString();
-    blocos.push(
-      isEs
-        ? `AGENDAMIENTO (Google Calendar): Hoy es ${nowIso} (UTC). Si el cliente confirma una cita con día y hora para un servicio agendable, registra las fechas en el campo "agendamiento" del JSON (huso -03:00). Duración estándar: ${c.duracao_padrao || "30 min"}.`
-        : isEn
-        ? `SCHEDULING (Google Calendar): Today is ${nowIso} (UTC). When the customer confirms a date and time for a bookable service, fill the "agendamiento" field in the JSON response (timezone -03:00). Standard duration: ${c.duracao_padrao || "30 min"}.`
-        : `AGENDAMENTO (Google Agenda): Hoje é ${nowIso} (UTC, fuso America/Sao_Paulo). Quando o cliente confirmar um horário para serviço agendável, preencha o campo "agendamiento" do JSON. Duração padrão: ${c.duracao_padrao || "30 min"}.`
-    );
-  }
-
-  // PROTOCOLO UNIVERSAL DE RESPUESTA EN FORMATO JSON CANÓNICO (VÁLIDO PARA TODOS LOS MODELOS E INTEGRACIONES)
+  // PROTOCOLO UNIVERSAL DE RESPUESTA EN FORMATO JSON CANÓNICO (BLOQUE ESTÁTICO ARRIBA PARA MAXIMIZAR PREFIX CACHE)
   blocos.push(
     isEs
       ? `═══════════════════════════════════════════════════════
 FORMATO DE RESPUESTA OBLIGATORIO (PROTOCOLO JSON CANÓNICO):
-Tu respuesta DEBE ser SIEMPRE y EXCLUSIVAMENTE un objeto JSON válido, sin texto adicional fuera del JSON.
+Tu respuesta DEBE ser SIEMPRE y EXCLUSIVAMENTE un objeto JSON válido, sin texto adicional fuera del JSON. Razona de forma breve y directa antes de emitir el JSON.
 
 ESQUEMA OBLIGATORIO:
 {
@@ -932,6 +934,7 @@ ESQUEMA OBLIGATORIO:
     "agregar_etiquetas": []
   },
   "agendamiento": null,
+  "produtos_sku": [],
   "pedido": null,
   "sugestao": null,
   "tracking_pixel": null,
@@ -951,27 +954,29 @@ DIRECTIVAS ESTRICTAS DE CADA CAMPO:
    - "sentimiento": "POSITIVA", "NEGATIVA" o "NEUTRA".
    - "calificado": true ÚNICAMENTE cuando ya se hayan obtenido los datos necesarios (nombre, necesidad, urgencia) y el lead esté calificado para avanzar.
 3. "acciones_crm":
-   - "cambiar_etapa": elige 1 etapa entre las etapas reales del CRM (${stageNames}) si la conversación amerita mover al lead, o null si permanece en la etapa actual. ${stagesFinaisNomes.length ? `(Usa etapas finales como ${stagesFinaisNomes.join(" / ")} ÚNICAMENTE ante confirmación o rechazo explícito).` : ""}
+   - "cambiar_etapa": elige 1 etapa entre las etapas reales del CRM (${stageNames}) solo cuando haya evidencia clara en este turno, o null para mantener la etapa actual. ${stagesFinaisNomes.length ? `(Usa etapas finales como ${stagesFinaisNomes.join(" / ")} ÚNICAMENTE ante confirmación o rechazo explícito).` : ""}
    - "pausar_ia_para_humano": true si el cliente solicita expresamente hablar con un humano o si se requiere atención personalizada inmediata.
 4. "agendamiento":
    - Si el cliente confirmó una fecha y hora específica para un servicio agendable: { "inicio": "AAAA-MM-DDTHH:MM", "fim": "AAAA-MM-DDTHH:MM", "titulo": "Cita" }, de lo contrario null.
-5. "pedido":
+5. "produtos_sku":
+   - Array de SKUs exactos del catálogo cuando el cliente muestre interés en un producto específico (máx. 3), o [].
+6. "pedido":
    - Si el cliente confirmó formalmente un pedido: { "itens": [{"nome": "nombre", "qtd": 1, "valor": 0}], "entrega": "retirada", "pagamento": "metodo_acordado" }, de lo contrario null.
-6. "sugestao":
+7. "sugestao":
    - Si detectas alguna ambigüedad o duda no cubierta en tus reglas rígidas: { "duda": "explicación", "regra": "regla sugerida" }, de lo contrario null.
-7. "memoria_cliente":
+8. "memoria_cliente":
    - Opcional: objeto clave-valor corto con hechos nuevos confirmados del cliente (ej. {"ciudad": "Caracas", "interes": "Plan Pro"}), o null.
-8. "tarea_activa":
+9. "tarea_activa":
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } si hay una tarea en curso o se completó, o null si no aplica.
-9. "usar_herramienta":
-   - Opcional: si necesitas ejecutar una herramienta HTTP verificada de la lista ("tipo: http"), usa { "nombre": "slug", "argumentos": {} }, de lo contrario null.
-10. "webhook_saliente":
+10. "usar_herramienta":
+   - Usa { "nombre": "slug", "argumentos": {} } de forma PROACTIVA cuando el cliente pida datos dinámicos en vivo cubiertos por una herramienta HTTP verificada, de lo contrario null.
+11. "webhook_saliente":
    - Opcional: si necesitas emitir un evento hacia un webhook_out verificado y capacidades_activas.disparar_webhooks es true, usa { "disparar": true, "evento": "slug_o_evento", "payload": {} }, de lo contrario null.
 ═══════════════════════════════════════════════════════`
       : isEn
       ? `═══════════════════════════════════════════════════════
 MANDATORY RESPONSE FORMAT (CANONICAL JSON PROTOCOL):
-Your response MUST ALWAYS and EXCLUSIVELY be a valid JSON object, with no extra text outside the JSON. Keep all JSON keys exactly as shown below.
+Your response MUST ALWAYS and EXCLUSIVELY be a valid JSON object, with no extra text outside the JSON. Keep reasoning brief and direct.
 
 MANDATORY SCHEMA:
 {
@@ -992,6 +997,7 @@ MANDATORY SCHEMA:
     "agregar_etiquetas": []
   },
   "agendamiento": null,
+  "produtos_sku": [],
   "pedido": null,
   "sugestao": null,
   "tracking_pixel": null,
@@ -1011,26 +1017,28 @@ STRICT FIELD DIRECTIVES:
    - "sentimiento": "POSITIVA", "NEGATIVA", or "NEUTRA".
    - "calificado": true ONLY when essential details (name, need, urgency) are gathered and the lead is ready to advance.
 3. "acciones_crm":
-   - "cambiar_etapa": choose 1 real CRM stage (${stageNames}) if the conversation justifies moving the lead, or null to keep the current stage. ${stagesFinaisNomes.length ? `(Use final stages like ${stagesFinaisNomes.join(" / ")} ONLY upon explicit confirmation or rejection).` : ""}
+   - "cambiar_etapa": choose 1 real CRM stage (${stageNames}) only when clearly justified in this turn, or null to keep the current stage. ${stagesFinaisNomes.length ? `(Use final stages like ${stagesFinaisNomes.join(" / ")} ONLY upon explicit confirmation or rejection).` : ""}
    - "pausar_ia_para_humano": true if the customer explicitly asks to speak with a human or immediate personalized attention is required.
 4. "agendamiento":
    - If the customer confirmed a specific date and time for a bookable service: { "inicio": "YYYY-MM-DDTHH:MM", "fim": "YYYY-MM-DDTHH:MM", "titulo": "Appointment" }, otherwise null.
-5. "pedido":
+5. "produtos_sku":
+   - Array of exact catalog SKUs when the customer shows interest in specific products (max 3), otherwise [].
+6. "pedido":
    - If the customer formally confirmed an order: { "itens": [{"nome": "name", "qtd": 1, "valor": 0}], "entrega": "pickup", "pagamento": "agreed_method" }, otherwise null.
-6. "sugestao":
+7. "sugestao":
    - If you detect ambiguity or a gap not covered by your strict rules: { "duda": "explanation", "regra": "suggested rule" }, otherwise null.
-7. "memoria_cliente":
+8. "memoria_cliente":
    - Optional: short key-value object with newly confirmed facts about the customer (e.g. {"city": "Miami", "interest": "Pro Plan"}), or null.
-8. "tarea_activa":
+9. "tarea_activa":
    - Optional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } if a task is in progress or completed, otherwise null.
-9. "usar_herramienta":
-   - Optional: if you need to call a verified HTTP tool from the list ("tipo: http"), use { "nombre": "slug", "argumentos": {} }, otherwise null.
-10. "webhook_saliente":
+10. "usar_herramienta":
+   - Proactively call { "nombre": "slug", "argumentos": {} } when the customer asks for live dynamic data covered by a verified HTTP tool, otherwise null.
+11. "webhook_saliente":
    - Optional: if you need to emit an event to a verified webhook_out and capacidades_activas.disparar_webhooks is true, use { "disparar": true, "evento": "slug_or_event", "payload": {} }, otherwise null.
 ═══════════════════════════════════════════════════════`
       : `═══════════════════════════════════════════════════════
 FORMATO DA RESPOSTA OBRIGATÓRIO (PROTOCOLO JSON CANÔNICO):
-Sua resposta DEVE ser SEMPRE e EXCLUSIVAMENTE um objeto JSON válido, sem texto fora do JSON.
+Sua resposta DEVE ser SEMPRE e EXCLUSIVAMENTE um objeto JSON válido, sem texto fora do JSON. Seja breve e objetivo no raciocínio interno.
 
 ESQUEMA OBRIGATÓRIO:
 {
@@ -1051,6 +1059,7 @@ ESQUEMA OBRIGATÓRIO:
     "agregar_etiquetas": []
   },
   "agendamiento": null,
+  "produtos_sku": [],
   "pedido": null,
   "sugestao": null,
   "tracking_pixel": null,
@@ -1070,24 +1079,88 @@ DIRETIVAS ESTRITAS DE CADA CAMPO:
    - "sentimiento": "POSITIVA", "NEGATIVA" ou "NEUTRA".
    - "calificado": true APENAS quando obtiver os dados essenciais e o lead estiver pronto para avançar.
 3. "acciones_crm":
-   - "cambiar_etapa": escolha 1 etapa real do CRM (${stageNames}) se a conversa justificar, ou null para manter. ${stagesFinaisNomes.length ? `(Use etapas finais como ${stagesFinaisNomes.join(" / ")} APENAS se o cliente confirmou ou recusou claramente).` : ""}
+   - "cambiar_etapa": escolha 1 etapa real do CRM (${stageNames}) apenas se houver evidência clara neste turno, ou null para manter. ${stagesFinaisNomes.length ? `(Use etapas finais como ${stagesFinaisNomes.join(" / ")} APENAS se o cliente confirmou ou recusou claramente).` : ""}
    - "pausar_ia_para_humano": true se o cliente pedir expressamente para falar com um humano.
 4. "agendamiento":
    - Se o cliente confirmou data e hora: { "inicio": "AAAA-MM-DDTHH:MM", "fim": "AAAA-MM-DDTHH:MM", "titulo": "Agendamento" }, senão null.
-5. "pedido":
+5. "produtos_sku":
+   - Array de SKUs exatos do catálogo quando o cliente mostrar interesse em produtos específicos (máx. 3), senão [].
+6. "pedido":
    - Se o cliente confirmou um pedido: { "itens": [{"nome": "item", "qtd": 1, "valor": 0}], "entrega": "...", "pagamento": "..." }, senão null.
-6. "sugestao":
+7. "sugestao":
    - Se detectar ambiguidade ou dúvida não coberta nas regras: { "duda": "...", "regra": "..." }, senão null.
-7. "memoria_cliente":
+8. "memoria_cliente":
    - Opcional: objeto chave-valor curto com novos fatos confirmados do cliente (ex. {"cidade": "SP", "plano": "Pro"}), ou null.
-8. "tarea_activa":
+9. "tarea_activa":
    - Opcional: { "tipo": "booking|verify_payment|order|support", "estado": "...", "datos": {} } se houver tarefa em curso/concluída, ou null.
-9. "usar_herramienta":
-   - Opcional: se precisar consultar/executar uma ferramenta HTTP verificada da lista ("tipo: http"), use { "nombre": "slug", "argumentos": {} }, senão null.
-10. "webhook_saliente":
+10. "usar_herramienta":
+   - Use { "nombre": "slug", "argumentos": {} } de forma PROATIVA quando o cliente pedir dados dinâmicos em tempo real cobertos por uma ferramenta HTTP verificada, senão null.
+11. "webhook_saliente":
    - Opcional: se precisar disparar um webhook_out verificado e capacidades_activas.disparar_webhooks for true, use { "disparar": true, "evento": "slug_ou_evento", "payload": {} }, senão null.
 ═══════════════════════════════════════════════════════`
   );
+
+  // =========================================================================
+  // BLOQUE DINÁMICO POR TURNO/CONTACTO (SIEMPRE AL FINAL PARA PREFIX CACHE)
+  // =========================================================================
+  if (opts?.ragChunks && opts.ragChunks.length > 0) {
+    blocos.push(
+      (isEs
+        ? "FRAGMENTOS RELEVANTES DE LA BASE DE CONOCIMIENTO (fuente oficial — úsalos y cita la fuente si ayuda):\n"
+        : isEn
+          ? "RELEVANT KNOWLEDGE BASE EXCERPTS (official source — use them accurately):\n"
+          : "TRECHOS RELEVANTES DA BASE DE CONHECIMENTO (fonte oficial — use para responder com precisão):\n") +
+      opts.ragChunks.map((ch) => `[Fuente: ${ch.source_name}]\n${ch.content}`).join("\n\n"),
+    );
+  }
+  if (opts?.resumoContato) {
+    blocos.push(isEs ? `Contexto del contacto: ${opts.resumoContato}` : isEn ? `Contact context: ${opts.resumoContato}` : `Contexto do contato: ${opts.resumoContato}`);
+  }
+  if (opts?.estagioAtual) {
+    blocos.push(isEs ? `Etapa actual en el CRM: ${opts.estagioAtual}.` : isEn ? `Current CRM stage: ${opts.estagioAtual}.` : `Estágio atual no CRM: ${opts.estagioAtual}.`);
+  }
+  if (opts?.clientMemory && typeof opts.clientMemory === "object" && Object.keys(opts.clientMemory).length > 0) {
+    blocos.push(
+      isEs
+        ? `MEMORIA PERSISTENTE DEL CLIENTE (hechos ya confirmados — no vuelvas a preguntar esto):\n${JSON.stringify(opts.clientMemory)}`
+        : isEn
+          ? `PERSISTENT CLIENT MEMORY (confirmed facts — do not re-ask):\n${JSON.stringify(opts.clientMemory)}`
+          : `MEMÓRIA PERSISTENTE DO CLIENTE (fatos já confirmados — não pergunte novamente):\n${JSON.stringify(opts.clientMemory)}`,
+    );
+  }
+  if (opts?.activeTask && typeof opts.activeTask === "object" && Object.keys(opts.activeTask).length > 0) {
+    blocos.push(
+      isEs
+        ? `TAREA EN CURSO CON ESTE CLIENTE:\n${JSON.stringify(opts.activeTask)}`
+        : isEn
+          ? `ACTIVE TASK IN PROGRESS:\n${JSON.stringify(opts.activeTask)}`
+          : `TAREFA EM ANDAMENTO COM ESTE CLIENTE:\n${JSON.stringify(opts.activeTask)}`,
+    );
+  }
+  if (opts?.receiptDetected) {
+    blocos.push(
+      isEs
+        ? "DIRECTIVA OBLIGATORIA DE COMPROBANTE DE PAGO: El cliente envió un posible comprobante de pago. NUNCA confirmes ni apruebes el pago por tu cuenta; agradece el envío e indica que el equipo lo verificará en breve."
+        : isEn
+          ? "MANDATORY PAYMENT RECEIPT DIRECTIVE: The customer sent a possible payment receipt. NEVER confirm or approve payment yourself; thank them and let them know the team will verify it shortly."
+          : "DIRETIVA OBRIGATÓRIA DE COMPROVANTE: O cliente enviou um possível comprovante de pagamento. NUNCA confirme nem aprove o pagamento por conta própria; agradeça o envio e informe que a equipe irá verificar em breve.",
+    );
+  }
+  if (c.agendamento_ativo) {
+    const calendarBlock = buildBilingual14DayCalendar(new Date(), lang);
+    const calNote = opts?.googleConectado
+      ? (isEs
+          ? `Google Calendar conectado. Duración estándar: ${c.duracao_padrao || "30 min"}. Si el cliente confirma día y hora, llena "agendamiento" (huso -03:00).`
+          : isEn
+            ? `Google Calendar connected. Standard duration: ${c.duracao_padrao || "30 min"}. When customer confirms date and time, fill "agendamiento" (timezone -03:00).`
+            : `Google Agenda conectado. Duração padrão: ${c.duracao_padrao || "30 min"}. Quando o cliente confirmar dia e hora, preencha "agendamiento" (fuso -03:00).`)
+      : (isEs
+          ? `Duración estándar: ${c.duracao_padrao || "30 min"}. Si el cliente confirma día y hora, llena "agendamiento" (huso -03:00).`
+          : isEn
+            ? `Standard duration: ${c.duracao_padrao || "30 min"}. When customer confirms date and time, fill "agendamiento" (timezone -03:00).`
+            : `Duração padrão: ${c.duracao_padrao || "30 min"}. Quando o cliente confirmar dia e hora, preencha "agendamiento" (fuso -03:00).`);
+    blocos.push(`${calendarBlock}\n${calNote}`);
+  }
 
   return blocos.filter(Boolean).join("\n\n");
 }

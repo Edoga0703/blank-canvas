@@ -22,23 +22,59 @@ export const Route = createFileRoute("/api/public/ai-health")({
 
         const gVal = (globalSettings?.value as any) || {};
         const provider = gVal.ai_provider || "drael";
-        const model = gVal.ai_model || "drael-v1";
+        const model = gVal.ai_model || (provider === "capigpu" ? "Qwen/Qwen3-VL-4B-Thinking-FP8" : "drael-v1");
+        const { checkGpuGatewayHealth, gpuCircuitBreaker, resolveGpuGatewayConfig } = await import("@/lib/gpu-gateway.server");
+        const { gpuAiLimiter } = await import("@/lib/ai-limiter.server");
+        const gpuCfg = resolveGpuGatewayConfig(gVal);
 
         if (action === "models") {
           return Response.json({
             ok: true,
             provider,
             activeModel: model,
-            supportedModels: ["drael-v1", "drael-fast", "gpt-4o-mini", "gpt-4o", "gemini-2.5-flash"],
+            gpuConfigured: gpuCfg.configured,
+            gpuCircuit: gpuCircuitBreaker.getSnapshot(),
+            gpuLimiter: {
+              active: gpuAiLimiter.getActiveCount(),
+              queued: gpuAiLimiter.getQueueLength(),
+              maxConcurrency: gpuAiLimiter.getMaxConcurrency(),
+            },
+            supportedModels: [
+              "Qwen/Qwen3-VL-4B-Thinking-FP8",
+              "drael-v1",
+              "drael-fast",
+              "gpt-4o-mini",
+              "gpt-4o",
+              "gemini-3.5-flash-lite",
+            ],
+          });
+        }
+
+        if (action === "gpu") {
+          const probe = await checkGpuGatewayHealth(gpuCfg.rootUrl, gpuCfg.apiKey);
+          return Response.json({
+            ...probe,
+            provider,
+            gpuConfigured: gpuCfg.configured,
+            gpuModel: gpuCfg.model,
+            gpuMaxConcurrency: gpuCfg.maxConcurrency,
           });
         }
 
         try {
           const { lovableAiChat } = await import("@/lib/lovable-ai.server");
-          const reply = await lovableAiChat([
-            { role: "system", content: "Responda apenas: PONG" },
-            { role: "user", content: "ping" },
-          ], "drael-v1", { feature: "ai_health_check", priority: 2 });
+          const reply = await lovableAiChat(
+            [
+              { role: "system", content: "Responda apenas: PONG" },
+              { role: "user", content: "ping" },
+            ],
+            {
+              provider: "default",
+              model,
+              maxTokens: 64,
+              telemetry: { feature: "ai_health_check", priority: 2 },
+            },
+          );
 
           return Response.json({
             ok: true,
@@ -46,6 +82,8 @@ export const Route = createFileRoute("/api/public/ai-health")({
             model,
             ms: Date.now() - t0,
             reply,
+            gpuConfigured: gpuCfg.configured,
+            gpuCircuit: gpuCircuitBreaker.getSnapshot(),
             gateway: "independent-direct",
           });
         } catch (e: any) {
@@ -55,6 +93,8 @@ export const Route = createFileRoute("/api/public/ai-health")({
             provider,
             model,
             ms: Date.now() - t0,
+            gpuConfigured: gpuCfg.configured,
+            gpuCircuit: gpuCircuitBreaker.getSnapshot(),
             error: "Erro interno ao verificar o provedor de IA.",
             gateway: "independent-direct",
           });

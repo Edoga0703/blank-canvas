@@ -1,6 +1,15 @@
 // Compreensão de mídia recebida pelo WhatsApp para o agente de IA:
-// transcreve áudios, descreve imagens/vídeos e lê documentos (PDF) via provedores diretos (OpenAI/Gemini).
+// transcreve áudios, descreve imagens/vídeos e lê documentos (PDF) via Gateway GPU próprio (CapiGPU)
+// com failover transparente para provedores diretos (OpenAI/Gemini).
 // Conexão ao Lovable Gateway desativada para proteger créditos do workspace.
+
+import { getGlobalAiConfigCached } from "./ai-pool.server";
+import {
+  buildGpuAuthHeaders,
+  gpuCircuitBreaker,
+  resolveGpuGatewayConfig,
+  type ResolvedGpuGatewayConfig,
+} from "./gpu-gateway.server";
 
 function toBase64(bytes: Uint8Array): string {
   let bin = "";
@@ -11,27 +20,26 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-async function getMasterAiKeys() {
+async function getMasterAiKeys(): Promise<{
+  openAiKey: string;
+  geminiKey: string;
+  gpuCfg: ResolvedGpuGatewayConfig;
+}> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: globalSettings } = await (supabaseAdmin as any)
-      .from("master_settings")
-      .select("value")
-      .eq("key", "global_ai_config")
-      .maybeSingle();
-
-    const gVal = (globalSettings?.value as any) || {};
+    const gVal = await getGlobalAiConfigCached();
     const openAiKey = (gVal.openai_api_key || process.env.OPENAI_API_KEY || "").trim();
     const geminiKey = (gVal.gemini_api_key || process.env.GEMINI_API_KEY || "").trim();
     return {
       openAiKey: openAiKey.startsWith("dk-") ? "" : openAiKey,
       geminiKey,
+      gpuCfg: resolveGpuGatewayConfig(gVal),
     };
   } catch {
     const open = (process.env.OPENAI_API_KEY || "").trim();
     return {
       openAiKey: open.startsWith("dk-") ? "" : open,
       geminiKey: (process.env.GEMINI_API_KEY || "").trim(),
+      gpuCfg: resolveGpuGatewayConfig({}),
     };
   }
 }
@@ -151,10 +159,11 @@ async function callGeminiMultimodal(params: {
   }
 }
 
-/** Transcreve um áudio recebido via Whisper direto ou Gemini multimodal como fallback. */
+/** Transcreve um áudio recebido via Gateway GPU (faster-whisper) primeiro, com failover para OpenAI Whisper / Gemini. */
 export async function transcribeIncomingAudio(url: string, mime?: string | null): Promise<string | null> {
-  const { openAiKey, geminiKey } = await getMasterAiKeys();
-  if (!openAiKey && !geminiKey) return null;
+  const { openAiKey, geminiKey, gpuCfg } = await getMasterAiKeys();
+  const canUseGpu = gpuCfg.configured && gpuCfg.mediaEnabled && gpuCircuitBreaker.canAttempt();
+  if (!canUseGpu && !openAiKey && !geminiKey) return null;
 
   const file = await download(url);
   if (!file || file.bytes.byteLength < 512) return null;
@@ -169,6 +178,29 @@ export async function transcribeIncomingAudio(url: string, mime?: string | null)
     "audio/x-wav": "wav",
   };
   const ext = extMap[finalMime] || "ogg";
+
+  if (canUseGpu) {
+    const form = new FormData();
+    form.append("model", "faster-whisper-large-v3-turbo");
+    form.append("response_format", "json");
+    form.append("file", new Blob([file.bytes.buffer as ArrayBuffer], { type: finalMime }), `audio.${ext}`);
+
+    try {
+      const res = await fetch(`${gpuCfg.v1Url}/audio/transcriptions`, {
+        method: "POST",
+        headers: buildGpuAuthHeaders(gpuCfg.apiKey),
+        signal: AbortSignal.timeout(45_000),
+        body: form,
+      });
+      if (res.ok) {
+        const json: any = await res.json().catch(() => null);
+        const txt = (json?.text || "").trim();
+        if (txt) return txt;
+      }
+    } catch {
+      // Failover silencioso para OpenAI Whisper / Gemini sem derrubar circuit breaker do LLM por falha isolada de áudio
+    }
+  }
 
   if (openAiKey) {
     const form = new FormData();
@@ -204,7 +236,7 @@ export async function transcribeIncomingAudio(url: string, mime?: string | null)
   return null;
 }
 
-/** Descreve uma imagem ou lê um documento PDF (até 8 MB) via OpenAI Vision ("gpt-4o-mini") e/ou Gemini multimodal. */
+/** Descreve uma imagem ou lê um documento PDF (até 8 MB) via Gateway GPU (Qwen3-VL + PDF 2 capas) com failover OpenAI/Gemini. */
 export async function describeIncomingFile(
   url: string,
   tipo: "image" | "video" | "document",
@@ -214,8 +246,9 @@ export async function describeIncomingFile(
 ): Promise<string | null> {
   if (tipo === "video") return null; // Vídeo requer processamento assíncrono complexo
 
-  const { openAiKey, geminiKey } = await getMasterAiKeys();
-  if (!openAiKey && !geminiKey) return null;
+  const { openAiKey, geminiKey, gpuCfg } = await getMasterAiKeys();
+  const canUseGpu = gpuCfg.configured && gpuCfg.mediaEnabled && gpuCircuitBreaker.canAttempt();
+  if (!canUseGpu && !openAiKey && !geminiKey) return null;
 
   const file = options?.bytes
     ? { bytes: options.bytes, mime: mime || "application/octet-stream" }
@@ -235,6 +268,28 @@ export async function describeIncomingFile(
     if (finalMime !== "application/pdf" || file.bytes.byteLength > MAX_GEMINI_INLINE_BYTES) {
       return null;
     }
+    // Camada 1 + 2 via Gateway GPU (pypdfium2 texto nativo -> rasterização máx. 2 páginas -> Qwen3-VL Vision)
+    if (canUseGpu) {
+      try {
+        const form = new FormData();
+        form.append("file", new Blob([file.bytes.buffer as ArrayBuffer], { type: "application/pdf" }), "documento.pdf");
+        form.append("prompt", promptText);
+        form.append("max_pages", "2");
+        const res = await fetch(`${gpuCfg.v1Url}/pdf/extract`, {
+          method: "POST",
+          headers: buildGpuAuthHeaders(gpuCfg.apiKey),
+          signal: AbortSignal.timeout(60_000),
+          body: form,
+        });
+        if (res.ok) {
+          const json: any = await res.json().catch(() => null);
+          const out = String(json?.analysis || json?.text || "").trim();
+          if (out) return out;
+        }
+      } catch {
+        // Fallback automático para Gemini abaixo
+      }
+    }
     if (!geminiKey) return null;
     return await callGeminiMultimodal({
       geminiKey,
@@ -243,6 +298,37 @@ export async function describeIncomingFile(
       bytes: file.bytes,
     });
   }
+
+  const tryGpuVision = async (): Promise<string | null> => {
+    if (!canUseGpu) return null;
+    const imgMime = finalMime.startsWith("image/") ? finalMime : "image/jpeg";
+    const dataUrl = `data:${imgMime};base64,${toBase64(file.bytes)}`;
+    const content: any[] = [
+      { type: "text", text: promptText },
+      { type: "image_url", image_url: { url: dataUrl } },
+    ];
+    try {
+      const res = await fetch(`${gpuCfg.v1Url}/chat/completions`, {
+        method: "POST",
+        headers: {
+          ...buildGpuAuthHeaders(gpuCfg.apiKey),
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(60_000),
+        body: JSON.stringify({
+          model: gpuCfg.model,
+          messages: [{ role: "user", content }],
+          max_tokens: 2048,
+        }),
+      });
+      if (!res.ok) return null;
+      const json: any = await res.json().catch(() => null);
+      const out = (json?.choices?.[0]?.message?.content || "").trim();
+      return out || null;
+    } catch {
+      return null;
+    }
+  };
 
   const tryOpenAiVision = async (): Promise<string | null> => {
     if (!openAiKey) return null;
@@ -283,6 +369,11 @@ export async function describeIncomingFile(
       bytes: file.bytes,
     });
   };
+
+  if (canUseGpu) {
+    const gpuOut = await tryGpuVision();
+    if (gpuOut) return gpuOut;
+  }
 
   if (options?.provider === "gemini" && geminiKey) {
     return (await tryGeminiVision()) ?? (await tryOpenAiVision());

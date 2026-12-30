@@ -39,9 +39,13 @@ export const transcribeAudio = createServerFn({ method: "POST" })
 
     const gVal = (globalSettings?.value as any) || {};
     const openAiKey = gVal.openai_api_key || process.env.OPENAI_API_KEY;
+    const hasOpenAi = Boolean(openAiKey && !openAiKey.startsWith("dk-"));
+    const { buildGpuAuthHeaders, gpuCircuitBreaker, resolveGpuGatewayConfig } = await import("./gpu-gateway.server");
+    const gpuCfg = resolveGpuGatewayConfig(gVal);
+    const canUseGpu = gpuCfg.configured && gpuCfg.mediaEnabled && gpuCircuitBreaker.canAttempt();
 
-    if (!openAiKey || openAiKey.startsWith("dk-")) {
-      return { text: "(Áudio recebido. Transcrição automática de áudio requer chave OpenAI Whisper configurada no Master.)" };
+    if (!canUseGpu && !hasOpenAi) {
+      return { text: "(Áudio recebido. Transcrição automática de áudio requer Gateway GPU ou chave OpenAI Whisper configurada no Master.)" };
     }
 
     const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
@@ -79,6 +83,47 @@ export const transcribeAudio = createServerFn({ method: "POST" })
 
     const t0 = Date.now();
     const { recordAiUsageEvent } = await import("./ai-pool.server");
+
+    if (canUseGpu) {
+      try {
+        const gpuForm = new FormData();
+        gpuForm.append("model", "faster-whisper-large-v3-turbo");
+        gpuForm.append("response_format", "json");
+        gpuForm.append("file", new Blob([bin], { type: mime }), `audio.${ext}`);
+        const gpuRes = await fetch(`${gpuCfg.v1Url}/audio/transcriptions`, {
+          method: "POST",
+          headers: buildGpuAuthHeaders(gpuCfg.apiKey),
+          body: gpuForm,
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (gpuRes.ok) {
+          const json: any = await gpuRes.json().catch(() => null);
+          const txt = String(json?.text || "").trim();
+          if (txt) {
+            const audioSeconds = Math.max(1, Math.round(Number(json?.duration ?? json?.duration_s) || bin.byteLength / 6000));
+            await recordAiUsageEvent({
+              companyId,
+              userId: context.userId,
+              provider: "capigpu",
+              model: "faster-whisper-large-v3-turbo",
+              feature: "audio_transcribe",
+              audioSeconds,
+              creditsCharged: Math.max(1, Math.ceil(audioSeconds / 60) * 4),
+              latencyMs: Date.now() - t0,
+              status: "ok",
+            });
+            return { text: txt };
+          }
+        }
+      } catch (gpuErr: any) {
+        console.warn("[transcribeAudio] CapiGPU Whisper fallback:", gpuErr?.message || gpuErr);
+      }
+    }
+
+    if (!hasOpenAi) {
+      throw new Error("Não foi possível transcrever o áudio no momento.");
+    }
+
     const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
       method: "POST",
       headers: { Authorization: `Bearer ${openAiKey}` },
@@ -330,9 +375,13 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
 
     const gVal = (globalSettings?.value as any) || {};
     const openAiKey = gVal.openai_api_key || process.env.OPENAI_API_KEY;
+    const hasOpenAi = Boolean(openAiKey && !openAiKey.startsWith("dk-"));
+    const { buildGpuAuthHeaders, gpuCircuitBreaker, resolveGpuGatewayConfig } = await import("./gpu-gateway.server");
+    const gpuCfg = resolveGpuGatewayConfig(gVal);
+    const canUseGpu = gpuCfg.configured && gpuCfg.mediaEnabled && gpuCircuitBreaker.canAttempt();
 
-    if (!openAiKey || openAiKey.startsWith("dk-")) {
-      return { text: "(Áudio recebido no chat. Transcrição automática de áudio requer chave OpenAI Whisper configurada no Master.)" };
+    if (!canUseGpu && !hasOpenAi) {
+      return { text: "(Áudio recebido no chat. Transcrição automática de áudio requer Gateway GPU ou chave OpenAI Whisper configurada no Master.)" };
     }
 
     mime = mime || (msg.midia_mime || "audio/ogg").split(";")[0];
@@ -353,6 +402,47 @@ export const transcribeChatAudio = createServerFn({ method: "POST" })
 
     const t0 = Date.now();
     const { recordAiUsageEvent } = await import("./ai-pool.server");
+
+    if (canUseGpu) {
+      try {
+        const gpuForm = new FormData();
+        gpuForm.append("model", "faster-whisper-large-v3-turbo");
+        gpuForm.append("response_format", "json");
+        gpuForm.append("file", new Blob([buf as any], { type: mime }), `audio.${ext}`);
+        const gpuRes = await fetch(`${gpuCfg.v1Url}/audio/transcriptions`, {
+          method: "POST",
+          headers: buildGpuAuthHeaders(gpuCfg.apiKey),
+          body: gpuForm,
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (gpuRes.ok) {
+          const json: any = await gpuRes.json().catch(() => null);
+          const text = String(json?.text || "").trim();
+          if (text) {
+            const audioSeconds = Math.max(1, Math.round(Number(json?.duration ?? json?.duration_s) || buf.byteLength / 6000));
+            await recordAiUsageEvent({
+              companyId,
+              userId,
+              provider: "capigpu",
+              model: "faster-whisper-large-v3-turbo",
+              feature: "audio_transcribe",
+              audioSeconds,
+              creditsCharged: Math.max(1, Math.ceil(audioSeconds / 60) * 4),
+              latencyMs: Date.now() - t0,
+              status: "ok",
+            });
+            return { text };
+          }
+        }
+      } catch (gpuErr: any) {
+        console.warn("[transcribeChatAudio] CapiGPU Whisper fallback:", gpuErr?.message || gpuErr);
+      }
+    }
+
+    if (!hasOpenAi) {
+      throw new Error("Não foi possível transcrever o áudio no momento.");
+    }
+
     const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
       method: "POST",
       headers: { Authorization: `Bearer ${openAiKey}` },

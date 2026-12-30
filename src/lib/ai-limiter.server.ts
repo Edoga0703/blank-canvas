@@ -17,16 +17,21 @@ interface QueueItem {
   enqueuedAt: number;
 }
 
-class AiConcurrencyLimiter {
+export class AiConcurrencyLimiter {
   private activeCount = 0;
   private queue: QueueItem[] = [];
 
-  // Drael soporta un máximo de 4 llamadas simultáneas.
-  // Por diseño de seguridad, establecemos el límite por defecto en 3 para dejar 1 slot libre de amortiguación.
-  private maxConcurrency = 3;
+  private maxConcurrency: number;
+
+  constructor(initialMaxConcurrency = 3) {
+    this.maxConcurrency = Math.max(1, Math.min(initialMaxConcurrency, 15));
+  }
 
   public setMaxConcurrency(limit: number) {
     this.maxConcurrency = Math.max(1, Math.min(limit, 15));
+    while (this.activeCount < this.maxConcurrency && this.queue.length > 0) {
+      this.processNext();
+    }
   }
 
   public getMaxConcurrency(): number {
@@ -90,4 +95,5 @@ class AiConcurrencyLimiter {
   }
 }
 
-export const globalAiLimiter = new AiConcurrencyLimiter();
+export const globalAiLimiter = new AiConcurrencyLimiter(3);
+export const gpuAiLimiter = new AiConcurrencyLimiter(10);
