@@ -7,7 +7,11 @@ vi.mock("../agent-tools.server", () => ({
 }));
 
 import { parseAiOutput } from "../ai-prompt";
-import { normalizeSimulatedPhone, runAgentToolFollowUpLoop } from "../agent-tools-loop.server";
+import {
+  isIntentionalSilenceCandidate,
+  normalizeSimulatedPhone,
+  runAgentToolFollowUpLoop,
+} from "../agent-tools-loop.server";
 
 describe("Parallel multi-tool loop & simulation sandbox", () => {
   beforeEach(() => {
@@ -88,5 +92,99 @@ describe("Parallel multi-tool loop & simulation sandbox", () => {
     expect(res.toolsExecuted).toHaveLength(3);
     expect(res.toolsExecuted.find((t) => t.name === "emitir_reembolso")?.blockedInSimulation).toBe(true);
     expect(res.toolsExecuted.find((t) => t.name === "criptoya_tasa_usdt")?.ok).toBe(true);
+  });
+
+  it("classifies intentional silence vs real customer questions accurately", () => {
+    expect(isIntentionalSilenceCandidate("muchas gracias")).toBe(true);
+    expect(isIntentionalSilenceCandidate("[Sticker]")).toBe(true);
+    expect(isIntentionalSilenceCandidate("ok vale gracias")).toBe(true);
+    expect(isIntentionalSilenceCandidate("oka")).toBe(true);
+    expect(isIntentionalSilenceCandidate("me pasas el codigo de crunchyroll?")).toBe(false);
+    expect(isIntentionalSilenceCandidate("que precio tiene netflix")).toBe(false);
+  });
+
+  it("triggers empty_reply_guard and bs_rate_required guard deterministically", async () => {
+    // 1. Empty reply guard on a real OTP question
+    const callLlmEmpty = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          respuesta_cliente: { mensajes: [] },
+          acciones_crm: { cambiar_etapa: null, pausar_ia_para_humano: false },
+          usar_herramienta: { nombre: "panamail_codigo_otp", argumentos: { service: "crunchyroll" } },
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          respuesta_cliente: { mensajes: ["Tu código es 910660."] },
+          acciones_crm: { cambiar_etapa: null, pausar_ia_para_humano: false },
+          usar_herramienta: null,
+        }),
+      );
+    executeVerifiedToolMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      latencyMs: 100,
+      data: { ok: true, code: "910660" },
+    });
+    const rEmpty = await runAgentToolFollowUpLoop({
+      admin: {},
+      companyId: "c1",
+      agentId: "a1",
+      verifiedTools: [{ name: "panamail_codigo_otp", kind: "http", permission_level: "read_only" } as any],
+      initialResponse: JSON.stringify({ respuesta_cliente: { mensajes: [] }, acciones_crm: { pausar_ia_para_humano: false } }),
+      initialParsed: parseAiOutput(JSON.stringify({ respuesta_cliente: { mensajes: [] }, acciones_crm: { pausar_ia_para_humano: false } })),
+      systemPrompt: "sys",
+      history: [],
+      incomingText: "me pasas el codigo de verificacion de crunchyroll?",
+      toolContext: { phone: "+584126417098" },
+      callFollowUpLlm: callLlmEmpty,
+    });
+    expect(rEmpty.parsed.parts).toEqual(["Tu código es 910660."]);
+    expect(rEmpty.toolsExecuted.some((t) => t.guardTriggered === "empty_reply_guard")).toBe(true);
+
+    // 2. Bs rate required guard when model hallucinates "1200 Bs" without calling criptoya_tasa_usdt
+    const callLlmBs = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          respuesta_cliente: { mensajes: [] },
+          usar_herramienta: { nombre: "criptoya_tasa_usdt", argumentos: { amount_usd: 4 } },
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          respuesta_cliente: { mensajes: ["El precio de Netflix mensual es 4.515 Bs."] },
+          usar_herramienta: null,
+        }),
+      );
+    executeVerifiedToolMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      latencyMs: 80,
+      data: { total_bs_redondeado: "4.515 Bs" },
+    });
+    const rBs = await runAgentToolFollowUpLoop({
+      admin: {},
+      companyId: "c1",
+      agentId: "a1",
+      verifiedTools: [
+        {
+          name: "criptoya_tasa_usdt",
+          kind: "http",
+          permission_level: "read_only",
+          input_schema: { type: "object", properties: { amount_usd: { type: "number" } } },
+        } as any,
+      ],
+      initialResponse: JSON.stringify({ respuesta_cliente: { mensajes: ["El precio de Netflix es 1200 Bs."] } }),
+      initialParsed: parseAiOutput(JSON.stringify({ respuesta_cliente: { mensajes: ["El precio de Netflix es 1200 Bs."] } })),
+      systemPrompt: "sys",
+      history: [],
+      incomingText: "que precio tiene netflix?",
+      toolContext: {},
+      callFollowUpLlm: callLlmBs,
+    });
+    expect(rBs.parsed.parts).toEqual(["El precio de Netflix mensual es 4.515 Bs."]);
+    expect(rBs.toolsExecuted.some((t) => t.guardTriggered === "bs_rate_required")).toBe(true);
   });
 });

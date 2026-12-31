@@ -173,12 +173,8 @@ export async function finalizeAgentAsyncJob(jobId: string): Promise<{
   let toolsExecuted: any[] = [];
   const startedAtMs = Number(meta.startedAtMs || Date.now());
 
-  // Simulación real de herramientas (SOLO read_only; nunca altera tarjetas ni envía mensajes reales)
-  if (
-    meta.executeTools === true &&
-    claimed.agent_id &&
-    (parsed.toolCall?.nombre || (Array.isArray(parsed.toolCalls) && parsed.toolCalls.length > 0))
-  ) {
+  // Simulación real de herramientas + guardias anti-precio-inventado / anti-silencio (SOLO read_only)
+  if (meta.executeTools === true && claimed.agent_id) {
     try {
       const [{ listVerifiedToolsForAgent }, { runAgentToolFollowUpLoop }, { lovableAiChat }] = await Promise.all([
         import("./agent-tools.server"),

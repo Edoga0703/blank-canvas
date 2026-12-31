@@ -15,6 +15,7 @@ export interface ExecutedToolTrace {
   requiresApproval?: boolean;
   requiresConfirmation?: boolean;
   blockedInSimulation?: boolean;
+  guardTriggered?: "bs_rate_required" | "empty_reply_guard";
   round: number;
   preview?: string | null;
 }
@@ -116,7 +117,38 @@ function summarizeToolData(data: any): string | null {
   }
 }
 
-function extractRequestedTools(parsed: ReturnType<typeof parseAiOutput>): ParsedToolCallItem[] {
+export function isIntentionalSilenceCandidate(rawText?: string | null): boolean {
+  const txt = String(rawText || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  if (!txt) return true;
+  if (/^\[?\s*(sticker|audio vacio|imagen sin texto)\s*\]?$/.test(txt)) return true;
+  if (/(mensagem apagada|mensaje eliminado|este mensaje fue eliminado)/i.test(txt)) return true;
+  if (/(doxeo|doxxing)/i.test(txt)) return true;
+  if (txt.includes("?")) return false;
+  // Pure thanks / closing acknowledgments (no question, short)
+  const stripped = txt.replace(/[!.,;:\u00a1\u00bf]+/g, " ").replace(/\s+/g, " ").trim();
+  const pureClosing = /^(?:muchas |mil )?(?:gracias|ok|okay|oka|okey|vale|listo|perfecto|dale|genial|excelente|bien|bueno|entendido|esta bien|todo bien)(?:\s+(?:gracias|muchas gracias|oka|ok|vale|listo|perfecto|entendido|amigo|pana|por todo))*$/;
+  return pureClosing.test(stripped);
+}
+
+function findLiveRateTool(verifiedTools: AgentToolRecord[]): AgentToolRecord | null {
+  const byName = verifiedTools.find(
+    (t) => t.kind === "http" && /tasa_usdt|criptoya|usdt_rate/i.test(t.name),
+  );
+  if (byName) return byName;
+  return (
+    verifiedTools.find(
+      (t) =>
+        t.kind === "http" &&
+        Boolean((t.input_schema as any)?.properties?.amount_usd || (t.input_schema as any)?.properties?.usd),
+    ) || null
+  );
+}
+
+function extractToolCallsFromList(parsed: ReturnType<typeof parseAiOutput>): ParsedToolCallItem[] {
   const list = Array.isArray((parsed as any).toolCalls)
     ? ((parsed as any).toolCalls as ParsedToolCallItem[])
     : parsed.toolCall?.nombre
@@ -177,6 +209,10 @@ export async function runAgentToolFollowUpLoop(params: {
   let parsed = params.initialParsed;
   const toolsExecuted: ExecutedToolTrace[] = [];
   let pendingOwnerToolApproval: Record<string, any> | null = null;
+  let usedBsRateGuard = false;
+  let usedEmptyReplyGuard = false;
+  const liveRateTool = findLiveRateTool(verifiedTools);
+  const calledToolNames = new Set<string>();
 
   const conversationMsgs: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
     { role: "system", content: systemPrompt },
@@ -186,10 +222,11 @@ export async function runAgentToolFollowUpLoop(params: {
 
   const safeMaxRounds = Math.max(1, Math.min(3, maxRounds));
 
-  for (let round = 1; round <= safeMaxRounds; round++) {
-    const requested = extractRequestedTools(parsed);
-    if (requested.length === 0) break;
-
+  const executeBatchAndFollowUp = async (
+    requested: ParsedToolCallItem[],
+    round: number,
+    isLastRound: boolean,
+  ): Promise<boolean> => {
     const payloadItems: Array<Record<string, any>> = [];
     let executedAnyReal = false;
 
@@ -280,6 +317,7 @@ export async function runAgentToolFollowUpLoop(params: {
             args: reqItem.argumentos || {},
             context: toolContext,
           });
+          if (toolRes.ok) calledToolNames.add(matchedTool.name);
           const trace: ExecutedToolTrace = {
             name: matchedTool.name,
             ok: toolRes.ok,
@@ -333,9 +371,8 @@ export async function runAgentToolFollowUpLoop(params: {
       if (item.ranReal) executedAnyReal = true;
     }
 
-    if (!executedAnyReal) break;
+    if (!executedAnyReal) return false;
 
-    const isLastRound = round === safeMaxRounds;
     const safeToolPayload = (
       payloadItems.length === 1 ? JSON.stringify(payloadItems[0]) : JSON.stringify(payloadItems)
     ).slice(0, 5600);
@@ -353,10 +390,10 @@ export async function runAgentToolFollowUpLoop(params: {
     });
 
     const followUpResponse = await callFollowUpLlm(conversationMsgs);
-    if (!followUpResponse) break;
+    if (!followUpResponse) return false;
 
     const nextParsed = parseAiOutput(followUpResponse, stages);
-    const hasNextTools = extractRequestedTools(nextParsed).length > 0 && !isLastRound;
+    const hasNextTools = extractToolCallsFromList(nextParsed).length > 0 && !isLastRound;
     if (nextParsed.parts.length > 0 || nextParsed.handoff || hasNextTools) {
       finalResponse = followUpResponse;
       parsed = {
@@ -369,8 +406,106 @@ export async function runAgentToolFollowUpLoop(params: {
         clientMemoryUpdate: nextParsed.clientMemoryUpdate ?? parsed.clientMemoryUpdate,
         activeTaskUpdate: nextParsed.activeTaskUpdate ?? parsed.activeTaskUpdate,
       };
-    } else {
-      break;
+      return true;
+    }
+    return false;
+  };
+
+  for (let round = 1; round <= safeMaxRounds; round++) {
+    const requested = extractToolCallsFromList(parsed);
+    if (requested.length === 0) break;
+    const progressed = await executeBatchAndFollowUp(requested, round, round === safeMaxRounds);
+    if (!progressed) break;
+  }
+
+  // GUARDIA 1: Anti-silencio accidental (mensajes: [] sin handoff ni tool en una pregunta real)
+  if (
+    !usedEmptyReplyGuard &&
+    parsed.parts.length === 0 &&
+    !parsed.handoff &&
+    extractToolCallsFromList(parsed).length === 0 &&
+    !isIntentionalSilenceCandidate(incomingText)
+  ) {
+    usedEmptyReplyGuard = true;
+    toolsExecuted.push({
+      name: "empty_reply_guard",
+      ok: true,
+      status: "guard_retry",
+      latencyMs: 0,
+      args: {},
+      guardTriggered: "empty_reply_guard",
+      round: safeMaxRounds + 1,
+      preview: "Respuesta vacía inesperada en pregunta real; disparado reintento correctivo.",
+    });
+    const retryMsgs = [
+      ...conversationMsgs,
+      { role: "assistant" as const, content: finalResponse },
+      {
+        role: "user" as const,
+        content:
+          "No puedes devolver mensajes vacío para esta solicitud real del cliente. " +
+          "Si pide un código OTP llama a la herramienta de OTP correspondiente; si pregunta por sus cuentas/datos llama a la herramienta de consulta; " +
+          "si pregunta precio llama a la herramienta de tasa; de lo contrario responde al cliente en español usando el mismo JSON canónico.",
+      },
+    ];
+    const retryRaw = await callFollowUpLlm(retryMsgs);
+    if (retryRaw) {
+      const retryParsed = parseAiOutput(retryRaw, stages);
+      const retryTools = extractToolCallsFromList(retryParsed);
+      if (retryTools.length > 0) {
+        finalResponse = retryRaw;
+        parsed = retryParsed;
+        await executeBatchAndFollowUp(retryTools, safeMaxRounds + 1, true);
+      } else if (retryParsed.parts.length > 0 || retryParsed.handoff) {
+        finalResponse = retryRaw;
+        parsed = { ...retryParsed, stage: retryParsed.stage ?? parsed.stage };
+      }
+    }
+  }
+
+  // GUARDIA 2: Anti-precio-inventado en Bs (si cotizó en Bs sin haber llamado la tool de tasa en vivo)
+  const replyTextAfter = parsed.parts.join(" ");
+  const quotedBsAmount = /\b\d[\d.,]*\s*Bs\b/i.test(replyTextAfter);
+  const historyAlreadyQuotedBs = history.some(
+    (m) => m.role === "assistant" && /\b\d[\d.,]*\s*Bs\b/i.test(m.content),
+  );
+  if (
+    !usedBsRateGuard &&
+    liveRateTool &&
+    quotedBsAmount &&
+    !calledToolNames.has(liveRateTool.name) &&
+    !historyAlreadyQuotedBs
+  ) {
+    usedBsRateGuard = true;
+    toolsExecuted.push({
+      name: "bs_rate_required",
+      ok: true,
+      status: "guard_retry",
+      latencyMs: 0,
+      args: { tool: liveRateTool.name },
+      guardTriggered: "bs_rate_required",
+      round: safeMaxRounds + 2,
+      preview: `Precio en Bs detectado sin llamar ${liveRateTool.name}; forzado recálculo exacto.`,
+    });
+    const fixMsgs = [
+      ...conversationMsgs,
+      { role: "assistant" as const, content: finalResponse },
+      {
+        role: "user" as const,
+        content:
+          `PROHIBIDO responder un monto en Bs sin haber consultado antes "${liveRateTool.name}" en este turno. ` +
+          `Invoca AHORA MISMO {"usar_herramienta":{"nombre":"${liveRateTool.name}","argumentos":{"amount_usd":<total_en_usd_del_producto_o_combo>}}} con "respuesta_cliente.mensajes": [].`,
+      },
+    ];
+    const fixRaw = await callFollowUpLlm(fixMsgs);
+    if (fixRaw) {
+      const fixParsed = parseAiOutput(fixRaw, stages);
+      const fixTools = extractToolCallsFromList(fixParsed);
+      if (fixTools.length > 0) {
+        finalResponse = fixRaw;
+        parsed = fixParsed;
+        await executeBatchAndFollowUp(fixTools, safeMaxRounds + 2, true);
+      }
     }
   }
 

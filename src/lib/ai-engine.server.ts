@@ -1195,7 +1195,7 @@ export async function processAiResponse(
     let parsed = parseAiOutput(finalResponse, stages as any);
     let pendingOwnerToolApproval: Record<string, any> | null = null;
 
-    if ((parsed.toolCall?.nombre || (parsed.toolCalls && parsed.toolCalls.length > 0)) && cfg.id) {
+    if (cfg.id && verifiedTools.length > 0) {
       const { runAgentToolFollowUpLoop } = await import("@/lib/agent-tools-loop.server");
       const isMetaChannel = inst.provider === "meta_instagram" || inst.provider === "meta_messenger";
       const memObj =
