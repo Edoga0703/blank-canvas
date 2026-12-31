@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T23:03:35.478819+00:00",
+  "generated_at": "2026-12-31T02:29:02.224525+00:00",
   "files": [
     {
       "path": "package.json",
@@ -1211,7 +1211,7 @@
     },
     {
       "path": "src/lib/ai-engine.server.ts",
-      "bytes": 88076
+      "bytes": 88022
     },
     {
       "path": "src/lib/knowledge-rag.server.ts",
@@ -1567,7 +1567,7 @@
     },
     {
       "path": "src/lib/agent-async-jobs.server.ts",
-      "bytes": 11872
+      "bytes": 11759
     },
     {
       "path": "src/lib/company-reset.functions.ts",
@@ -1619,7 +1619,7 @@
     },
     {
       "path": "src/lib/agent-tools-loop.server.ts",
-      "bytes": 12597
+      "bytes": 18076
     },
     {
       "path": "src/lib/crm-lead-analyzer.server.ts",
@@ -2459,7 +2459,7 @@
     },
     {
       "path": "src/lib/__tests__/agent-tools-loop.test.ts",
-      "bytes": 3730
+      "bytes": 7758
     },
     {
       "path": "src/lib/__tests__/tenant-cache-reset.test.ts",
